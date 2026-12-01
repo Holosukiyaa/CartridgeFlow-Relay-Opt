@@ -78,7 +78,7 @@ window.ROOM_PROJECT_DATA = {
       "tool-denied": "未授权工具被拦下"
     }
   },
-  "generated_at": "2026-12-01T03:47:48+00:00",
+  "generated_at": "2026-12-01T05:05:40+00:00",
   "pending": false,
   "root_names": [
     "platform",
@@ -4876,6 +4876,12 @@ window.ROOM_PROJECT_DATA = {
       ],
       "status": "error"
     }
+  },
+  "gitOverlay": {
+    "commit": "HEAD",
+    "subject": "升级 CF-Relay 全景浏览器至 v2：大画幅零遮挡布局、停靠式护照、小房间全览定位雷达与 31 房直接邻接高亮",
+    "date": "2026-12-01T05:05:40+00:00",
+    "rooms": {}
   }
 };
 window.CF_PROJECT_DATA = window.ROOM_PROJECT_DATA;

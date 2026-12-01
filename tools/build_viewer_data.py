@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 from typing import Any
@@ -243,7 +244,96 @@ def build_project(root: Path) -> dict[str, Any]:
     }
     if demo_traces:
         result["demoTraces"] = demo_traces
+    git_overlay = collect_git_overlay(root, rooms)
+    if git_overlay:
+        result["gitOverlay"] = git_overlay
     return result
+
+
+def collect_git_overlay(root: Path, rooms: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """采集最近一次 Git 提交（及工作区未提交改动）涉及的房间，用于全景图变更叠加视图。"""
+    if not (root / ".git").exists():
+        return None
+    try:
+        head = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "log", "-1", "--pretty=format:%h\x1f%s\x1f%ci"],
+            cwd=str(root), capture_output=True, text=True, encoding="utf-8", errors="replace", check=False,
+        )
+        staged = subprocess.run(
+            ["git", "-c", "core.quotepath=false", "diff", "--cached", "--name-status", "-z"],
+            cwd=str(root), capture_output=True, check=False,
+        )
+        use_staged = staged.returncode == 0 and bool(staged.stdout)
+        if use_staged:
+            diff_bytes = staged.stdout
+            sha = "HEAD"
+            subject = os.environ.get("CF_OBS_COMMIT_SUBJECT", "").strip() or "本次提交变更（同步环线自动叠加）"
+            committed_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        else:
+            if head.returncode != 0 or not head.stdout.strip():
+                return None
+            sha, subject, committed_at = (head.stdout.strip().split("\x1f") + ["", "", ""])[:3]
+            diff = subprocess.run(
+                ["git", "-c", "core.quotepath=false", "diff-tree", "--no-commit-id", "--name-status", "-r", "-z", "--root", "HEAD"],
+                cwd=str(root), capture_output=True, check=False,
+            )
+            if diff.returncode != 0:
+                return None
+            diff_bytes = diff.stdout
+        tokens = [t.decode("utf-8", errors="replace") for t in diff_bytes.split(b"\0") if t]
+        rel_to_id = {r["path"]: r["id"] for r in rooms}
+        room_changes: dict[str, dict[str, Any]] = {}
+        idx = 0
+        while idx < len(tokens):
+            st = tokens[idx][0]
+            idx += 1
+            if st in ("R", "C"):
+                if idx + 1 >= len(tokens):
+                    break
+                path = tokens[idx + 1].replace("\\", "/")
+                idx += 2
+            else:
+                if idx >= len(tokens):
+                    break
+                path = tokens[idx].replace("\\", "/")
+                idx += 1
+            parts = path.split("/")
+            rid = None
+            sub = ""
+            for i in range(len(parts), 0, -1):
+                cand = "/".join(parts[:i])
+                if cand in rel_to_id:
+                    rid = rel_to_id[cand]
+                    sub = "/".join(parts[i:])
+                    break
+            if not rid:
+                continue
+            bucket = room_changes.setdefault(rid, {"added": False, "code": False, "doc": False, "files": []})
+            bucket["files"].append(f"{st} {sub}")
+            if sub == "ports/room.json" and st == "A":
+                bucket["added"] = True
+            elif sub.startswith(("code/", "ports/")):
+                bucket["code"] = True
+            elif sub.startswith("docs/"):
+                bucket["doc"] = True
+        summary: dict[str, Any] = {}
+        for rid, b in room_changes.items():
+            if b["added"]:
+                kind = "added"
+                label = "+ 新增房间"
+            elif b["code"] and b["doc"]:
+                kind = "code_and_doc"
+                label = "改码+文档"
+            elif b["code"]:
+                kind = "code_only"
+                label = "仅改代码"
+            else:
+                kind = "doc_only"
+                label = "更新文档"
+            summary[rid] = {"kind": kind, "label": label, "files": b["files"]}
+        return {"commit": sha, "subject": subject, "date": committed_at, "rooms": summary}
+    except OSError:
+        return None
 
 
 def serialize_script(data: dict[str, Any]) -> str:

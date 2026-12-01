@@ -1,9 +1,8 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="light">
   <title>项目结构全景</title>
   <link rel="stylesheet" href="viewer/style.css">
   <script defer src="viewer/project_data.js"></script>
@@ -13,34 +12,56 @@
 <body>
   <a class="skip-link" href="#main">跳到内容</a>
   <header class="topbar">
-    <div>
-      <a id="brand-title" class="brand" href="#home">项目结构全景</a>
-      <p id="brand-subtitle" class="muted">从全景结构图逐层点进每间房，看清职责、连接与代码。</p>
+    <div class="brand-wrap">
+      <div class="brand-row">
+        <button id="sidebar-toggle" type="button" class="btn ghost icon-btn" title="展开/收起左侧目录">☰ 目录</button>
+        <a id="brand-title" class="brand" href="#home">项目结构全景</a>
+      </div>
+      <p id="brand-subtitle" class="muted">房间即源码真相源 · 单击房间看定位与护照，双击进详情看代码。</p>
     </div>
     <div class="top-actions">
-      <a href="#home" class="button secondary">首页全景</a>
-      <button id="trace-toggle" type="button" aria-controls="trace-panel" aria-expanded="false">回放运行轨迹</button>
+      <div class="finder-box">
+        <input id="room-search" type="search" placeholder="搜房间 (快捷键 /)" autocomplete="off" aria-label="搜索房间">
+        <div id="search-results" class="search-dropdown" hidden></div>
+      </div>
+      <a href="#home" class="btn ghost">首页全景</a>
+      <button id="motion-toggle" type="button" class="btn ghost" title="切换连线流光动效">动效：静止</button>
+      <button id="theme-toggle" type="button" class="btn ghost" title="切换明暗主题">☀ 浅色</button>
+      <button id="trace-toggle" type="button" class="btn primary" aria-controls="trace-panel" aria-expanded="false">回放轨迹</button>
     </div>
   </header>
-  <div class="layout">
-    <aside class="sidebar" aria-label="房间导航">
-      <div class="sidebar-heading"><h2>房间目录</h2><button type="button" id="collapse-all" class="text-button">全部收合</button></div>
-      <p class="muted small">像剥洋葱一样，点进你关心的那一层。</p>
+
+  <div id="app-layout" class="layout">
+    <aside id="sidebar" class="sidebar" aria-label="房间导航">
+      <div class="sidebar-heading">
+        <h2>房间目录</h2>
+        <button type="button" id="collapse-all" class="text-btn">全部收合</button>
+      </div>
+      <p class="muted small">点击进入房间详情；在全景图单击任意框可在右侧展开定位与语义护照。</p>
       <nav id="tree" aria-label="房间列表"></nav>
       <div id="snapshot" class="snapshot"></div>
     </aside>
+
     <main id="main" tabindex="-1">
       <div id="app-message" role="status" aria-live="polite"></div>
       <section id="trace-panel" class="trace-panel" aria-labelledby="trace-title" hidden>
-        <div class="section-heading"><h2 id="trace-title">回放运行轨迹</h2><button id="trace-close" class="text-button" type="button">收起</button></div>
-        <p class="muted">选一份运行记录（例如 <code>traces/good/trace.json</code>），按顺序看看任务经过了哪些房间。</p>
-        <label class="file-label">选择轨迹文件（JSON） <input id="trace-file" type="file" accept=".json,application/json"></label>
+        <div class="section-heading">
+          <h2 id="trace-title">回放运行轨迹</h2>
+          <button id="trace-close" class="text-btn" type="button">收起</button>
+        </div>
+        <p class="muted small">选一份真实运行记录（例如 <code>traces/print-quote-ok/trace.json</code>），按顺序看看一次运行经过了哪些房间。</p>
+        <label class="file-label">导入轨迹 JSON <input id="trace-file" type="file" accept=".json,application/json"></label>
         <div id="trace-feedback" role="status" aria-live="polite"></div>
         <div id="trace-content"></div>
       </section>
       <div id="content"></div>
     </main>
+
+    <aside id="passport" class="passport" aria-label="房间语义护照" hidden>
+      <div id="passport-body"></div>
+    </aside>
   </div>
-  <noscript>请启用 JavaScript 查看交互式结构图和房间页面，也可以直接打开目录里的说明与代码文件。</noscript>
+
+  <noscript>请启用 JavaScript 查看交互式结构图和房间页面，也可以直接打开目录里的 docs/room.md 与代码文件。</noscript>
 </body>
 </html>

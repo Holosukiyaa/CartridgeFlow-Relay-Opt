@@ -757,6 +757,7 @@ def deliver_commit(
         }
 
     # 3. 刷新全景快照（O-008 方案 A）与文档基线（dry_run 时仅校验不落盘）
+    os.environ["CF_OBS_COMMIT_SUBJECT"] = message.strip().splitlines()[0].strip()
     browser = run_browser_gen_captured(root, check_only=dry_run)
     if not browser["ok"]:
         return {
