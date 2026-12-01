@@ -61,6 +61,12 @@
       "when": "用户向管家发消息或某轮重试耗尽/进入 unknown 时"
     },
     {
+      "to": "R4e",
+      "kind": "call",
+      "what": "委托管理单次运行槽位表、准入串行锁、同号重放、实时事件唤醒与关窗 7 秒排空",
+      "when": "受理 Start / Read / Cancel / Catalog 或关闭窗口时"
+    },
+    {
       "to": "B3",
       "kind": "data",
       "what": "校验配置里声明的 sha256 卡带指纹格式",

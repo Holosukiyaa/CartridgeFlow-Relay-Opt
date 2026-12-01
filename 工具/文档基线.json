@@ -119,6 +119,11 @@
     "code_sha256": "af74bf90eaeaa4a5b05708801d0e9fec62f8e862d389e8f5a3d0fff9a02dafb9",
     "docs_sha256": "051b76751b2bdc53cb1ca2c5adec13f9b23379803a4738f3ca827d7e6c9d47b5"
   },
+  "R4e": {
+    "name": "单次运行会话",
+    "code_sha256": "2cafa63c7676fb26c6a790de3657b5da2eb623461083b51409fe1fdc158cc457",
+    "docs_sha256": "42eaeee5ffff5f416ad217e2d8d6aad328f0e70ce9468faec1e3d2d97c7480d4"
+  },
   "R4b": {
     "name": "实例与独立记忆",
     "code_sha256": "7c7901a0806003b93c1b6f5d269923f1087e261de098b3c03cdd104440f21542",
@@ -141,8 +146,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "2df28c0a0e3e7698021ffb46debef3a7deb311ffa200a9ca0b6eda096ceaef26",
-    "docs_sha256": "b132767ad288bd5a20f8d38421440d13da51662c4d8a6d054cbca92fc8ea7666"
+    "code_sha256": "79f7a25aa3d77b430118cfb749870b43a6afe4b54e780d6e7f66ec9ea06cae92",
+    "docs_sha256": "ee59eac7ade10e8cccc6a1aed997e18989c157e9d7a94b62a4f7c5dd0c78ba2b"
   },
   "R0": {
     "name": "运行台",

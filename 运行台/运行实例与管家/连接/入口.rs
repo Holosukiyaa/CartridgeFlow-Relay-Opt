@@ -1,6 +1,6 @@
 //! R4 运行实例与管家 · 连接入口：组合卡带校验(C1)、本机绑定(R1)、单轮引擎(R2)、保险库(R3a)、
-//! 轻量策略层(R4a)、实例与独立记忆(R4b)、触发与恢复调度(R4c)、实例管家(R4d)与实时事件流(B5)，
-//! 提供单次运行 + 长期运行实例全生命周期（热更新、独立记忆、自动恢复、自然语言与异常管家）。
+//! 轻量策略层(R4a)、实例与独立记忆(R4b)、触发与恢复调度(R4c)、实例管家(R4d)、单次运行会话(R4e)与实时事件流(B5)，
+//! 提供单次运行委托 + 长期运行实例全生命周期（热更新、独立记忆、自动恢复、自然语言与异常管家）。
 
 #[path = "../代码/实际.rs"]
 mod actual;
@@ -17,8 +17,10 @@ use crate::{
     },
     records_vault::RecordStore,
     run_engine::RunManager,
-    safe_fs, strict_json,
-    telemetry::{RunEvent, TraceCollector},
+    safe_fs,
+    single_run_session::{SessionCardSpec, SessionPushEvent, SingleRunHub},
+    strict_json,
+    telemetry::TraceCollector,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -31,7 +33,7 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    sync::{Notify, broadcast, watch},
+    sync::{broadcast, watch},
     task::JoinHandle,
 };
 
@@ -40,8 +42,15 @@ pub use actual::{
     DesktopRole, api_error, project_run_report,
 };
 
-const CODE_PATH: &str = "运行台/运行实例与管家/代码/实际.rs";
 static INSTANCE_SEQ: AtomicU64 = AtomicU64::new(1);
+
+fn card_spec(card: &DesktopCard) -> SessionCardSpec {
+    SessionCardSpec {
+        id: card.id.clone(),
+        path: card.path.clone(),
+        digest: card.digest.clone(),
+    }
+}
 
 #[derive(Clone)]
 pub struct DesktopHost {
@@ -56,34 +65,12 @@ struct HostInner {
     instances: Arc<InstanceStore>,
     base_policy: BasePolicyBounds,
     manager: Option<RunManager>,
-    entries: Mutex<BTreeMap<String, Arc<RunEntry>>>,
-    admission: tokio::sync::Mutex<()>,
+    sessions: SingleRunHub,
     closed: AtomicBool,
     events_tx: broadcast::Sender<DesktopPushEvent>,
     catchup_queue: Mutex<VecDeque<(String, String)>>,
     scheduler_stop: watch::Sender<bool>,
     scheduler_task: Mutex<Option<JoinHandle<()>>>,
-}
-
-struct RunEntry {
-    card_id: String,
-    inputs: Option<Map<String, Value>>,
-    cancel: Option<watch::Sender<bool>>,
-    result: Mutex<Option<Value>>,
-    owner: Mutex<Option<JoinHandle<()>>>,
-    wakeup: Arc<Notify>,
-}
-
-async fn wait_cancelled(receiver: Option<watch::Receiver<bool>>) {
-    if let Some(mut rx) = receiver {
-        while !*rx.borrow_and_update() {
-            if rx.changed().await.is_err() {
-                return;
-            }
-        }
-    } else {
-        std::future::pending::<()>().await;
-    }
 }
 
 impl DesktopHost {
@@ -123,24 +110,8 @@ impl DesktopHost {
         let records = Arc::new(RecordStore::open(&config.runs_root)?);
         let instances = Arc::new(InstanceStore::open(&config.runs_root)?);
         let manager = bindings.map(|b| RunManager::new_persistent(cards.clone(), b, records.clone()));
-        let entries = records
-            .reports()
-            .into_iter()
-            .filter_map(|(id, report)| {
-                let card = config.cards.iter().find(|c| report["card_digest"] == c.digest)?;
-                Some((
-                    id,
-                    Arc::new(RunEntry {
-                        card_id: card.id.clone(),
-                        inputs: None,
-                        cancel: None,
-                        result: Mutex::new(None),
-                        owner: Mutex::new(None),
-                        wakeup: Arc::new(Notify::new()),
-                    }),
-                ))
-            })
-            .collect();
+        let card_specs: Vec<SessionCardSpec> = config.cards.iter().map(card_spec).collect();
+        let sessions = SingleRunHub::from_records(&records, &card_specs);
 
         let base_policy = BasePolicyBounds::default();
         let mut catchup_queue = VecDeque::new();
@@ -228,8 +199,7 @@ impl DesktopHost {
                 instances,
                 base_policy,
                 manager,
-                entries: Mutex::new(entries),
-                admission: tokio::sync::Mutex::new(()),
+                sessions,
                 closed: AtomicBool::new(false),
                 events_tx,
                 catchup_queue: Mutex::new(catchup_queue),
@@ -343,24 +313,6 @@ impl DesktopHost {
             .ok_or_else(|| api_error("operation.denied"))
     }
 
-    fn find_entry(&self, card: &DesktopCard, id: &str) -> Result<Arc<RunEntry>, ApiError> {
-        if !safe_fs::is_valid_request_id(id) {
-            return Err(api_error("input.invalid"));
-        }
-        let entry = self
-            .inner
-            .entries
-            .lock()
-            .unwrap()
-            .get(id)
-            .cloned()
-            .ok_or_else(|| api_error("run.unavailable"))?;
-        if entry.card_id != card.id {
-            return Err(api_error("operation.denied"));
-        }
-        Ok(entry)
-    }
-
     fn emit_instance_updated(&self, card_id: &str, instance_id: &str, status: &str) {
         let _ = self.inner.events_tx.send(DesktopPushEvent {
             kind: "instance_updated".into(),
@@ -424,8 +376,12 @@ impl DesktopHost {
                 card_id,
                 request_id,
             } => {
-                let entry = self.find_entry(self.find_card(&card_id)?, &request_id)?;
-                let accepted = entry.cancel.as_ref().is_some_and(|tx| tx.send(true).is_ok());
+                let card = self.find_card(&card_id)?;
+                let accepted = self
+                    .inner
+                    .sessions
+                    .cancel(&card.id, &request_id)
+                    .map_err(api_error)?;
                 Ok(json!({"accepted": accepted}))
             }
             actual::DesktopRequest::InstanceList {} => self.instance_list(),
@@ -1099,18 +1055,10 @@ impl DesktopHost {
             &format!("第 {} 轮结束（单号：{round_id}，状态：{status}，尝试 {attempts_used} 次）", inst.total_rounds),
         );
 
-        // 也把记录登记到单次记录视图表里，方便按 request_id 统一查看
-        self.inner.entries.lock().unwrap().insert(
-            round_id.clone(),
-            Arc::new(RunEntry {
-                card_id: card.id.clone(),
-                inputs: None,
-                cancel: None,
-                result: Mutex::new(Some(report)),
-                owner: Mutex::new(None),
-                wakeup: Arc::new(Notify::new()),
-            }),
-        );
+        // 也把记录登记到单次运行会话表（R4e）里，方便按 request_id 统一查看
+        self.inner
+            .sessions
+            .register_completed(round_id.clone(), card.id.clone(), report);
         self.emit_instance_updated(&card.id, &inst.id, &status);
 
         Ok(json!({
@@ -1138,14 +1086,7 @@ impl DesktopHost {
                 })
             })
             .collect();
-        let entries: Vec<_> = self
-            .inner
-            .entries
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(id, e)| (id.clone(), e.card_id.clone()))
-            .collect();
+        let entries = self.inner.sessions.list_entries();
         let mut runs = Vec::new();
         for (id, card_id) in entries {
             let status = self
@@ -1176,30 +1117,18 @@ impl DesktopHost {
     }
 
     async fn read(&self, card: &DesktopCard, id: &str) -> Result<Value, ApiError> {
-        self.find_entry(card, id)?;
-        let live = self.inner.manager.as_ref().and_then(|m| m.snapshot(id));
-        let (records, owned_id, snapshot) = (self.inner.records.clone(), id.to_owned(), live.clone());
-        let value = tokio::task::spawn_blocking(move || records.read(&owned_id, snapshot))
-            .await
-            .map_err(|_| api_error("record.integrity"))?;
-        if let Some(report) = value.pointer("/record/payload/result") {
-            if report["card_digest"] != card.digest || report["request_id"] != id {
-                return Err(api_error("record.integrity"));
-            }
-            return Ok(project_run_report(
-                card,
+        let spec = card_spec(card);
+        self.inner
+            .sessions
+            .read(
+                &spec,
                 id,
-                report,
-                value["integrity"].as_str().unwrap_or("interrupted"),
-            ));
-        }
-        if value["error"]["code"] == "record.not_found" {
-            if let Some(live) = live.filter(|_| !self.inner.records.reports().contains_key(id)) {
-                return Ok(project_run_report(card, id, &live, "pending"));
-            }
-            return Err(api_error("run.unavailable"));
-        }
-        Err(api_error("record.integrity"))
+                self.inner.manager.as_ref(),
+                &self.inner.records,
+                |report, integrity| project_run_report(card, id, report, integrity),
+            )
+            .await
+            .map_err(api_error)
     }
 
     async fn start(
@@ -1208,179 +1137,34 @@ impl DesktopHost {
         id: String,
         supplied: Map<String, Value>,
     ) -> Result<Value, ApiError> {
-        if !safe_fs::is_valid_request_id(&id) {
-            return Err(api_error("input.invalid"));
-        }
-        let manager = self
-            .inner
-            .manager
-            .as_ref()
-            .ok_or_else(|| api_error("run.denied"))?;
-        let (store, path) = (self.inner.cards.clone(), card.path.clone());
-        let snapshot = tokio::task::spawn_blocking(move || store.inspect(&path, true))
-            .await
-            .map_err(|_| api_error("run.unavailable"))?;
-        if snapshot["validation"]["digest"] != card.digest {
-            return Err(api_error("card.changed"));
-        }
-        let inputs = card
-            .materialize(supplied, &snapshot["card"], &card_rules::value_matches)
-            .map_err(|_| api_error("input.invalid"))?;
-
-        let _admission = self.inner.admission.lock().await;
-        if self.inner.closed.load(Ordering::Acquire) {
-            return Err(api_error("run.unavailable"));
-        }
-        let previous = self.inner.entries.lock().unwrap().get(&id).cloned();
-        if let Some(entry) = previous {
-            if entry.card_id != card.id || entry.inputs.as_ref().is_some_and(|old| old != &inputs) {
-                return Err(api_error("run.conflict"));
-            }
-            let result = manager
-                .call_pinned(
-                    id.clone(),
-                    card.path.clone(),
-                    inputs,
-                    card.digest.clone(),
-                    wait_cancelled(entry.cancel.as_ref().map(watch::Sender::subscribe)),
-                )
-                .await
-                .map_err(|_| api_error("run.unavailable"))?;
-            let report = result
-                .structured_content
-                .ok_or_else(|| api_error("run.unavailable"))?;
-            if report["status"] == "rejected" {
-                return Err(api_error(report["error"]["code"].as_str().unwrap_or("")));
-            }
-            return self.read(card, &id).await;
-        }
-
-        let (cancel, receiver) = watch::channel(false);
-        let wakeup = Arc::new(Notify::new());
-        let entry = Arc::new(RunEntry {
-            card_id: card.id.clone(),
-            inputs: Some(inputs.clone()),
-            cancel: Some(cancel),
-            result: Mutex::new(None),
-            owner: Mutex::new(None),
-            wakeup: wakeup.clone(),
-        });
-        self.inner
-            .entries
-            .lock()
-            .unwrap()
-            .insert(id.clone(), entry.clone());
-
-        let trace = TraceCollector::new(format!("desktop-{}", id));
-        trace.enter("R4", CODE_PATH, json!({"card_id": card.id, "request_id": id}));
-        let mut rx_bus = trace.subscribe();
+        let spec = card_spec(card);
         let events_tx = self.inner.events_tx.clone();
-        let forward_wakeup = wakeup.clone();
-        let forward_card_id = card.id.clone();
-        let forwarder = tokio::spawn(async move {
-            while let Ok(ev) = rx_bus.recv().await {
-                match ev {
-                    RunEvent::RoomExited { ref room_id, .. } if room_id == "R2a" => {
-                        forward_wakeup.notify_waiters();
-                    }
-                    RunEvent::StepStatusChanged {
-                        request_id,
-                        step_id,
-                        status,
-                    } => {
-                        let _ = events_tx.send(DesktopPushEvent {
-                            kind: "step".into(),
-                            card_id: forward_card_id.clone(),
-                            request_id,
-                            step_id: Some(step_id),
-                            status,
-                        });
-                        forward_wakeup.notify_waiters();
-                    }
-                    RunEvent::RunSettled { request_id, status } => {
-                        let _ = events_tx.send(DesktopPushEvent {
-                            kind: "settled".into(),
-                            card_id: forward_card_id.clone(),
-                            request_id,
-                            step_id: None,
-                            status,
-                        });
-                        forward_wakeup.notify_waiters();
-                    }
-                    _ => {}
-                }
-            }
-        });
-
-        let (inner, running, run_id, card_path, digest, mgr) = (
-            self.inner.clone(),
-            entry.clone(),
-            id.clone(),
-            card.path.clone(),
-            card.digest.clone(),
-            manager.clone(),
-        );
-        let owner = tokio::spawn(async move {
-            let report = mgr
-                .call_traced(
-                    run_id.clone(),
-                    card_path,
-                    inputs,
-                    Some(digest),
-                    wait_cancelled(Some(receiver)),
-                    Some(trace.clone()),
-                )
-                .await
-                .ok()
-                .and_then(|r| r.structured_content)
-                .unwrap_or_else(|| json!({"status": "rejected", "error": {"code": "run.unavailable"}}));
-            let final_status = report["status"].as_str().unwrap_or("unknown").to_owned();
-            trace.exit("R4", CODE_PATH, json!({"status": final_status}));
-            *running.result.lock().unwrap() = Some(report);
-            if !inner.records.reports().contains_key(&run_id) && mgr.snapshot(&run_id).is_none() {
-                inner.entries.lock().unwrap().remove(&run_id);
-            }
-            let _ = inner.events_tx.send(DesktopPushEvent {
-                kind: "settled".into(),
-                card_id: running.card_id.clone(),
-                request_id: run_id,
-                step_id: None,
-                status: final_status,
+        let emit_event: Arc<dyn Fn(SessionPushEvent) + Send + Sync> = Arc::new(move |ev| {
+            let _ = events_tx.send(DesktopPushEvent {
+                kind: ev.kind,
+                card_id: ev.card_id,
+                request_id: ev.request_id,
+                step_id: ev.step_id,
+                status: ev.status,
             });
-            running.wakeup.notify_waiters();
-            forwarder.abort();
         });
-        *entry.owner.lock().unwrap() = Some(owner);
-
-        loop {
-            let notified = wakeup.notified();
-            let result = { entry.result.lock().unwrap().clone() };
-            if let Some(report) = result {
-                if self.inner.records.reports().contains_key(&id) {
-                    return self.read(card, &id).await;
-                }
-                if report["status"] == "rejected" {
-                    return Err(api_error(report["error"]["code"].as_str().unwrap_or("")));
-                }
-                return Ok(project_run_report(card, &id, &report, "not_recorded"));
-            }
-            if let Some(live) = self.inner.manager.as_ref().and_then(|m| m.snapshot(&id)) {
-                return Ok(project_run_report(card, &id, &live, "pending"));
-            }
-            let owner_done = {
-                entry
-                    .owner
-                    .lock()
-                    .unwrap()
-                    .as_ref()
-                    .is_some_and(|h| h.is_finished())
-            };
-            if owner_done {
-                self.inner.entries.lock().unwrap().remove(&id);
-                return Err(api_error("run.unavailable"));
-            }
-            let _ = tokio::time::timeout(Duration::from_millis(50), notified).await;
-        }
+        let run_id = id.clone();
+        self.inner
+            .sessions
+            .start(
+                &spec,
+                id,
+                supplied,
+                &self.inner.cards,
+                self.inner.manager.as_ref(),
+                &self.inner.records,
+                &self.inner.closed,
+                |sup, contract| card.materialize(sup, contract, &card_rules::value_matches),
+                |report, integrity| project_run_report(card, &run_id, report, integrity),
+                emit_event,
+            )
+            .await
+            .map_err(api_error)
     }
 
     pub async fn shutdown(&self) -> bool {
@@ -1390,36 +1174,9 @@ impl DesktopHost {
         if let Some(handle) = sched {
             let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
         }
-        let entries: Vec<_> = self
-            .inner
-            .entries
-            .lock()
-            .unwrap()
-            .values()
-            .cloned()
-            .collect();
-        for entry in &entries {
-            if let Some(cancel) = &entry.cancel {
-                let _ = cancel.send(true);
-            }
-        }
-        if let Some(manager) = &self.inner.manager {
-            manager.notify_eof();
-        }
-        tokio::time::timeout(Duration::from_secs(7), async {
-            let mut clean = match &self.inner.manager {
-                Some(m) => m.shutdown().await,
-                None => true,
-            };
-            for entry in entries {
-                let owner = entry.owner.lock().unwrap().take();
-                if let Some(owner) = owner {
-                    clean &= owner.await.is_ok();
-                }
-            }
-            clean
-        })
-        .await
-        .unwrap_or(false)
+        self.inner
+            .sessions
+            .shutdown(self.inner.manager.as_ref())
+            .await
     }
 }

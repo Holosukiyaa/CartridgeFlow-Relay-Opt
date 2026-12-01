@@ -167,7 +167,7 @@ def get_staged_changes(root: Path) -> list[dict[str, str]]:
 
 
 def get_working_tree_status(root: Path) -> list[dict[str, str]]:
-    proc = run_git(root, ["status", "--porcelain=v1", "-z"], check=True)
+    proc = run_git(root, ["status", "--porcelain=v1", "-z", "-uall"], check=True)
     raw = proc.stdout
     if not raw:
         return []

@@ -56,6 +56,8 @@ pub mod instance_store;
 pub mod instance_scheduler;
 #[path = "../运行台/运行实例与管家/实例管家/连接/入口.rs"]
 pub mod instance_steward;
+#[path = "../运行台/运行实例与管家/单次运行会话/连接/入口.rs"]
+pub mod single_run_session;
 #[path = "../运行台/运行实例与管家/连接/入口.rs"]
 pub mod desktop_host;
 #[path = "../运行台/客户运行台/连接/入口.rs"]
