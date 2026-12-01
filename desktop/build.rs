@@ -56,27 +56,35 @@ fn sync_room_ui_assets() {
             ui_dir.join("common.css"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author.html"),
+            repo_root.join("studio/author_desk/author_ui/code/author.html"),
             ui_dir.join("author.html"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author.css"),
+            repo_root.join("studio/author_desk/author_ui/code/author.css"),
             ui_dir.join("author.css"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author_api.js"),
-            ui_dir.join("author_api.js"),
+            repo_root.join("studio/author_desk/author_ui/canvas/code/impl.js"),
+            ui_dir.join("author_canvas_impl.js"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author_canvas.js"),
+            repo_root.join("studio/author_desk/author_ui/canvas/ports/entry.js"),
             ui_dir.join("author_canvas.js"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author_inspector.js"),
+            repo_root.join("studio/author_desk/author_ui/inspector/code/impl.js"),
+            ui_dir.join("author_inspector_impl.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/inspector/ports/entry.js"),
             ui_dir.join("author_inspector.js"),
         ),
         (
-            repo_root.join("studio/author_desk/code/ui/author.js"),
+            repo_root.join("studio/author_desk/author_ui/code/impl.js"),
+            ui_dir.join("author_shell_impl.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/ports/entry.js"),
             ui_dir.join("author.js"),
         ),
     ];

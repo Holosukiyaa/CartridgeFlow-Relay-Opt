@@ -1,6 +1,71 @@
-/* C3 作者设计台 · Gray2/Gray3 风格自由画布引擎（平移、缩放、节点微调拖拽、SVG 贝塞尔依赖连线） */
+/* C3b1 蓝图自由画布 · 纯内部实现（DAG 自动排布、跨步拱形贝塞尔连线、平移/缩放/节点微调）
+ * 严格遵守 FBP 边界：不引用任何其他房间，既可在浏览器中运行，也可在 Node 中直接单测布局算法。 */
 (function (global) {
   'use strict';
+
+  const NODE_WIDTH = 236;
+  const NODE_PORT_Y = 56;
+  const COL_STEP_X = 316;
+  const ROW_STEP_Y = 196;
+
+  function computeAutoLayout(card, plan) {
+    const steps = new Map((card?.steps || []).map((s) => [s.id, s]));
+    const ordered = Array.isArray(plan) && plan.length
+      ? plan.filter((id) => steps.has(id))
+      : [...steps.keys()];
+    const edgeMap = new Map();
+
+    for (const step of card?.steps || []) {
+      for (const [argName, src] of Object.entries(step.args || {})) {
+        if (!src || !Object.hasOwn(src, 'step') || !steps.has(src.step)) continue;
+        const key = `${src.step}->${step.id}`;
+        if (!edgeMap.has(key)) edgeMap.set(key, { from: src.step, to: step.id, args: [] });
+        edgeMap.get(key).args.push(argName);
+      }
+    }
+
+    const edges = [...edgeMap.values()];
+    const colOf = new Map();
+    const rowCount = new Map();
+    const positions = new Map();
+
+    for (const id of ordered) {
+      const incoming = edges.filter((e) => e.to === id && colOf.has(e.from));
+      const col = incoming.length ? Math.max(...incoming.map((e) => colOf.get(e.from) + 1)) : 0;
+      const row = rowCount.get(col) || 0;
+      colOf.set(id, col);
+      rowCount.set(col, row + 1);
+      positions.set(id, { x: 40 + col * COL_STEP_X, y: 40 + row * ROW_STEP_Y });
+    }
+
+    return { ordered, edges, positions };
+  }
+
+  function computeEdgeGeometry(fromPos, toPos, skipIndex) {
+    const sx = fromPos.x + NODE_WIDTH;
+    const sy = fromPos.y + NODE_PORT_Y;
+    const tx = toPos.x;
+    const ty = toPos.y + NODE_PORT_Y;
+    const isSkipSameRow = (tx - fromPos.x) > 380 && Math.abs(ty - sy) < 60;
+
+    if (isSkipSameRow) {
+      const arcY = Math.min(fromPos.y, toPos.y) - 34 - (skipIndex % 3) * 26;
+      return {
+        isSkip: true,
+        d: `M ${sx} ${sy} C ${sx + 48} ${arcY}, ${tx - 48} ${arcY}, ${tx - 3} ${ty}`,
+        mx: (sx + tx) / 2,
+        my: arcY + 14
+      };
+    }
+
+    const dx = Math.max(56, Math.abs(tx - sx) * 0.45);
+    return {
+      isSkip: false,
+      d: `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx - dx} ${ty}, ${tx - 3} ${ty}`,
+      mx: (sx + tx) / 2,
+      my: (sy + ty) / 2
+    };
+  }
 
   function el(tag, text, cls) {
     const node = document.createElement(tag);
@@ -16,10 +81,29 @@
     return node;
   }
 
+  function describeInputs(step) {
+    const entries = Object.entries(step.args || {});
+    if (!entries.length) return '无显式入参';
+    return entries.map(([k, v]) => {
+      if (v && Object.hasOwn(v, 'input')) return `${k}←表单.${v.input}`;
+      if (v && Object.hasOwn(v, 'step')) return `${k}←步骤.${v.step}`;
+      return k;
+    }).join('、');
+  }
+
+  function describeOutputs(card, stepId, edges) {
+    const outs = Object.entries(card.outputs || {})
+      .filter(([, spec]) => spec?.from?.step === stepId)
+      .map(([k]) => k);
+    if (outs.length) return `输出：${outs.join('、')}`;
+    const down = edges.filter((e) => e.from === stepId).map((e) => e.to);
+    return down.length ? `流向：${down.join('、')}` : '中间步骤';
+  }
+
   function createCanvas({ viewport, world, zoomLabel, onSelectStep }) {
     let scale = 1;
     let tx = 48;
-    let ty = 112;
+    let ty = 104;
     let currentCard = null;
     let currentPlan = [];
     let currentSelectedId = null;
@@ -32,50 +116,6 @@
       if (zoomLabel) zoomLabel.textContent = `${Math.round(scale * 100)}%`;
     }
 
-    function computeAutoLayout(card, plan) {
-      const steps = new Map((card.steps || []).map((s) => [s.id, s]));
-      const ordered = Array.isArray(plan) && plan.length ? plan.filter((id) => steps.has(id)) : [...steps.keys()];
-      const edgeMap = new Map();
-      for (const step of card.steps || []) {
-        for (const [argName, src] of Object.entries(step.args || {})) {
-          if (!src || !Object.hasOwn(src, 'step') || !steps.has(src.step)) continue;
-          const key = `${src.step}->${step.id}`;
-          if (!edgeMap.has(key)) edgeMap.set(key, { from: src.step, to: step.id, args: [] });
-          edgeMap.get(key).args.push(argName);
-        }
-      }
-      const nextEdges = [...edgeMap.values()];
-      const colOf = new Map();
-      const rowCount = new Map();
-      const nextPos = new Map();
-      for (const id of ordered) {
-        const incoming = nextEdges.filter((e) => e.to === id && colOf.has(e.from));
-        const col = incoming.length ? Math.max(...incoming.map((e) => colOf.get(e.from) + 1)) : 0;
-        const row = rowCount.get(col) || 0;
-        colOf.set(id, col);
-        rowCount.set(col, row + 1);
-        nextPos.set(id, { x: 40 + col * 316, y: 36 + row * 196 });
-      }
-      return { ordered, edges: nextEdges, positions: nextPos };
-    }
-
-    function describeInputs(step) {
-      const entries = Object.entries(step.args || {});
-      if (!entries.length) return '无显式入参';
-      return entries.map(([k, v]) => {
-        if (v && Object.hasOwn(v, 'input')) return `${k}←表单.${v.input}`;
-        if (v && Object.hasOwn(v, 'step')) return `${k}←步骤.${v.step}`;
-        return k;
-      }).join('、');
-    }
-
-    function describeOutputs(card, stepId) {
-      const outs = Object.entries(card.outputs || {}).filter(([, spec]) => spec?.from?.step === stepId).map(([k]) => k);
-      if (outs.length) return `输出：${outs.join('、')}`;
-      const down = edges.filter((e) => e.from === stepId).map((e) => e.to);
-      return down.length ? `流向：${down.join('、')}` : '中间步骤';
-    }
-
     function drawEdgesOnly() {
       const oldSvg = world.querySelector('.graph-svg');
       if (oldSvg) oldSvg.remove();
@@ -83,9 +123,15 @@
       const maxY = Math.max(460, ...[...positions.values()].map((p) => p.y + 240));
       const svg = svgEl('svg', { class: 'graph-svg', width: maxX, height: maxY, 'aria-label': '步骤依赖连线' });
       const defs = svgEl('defs', {}, svg);
-      const m1 = svgEl('marker', { id: 'cf-arrow', viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto' }, defs);
+
+      const m1 = svgEl('marker', {
+        id: 'cf-arrow', viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto'
+      }, defs);
       svgEl('path', { d: 'M 0 1 L 9 5 L 0 9 z', class: 'graph-arrow' }, m1);
-      const m2 = svgEl('marker', { id: 'cf-arrow-active', viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto' }, defs);
+
+      const m2 = svgEl('marker', {
+        id: 'cf-arrow-active', viewBox: '0 0 10 10', refX: 8.5, refY: 5, markerWidth: 6.5, markerHeight: 6.5, orient: 'auto'
+      }, defs);
       svgEl('path', { d: 'M 0 1 L 9 5 L 0 9 z', class: 'graph-arrow-active' }, m2);
 
       let skipIndex = 0;
@@ -93,29 +139,13 @@
         const from = positions.get(edge.from);
         const to = positions.get(edge.to);
         if (!from || !to) continue;
-        const sx = from.x + 236;
-        const sy = from.y + 56;
-        const tx2 = to.x;
-        const ty2 = to.y + 56;
-        const isSkipSameRow = (tx2 - from.x) > 380 && Math.abs(ty2 - sy) < 60;
+        const geom = computeEdgeGeometry(from, to, skipIndex);
+        if (geom.isSkip) skipIndex += 1;
         const active = currentSelectedId && (edge.from === currentSelectedId || edge.to === currentSelectedId);
 
-        let d, mx, my;
-        if (isSkipSameRow) {
-          const arcY = Math.min(from.y, to.y) - 34 - (skipIndex++ % 3) * 26;
-          d = `M ${sx} ${sy} C ${sx + 48} ${arcY}, ${tx2 - 48} ${arcY}, ${tx2 - 3} ${ty2}`;
-          mx = (sx + tx2) / 2;
-          my = arcY + 14;
-        } else {
-          const dx = Math.max(56, Math.abs(tx2 - sx) * 0.45);
-          d = `M ${sx} ${sy} C ${sx + dx} ${sy}, ${tx2 - dx} ${ty2}, ${tx2 - 3} ${ty2}`;
-          mx = (sx + tx2) / 2;
-          my = (sy + ty2) / 2;
-        }
         const path = svgEl('path', {
-          d,
+          d: geom.d,
           class: `graph-edge${active ? ' is-active' : ''}`,
-          'data-testid': 'graph-edge',
           'marker-end': active ? 'url(#cf-arrow-active)' : 'url(#cf-arrow)'
         }, svg);
         svgEl('title', {}, path).textContent = `${edge.from} → ${edge.to}（参数：${edge.args.join(', ')}）`;
@@ -124,12 +154,11 @@
           select(edge.to);
         });
 
-        // 在中点/弧顶放轻量参数标签
         const lbl = edge.args.slice(0, 2).join(', ');
         if (lbl) {
           const pw = Math.max(42, lbl.length * 6.8 + 14);
-          svgEl('rect', { x: mx - pw / 2, y: my - 10, width: pw, height: 19, rx: 9.5, class: 'edge-pill-bg' }, svg);
-          svgEl('text', { x: mx, y: my + 3.5, 'text-anchor': 'middle', class: 'edge-pill-text' }, svg).textContent = lbl;
+          svgEl('rect', { x: geom.mx - pw / 2, y: geom.my - 10, width: pw, height: 19, rx: 9.5, class: 'edge-pill-bg' }, svg);
+          svgEl('text', { x: geom.mx, y: geom.my + 3.5, 'text-anchor': 'middle', class: 'edge-pill-text' }, svg).textContent = lbl;
         }
       }
       world.prepend(svg);
@@ -157,12 +186,12 @@
       const ys = [...positions.values()].map((p) => p.y);
       const minX = Math.min(...xs);
       const minY = Math.min(...ys);
-      const maxX = Math.max(...xs) + 236;
+      const maxX = Math.max(...xs) + NODE_WIDTH;
       const maxY = Math.max(...ys) + 174;
       const contentW = Math.max(260, maxX - minX);
       const contentH = Math.max(180, maxY - minY);
       const padX = 72;
-      const padTop = 108;
+      const padTop = 98;
       const padBottom = 86;
       const availW = Math.max(200, rect.width - padX * 2);
       const availH = Math.max(160, rect.height - padTop - padBottom);
@@ -172,7 +201,22 @@
       applyTransform();
     }
 
+    function clear(emptyTitle, emptyDesc) {
+      currentCard = null;
+      currentPlan = [];
+      currentSelectedId = null;
+      positions = new Map();
+      edges = [];
+      world.replaceChildren();
+      world.classList.add('is-empty');
+      world.style.transform = '';
+      const box = el('div', '', 'canvas-empty');
+      box.append(el('strong', emptyTitle || '未加载卡带'), el('p', emptyDesc || ''));
+      world.append(box);
+    }
+
     function render(card, plan, opts = {}) {
+      world.classList.remove('is-empty');
       const keepPositions = opts.keepPositions === true;
       isDraftMode = opts.draftMode === true;
       currentCard = card;
@@ -200,7 +244,6 @@
         const toolDef = card.tools?.[step.tool] || { role: '未声明角色', name: step.tool };
 
         const cardEl = el('article', '', `work-card${isDraftMode ? ' is-draft' : ''}`);
-        cardEl.dataset.testid = 'graph-node';
         cardEl.dataset.nodeId = step.id;
         cardEl.setAttribute('role', 'button');
         cardEl.setAttribute('tabindex', '0');
@@ -217,7 +260,7 @@
         const details = el('div', '', 'canvas-real-details');
         details.append(
           el('span', `读：${describeInputs(step)}`),
-          el('span', describeOutputs(card, step.id))
+          el('span', describeOutputs(card, step.id, edges))
         );
         const statusBadge = el(
           'span',
@@ -234,7 +277,6 @@
 
         cardEl.append(main, strip, el('span', '', 'port port-in'), el('span', '', 'port port-out'));
 
-        // 支持轻拖微调节点位置，点击选中
         let dragStart = null;
         let moved = false;
         cardEl.addEventListener('pointerdown', (ev) => {
@@ -279,10 +321,9 @@
       return { ordered: currentPlan, edgesCount: edges.length };
     }
 
-    // 画布空白平移 + 滚轮缩放
     let panStart = null;
     viewport.addEventListener('pointerdown', (ev) => {
-      if (ev.button !== 0) return;
+      if (ev.button !== 0 || !currentCard) return;
       if (ev.target.closest('.work-card')) return;
       panStart = { x: ev.clientX, y: ev.clientY, ox: tx, oy: ty };
       viewport.classList.add('is-panning');
@@ -301,6 +342,7 @@
       try { viewport.releasePointerCapture(ev.pointerId); } catch {}
     });
     viewport.addEventListener('wheel', (ev) => {
+      if (!currentCard) return;
       ev.preventDefault();
       const factor = ev.deltaY < 0 ? 1.1 : 0.9;
       const next = Math.min(1.75, Math.max(0.45, +(scale * factor).toFixed(3)));
@@ -315,9 +357,11 @@
 
     return {
       render,
+      clear,
       select,
       fitView,
       zoomBy(delta) {
+        if (!currentCard) return;
         scale = Math.min(1.75, Math.max(0.45, +(scale + delta).toFixed(2)));
         applyTransform();
       },
@@ -325,6 +369,7 @@
     };
   }
 
-  global.CFAuthor = global.CFAuthor || {};
-  global.CFAuthor.createCanvas = createCanvas;
-})(window);
+  const exportsObj = { computeAutoLayout, computeEdgeGeometry, createCanvas };
+  if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;
+  global.CFAuthorCanvasImpl = exportsObj;
+})(typeof window !== 'undefined' ? window : globalThis);

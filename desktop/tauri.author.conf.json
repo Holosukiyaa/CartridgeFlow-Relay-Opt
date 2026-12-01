@@ -7,6 +7,12 @@
       "ui/runtime.js",
       "ui/common.css",
       "ui/author.html",
+      "ui/author.css",
+      "ui/author_canvas_impl.js",
+      "ui/author_canvas.js",
+      "ui/author_inspector_impl.js",
+      "ui/author_inspector.js",
+      "ui/author_shell_impl.js",
       "ui/author.js"
     ]
   },

@@ -34,10 +34,25 @@
     "code_sha256": "e909bd1ae475bed57e8668da58844d2a79ad8748e82bd9cdc0f894023d814335",
     "docs_sha256": "0abb42c67970e7f2f3b89eb3a8f5f1a1195541cc6f9a922378fae01955314441"
   },
+  "C3b1": {
+    "name": "蓝图自由画布",
+    "code_sha256": "b82d23f79bfc14ac074affdafc376c1bbc3ca7b460fa2769634b82f2c5f5bee7",
+    "docs_sha256": "96fbeddf4d8426b4b6cac165d8cd8f7a00c6fe76c238745bd6fdbaed75384d5c"
+  },
+  "C3b2": {
+    "name": "节点与边界检查器",
+    "code_sha256": "63def10e2a334e24f170e27931bbae00e964d3b62c8896da13da5913b35e0927",
+    "docs_sha256": "b5c7d82d2dea1142da80ff7da59a4250732e9feb8820338e0201d6212e195dd5"
+  },
+  "C3b": {
+    "name": "设计台前端总装",
+    "code_sha256": "6ca9b9d025ec814309753760052e3facfb1e1b8e4c85ed037b85b606481f6f24",
+    "docs_sha256": "e8fae5195e25f4d42addb43935954f985bdb41f731e5a98ff24d4a32b6aeedcf"
+  },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "52ef1a2cbf742501479e5df42dff99dd6014122ddb77ef264a8cba849ef0a681",
-    "docs_sha256": "ea13a539062e7701d9bd07d223cc3093621f19c373ac009739f4312aca4a3176"
+    "code_sha256": "0207498639fcdcde5c685e0b53486e3540719c7b0a0976741c940d723cc9bc1b",
+    "docs_sha256": "7a058b890feb2e22aa30353368614800b55e5102a604db81b9074bdae85133dd"
   },
   "C1": {
     "name": "卡带规则校验",

@@ -1,4 +1,5 @@
-/* C3 作者设计台 · 右侧停靠检查器渲染（节点拆解 / 草稿步骤直编 / 公开边界 / C1+C2a 校验导出） */
+/* C3b2 节点与边界检查器 · 纯内部实现（只读节点拆解、草稿步骤直编、公开参数边界、C1/C2a 结果卡片）
+ * 严格遵守 FBP 边界：不引用任何其他房间，不发起 IPC 请求，所有写回均通过回调交由 C3b 总装处理。 */
 (function (global) {
   'use strict';
 
@@ -36,11 +37,11 @@
 
     const sec2 = el('div', '', 'detail-section');
     sec2.append(el('h3', '输入参数来源'));
-    const dl2 = el('dl', '', 'key-values');
     const entries = Object.entries(step.args || {});
     if (!entries.length) {
       sec2.append(el('p', '该步骤无需入参。', 'muted'));
     } else {
+      const dl2 = el('dl', '', 'key-values');
       for (const [argName, ref] of entries) {
         const [kind, target] = describeRef(ref);
         const row = el('div');
@@ -55,17 +56,25 @@
     const sec3 = el('div', '', 'detail-section');
     sec3.append(el('h3', '流向下游与最终输出'));
     const relatedOutputs = Object.entries(card.outputs || {}).filter(([, spec]) => spec?.from?.step === step.id);
-    const downstream = (card.steps || []).filter((s) => Object.values(s.args || {}).some((v) => v?.step === step.id)).map((s) => s.id);
+    const downstream = (card.steps || [])
+      .filter((s) => Object.values(s.args || {}).some((v) => v?.step === step.id))
+      .map((s) => s.id);
     const dl3 = el('dl', '', 'key-values');
     const rOut = el('div');
-    rOut.append(el('dt', '卡带输出'), el('dd', relatedOutputs.length ? relatedOutputs.map(([k, s]) => `outputs.${k} (${s.type || 'any'})`).join('、') : '非终态输出'));
+    rOut.append(
+      el('dt', '卡带输出'),
+      el('dd', relatedOutputs.length ? relatedOutputs.map(([k, s]) => `outputs.${k} (${s.type || 'any'})`).join('、') : '非终态输出')
+    );
     const rDown = el('div');
     rDown.append(el('dt', '下游步骤'), el('dd', downstream.length ? downstream.join('、') : '无后续依赖步骤'));
     dl3.append(rOut, rDown);
     sec3.append(dl3);
 
     const raw = el('details', '', 'raw-json');
-    raw.append(el('summary', '查看原始 JSON 声明'), el('pre', JSON.stringify({ id: step.id, tool: toolDef, args: step.args }, null, 2)));
+    raw.append(
+      el('summary', '查看原始 JSON 声明'),
+      el('pre', JSON.stringify({ id: step.id, tool: toolDef, args: step.args }, null, 2))
+    );
 
     container.append(sec1, sec2, sec3, raw);
   }
@@ -124,7 +133,6 @@
     secEdit.append(fId, fTool, fDep, delBtn);
     container.append(secEdit);
 
-    // 下方继续附上只读参数明细，方便核对
     const readBox = el('div');
     renderNodeInspect(readBox, draftState.card, step);
     container.append(readBox);
@@ -140,11 +148,11 @@
       const card = el('div', '', 'draft-input-card');
       const head = el('div', '', 'draft-input-head');
       head.append(el('strong', inp.key));
+
       const chkWrap = el('label', '', 'draft-check');
       const chk = document.createElement('input');
       chk.type = 'checkbox';
       chk.checked = !!inp.public;
-      chk.dataset.testid = `draft-pub-${inp.key}`;
       const tag = el('span', inp.public ? '公开给运行台' : '作者锁定固定值', 'draft-pub-tag');
       tag.dataset.pubState = inp.public ? 'public' : 'fixed';
       chk.addEventListener('change', () => {
@@ -179,14 +187,10 @@
     const steps = draftState?.card?.steps || [];
     steps.forEach((step, idx) => {
       const card = el('div', '', 'draft-step-card');
-      card.dataset.testid = `draft-step-${idx}`;
       const head = el('div', '', 'draft-step-head');
-      const left = el('div');
-      left.style.display = 'flex';
-      left.style.alignItems = 'center';
-      left.style.gap = '6px';
+      const left = el('div', '', 'draft-step-title');
       left.append(el('span', String(idx + 1).padStart(2, '0'), 'directory-number'), el('strong', step.id));
-      const jumpBtn = el('button', '在画布中编辑', 'button');
+      const jumpBtn = el('button', '在画布定位', 'button');
       jumpBtn.type = 'button';
       jumpBtn.addEventListener('click', () => callbacks.onFocusStep(step.id));
       head.append(left, jumpBtn);
@@ -196,11 +200,54 @@
     });
   }
 
-  global.CFAuthor = global.CFAuthor || {};
-  global.CFAuthor.inspector = {
+  function renderValidationResult(box, res) {
+    box.classList.remove('hidden');
+    box.classList.toggle('is-ok', res.valid === true);
+    box.classList.toggle('is-err', res.valid !== true);
+    box.replaceChildren();
+    if (res.valid === true) {
+      box.append(
+        el('strong', '✓ C1 规则与公开视图校验通过'),
+        el('div', `拓扑顺序：${(res.plan || []).join(' → ')}`),
+        el('div', `卡带指纹：${(res.digest || '').slice(0, 29)}…`, 'mono-break')
+      );
+    } else {
+      box.append(
+        el('strong', `✗ 校验拦截（${res.error?.code || 'draft.invalid'}）`),
+        el('div', res.error?.message || '草稿未通过规则检查')
+      );
+    }
+  }
+
+  function renderExportResult(box, ok, dataOrErr) {
+    box.classList.remove('hidden', 'is-ok', 'is-err');
+    box.classList.add(ok ? 'is-ok' : 'is-err');
+    if (ok) {
+      box.replaceChildren(
+        el('strong', '✓ 已导出便携目录卡带包（C2a 整包复验通过）'),
+        el('div', `目录名：${dataOrErr.folder_name}`),
+        el('div', `整包摘要：${dataOrErr.package_digest}`, 'mono-break'),
+        el('div', `输出路径：${dataOrErr.export_dir}`, 'mono-break'),
+        el('div', `包含文件（${(dataOrErr.files || []).length} 个）：${(dataOrErr.files || []).join('、')}`)
+      );
+    } else {
+      box.replaceChildren(
+        el('strong', `✗ 导出失败（${dataOrErr?.code || 'input.invalid'}）`),
+        el('div', dataOrErr?.message || '请先修正草稿校验错误再导出。')
+      );
+    }
+  }
+
+  const exportsObj = {
+    describeRef,
     renderNodeInspect,
     renderNodeDraftEditor,
     renderDraftInputs,
-    renderDraftStepsList
+    renderDraftStepsList,
+    renderValidationResult,
+    renderExportResult
   };
-})(window);
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;
+  global.CFAuthorInspectorImpl = exportsObj;
+})(typeof window !== 'undefined' ? window : globalThis);

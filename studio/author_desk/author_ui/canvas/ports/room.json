@@ -1,0 +1,20 @@
+{
+  "id": "C3b1",
+  "name": "蓝图自由画布",
+  "status": "已填示例",
+  "summary": "承袭 Gray2/Gray3 风格的卡带 DAG 自由画布引擎：按拓扑列自动排布 work-card 节点，绘制带跨步拱形避让的贝塞尔依赖连线，支持平移、滚轮缩放、节点微调拖拽与连线点击跳转。",
+  "inputs": [
+    "relay.card/1 卡带结构（steps / tools / outputs）与拓扑执行序 plan",
+    "画布容器 DOM（viewport / world / zoomLabel）与选中回调 onSelectStep"
+  ],
+  "outputs": [
+    "交互式 work-card 节点层与 SVG 依赖连线层",
+    "选中步骤事件、布局统计（ordered / edgesCount）与 fitView/zoomBy 控制句柄"
+  ],
+  "connections": [],
+  "division": {
+    "为什么要单独拆一间": "画布自带一套完整的坐标变换与指针拖拽状态机（平移、缩放、节点位置覆盖、跨步拱形贝塞尔几何），与表单检查器或 IPC 编排流完全独立。",
+    "这间房负责什么": "纯视图级拓扑排布、连线避让计算、节点卡片绘制与鼠标/键盘选点交互，不持有卡带草稿业务状态，也不发起任何 IPC 请求。",
+    "相邻房间负责什么": "C3b 设计台前端总装负责 Tauri IPC 与草稿状态驱动；C3b2 节点与边界检查器负责右侧详情与表单编辑。"
+  }
+}

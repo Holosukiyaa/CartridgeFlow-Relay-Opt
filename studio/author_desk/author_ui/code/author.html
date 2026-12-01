@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CartridgeFlow · 设计台</title>
   <link rel="stylesheet" href="author.css">
-  <script defer src="author_api.js"></script>
+  <script defer src="author_canvas_impl.js"></script>
   <script defer src="author_canvas.js"></script>
+  <script defer src="author_inspector_impl.js"></script>
   <script defer src="author_inspector.js"></script>
+  <script defer src="author_shell_impl.js"></script>
   <script defer src="author.js"></script>
 </head>
 <body>
   <div class="app-shell">
-    <!-- 左侧导航栏（Gray2/Gray3 暖灰边栏 #f5f5f3） -->
+    <!-- 左侧导航栏（Gray2 / Gray3 暖灰边栏 #f5f5f3） -->
     <aside class="sidebar" aria-label="卡带与流程导航">
       <div class="brand">
         <span class="brand-icon" aria-hidden="true">
@@ -30,8 +32,8 @@
       </div>
 
       <nav class="workspace-switch" role="tablist" aria-label="设计台模式">
-        <button id="tab-inspect" type="button" role="tab" aria-selected="true" class="active" data-testid="tab-inspect">蓝图巡检</button>
-        <button id="tab-studio" type="button" role="tab" aria-selected="false" data-testid="tab-studio">编排打包</button>
+        <button id="tab-inspect" type="button" role="tab" aria-selected="true" class="active">蓝图巡检</button>
+        <button id="tab-studio" type="button" role="tab" aria-selected="false">编排打包</button>
       </nav>
 
       <div class="sidebar-label">
@@ -46,8 +48,8 @@
         </svg>
         <div class="project-tile-body">
           <label for="card-select" class="sr-only">选择卡带</label>
-          <select id="card-select" data-testid="card-select" class="card-select" disabled></select>
-          <small id="card-digest-short">正在读取卡带目录…</small>
+          <select id="card-select" class="card-select" disabled></select>
+          <small id="card-digest-short">正在连接作者宿主…</small>
         </div>
       </div>
 
@@ -70,7 +72,7 @@
       </div>
 
       <div class="sidebar-assets">
-        <div class="sidebar-label"><span>设计台动作</span></div>
+        <div class="sidebar-label"><span>工作区抽屉</span></div>
         <button id="asset-boundary-btn" type="button">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -83,13 +85,7 @@
             <polyline points="7 10 12 15 17 10"/>
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
-          <span>校验与导出卡带包</span>
-        </button>
-        <button id="open-runtime" data-testid="open-runtime" type="button" disabled>
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="6 4 20 12 6 20 6 4"/>
-          </svg>
-          <span>去运行台试跑 ↗</span>
+          <span>校验与导出面板</span>
         </button>
       </div>
 
@@ -108,30 +104,24 @@
         <div id="card-chips" class="meta-chips"></div>
       </div>
       <div class="topbar-actions">
-        <button id="draft-add-step" data-testid="draft-add-step" type="button" class="button hidden">+ 添加下游步骤</button>
+        <button id="draft-add-step" type="button" class="button hidden">+ 添加下游步骤</button>
         <button id="draft-reset-btn" type="button" class="button hidden">重置草稿</button>
-        <button id="draft-validate-btn" data-testid="draft-validate-btn" type="button" class="button hidden">1. 校验草稿</button>
-        <button id="draft-export-btn" data-testid="draft-export-btn" type="button" class="button primary hidden">2. 一键导出卡带包</button>
-        <button id="top-enter-studio" type="button" class="button primary">进入编排打包</button>
+        <button id="draft-validate-btn" type="button" class="button hidden">1. 校验草稿</button>
+        <button id="draft-export-btn" type="button" class="button primary hidden">2. 一键导出卡带包</button>
       </div>
     </header>
 
-    <!-- 中央暖纸画布（Gray2/Gray3 风格点阵自由画布 + work-card 节点） -->
+    <!-- 中央暖纸画布（C3b1 蓝图自由画布） -->
     <main class="center-stage" aria-label="卡带拓扑画布">
       <div class="canvas-surface" id="canvas-surface">
         <div class="canvas-heading">
           <div class="canvas-topline">
             <div class="canvas-path">
-              <button type="button" id="crumb-root" class="current">主流程</button>
+              <button type="button" id="crumb-root" class="current" title="复位居中视图">主流程</button>
               <span class="crumb-sep">›</span>
               <span id="crumb-card" class="crumb-card">加载中…</span>
             </div>
-            <div class="view-switch">
-              <button type="button" id="switch-inspect" class="active">蓝图视图</button>
-              <button type="button" id="switch-studio">编辑草稿</button>
-            </div>
           </div>
-          <div id="graph-summary" class="layer-caption">拖拽空白平移画布，滚轮缩放，点击任意节点在右侧查看与编辑。</div>
         </div>
 
         <div class="canvas-legend" aria-hidden="true">
@@ -152,16 +142,16 @@
           <button id="zoom-fit" type="button" class="icon-button" title="适应画布">⊡</button>
         </div>
 
-        <div class="canvas-hint">拖拽节点可微调位置 · 滚轮缩放 · 点击连线可跳转目标步骤</div>
+        <div class="canvas-hint">拖拽空白平移 · 滚轮缩放 · 拖拽卡片微调位置 · 点击连线跳转下游</div>
 
         <div class="canvas-status">
-          <span id="status-plan">拓扑顺序：加载中…</span>
+          <span id="status-plan">拓扑顺序：等待宿主响应…</span>
           <span id="status-guard">C3 作者角色边界 · 仅作者端可审阅内部结构与导出</span>
         </div>
       </div>
     </main>
 
-    <!-- 右侧停靠式属性检查器（348px：节点详情与编辑 / 公开边界 / 校验与导出） -->
+    <!-- 右侧停靠式属性检查器（C3b2 节点与边界检查器） -->
     <aside class="inspector-dock" aria-label="节点检查与卡带编排">
       <div class="inspector-header">
         <div>
@@ -178,59 +168,52 @@
       </div>
 
       <div class="inspector-scroll">
-        <!-- 页签 1：节点详情 / 草稿步骤编辑 -->
         <section id="panel-node" class="inspector-panel">
-          <div id="node-detail" data-testid="node-detail" class="muted">点击左侧目录或画布中的步骤节点查看详情。</div>
+          <div id="node-detail" class="muted">点击左侧目录或画布中的步骤节点查看详情。</div>
         </section>
 
-        <!-- 页签 2：基础信息、实例管家关注点与公开/固定输入边界 -->
         <section id="panel-boundary" class="inspector-panel hidden">
           <div class="detail-section">
             <h3>卡带基础信息与实例管家说明</h3>
             <label class="field">
               <span>卡带显示标题</span>
-              <input id="draft-title" data-testid="draft-title" type="text" maxlength="120" placeholder="例如：印刷报价增强版">
+              <input id="draft-title" type="text" maxlength="120" placeholder="例如：印刷报价增强版">
             </label>
             <label class="field">
               <span>导出目录名（英文 / 数字 / 短横线）</span>
-              <input id="draft-export-name" data-testid="draft-export-name" type="text" maxlength="48" placeholder="print-quote-v2">
+              <input id="draft-export-name" type="text" maxlength="48" placeholder="print-quote-v2">
             </label>
             <label class="field">
               <span>实例管家业务关注点（可选，不扩大权限）</span>
-              <textarea id="draft-steward-note" data-testid="draft-steward-note" rows="3" placeholder="例如：重点关注报价超时与份数超限提示"></textarea>
+              <textarea id="draft-steward-note" rows="3" placeholder="例如：重点关注报价超时与份数超限提示"></textarea>
             </label>
           </div>
 
           <div class="detail-section">
             <h3>公开参数与作者锁定边界</h3>
             <p class="tool-help">勾选「公开给运行台」的字段会出现在客户运行台与热更新表单；取消勾选则锁定为作者固定值。</p>
-            <div id="draft-inputs-list" class="draft-inputs-list" data-testid="draft-inputs-list"></div>
+            <div id="draft-inputs-list" class="draft-inputs-list"></div>
           </div>
         </section>
 
-        <!-- 页签 3：实时 C1 校验与 C2a 便携包导出 -->
         <section id="panel-export" class="inspector-panel hidden">
           <div class="detail-section">
             <h3>便携目录卡带包（relay.package/1）</h3>
-            <p class="tool-help">所有草稿先经 <strong>C1 卡带规则校验</strong>（结构/引用/无环/隐私边界），写盘后再自动过 <strong>C2a 整包复验</strong>。</p>
-            <div class="export-actions">
-              <button id="panel-validate-btn" type="button" class="button">1. 校验草稿（C1 + 视图合约）</button>
-              <button id="panel-export-btn" type="button" class="button primary">2. 一键导出便携卡带包（C3a → C2a）</button>
-            </div>
-            <div id="draft-val-box" data-testid="draft-val-box" class="result-card hidden"></div>
-            <div id="draft-export-box" data-testid="draft-export-box" class="result-card hidden"></div>
+            <p class="tool-help">使用顶栏 <strong>1. 校验草稿</strong> 与 <strong>2. 一键导出卡带包</strong>：先经 <strong>C1 卡带规则校验</strong>，写盘后再自动过 <strong>C2a 整包复验</strong>。</p>
+            <div id="draft-val-box" class="result-card hidden"></div>
+            <div id="draft-export-box" class="result-card hidden"></div>
           </div>
 
           <div class="detail-section">
-            <h3>全部步骤清单（快速调整依赖）</h3>
-            <div id="draft-steps-list" class="draft-steps-list" data-testid="draft-steps-list"></div>
+            <h3>全部步骤清单（点击在画布定位）</h3>
+            <div id="draft-steps-list" class="draft-steps-list"></div>
           </div>
         </section>
       </div>
 
       <footer class="inspector-footer">
         <span id="insp-footer-left">relay.card/1</span>
-        <span id="insp-footer-right">C3 → C3a / R4</span>
+        <span id="insp-footer-right">C3b → C3b1 / C3b2</span>
       </footer>
     </aside>
   </div>
