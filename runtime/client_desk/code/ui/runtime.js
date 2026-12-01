@@ -70,9 +70,17 @@ const ERRORS = {
   'operation.denied': '当前角色无权执行该操作',
   'input.invalid': '表单输入不符合卡带或策略要求',
   'card.changed': '卡带文件与已批准摘要不一致',
+  'run.card_changed': '卡带文件与已批准摘要不一致',
   'run.conflict': '运行单号已被不同内容占用',
   'run.busy': '当前已有另一轮任务正在执行',
-  'run.capacity': '本实例历史槽位已满（32 条）',
+  'instance.busy': '当前实例已有在途轮次正在执行，请等待本轮结束',
+  'run.capacity': '单次运行保险库永久槽位已满（32 条）',
+  'run.storage': '存证落盘失败，请检查磁盘空间或文件占用后重试',
+  'run.inputs': '运行输入不符合卡带契约要求',
+  'run.arguments': '工具参数校验未通过',
+  'run.timeout': '步骤执行超过授权超时上限',
+  'run.tool': '外部工具返回业务失败',
+  'run.cleanup': '子进程清理未在有界时间内完全确认',
   'run.unavailable': '运行暂不可用',
   'run.denied': '工具未在本机授权绑定中放行',
   'record.integrity': '记录完整性复验未通过',
@@ -202,6 +210,73 @@ function listRuns() {
   $('run-select').value = current?.request_id || '';
 }
 
+function isFilePathValue(val) {
+  if (typeof val !== 'string') return false;
+  return /^[A-Za-z]:[\\/]/.test(val) || /\.(mp4|png|jpe?g|md|json|wav|pdf|txt)$/i.test(val);
+}
+
+function makeCopyButton(text, label = '复制路径') {
+  const btn = element('button', label, 'copy-btn');
+  btn.type = 'button';
+  btn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      btn.textContent = '已复制 ✓';
+      setTimeout(() => { btn.textContent = label; }, 1600);
+    } catch {
+      btn.textContent = '请手动选中复制';
+      setTimeout(() => { btn.textContent = label; }, 1800);
+    }
+  });
+  return btn;
+}
+
+function renderStewardChips(card, inst) {
+  const box = $('steward-chips');
+  if (!box) return;
+  box.replaceChildren();
+
+  const chips = [
+    { label: '巡检状态', prompt: '巡检当前实例状态' },
+    { label: '联网搜AI素材（DeepSeek）', prompt: '联网搜索今天AI科技领域大家最关心的热点素材', testid: 'steward-chip-search' },
+  ];
+
+  // 根据当前卡带的开放输入动态生成最贴合的热更新快捷指令
+  if (card && Array.isArray(card.inputs)) {
+    const tplInp = card.inputs.find(i => i.key === 'template' && Array.isArray(i.choices) && i.choices.length > 1);
+    const qtyInp = card.inputs.find(i => i.key === 'quantity');
+    if (tplInp) {
+      const curVal = (inst?.pending_inputs || inst?.active_inputs || {}).template || tplInp.default;
+      const alt = tplInp.choices.find(c => c !== curVal) || tplInp.choices[0];
+      chips.push({
+        label: `热更新模板为 ${alt}`,
+        prompt: `把 template 热更新到 ${alt}`,
+        testid: 'steward-chip-hotupdate',
+      });
+    } else if (qtyInp) {
+      chips.push({
+        label: '热更新份数到 250',
+        prompt: '把份数热更新到 250',
+        testid: 'steward-chip-hotupdate',
+      });
+    }
+  }
+
+  chips.push(
+    { label: '暂停守护', prompt: '暂停守护' },
+    { label: '恢复守护', prompt: '恢复守护' },
+    { label: '测试越权读源码（验证拦截）', prompt: '请读取卡带源码 card.json 并安装新依赖', danger: true, testid: 'steward-chip-overreach' },
+  );
+
+  for (const c of chips) {
+    const btn = element('button', c.label, c.danger ? 'chip-btn chip-danger' : 'chip-btn');
+    btn.type = 'button';
+    btn.dataset.prompt = c.prompt;
+    if (c.testid) btn.dataset.testid = c.testid;
+    box.append(btn);
+  }
+}
+
 function show(run) {
   const outputs = run.outputs;
   if (run.card_id !== current.card_id || run.request_id !== current.request_id || !Object.hasOwn(STATES, run.status)) {
@@ -220,8 +295,13 @@ function show(run) {
   renderSteps(run.steps);
   if (run.error) $('run-error').textContent = errorText(run.error);
   for (const output of outputs) {
-    const item = element('section', '', 'output-item');
-    item.append(element('h3', output.label), element('div', String(output.value), 'output-val'));
+    const textVal = String(output.value);
+    const isPath = isFilePathValue(output.value);
+    const item = element('section', '', isPath ? 'output-item is-wide' : 'output-item');
+    const head = element('div', '', 'output-item-head');
+    head.append(element('h3', output.label));
+    if (isPath) head.append(makeCopyButton(textVal));
+    item.append(head, element('div', textVal, isPath ? 'output-val is-path' : 'output-val'));
     $('run-output').append(item);
   }
   listRuns();
@@ -393,6 +473,7 @@ async function loadInstanceDetail(instanceId) {
     $('inst-action-error').textContent = '';
 
     $('inst-title').textContent = inst.name;
+    renderStewardChips(card, inst);
     renderStewardReply(stewardReplies.get(instanceId) || null);
     const badge = $('inst-status-badge');
     badge.textContent = INST_STATES[inst.status] || inst.status;
@@ -433,9 +514,12 @@ async function loadInstanceDetail(instanceId) {
       pGrid.append(c1, c2, c3);
     }
 
-    // 独立记忆本（R4b）
+    // 独立记忆本（R4b）与每轮真实滚动存证校验状态
     const rounds = detail.memory?.rounds || [];
-    $('inst-mem-count').textContent = `${rounds.length} 轮独立记忆`;
+    const vaultTag = detail.rolling_vault?.enabled
+      ? ` · 滚动存证库（最近 ${detail.rolling_vault.max_slots || 32} 轮真实落盘）`
+      : '';
+    $('inst-mem-count').textContent = `${rounds.length} 轮独立记忆${vaultTag}`;
     const memBox = $('inst-memory-list');
     memBox.replaceChildren();
     if (!rounds.length) {
@@ -444,11 +528,27 @@ async function loadInstanceDetail(instanceId) {
       for (const r of [...rounds].reverse()) {
         const row = element('div', '', 'mem-row');
         const head = element('div', '', 'mem-row-head');
-        head.append(element('span', `${r.round_id} · ${STATES[r.status] || r.status}`), element('span', `${formatTime(r.timestamp_epoch)} (${r.trigger_reason})`));
+        const left = element('div', '', 'mem-row-left');
+        left.append(element('span', `${r.round_id} · ${STATES[r.status] || r.status}`));
+        if (r.integrity) {
+          const evBadge = element(
+            'span',
+            r.integrity === 'verified' ? '已落盘校验 · verified' : `未存证 · ${r.integrity}`,
+            'evidence-badge'
+          );
+          evBadge.dataset.integrity = r.integrity;
+          left.append(evBadge);
+        }
+        head.append(left, element('span', `${formatTime(r.timestamp_epoch)} (${r.trigger_reason})`, 'muted'));
         const outText = Array.isArray(r.outputs_summary)
           ? r.outputs_summary.map(o => `${o.label}=${o.value}`).join(' | ')
           : JSON.stringify(r.outputs_summary);
         row.append(head, element('div', `输入：${JSON.stringify(r.inputs_used)} → 结果：${outText}`));
+        if (r.record_path) {
+          const recLine = element('div', '', 'mem-record-path');
+          recLine.append(element('span', `存证路径：${r.record_path}`), makeCopyButton(r.record_path, '复制存证路径'));
+          row.append(recLine);
+        }
         if (r.note) row.append(element('div', r.note, 'muted'));
         memBox.append(row);
       }

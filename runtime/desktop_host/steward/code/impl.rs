@@ -305,7 +305,10 @@ pub fn classify_user_message(view: &StewardPublicView, message: &str) -> Steward
             }
         }
         if view.open_input_keys.iter().any(|k| k == "template") {
-            if lower.contains("warm") || lower.contains("暖") || lower.contains("杂志") {
+            if let Some(slug) = extract_template_slug(message) {
+                updates.insert("template".into(), json!(slug));
+                changed = true;
+            } else if lower.contains("warm") || lower.contains("暖") || lower.contains("杂志") {
                 updates.insert("template".into(), json!("warm-magazine"));
                 changed = true;
             } else if lower.contains("flash") || lower.contains("快报") || lower.contains("极速") {
@@ -351,6 +354,35 @@ pub fn classify_user_message(view: &StewardPublicView, message: &str) -> Steward
 
     // 7. 默认：公开状态巡检与汇报
     StewardAction::InspectPublicStatus
+}
+
+fn extract_template_slug(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i].is_ascii_lowercase() || bytes[i].is_ascii_digit() {
+            let start = i;
+            while i < bytes.len()
+                && (bytes[i].is_ascii_lowercase()
+                    || bytes[i].is_ascii_digit()
+                    || bytes[i] == b'-')
+            {
+                i += 1;
+            }
+            let cand = &text[start..i];
+            if cand.contains('-')
+                && !cand.starts_with('-')
+                && !cand.ends_with('-')
+                && cand.len() >= 4
+                && !matches!(cand, "vertical-9x16" | "landscape-16x9")
+            {
+                return Some(cand.to_owned());
+            }
+        } else {
+            i += 1;
+        }
+    }
+    None
 }
 
 fn extract_first_positive_int(text: &str) -> Option<u64> {

@@ -1716,3 +1716,213 @@ fn regression_rolling_store_never_evicts_live_in_process_slots() {
         );
     }
 }
+
+/// 端到端闭环：作者设计台(C3c)新增自定义动效模板插槽 -> 导出便携包(C3a/C2a) ->
+/// 本机准备(C2b) -> 客户运行台(R5)加载新模板 + 管家自然语言热更新自定义模板 + 滚动存证状态可见。
+#[tokio::test(flavor = "current_thread")]
+async fn e2e_three_tier_freedom_author_slot_export_to_client_runtime_and_steward() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("e2e-3tier-client");
+    let author_payload = work.path().join("author-payload");
+    let author_runs = work.path().join("author-runs");
+    fs::create_dir_all(author_payload.join("templates")).unwrap();
+    fs::create_dir_all(&author_runs).unwrap();
+
+    let src_pkg = Path::new("examples/packages/ai-daily-video");
+    for rel in [
+        "card.json",
+        "slots.json",
+        "manifest.json",
+        "server.py",
+        "feeds.json",
+        "README.md",
+        "templates/cyber-editorial.json",
+        "templates/warm-magazine.json",
+        "templates/flash-briefing.json",
+    ] {
+        fs::copy(src_pkg.join(rel), author_payload.join(rel)).unwrap();
+    }
+
+    // 1. C3c：按 slots.json 契约写入全新自定义动效模板 neon-mint-briefing
+    let mut custom_tpl: Value =
+        serde_json::from_slice(&fs::read(author_payload.join("templates/flash-briefing.json")).unwrap()).unwrap();
+    custom_tpl["id"] = json!("neon-mint-briefing");
+    custom_tpl["display_name"] = json!("薄荷霓虹简报 · Neon Mint");
+    let written = cartridgeflow_relay::author_agent::upsert_slot_from_desk(
+        &author_payload,
+        &author_runs,
+        "motion_template",
+        Some("neon-mint-briefing"),
+        custom_tpl,
+    )
+    .unwrap();
+    assert_eq!(written["item_id"], "neon-mint-briefing");
+
+    // 2. C3a：导出带自定义模板的便携包，并由 C2a 整包复验
+    let card_bytes = fs::read(author_payload.join("card.json")).unwrap();
+    let card_json: Value = serde_json::from_slice(&card_bytes).unwrap();
+    let card_digest = validate_bytes(&card_bytes)["digest"].as_str().unwrap().to_owned();
+    let manifest: Value =
+        serde_json::from_slice(&fs::read(author_payload.join("manifest.json")).unwrap()).unwrap();
+    let mut card_entry = manifest["view"].clone();
+    card_entry["id"] = json!("ai-daily-video");
+    card_entry["title"] = json!("AI 科技日报视频卡带");
+    card_entry["path"] = json!("card.json");
+    card_entry["digest"] = json!(card_digest);
+    let author_cfg = work.path().join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": author_payload,
+            "runs_root": author_runs,
+            "bindings": null,
+            "cards": [card_entry]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let author = AuthorDesk::open(&author_cfg).unwrap();
+    let mut view_inputs: Vec<Value> = manifest["view"]["inputs"].as_array().unwrap().clone();
+    for inp in &mut view_inputs {
+        inp["public"] = json!(true);
+        if inp["key"] == "template" {
+            inp["choices"].as_array_mut().unwrap().push(json!("neon-mint-briefing"));
+        }
+    }
+    let exported = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_export_package",
+                "draft": {
+                    "card": card_json,
+                    "view_inputs": view_inputs,
+                    "view_outputs": manifest["view"]["outputs"],
+                    "export_name": "ai-daily-neon-mint"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(exported["ok"], true, "export failed: {exported}");
+    assert_eq!(exported["c2a_verified"], true);
+    let export_dir = PathBuf::from(exported["export_dir"].as_str().unwrap());
+    assert!(export_dir.join("templates/neon-mint-briefing.json").is_file());
+    assert!(author.shutdown().await);
+
+    // 3. C2a + C2b：准备给客户运行台（R5）使用
+    let pkg_digest = package_inspect(&export_dir)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("client-local.json");
+    let client_prepared = work.path().join("client-prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": {
+                "studio": {
+                    "tools": ["fetch_ai_rss", "search_ai_trends", "write_daily_script", "render_daily_video"],
+                    "pass_env": []
+                }
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prep = package_prepare(&export_dir, &pkg_digest, &local_path, &client_prepared);
+    assert_eq!(prep["ok"], true, "prepare exported 3-tier package failed: {prep}");
+
+    // 4. R5 客户运行台打开导出包：看到新模板选项、拒绝 inspect、并支持管家热更新自定义模板 ID
+    let client = ClientDesk::open(&client_prepared.join("runtime.json")).unwrap();
+    let cat = client.handle_request("runtime", json!({"op": "catalog"})).await.unwrap();
+    let tpl_input = cat["cards"][0]["inputs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["key"] == "template")
+        .unwrap();
+    assert!(
+        tpl_input["choices"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == "neon-mint-briefing"),
+        "R5 client catalog must expose custom exported template: {tpl_input}"
+    );
+    assert_eq!(
+        client
+            .handle_request("runtime", json!({"op": "inspect", "card_id": "ai-daily-video"}))
+            .await
+            .unwrap_err()
+            .code,
+        "operation.denied"
+    );
+
+    let inst = client
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_create",
+                "card_id": "ai-daily-video",
+                "name": "AI日报自定义模板实例",
+                "trigger_kind": "manual",
+                "inputs": {
+                    "topic_focus": "AI Agent 工程化",
+                    "template": "cyber-editorial",
+                    "aspect": "vertical-9x16",
+                    "voice_rate": "normal",
+                    "news_count": "3"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    let inst_id = inst["instance"]["id"].as_str().unwrap().to_owned();
+
+    // 管家自然语言切换为自定义模板 slug（绝不误配为内置 warm-magazine）
+    let hot = client
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "steward_ask",
+                "instance_id": inst_id,
+                "message": "把 template 热更新到 neon-mint-briefing"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hot["reply"]["boundary_denied"], false);
+    assert_eq!(hot["reply"]["executed_action"], "stage_public_hot_update");
+    assert_eq!(hot["instance"]["pending_inputs"]["template"], "neon-mint-briefing");
+
+    let detail = client
+        .handle_request("runtime", json!({"op": "instance_detail", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(detail["rolling_vault"]["enabled"], true);
+    assert_eq!(detail["rolling_vault"]["max_slots"], 32);
+    assert!(client.shutdown().await);
+
+    // 5. 额外核验：真实跑完一轮后，instance_detail.memory.rounds[0] 必须携带 integrity=verified 与真实 record_path
+    let quote_work = TempGuard::new("e2e-mem-evidence");
+    let quote_cfg = rolling_fixture_config(quote_work.path());
+    let qhost = DesktopHost::open(&quote_cfg, DesktopRole::Runtime).unwrap();
+    let qinst = rolling_fixture_instance(&qhost).await;
+    let _ = wake_round(&qhost, &qinst).await;
+    let qdetail = qhost
+        .request(json!({"op": "instance_detail", "instance_id": qinst}))
+        .await
+        .unwrap();
+    let r0 = &qdetail["memory"]["rounds"][0];
+    assert_eq!(r0["integrity"], "verified", "memory round must carry verified integrity: {r0}");
+    assert!(
+        r0["record_path"]
+            .as_str()
+            .is_some_and(|p| p.starts_with("runs/") && p.ends_with("/record.json")),
+        "memory round must carry genuine record_path: {r0}"
+    );
+    assert!(qhost.shutdown().await);
+}

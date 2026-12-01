@@ -6,8 +6,8 @@
     },
     "card_id": "print-quote",
     "has_pending_hot_update": false,
-    "id": "inst-1796051213-1",
-    "last_round_id": "inst-1796051213-1-r2-3",
+    "id": "inst-1796135421-1",
+    "last_round_id": "inst-1796135421-1-r2-1796135491-5",
     "last_round_status": "succeeded",
     "memory_count": 2,
     "missed_pending_count": 0,
@@ -24,51 +24,51 @@
     "trigger": {
       "interval_secs": 60,
       "kind": "interval",
-      "last_run_at_epoch": 1796051283,
-      "next_due_epoch": 1796051343
+      "last_run_at_epoch": 1796135491,
+      "next_due_epoch": 1796135551
     },
-    "updated_at_epoch": 1796051283
+    "updated_at_epoch": 1796135491
   },
   "logs": [
     {
       "kind": "created",
       "message": "创建长期实例「每日传单报价实例」",
-      "timestamp_epoch": 1796051213
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "hot_update_staged",
       "message": "已登记公开参数热更新（下一轮生效）",
-      "timestamp_epoch": 1796051213
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "hot_update_applied",
       "message": "待生效的参数热更新已在本轮自动生效",
-      "timestamp_epoch": 1796051213
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "round_started",
-      "message": "触发第 1 轮执行（第 1 次尝试，原因：hot_update_round，单号：inst-1796051213-1-r1-2）",
-      "timestamp_epoch": 1796051213
+      "message": "触发第 1 轮执行（第 1 次尝试，原因：hot_update_round，单号：inst-1796135421-1-r1-1796135421-3）",
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "round_finished",
-      "message": "第 1 轮结束（单号：inst-1796051213-1-r1-2，状态：succeeded，尝试 1 次）",
-      "timestamp_epoch": 1796051213
+      "message": "第 1 轮结束（单号：inst-1796135421-1-r1-1796135421-3，状态：succeeded，尝试 1 次）",
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "recovery_catchup_queued",
       "message": "离线漏跑 1 轮，已排入自动补做队列",
-      "timestamp_epoch": 1796051213
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "round_started",
-      "message": "触发第 2 轮执行（第 1 次尝试，原因：auto_catchup，单号：inst-1796051213-1-r2-3）",
-      "timestamp_epoch": 1796051213
+      "message": "触发第 2 轮执行（第 1 次尝试，原因：auto_catchup，单号：inst-1796135421-1-r2-1796135491-5）",
+      "timestamp_epoch": 1796135421
     },
     {
       "kind": "round_finished",
-      "message": "第 2 轮结束（单号：inst-1796051213-1-r2-3，状态：succeeded，尝试 1 次）",
-      "timestamp_epoch": 1796051213
+      "message": "第 2 轮结束（单号：inst-1796135421-1-r2-1796135491-5，状态：succeeded，尝试 1 次）",
+      "timestamp_epoch": 1796135421
     }
   ],
   "memory": {
@@ -91,16 +91,17 @@
           "value": "USD"
         }
       ],
-      "last_round_id": "inst-1796051213-1-r2-3",
+      "last_round_id": "inst-1796135421-1-r2-1796135491-5",
       "last_status": "succeeded"
     },
-    "instance_id": "inst-1796051213-1",
+    "instance_id": "inst-1796135421-1",
     "rounds": [
       {
         "inputs_used": {
           "quantity": "200",
           "stock": "flyer"
         },
+        "integrity": "verified",
         "note": "本轮应用了热更新参数",
         "outputs_summary": [
           {
@@ -120,9 +121,10 @@
             "value": "USD"
           }
         ],
-        "round_id": "inst-1796051213-1-r1-2",
+        "record_path": "runs/e4d0833a1d5494a18c0946f95607f1b7a2d2f347d27a48261a53310d1340d37d/record.json",
+        "round_id": "inst-1796135421-1-r1-1796135421-3",
         "status": "succeeded",
-        "timestamp_epoch": 1796051213,
+        "timestamp_epoch": 1796135421,
         "trigger_reason": "hot_update_round"
       },
       {
@@ -130,6 +132,7 @@
           "quantity": "200",
           "stock": "flyer"
         },
+        "integrity": "verified",
         "note": null,
         "outputs_summary": [
           {
@@ -149,9 +152,10 @@
             "value": "USD"
           }
         ],
-        "round_id": "inst-1796051213-1-r2-3",
+        "record_path": "runs/0f461f4c15adf3d259dcb8c27d551503f9c433f5bede22b21c64760bfeb91da3/record.json",
+        "round_id": "inst-1796135421-1-r2-1796135491-5",
         "status": "succeeded",
-        "timestamp_epoch": 1796051283,
+        "timestamp_epoch": 1796135491,
         "trigger_reason": "auto_catchup"
       }
     ],
@@ -184,5 +188,9 @@
     "min_interval_secs": 5,
     "missed_ask_threshold": 3,
     "resource_execution_authorized": true
+  },
+  "rolling_vault": {
+    "enabled": true,
+    "max_slots": 32
   }
 }

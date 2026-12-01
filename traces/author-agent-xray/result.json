@@ -1,0 +1,95 @@
+{
+  "bridge_revision": 1,
+  "has_slots": true,
+  "written": {
+    "abs_path": "C:\\Users\\Holo\\AppData\\Local\\Temp\\cf-relay-demo-author-agent-xray-1796135421699642000\\payload\\templates\\demo-warm-paper.json",
+    "content": {
+      "accent": [
+        220,
+        88,
+        36
+      ],
+      "accent_warm": [
+        28,
+        128,
+        96
+      ],
+      "badge_text": "每日 AI 观察室",
+      "bg_bottom": [
+        238,
+        229,
+        214
+      ],
+      "bg_top": [
+        248,
+        244,
+        236
+      ],
+      "card_bg": [
+        255,
+        253,
+        248
+      ],
+      "card_border": [
+        216,
+        200,
+        176
+      ],
+      "display_name": "演示暖纸编辑风",
+      "grid_color": [
+        224,
+        214,
+        198
+      ],
+      "id": "demo-warm-paper",
+      "motion_style": "magazine_slide",
+      "opinion_bg": [
+        255,
+        244,
+        232
+      ],
+      "opinion_border": [
+        228,
+        108,
+        48
+      ],
+      "orb_a": [
+        240,
+        148,
+        86
+      ],
+      "orb_b": [
+        64,
+        152,
+        122
+      ],
+      "subtitle_bg": [
+        30,
+        27,
+        24
+      ],
+      "subtitle_text": [
+        255,
+        250,
+        242
+      ],
+      "text_primary": [
+        28,
+        26,
+        24
+      ],
+      "text_secondary": [
+        94,
+        86,
+        76
+      ],
+      "ticker_prefix": "EDITORIAL BRIEF",
+      "wave_style": "editorial_wave"
+    },
+    "input_key": "template",
+    "item_id": "demo-warm-paper",
+    "ok": true,
+    "path": "templates/demo-warm-paper.json",
+    "slot_id": "motion_template"
+  }
+}

@@ -14,7 +14,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 40.8,
+      "elapsed_ms": 70.8,
       "error": null,
       "input": {
         "authorized": true,
@@ -26,7 +26,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 40.9,
+      "elapsed_ms": 70.8,
       "error": null,
       "input": null,
       "output": {
@@ -39,11 +39,11 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 40.9,
+      "elapsed_ms": 70.8,
       "error": null,
       "input": {
         "action": "create",
-        "instance_id": "inst-1796051213-1"
+        "instance_id": "inst-1796135421-1"
       },
       "output": null,
       "room_id": "R4b",
@@ -51,22 +51,22 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 48.9,
+      "elapsed_ms": 85.8,
       "error": null,
       "input": null,
       "output": {
-        "created": "inst-1796051213-1"
+        "created": "inst-1796135421-1"
       },
       "room_id": "R4b",
       "stage": "exit"
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 50.5,
+      "elapsed_ms": 87.3,
       "error": null,
       "input": {
         "action": "hot_update_stage",
-        "instance_id": "inst-1796051213-1"
+        "instance_id": "inst-1796135421-1"
       },
       "output": null,
       "room_id": "R4b",
@@ -74,7 +74,7 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 55.8,
+      "elapsed_ms": 92.4,
       "error": null,
       "input": null,
       "output": {
@@ -85,11 +85,11 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 56.4,
+      "elapsed_ms": 92.9,
       "error": null,
       "input": {
         "action": "commit_round_inputs",
-        "instance_id": "inst-1796051213-1"
+        "instance_id": "inst-1796135421-1"
       },
       "output": null,
       "room_id": "R4b",
@@ -97,7 +97,7 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 62.0,
+      "elapsed_ms": 99.5,
       "error": null,
       "input": null,
       "output": {
@@ -108,7 +108,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 62.0,
+      "elapsed_ms": 99.6,
       "error": null,
       "input": {
         "authorized": true,
@@ -120,7 +120,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 62.0,
+      "elapsed_ms": 99.6,
       "error": null,
       "input": null,
       "output": {
@@ -133,11 +133,11 @@
     },
     {
       "code_path": "runtime/run_engine/code/impl.rs",
-      "elapsed_ms": 62.3,
+      "elapsed_ms": 100.3,
       "error": null,
       "input": {
         "path": "card.json",
-        "request_id": "inst-1796051213-1-r1-2"
+        "request_id": "inst-1796135421-1-r1-1796135421-3"
       },
       "output": null,
       "room_id": "R2",
@@ -145,7 +145,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 62.5,
+      "elapsed_ms": 100.7,
       "error": null,
       "input": {
         "bytes": 652
@@ -156,7 +156,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 62.7,
+      "elapsed_ms": 101.3,
       "error": null,
       "input": null,
       "output": {
@@ -170,11 +170,11 @@
     },
     {
       "code_path": "runtime/run_engine/admission/code/impl.rs",
-      "elapsed_ms": 62.8,
+      "elapsed_ms": 101.4,
       "error": null,
       "input": {
         "pinned": true,
-        "request_id": "inst-1796051213-1-r1-2"
+        "request_id": "inst-1796135421-1-r1-1796135421-3"
       },
       "output": null,
       "room_id": "R2a",
@@ -182,12 +182,12 @@
     },
     {
       "code_path": "runtime/run_engine/admission/code/impl.rs",
-      "elapsed_ms": 62.8,
+      "elapsed_ms": 101.5,
       "error": null,
       "input": null,
       "output": {
         "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
-        "request_id": "inst-1796051213-1-r1-2",
+        "request_id": "inst-1796135421-1-r1-1796135421-3",
         "steps": 1
       },
       "room_id": "R2a",
@@ -195,11 +195,11 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 63.0,
+      "elapsed_ms": 101.7,
       "error": null,
       "input": {
         "action": "reserve",
-        "request_id": "inst-1796051213-1-r1-2"
+        "request_id": "inst-1796135421-1-r1-1796135421-3"
       },
       "output": null,
       "room_id": "R3a",
@@ -207,7 +207,7 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 69.0,
+      "elapsed_ms": 114.6,
       "error": null,
       "input": null,
       "output": {
@@ -218,7 +218,7 @@
     },
     {
       "code_path": "runtime/run_engine/preflight/code/impl.rs",
-      "elapsed_ms": 69.1,
+      "elapsed_ms": 114.7,
       "error": null,
       "input": {
         "declared_tools": 1
@@ -229,7 +229,7 @@
     },
     {
       "code_path": "runtime/run_engine/preflight/code/impl.rs",
-      "elapsed_ms": 120.0,
+      "elapsed_ms": 168.5,
       "error": null,
       "input": null,
       "output": {
@@ -241,10 +241,10 @@
     },
     {
       "code_path": "runtime/run_engine/executor/code/impl.rs",
-      "elapsed_ms": 120.0,
+      "elapsed_ms": 168.5,
       "error": null,
       "input": {
-        "request_id": "inst-1796051213-1-r1-2",
+        "request_id": "inst-1796135421-1-r1-1796135421-3",
         "steps": 1
       },
       "output": null,
@@ -253,7 +253,7 @@
     },
     {
       "code_path": "runtime/run_engine/executor/code/impl.rs",
-      "elapsed_ms": 121.2,
+      "elapsed_ms": 169.8,
       "error": null,
       "input": null,
       "output": {
@@ -265,7 +265,7 @@
     },
     {
       "code_path": "runtime/run_engine/cleanup/code/impl.rs",
-      "elapsed_ms": 121.3,
+      "elapsed_ms": 169.8,
       "error": null,
       "input": {
         "connections": 1
@@ -276,7 +276,7 @@
     },
     {
       "code_path": "runtime/run_engine/cleanup/code/impl.rs",
-      "elapsed_ms": 127.4,
+      "elapsed_ms": 172.4,
       "error": null,
       "input": null,
       "output": {
@@ -288,11 +288,11 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 127.5,
+      "elapsed_ms": 172.5,
       "error": null,
       "input": {
         "action": "publish",
-        "request_id": "inst-1796051213-1-r1-2",
+        "request_id": "inst-1796135421-1-r1-1796135421-3",
         "status": "succeeded"
       },
       "output": null,
@@ -301,24 +301,24 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 135.0,
+      "elapsed_ms": 179.7,
       "error": null,
       "input": null,
       "output": {
         "published": true,
-        "record_path": "runs/ee19a8a9894583c3c6d29431db6b2e01fa9054c9d8e7f95968a656eefeee687c/record.json"
+        "record_path": "runs/e4d0833a1d5494a18c0946f95607f1b7a2d2f347d27a48261a53310d1340d37d/record.json"
       },
       "room_id": "R3a",
       "stage": "exit"
     },
     {
       "code_path": "runtime/run_engine/code/impl.rs",
-      "elapsed_ms": 135.3,
+      "elapsed_ms": 180.0,
       "error": null,
       "input": null,
       "output": {
         "error": null,
-        "request_id": "inst-1796051213-1-r1-2",
+        "request_id": "inst-1796135421-1-r1-1796135421-3",
         "status": "succeeded"
       },
       "room_id": "R2",
@@ -326,12 +326,12 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 140.4,
+      "elapsed_ms": 184.8,
       "error": null,
       "input": {
         "action": "append_memory",
-        "instance_id": "inst-1796051213-1",
-        "round_id": "inst-1796051213-1-r1-2"
+        "instance_id": "inst-1796135421-1",
+        "round_id": "inst-1796135421-1-r1-1796135421-3"
       },
       "output": null,
       "room_id": "R4b",
@@ -339,7 +339,7 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 145.5,
+      "elapsed_ms": 189.8,
       "error": null,
       "input": null,
       "output": {
@@ -350,7 +350,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 151.4,
+      "elapsed_ms": 200.2,
       "error": null,
       "input": {
         "authorized": true,
@@ -362,7 +362,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 151.4,
+      "elapsed_ms": 200.2,
       "error": null,
       "input": null,
       "output": {
@@ -375,10 +375,10 @@
     },
     {
       "code_path": "runtime/desktop_host/scheduler/code/impl.rs",
-      "elapsed_ms": 151.4,
+      "elapsed_ms": 200.2,
       "error": null,
       "input": {
-        "instance_id": "inst-1796051213-1",
+        "instance_id": "inst-1796135421-1",
         "status": "active",
         "trigger": "interval"
       },
@@ -388,13 +388,13 @@
     },
     {
       "code_path": "runtime/desktop_host/scheduler/code/impl.rs",
-      "elapsed_ms": 151.4,
+      "elapsed_ms": 200.2,
       "error": null,
       "input": null,
       "output": {
         "action": "auto_catch_up_once",
         "missed_count": 1,
-        "next_due_epoch": 1796051343,
+        "next_due_epoch": 1796135551,
         "reminder": "离线期间漏跑 1 轮，重新打开后已自动补做 1 轮并恢复定时计划。"
       },
       "room_id": "R4c",
@@ -402,11 +402,11 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 158.1,
+      "elapsed_ms": 204.7,
       "error": null,
       "input": {
         "action": "commit_round_inputs",
-        "instance_id": "inst-1796051213-1"
+        "instance_id": "inst-1796135421-1"
       },
       "output": null,
       "room_id": "R4b",
@@ -414,7 +414,7 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 158.4,
+      "elapsed_ms": 204.9,
       "error": null,
       "input": null,
       "output": {
@@ -425,7 +425,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 158.4,
+      "elapsed_ms": 204.9,
       "error": null,
       "input": {
         "authorized": true,
@@ -437,7 +437,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 158.4,
+      "elapsed_ms": 204.9,
       "error": null,
       "input": null,
       "output": {
@@ -450,11 +450,11 @@
     },
     {
       "code_path": "runtime/run_engine/code/impl.rs",
-      "elapsed_ms": 158.7,
+      "elapsed_ms": 205.2,
       "error": null,
       "input": {
         "path": "card.json",
-        "request_id": "inst-1796051213-1-r2-3"
+        "request_id": "inst-1796135421-1-r2-1796135491-5"
       },
       "output": null,
       "room_id": "R2",
@@ -462,7 +462,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 158.9,
+      "elapsed_ms": 205.4,
       "error": null,
       "input": {
         "bytes": 652
@@ -473,7 +473,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 159.1,
+      "elapsed_ms": 205.5,
       "error": null,
       "input": null,
       "output": {
@@ -487,11 +487,11 @@
     },
     {
       "code_path": "runtime/run_engine/admission/code/impl.rs",
-      "elapsed_ms": 159.1,
+      "elapsed_ms": 205.6,
       "error": null,
       "input": {
         "pinned": true,
-        "request_id": "inst-1796051213-1-r2-3"
+        "request_id": "inst-1796135421-1-r2-1796135491-5"
       },
       "output": null,
       "room_id": "R2a",
@@ -499,12 +499,12 @@
     },
     {
       "code_path": "runtime/run_engine/admission/code/impl.rs",
-      "elapsed_ms": 159.2,
+      "elapsed_ms": 205.6,
       "error": null,
       "input": null,
       "output": {
         "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
-        "request_id": "inst-1796051213-1-r2-3",
+        "request_id": "inst-1796135421-1-r2-1796135491-5",
         "steps": 1
       },
       "room_id": "R2a",
@@ -512,11 +512,11 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 159.3,
+      "elapsed_ms": 205.8,
       "error": null,
       "input": {
         "action": "reserve",
-        "request_id": "inst-1796051213-1-r2-3"
+        "request_id": "inst-1796135421-1-r2-1796135491-5"
       },
       "output": null,
       "room_id": "R3a",
@@ -524,7 +524,7 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 165.9,
+      "elapsed_ms": 218.2,
       "error": null,
       "input": null,
       "output": {
@@ -535,7 +535,7 @@
     },
     {
       "code_path": "runtime/run_engine/preflight/code/impl.rs",
-      "elapsed_ms": 166.0,
+      "elapsed_ms": 218.3,
       "error": null,
       "input": {
         "declared_tools": 1
@@ -546,7 +546,7 @@
     },
     {
       "code_path": "runtime/run_engine/preflight/code/impl.rs",
-      "elapsed_ms": 215.1,
+      "elapsed_ms": 276.0,
       "error": null,
       "input": null,
       "output": {
@@ -558,10 +558,10 @@
     },
     {
       "code_path": "runtime/run_engine/executor/code/impl.rs",
-      "elapsed_ms": 215.1,
+      "elapsed_ms": 276.0,
       "error": null,
       "input": {
-        "request_id": "inst-1796051213-1-r2-3",
+        "request_id": "inst-1796135421-1-r2-1796135491-5",
         "steps": 1
       },
       "output": null,
@@ -570,7 +570,7 @@
     },
     {
       "code_path": "runtime/run_engine/executor/code/impl.rs",
-      "elapsed_ms": 216.0,
+      "elapsed_ms": 277.0,
       "error": null,
       "input": null,
       "output": {
@@ -582,7 +582,7 @@
     },
     {
       "code_path": "runtime/run_engine/cleanup/code/impl.rs",
-      "elapsed_ms": 216.0,
+      "elapsed_ms": 277.1,
       "error": null,
       "input": {
         "connections": 1
@@ -593,7 +593,7 @@
     },
     {
       "code_path": "runtime/run_engine/cleanup/code/impl.rs",
-      "elapsed_ms": 219.0,
+      "elapsed_ms": 280.1,
       "error": null,
       "input": null,
       "output": {
@@ -605,11 +605,11 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 219.1,
+      "elapsed_ms": 280.2,
       "error": null,
       "input": {
         "action": "publish",
-        "request_id": "inst-1796051213-1-r2-3",
+        "request_id": "inst-1796135421-1-r2-1796135491-5",
         "status": "succeeded"
       },
       "output": null,
@@ -618,24 +618,24 @@
     },
     {
       "code_path": "runtime/vault_hub/records/code/impl.rs",
-      "elapsed_ms": 225.9,
+      "elapsed_ms": 287.7,
       "error": null,
       "input": null,
       "output": {
         "published": true,
-        "record_path": "runs/a371388e8441f842ccd3388673123eae7dfa459438cce656fad59509f33f8f7d/record.json"
+        "record_path": "runs/0f461f4c15adf3d259dcb8c27d551503f9c433f5bede22b21c64760bfeb91da3/record.json"
       },
       "room_id": "R3a",
       "stage": "exit"
     },
     {
       "code_path": "runtime/run_engine/code/impl.rs",
-      "elapsed_ms": 226.1,
+      "elapsed_ms": 287.8,
       "error": null,
       "input": null,
       "output": {
         "error": null,
-        "request_id": "inst-1796051213-1-r2-3",
+        "request_id": "inst-1796135421-1-r2-1796135491-5",
         "status": "succeeded"
       },
       "room_id": "R2",
@@ -643,12 +643,12 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 230.7,
+      "elapsed_ms": 292.1,
       "error": null,
       "input": {
         "action": "append_memory",
-        "instance_id": "inst-1796051213-1",
-        "round_id": "inst-1796051213-1-r2-3"
+        "instance_id": "inst-1796135421-1",
+        "round_id": "inst-1796135421-1-r2-1796135491-5"
       },
       "output": null,
       "room_id": "R4b",
@@ -656,7 +656,7 @@
     },
     {
       "code_path": "runtime/desktop_host/instance_store/code/impl.rs",
-      "elapsed_ms": 234.7,
+      "elapsed_ms": 297.9,
       "error": null,
       "input": null,
       "output": {
@@ -667,7 +667,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 235.8,
+      "elapsed_ms": 299.3,
       "error": null,
       "input": {
         "authorized": true,
@@ -679,7 +679,7 @@
     },
     {
       "code_path": "runtime/desktop_host/policy/code/impl.rs",
-      "elapsed_ms": 235.8,
+      "elapsed_ms": 299.4,
       "error": null,
       "input": null,
       "output": {
@@ -692,11 +692,11 @@
     },
     {
       "code_path": "platform/cli_entry/code/impl.rs",
-      "elapsed_ms": 236.5,
+      "elapsed_ms": 300.2,
       "error": null,
       "input": null,
       "output": {
-        "instance_id": "inst-1796051213-1",
+        "instance_id": "inst-1796135421-1",
         "rounds": 2
       },
       "room_id": "B1",

@@ -51,7 +51,7 @@
   },
   "c2a_verified": true,
   "card_digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
-  "export_dir": "C:\\Users\\Holo\\AppData\\Local\\Temp\\cf-relay-demo-author-export-1796051213779036100\\print-quote-v2-1796051213-1",
+  "export_dir": "C:\\Users\\Holo\\AppData\\Local\\Temp\\cf-relay-demo-author-export-1796135421687386200\\print-quote-v2-1796135421-1",
   "files": [
     "README.md",
     "card.json",
@@ -59,7 +59,7 @@
     "manifest.json",
     "server.py"
   ],
-  "folder_name": "print-quote-v2-1796051213-1",
+  "folder_name": "print-quote-v2-1796135421-1",
   "ok": true,
   "package_digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc",
   "plan": [

@@ -119,6 +119,15 @@ The complete value is not projected or changed. Import must finish before step s
 Import failure preserves previously completed copies. Cancellation during local import cannot turn a known reply into an unknown
 remote result: that step is failed, not running; unknown remains reserved for possible dispatch without a known reply.
 
+## Desktop long-running instance channel note
+
+The strict "1 active run + 32 permanent accepted IDs, no eviction" contract above governs every single-run / MCP `relay_run`
+store (`RecordStore::open`). In desktop host mode (`R4`), long-running scheduled/manual instances run on a physically isolated
+rolling channel (`<runs_root>-instance-records` via `RecordStore::open_rolling`, with its own `RunManager::new_rolling_persistent`)
+so long-running rounds record genuine on-disk `record.json` evidence without competing with or exhausting the 32 permanent
+single-run slots. Within each channel, single-run enforces `run.busy`, while long-running instances enforce per-instance mutual
+exclusion (`instance.busy`) and cross-restart FIFO eviction of terminal/interrupted slots (never evicting live in-process slots).
+
 Record and copy IO use blocking workers with per-work cancellation flags. Cancellation prevents further business dispatch,
 waits remain bounded by the existing five-second cleanup/six-second EOF budgets, and retained handles preserve lock ownership.
 In-kernel synchronous calls are not cancellable; incomplete temporary data may remain and unconfirmed IO stays explicit.

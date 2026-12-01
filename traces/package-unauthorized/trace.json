@@ -52,7 +52,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 1.5,
+      "elapsed_ms": 1.8,
       "error": null,
       "input": {
         "bytes": 652
@@ -63,7 +63,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 1.8,
+      "elapsed_ms": 2.0,
       "error": null,
       "input": null,
       "output": {
@@ -89,7 +89,7 @@
     },
     {
       "code_path": "studio/package_hub/code/impl.rs",
-      "elapsed_ms": 2.7,
+      "elapsed_ms": 2.6,
       "error": null,
       "input": null,
       "output": {
@@ -101,7 +101,7 @@
     },
     {
       "code_path": "studio/code/impl.rs",
-      "elapsed_ms": 2.7,
+      "elapsed_ms": 2.6,
       "error": null,
       "input": null,
       "output": {
@@ -112,7 +112,7 @@
     },
     {
       "code_path": "studio/code/impl.rs",
-      "elapsed_ms": 3.7,
+      "elapsed_ms": 3.3,
       "error": null,
       "input": {
         "action": "package_prepare"
@@ -123,7 +123,7 @@
     },
     {
       "code_path": "studio/package_hub/code/impl.rs",
-      "elapsed_ms": 3.7,
+      "elapsed_ms": 3.3,
       "error": null,
       "input": {
         "action": "prepare"
@@ -134,7 +134,7 @@
     },
     {
       "code_path": "studio/package_hub/pkg_prepare/code/impl.rs",
-      "elapsed_ms": 3.7,
+      "elapsed_ms": 3.3,
       "error": null,
       "input": {
         "expected_digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f"
@@ -145,7 +145,7 @@
     },
     {
       "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
-      "elapsed_ms": 3.7,
+      "elapsed_ms": 3.3,
       "error": null,
       "input": {
         "action": "load_snapshot"
@@ -167,7 +167,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 5.1,
+      "elapsed_ms": 5.4,
       "error": null,
       "input": null,
       "output": {
@@ -181,7 +181,7 @@
     },
     {
       "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
-      "elapsed_ms": 5.6,
+      "elapsed_ms": 6.0,
       "error": null,
       "input": null,
       "output": {
@@ -193,7 +193,7 @@
     },
     {
       "code_path": "studio/package_hub/pkg_prepare/code/impl.rs",
-      "elapsed_ms": 6.0,
+      "elapsed_ms": 6.4,
       "error": {
         "code": "package.authority",
         "message": "本机授权缺少角色 `printer` 的权限授予",
@@ -206,7 +206,7 @@
     },
     {
       "code_path": "studio/package_hub/code/impl.rs",
-      "elapsed_ms": 6.2,
+      "elapsed_ms": 6.4,
       "error": {
         "code": "package.authority",
         "message": "Local authorization does not cover the request.",
@@ -219,7 +219,7 @@
     },
     {
       "code_path": "studio/code/impl.rs",
-      "elapsed_ms": 6.2,
+      "elapsed_ms": 6.4,
       "error": {
         "code": "package.authority",
         "message": "Local authorization does not cover the request.",
@@ -232,7 +232,7 @@
     },
     {
       "code_path": "platform/cli_entry/code/impl.rs",
-      "elapsed_ms": 6.2,
+      "elapsed_ms": 6.4,
       "error": {
         "code": "package.authority",
         "message": "本机授权清单未放行卡带所需的 printer 角色",

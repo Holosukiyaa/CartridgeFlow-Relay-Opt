@@ -11,7 +11,7 @@ use cap_std::fs::Dir;
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
-pub use actual::{CommitFence, MAX_RECORD_BYTES, PublishFailure};
+pub use actual::{CommitFence, MAX_RECORD_BYTES, MAX_SLOTS, PublishFailure};
 
 const CODE_PATH: &str = "runtime/vault_hub/records/code/impl.rs";
 

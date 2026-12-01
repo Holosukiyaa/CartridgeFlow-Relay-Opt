@@ -83,6 +83,10 @@ pub struct MemoryRoundEntry {
     pub inputs_used: Map<String, Value>,
     pub outputs_summary: Value,
     pub note: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrity: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record_path: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

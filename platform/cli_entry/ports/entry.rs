@@ -607,9 +607,83 @@ pub fn generate_demo_traces(out_dir: &Path) -> Result<Value, String> {
         })
     };
 
+    // === 场景 8：author-agent-xray（三档自由度透视 + 有界插槽契约写入 + 设计台外部 Agent 桥接状态） ===
+    let case8 = {
+        let trace = TraceCollector::new("author-agent-xray");
+        trace.enter("B1", CODE_PATH, json!({"scenario": "C3c 三档自由度源码透视与有界动效插槽写入"}));
+        let work = temp_demo_root("author-agent-xray");
+        let payload_dir = work.join("payload");
+        let runs_dir = work.join("author-runs");
+        fs::create_dir_all(payload_dir.join("templates")).map_err(|e| e.to_string())?;
+        fs::create_dir_all(&runs_dir).map_err(|e| e.to_string())?;
+        let ai_pkg = Path::new("examples/packages/ai-daily-video");
+        for rel in [
+            "card.json",
+            "slots.json",
+            "manifest.json",
+            "server.py",
+            "feeds.json",
+            "README.md",
+            "templates/cyber-editorial.json",
+            "templates/warm-magazine.json",
+            "templates/flash-briefing.json",
+        ] {
+            fs::copy(ai_pkg.join(rel), payload_dir.join(rel))
+                .map_err(|e| format!("复制 ai-daily-video 演示文件 {rel} 失败：{e}"))?;
+        }
+        let card_json: Value = serde_json::from_slice(
+            &fs::read(payload_dir.join("card.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        trace.enter("C3c", "studio/author_desk/author_agent/code/impl.rs", json!({"op": "inspect_card_xray"}));
+        let xray = author_agent::inspect_card_xray(&payload_dir, &card_json);
+        let mut tpl: Value = serde_json::from_slice(
+            &fs::read(payload_dir.join("templates/warm-magazine.json")).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())?;
+        tpl["id"] = json!("demo-warm-paper");
+        tpl["display_name"] = json!("演示暖纸编辑风");
+        let written = author_agent::upsert_slot_from_desk(
+            &payload_dir,
+            &runs_dir,
+            "motion_template",
+            Some("demo-warm-paper"),
+            tpl,
+        )?;
+        let cfg_path = work.join("author.json");
+        let bridge = author_agent::read_bridge_status(&cfg_path, &runs_dir, &payload_dir, Some(&card_json));
+        trace.exit(
+            "C3c",
+            "studio/author_desk/author_agent/code/impl.rs",
+            json!({
+                "has_slots_manifest": xray["has_slots_manifest"],
+                "written_item": written["item_id"],
+                "bridge_revision": bridge["revision"]
+            }),
+        );
+        trace.set_status("ok");
+        trace.exit(
+            "B1",
+            CODE_PATH,
+            json!({"written_item": written["item_id"], "bridge_revision": bridge["revision"]}),
+        );
+        let case_dir = out_dir.join("author-agent-xray");
+        trace.write_to_file(&case_dir.join("trace.json"))?;
+        write_json(
+            &case_dir.join("result.json"),
+            &json!({"written": written, "bridge_revision": bridge["revision"], "has_slots": xray["has_slots_manifest"]}),
+        )?;
+        let _ = fs::remove_dir_all(&work);
+        json!({
+            "case": "author-agent-xray",
+            "status": "ok",
+            "written_item": written["item_id"]
+        })
+    };
+
     Ok(json!({
         "ok": true,
-        "cases": [case1, case2, case3, case4, case5, case6, case7]
+        "cases": [case1, case2, case3, case4, case5, case6, case7, case8]
     }))
 }
 

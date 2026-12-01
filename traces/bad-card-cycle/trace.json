@@ -19,7 +19,7 @@
     },
     {
       "code_path": "studio/code/impl.rs",
-      "elapsed_ms": 1.1,
+      "elapsed_ms": 1.4,
       "error": null,
       "input": {
         "action": "validate_card"
@@ -30,7 +30,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 1.2,
+      "elapsed_ms": 1.5,
       "error": null,
       "input": {
         "bytes": 605
@@ -41,7 +41,7 @@
     },
     {
       "code_path": "studio/card_rules/code/impl.rs",
-      "elapsed_ms": 1.5,
+      "elapsed_ms": 1.7,
       "error": {
         "code": "card.cycle",
         "message": "步骤之间存在循环依赖，无法排出执行顺序",
@@ -54,7 +54,7 @@
     },
     {
       "code_path": "studio/code/impl.rs",
-      "elapsed_ms": 1.5,
+      "elapsed_ms": 1.7,
       "error": {
         "code": "card.cycle",
         "message": "Cyclic step dependencies.",
@@ -67,7 +67,7 @@
     },
     {
       "code_path": "platform/cli_entry/code/impl.rs",
-      "elapsed_ms": 1.5,
+      "elapsed_ms": 1.8,
       "error": {
         "code": "card.cycle",
         "message": "步骤之间形成死循环依赖，在校验房即被拦截",

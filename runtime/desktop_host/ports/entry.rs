@@ -837,6 +837,10 @@ impl DesktopHost {
             "policy": eff_policy,
             "memory": memory,
             "logs": logs,
+            "rolling_vault": {
+                "enabled": self.inner.instance_manager.is_some(),
+                "max_slots": crate::records_vault::MAX_SLOTS,
+            },
         }))
     }
 
@@ -1175,6 +1179,11 @@ impl DesktopHost {
             } else {
                 None
             },
+            integrity: Some(integrity.to_owned()),
+            record_path: report
+                .get("record_path")
+                .and_then(Value::as_str)
+                .map(str::to_owned),
         };
         let _ = self.inner.instances.append_memory_round(
             instance_id,

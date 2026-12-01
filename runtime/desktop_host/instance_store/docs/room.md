@@ -5,7 +5,7 @@
 ```
 <runs_root>-instances/<实例ID>/
   ├── instance.json   ← 生命周期状态、触发计划、当前生效参数 & 下一轮热更新草稿
-  ├── memory.json     ← 仅属于这个实例的跨轮次记忆（同卡带多实例绝不串）
+  ├── memory.json     ← 仅属于这个实例的跨轮次记忆（含每轮真实落盘校验态 `integrity` 与 `record_path`，同卡带多实例绝不串）
   └── events.jsonl    ← 专属运行日志（谁改了参数、哪轮生效、为何触发）
 ```
 

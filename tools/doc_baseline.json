@@ -1,8 +1,8 @@
 {
   "B1": {
     "name": "命令行入口",
-    "code_sha256": "4b4ce33ec3d9ac840599496677f33aa5f94f010230a6652fddf82adf9a6bacd6",
-    "docs_sha256": "51c3d5094cd02146303adf66ce869c35e1b01b15b9544c736eac50e98377ac2b"
+    "code_sha256": "76ea4277378862176defc4c0a0bbf3d07e44195b29bc41bf8b0885ef25cf37c8",
+    "docs_sha256": "86da37e9163e595e36fffb13275838548aee2e765b160068f97a64d1cd2d27a2"
   },
   "B2": {
     "name": "MCP服务端",
@@ -91,13 +91,13 @@
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "ecff8ef41606076193145b01260c0e7ed88ccb9480c15a7a5f5ea102686a2889",
-    "docs_sha256": "bd4b8cbc7d22a0b7c361dfe5d7ab15f8c608fa8a53e157f746f53928ac8b1792"
+    "code_sha256": "0cac18245e531440e2380de7c8dfede09db1f4d90444b49b044962926708bbe7",
+    "docs_sha256": "383bc7ef6fa3bc3902fe6c9a0a34d4f2d2306bd14cbd21b01200e142236d2874"
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "c29b8d4fba7e8c81922b764a15ad861ee6ed433b0de5d08404c0260c806ee553",
-    "docs_sha256": "9df449a2d3a2b787f5af4832e1cc8d6c78cb5b518464ca36c1118f15e7f09d17"
+    "code_sha256": "204851523e8f11fb51a7fca80aa12c195722dd9202de3fb1a2b7c461dbac268f",
+    "docs_sha256": "47a2b559f9209d3252943dfc2c716f6dbb166f140d2e80ada5f9c4380ba4c08f"
   },
   "R4a": {
     "name": "轻量策略层",
@@ -106,8 +106,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "84527957872a1f0cd6b1c176d7444904da921cbc2fc0cbc0c2daeb1b6e095df9",
-    "docs_sha256": "7778f4226ac3891c12c8f582428f86404340587ce318bd2bc02366cf882a2546"
+    "code_sha256": "f6db2fc9b305749e87f02a4462ecdc52170aa90c74bc6b291ad44852f2e50a4d",
+    "docs_sha256": "37f86ff056fe84b6c5d3afa39289c0510741f22dee6cdfd8d429b8a4c51d5f5f"
   },
   "R4c": {
     "name": "触发与恢复调度",
@@ -121,8 +121,8 @@
   },
   "R4d": {
     "name": "实例管家",
-    "code_sha256": "ae655cac5f104abb84d44f5a3bff9a648944e0037536ea02921c2e254ba72ef9",
-    "docs_sha256": "1a4dbc9b49c5f8be21015fc5ec9cc8ebce15fdf2cea6854fbb8939198b2cc31c"
+    "code_sha256": "76c198524e3c6d3605c845925d666381d19f5f28c1624575e17bc9667768b12a",
+    "docs_sha256": "c7578eb4cd8ae9f18e5b8912079764248251f57523230515783d7f216282762d"
   },
   "R0": {
     "name": "运行台",
@@ -171,7 +171,7 @@
   },
   "R3a": {
     "name": "运行记录库",
-    "code_sha256": "208d4cd555991e0cea2d26551c8b5c023c545ecb68ac79b43bb2c8288970f0aa",
-    "docs_sha256": "e359bd3489db6745349b3fe27e095e6a57f663b8dbdc07a86793d4234cf8387f"
+    "code_sha256": "82fc88587bd6e25ad9ca9e811a1ac00393ecc5bd894c66af4043a2b29c1f4267",
+    "docs_sha256": "ea1d7edf9e80fb2983484c93a6df48da40b80f056027627b255d103567633022"
   }
 }

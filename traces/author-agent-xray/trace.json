@@ -1,0 +1,53 @@
+{
+  "case": "author-agent-xray",
+  "events": [
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "C3c 三档自由度源码透视与有界动效插槽写入"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/author_desk/author_agent/code/impl.rs",
+      "elapsed_ms": 11.0,
+      "error": null,
+      "input": {
+        "op": "inspect_card_xray"
+      },
+      "output": null,
+      "room_id": "C3c",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/author_desk/author_agent/code/impl.rs",
+      "elapsed_ms": 22.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "bridge_revision": 1,
+        "has_slots_manifest": true,
+        "written_item": "demo-warm-paper"
+      },
+      "room_id": "C3c",
+      "stage": "exit"
+    },
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 22.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "bridge_revision": 1,
+        "written_item": "demo-warm-paper"
+      },
+      "room_id": "B1",
+      "stage": "exit"
+    }
+  ],
+  "status": "ok"
+}
