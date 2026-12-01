@@ -227,31 +227,64 @@
     };
   }
 
-  /* === 2. 全览图缩略定位雷达（Mini Locator Map：一眼看清小房间在全景哪个部位） === */
+  function countSubtreeRooms(node) {
+    let n = node.room_id ? 1 : 0;
+    (node.children || []).forEach((c) => { n += countSubtreeRooms(c); });
+    return n;
+  }
+
+  // 把高模块的子项按 LPT 最均衡算法分配到 2 个内部子列，同时保留各子列内原有相对顺序，最大化压低垂直高度
+  function splitIntoTwoSubCols(measuredKids, gap) {
+    const indexed = measuredKids.map((k, idx) => ({ k, idx }));
+    const byTall = [...indexed].sort((a, b) => b.k.h - a.k.h);
+    const left = [], right = [];
+    let lh = 0, rh = 0;
+    byTall.forEach((item) => {
+      if (lh <= rh) {
+        left.push(item);
+        lh += (left.length > 1 ? gap : 0) + item.k.h;
+      } else {
+        right.push(item);
+        rh += (right.length > 1 ? gap : 0) + item.k.h;
+      }
+    });
+    left.sort((a, b) => a.idx - b.idx);
+    right.sort((a, b) => a.idx - b.idx);
+    return {
+      left: left.map((x) => x.k),
+      right: right.map((x) => x.k),
+      height: Math.max(lh, rh),
+    };
+  }
+
+  /* === 2. 全览图缩略定位雷达（Mini Locator Map：重型模块自动双子列，31 房一屏看全零滚动） === */
   function buildMiniLocatorSvg(currentRoomId, onJump) {
     const upIds = new Set((inEdges.get(currentRoomId) || []).map((e) => e.from));
     const downIds = new Set((outEdges.get(currentRoomId) || []).map((e) => e.to));
     const pals = THEMES[currentTheme] || THEMES.dark;
     const dense = data.rooms.length > 14;
 
-    const colCount = Math.max(1, data.tree.length);
     const pad = 8;
     const colGap = 10;
-    const colW = colCount <= 2 ? 170 : 126;
+    const baseColW = data.tree.length <= 2 ? 170 : 118;
     const headerH = dense ? 16 : 22;
     const leafH = dense ? 17 : 26;
-    const childGap = dense ? 3.5 : 6;
+    const childGap = dense ? 4 : 6;
     const padIn = dense ? 5 : 7;
 
-    function measure(node) {
+    function measure(node, depth = 0) {
       const kids = orderedChildren(node);
-      if (!kids.length) return { node, h: leafH, kids: [] };
-      const mk = kids.map(measure);
-      return { node, h: headerH + mk.reduce((s, k) => s + k.h, 0) + Math.max(0, mk.length - 1) * childGap + padIn, kids: mk };
+      if (!kids.length) return { node, h: leafH, w: baseColW, kids: [], twoCol: null };
+      const mk = kids.map((k) => measure(k, depth + 1));
+      if (depth === 0 && countSubtreeRooms(node) >= 9 && mk.length >= 3) {
+        const split = splitIntoTwoSubCols(mk, childGap);
+        return { node, h: headerH + split.height + padIn, w: baseColW * 2 + padIn * 3, kids: mk, twoCol: split };
+      }
+      return { node, h: headerH + mk.reduce((s, k) => s + k.h, 0) + Math.max(0, mk.length - 1) * childGap + padIn, w: baseColW, kids: mk, twoCol: null };
     }
-    const cols = data.tree.map(measure);
+    const cols = data.tree.map((n) => measure(n, 0));
     const maxH = Math.max(...cols.map((c) => c.h), 110);
-    const totalW = pad * 2 + colCount * colW + Math.max(0, colCount - 1) * colGap;
+    const totalW = pad * 2 + cols.reduce((s, c) => s + c.w, 0) + Math.max(0, cols.length - 1) * colGap;
     const totalH = pad * 2 + maxH + 20;
 
     const svg = svgEl("svg", { class: "mini-map-svg", viewBox: `0 0 ${totalW} ${totalH}`, role: "img", "aria-label": "全览图定位雷达" });
@@ -268,32 +301,20 @@
       let stroke = currentTheme === "dark" ? "#293c58" : "#cbd5e1";
       let sw = 1;
       let textColor = currentTheme === "dark" ? "#7e95b3" : "#64748b";
-      if (depth === 0 && !r) {
-        fill = pal.bg;
-        stroke = pal.innerStroke;
-        textColor = pal.sub;
-      }
+      if (depth === 0 && !r) { fill = pal.bg; stroke = pal.innerStroke; textColor = pal.sub; }
       if (isCur) {
         fill = currentTheme === "dark" ? "#0d3a54" : "#bae6fd";
-        stroke = "#38bdf8";
-        sw = 2.4;
-        textColor = currentTheme === "dark" ? "#ffffff" : "#0c4a6e";
+        stroke = "#38bdf8"; sw = 2.4; textColor = currentTheme === "dark" ? "#ffffff" : "#0c4a6e";
       } else if (isUp) {
         fill = currentTheme === "dark" ? "#261d46" : "#ede9fe";
-        stroke = "#a78bfa";
-        sw = 1.5;
-        textColor = currentTheme === "dark" ? "#ddd6fe" : "#5b21b6";
+        stroke = "#a78bfa"; sw = 1.5; textColor = currentTheme === "dark" ? "#ddd6fe" : "#5b21b6";
       } else if (isDown) {
         fill = currentTheme === "dark" ? "#10352d" : "#d1fae5";
-        stroke = "#34d399";
-        sw = 1.5;
-        textColor = currentTheme === "dark" ? "#a7f3d0" : "#065f46";
+        stroke = "#34d399"; sw = 1.5; textColor = currentTheme === "dark" ? "#a7f3d0" : "#065f46";
       }
 
       const g = svgEl("g", r ? { class: "svg-room", tabindex: "0", role: "button" } : {});
-      if (r && onJump) {
-        g.addEventListener("click", (ev) => { ev.stopPropagation(); onJump(r.id); });
-      }
+      if (r && onJump) g.addEventListener("click", (ev) => { ev.stopPropagation(); onJump(r.id); });
       g.append(svgEl("rect", { x, y, width: w, height: mNode.h, rx: depth === 0 ? 7 : 5, fill, stroke, "stroke-width": sw }));
       const label = r ? `${r.id} ${wrapVisualLines(r.name, Math.floor((w - 14) / (dense ? 4.8 : 5.5)), 1)[0] || r.name}` : node.name;
       g.append(svgEl("text", { x: x + 5, y: y + (dense ? 12 : (depth === 0 ? 15 : 16.5)), fill: textColor, "font-size": dense ? 8.2 : (depth === 0 ? 9.5 : 9.2), "font-weight": isCur ? "800" : "600" }, label));
@@ -302,26 +323,30 @@
         g.setAttribute("data-mini-current", "1");
         g.append(svgEl("circle", { cx: x + w - 7, cy: y + (dense ? 8.5 : 12), r: dense ? 3.2 : 4, fill: "#38bdf8" }));
       }
-      let curY = y + headerH;
-      mNode.kids.forEach((kid) => {
-        drawMini(g, kid, x + padIn, curY, w - padIn * 2, colIdx, depth + 1);
-        curY += kid.h + childGap;
-      });
+      if (mNode.twoCol) {
+        const subW = Math.floor((w - padIn * 3) / 2);
+        let ly = y + headerH;
+        mNode.twoCol.left.forEach((kid) => { drawMini(g, kid, x + padIn, ly, subW, colIdx, depth + 1); ly += kid.h + childGap; });
+        let ry = y + headerH;
+        mNode.twoCol.right.forEach((kid) => { drawMini(g, kid, x + padIn * 2 + subW, ry, subW, colIdx, depth + 1); ry += kid.h + childGap; });
+      } else {
+        let curY = y + headerH;
+        mNode.kids.forEach((kid) => {
+          drawMini(g, kid, x + padIn, curY, w - padIn * 2, colIdx, depth + 1);
+          curY += kid.h + childGap;
+        });
+      }
       parentEl.append(g);
     }
 
+    let curX = pad;
     cols.forEach((col, idx) => {
-      drawMini(svg, col, pad + idx * (colW + colGap), pad, colW, idx, 0);
+      drawMini(svg, col, curX, pad, col.w, idx, 0);
+      curX += col.w + colGap;
     });
 
-    // 底部图例
     const ly = totalH - 6;
-    const items = [
-      ["#38bdf8", "● 当前房间"],
-      ["#a78bfa", "● 直接上游"],
-      ["#34d399", "● 直接下游"],
-    ];
-    items.forEach(([color, text], i) => {
+    [["#38bdf8", "● 当前房间"], ["#a78bfa", "● 直接上游"], ["#34d399", "● 直接下游"]].forEach(([color, text], i) => {
       svg.append(svgEl("text", { x: pad + i * 96, y: ly, fill: color, "font-size": 9.5, "font-weight": "700" }, text));
     });
 
@@ -771,26 +796,42 @@
       section.append(tb);
     }
 
-    // 更宽敞的大画幅几何：充足列间距（124px 专属走廊），按需动态分配顶部高速通道
+    // 更宽敞的大画幅几何：重型模块（如 18 房的 R0）自动升级为双子列平衡排版，大幅压低整图高度！
     const isMap = readingDepth === "map";
     const colCount = Math.max(1, data.tree.length);
     const padOuter = 24;
-    const HEADER_H = isMap ? 52 : 96;
-    const LEAF_H = isMap ? 58 : 108;
-    const CHILD_GAP = isMap ? 16 : 26;
-    const PAD_IN = 18;
-    const colGap = colCount <= 2 ? 136 : 124;
-    const colW = colCount === 1 ? 760 : colCount === 2 ? 470 : 384;
+    const HEADER_H = isMap ? 50 : 92;
+    const LEAF_H = isMap ? 56 : 104;
+    const CHILD_GAP = isMap ? 14 : 22;
+    const PAD_IN = 16;
+    const SUB_GAP = 16;
+    const colGap = colCount <= 2 ? 128 : 112;
+    const baseColW = colCount === 1 ? 760 : colCount === 2 ? 460 : 356;
 
-    function measure(node) {
+    function measure(node, depth = 0) {
       const kids = orderedChildren(node);
-      if (!kids.length) return { node, h: LEAF_H, kids: [] };
-      const mk = kids.map(measure);
+      if (!kids.length) return { node, h: LEAF_H, w: baseColW, kids: [], twoCol: null };
+      const mk = kids.map((k) => measure(k, depth + 1));
+      if (depth === 0 && countSubtreeRooms(node) >= 9 && mk.length >= 3) {
+        const split = splitIntoTwoSubCols(mk, CHILD_GAP);
+        const subW = Math.round(baseColW * 0.94);
+        return { node, h: HEADER_H + split.height + PAD_IN, w: subW * 2 + PAD_IN * 2 + SUB_GAP, subW, kids: mk, twoCol: split };
+      }
       const innerH = mk.reduce((s, k) => s + k.h, 0) + Math.max(0, mk.length - 1) * CHILD_GAP;
-      return { node, h: HEADER_H + innerH + PAD_IN, kids: mk };
+      return { node, h: HEADER_H + innerH + PAD_IN, w: baseColW, kids: mk, twoCol: null };
     }
 
-    const cols = data.tree.map(measure);
+    const cols = data.tree.map((n) => measure(n, 0));
+    const colX = [];
+    const colWidths = [];
+    let runX = padOuter;
+    cols.forEach((c) => {
+      colX.push(runX);
+      colWidths.push(c.w);
+      runX += c.w + colGap;
+    });
+    const totalW = runX - colGap + padOuter;
+
     // 预检是否存在需要走顶部高速通道的跨列连线（仅焦点/寻路或小项目画跨列线，大项目静息态保持极净清爽）
     const isDenseRepo = data.rooms.length > 14;
     const colOfRoom = new Map();
@@ -812,7 +853,6 @@
 
     const topLaneH = hasSkipColEdge ? 52 : 8;
     const maxColH = Math.max(...cols.map((c) => c.h), 260);
-    const totalW = padOuter * 2 + colCount * colW + Math.max(0, colCount - 1) * colGap;
     const topOffset = topLaneH + 10;
     const totalH = topOffset + maxColH + 22;
 
@@ -967,27 +1007,41 @@
         if (isLeaf) allBoxList.push(rect);
       }
 
-      let curY = y + HEADER_H;
-      // 仅对子级复合房间（或小工程顶层组合房）标序与画向下工序箭头；大工程顶层总模块（B0/C0/R0）内部是并行子系统，不画假顺序箭头
-      const isSequentialPipeline = room && (depth >= 1 || !isDenseRepo);
-      mNode.kids.forEach((kid, idx) => {
-        const kidStep = isSequentialPipeline && mNode.kids.length > 1 ? idx + 1 : null;
-        drawBox(g, kid, x + PAD_IN, curY, w - PAD_IN * 2, colIdx, depth + 1, kidStep);
-        if (isSequentialPipeline && idx < mNode.kids.length - 1) {
-          const mx = x + w / 2;
-          g.append(svgEl("path", {
-            d: `M ${mx} ${curY + kid.h + 2} L ${mx} ${curY + kid.h + CHILD_GAP - 5}`,
-            stroke: pal.accent, "stroke-width": 1.8, fill: "none", "marker-end": pal.arrow,
-            class: liveMotion ? "edge-live" : "",
-          }));
-        }
-        curY += kid.h + CHILD_GAP;
-      });
+      if (mNode.twoCol) {
+        const subW = mNode.subW || Math.floor((w - PAD_IN * 2 - SUB_GAP) / 2);
+        let ly = y + HEADER_H;
+        mNode.twoCol.left.forEach((kid) => {
+          drawBox(g, kid, x + PAD_IN, ly, subW, colIdx, depth + 1, null);
+          ly += kid.h + CHILD_GAP;
+        });
+        let ry = y + HEADER_H;
+        mNode.twoCol.right.forEach((kid) => {
+          drawBox(g, kid, x + PAD_IN + subW + SUB_GAP, ry, subW, colIdx, depth + 1, null);
+          ry += kid.h + CHILD_GAP;
+        });
+      } else {
+        let curY = y + HEADER_H;
+        // 仅对子级复合房间（或小工程顶层组合房）标序与画向下工序箭头；大工程顶层总模块（B0/C0/R0）内部是并行子系统，不画假顺序箭头
+        const isSequentialPipeline = room && (depth >= 1 || !isDenseRepo);
+        mNode.kids.forEach((kid, idx) => {
+          const kidStep = isSequentialPipeline && mNode.kids.length > 1 ? idx + 1 : null;
+          drawBox(g, kid, x + PAD_IN, curY, w - PAD_IN * 2, colIdx, depth + 1, kidStep);
+          if (isSequentialPipeline && idx < mNode.kids.length - 1) {
+            const mx = x + w / 2;
+            g.append(svgEl("path", {
+              d: `M ${mx} ${curY + kid.h + 2} L ${mx} ${curY + kid.h + CHILD_GAP - 5}`,
+              stroke: pal.accent, "stroke-width": 1.8, fill: "none", "marker-end": pal.arrow,
+              class: liveMotion ? "edge-live" : "",
+            }));
+          }
+          curY += kid.h + CHILD_GAP;
+        });
+      }
       parentEl.append(g);
     }
 
     cols.forEach((col, idx) => {
-      drawBox(boxLayer, col, padOuter + idx * (colW + colGap), topOffset, colW, idx, 0);
+      drawBox(boxLayer, col, colX[idx], topOffset, colWidths[idx], idx, 0);
     });
 
     // 判断是否为父子包含关系（父容器已把子房包在里面，不画多余外绕线挡标签）
@@ -1083,20 +1137,33 @@
       let d, lx, ly;
 
       if (colDiff === 0) {
-        // 同列兄弟房间（如 U1 -> U2）：走列内居中短竖箭头或右侧走廊，不压框
-        const goDown = rf.y < rt.y;
-        const sx = rf.x + rf.w / 2;
-        const sy = goDown ? rf.y + rf.h : rf.y;
-        const tx = rt.x + rt.w / 2;
-        const ty = goDown ? rt.y - 4 : rt.y + rt.h + 4;
-        d = `M ${sx} ${sy} L ${tx} ${ty}`;
-        lx = rf.x + rf.w + 34;
-        ly = (sy + ty) / 2;
+        // 同列兄弟或双子列跨侧连线
+        const sameSubCol = Math.abs(rf.x - rt.x) < 60;
+        if (sameSubCol) {
+          const goDown = rf.y < rt.y;
+          const sx = rf.x + rf.w / 2;
+          const sy = goDown ? rf.y + rf.h : rf.y;
+          const tx = rt.x + rt.w / 2;
+          const ty = goDown ? rt.y - 4 : rt.y + rt.h + 4;
+          d = `M ${sx} ${sy} L ${tx} ${ty}`;
+          lx = rf.x + rf.w + 26;
+          ly = (sy + ty) / 2;
+        } else {
+          const goRight = rf.x < rt.x;
+          const sx = goRight ? rf.x + rf.w : rf.x;
+          const tx = goRight ? rt.x : rt.x + rt.w;
+          const sy = rf.y + Math.min(44, rf.h / 2);
+          const ty = rt.y + Math.min(44, rt.h / 2);
+          const midX = (sx + tx) / 2;
+          d = `M ${sx} ${sy} C ${midX} ${sy}, ${midX} ${ty}, ${tx + (goRight ? -4 : 4)} ${ty}`;
+          lx = midX;
+          ly = (sy + ty) / 2;
+        }
       } else if (colDiff === 1) {
-        // 相邻两列：走专属 136px 空白走廊，标签落在走廊正中（绝不压房间！）
+        // 相邻两列：走动态宽度专属空白走廊，标签落在走廊正中（绝不压房间！）
         const goRight = rf.colIdx < rt.colIdx;
         const leftColIdx = Math.min(rf.colIdx, rt.colIdx);
-        const corridorX = padOuter + (leftColIdx + 1) * colW + leftColIdx * colGap + colGap / 2;
+        const corridorX = colX[leftColIdx] + colWidths[leftColIdx] + colGap / 2;
         const sx = goRight ? rf.x + rf.w : rf.x;
         const tx = goRight ? rt.x : rt.x + rt.w;
         const sy = rf.y + Math.min(48, rf.h / 2) + ((idx % 3) - 1) * 10;
