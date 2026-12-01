@@ -140,9 +140,14 @@ pub fn validate_steward_action(
     }
 }
 
-/// 故障分析与有条件自动恢复判断（仅基于公开视野，绝不触碰私有实现）。
-pub fn diagnose_failure_core(view: &StewardPublicView, error_code: &str) -> StewardDiagnosis {
+/// 故障分析与有条件自动恢复判断（仅基于公开视野，绝不触碰私有实现；文案严格如实反映实际重试次数）。
+pub fn diagnose_failure_core(
+    view: &StewardPublicView,
+    error_code: &str,
+    attempts_used: u32,
+) -> StewardDiagnosis {
     let boundary_note = "有限补步边界：只允许使用本轮已有成果与已授权工具收尾；严禁临时写代码、安装依赖、接入新服务或修改原卡带；若无法完成则诚实保留半成品与报错。";
+    let actual_retries = attempts_used.saturating_sub(1);
     match error_code {
         "unknown" | "run.cancelled" | "run.timeout" | "run.transport" => StewardDiagnosis {
             severity: "warning".into(),
@@ -154,26 +159,53 @@ pub fn diagnose_failure_core(view: &StewardPublicView, error_code: &str) -> Stew
             fallback_boundary_note: boundary_note.into(),
             recommended_action: "请先核查外部系统是否已实际落单，确认无重复扣费后再手动恢复或发起新单。".into(),
         },
-        "run.binding" | "run.denied" | "card.changed" => StewardDiagnosis {
+        "run.binding" | "run.denied" | "card.changed" | "run.card_changed" => StewardDiagnosis {
             severity: "blocked".into(),
             summary: format!(
-                "实例「{}」因授权或卡带摘要边界受阻（{error_code}），属于硬权限门禁，管家绝不绕过。",
+                "实例「{}」因授权或卡带摘要边界受阻（{error_code}），属于硬权限门禁，未触发自动重试且管家绝不绕过。",
                 view.instance_name
             ),
             can_auto_recover: false,
             fallback_boundary_note: boundary_note.into(),
             recommended_action: "请由本机操作者核对 bindings.json 授权或重新确认卡带摘要。".into(),
         },
-        _ => StewardDiagnosis {
-            severity: "recoverable".into(),
+        "run.storage" | "run.capacity" => StewardDiagnosis {
+            severity: "storage".into(),
             summary: format!(
-                "实例「{}」自动重试 {} 次后仍失败（{error_code}），已自动暂停并保留本轮公开日志与已有成果。",
-                view.instance_name, view.max_auto_retries
+                "实例「{}」因存证目录受限或旧槽位被占用未能落盘（{error_code}，本次尝试 {attempts_used} 次、未触发无效自动重试），已自动暂停。",
+                view.instance_name
             ),
-            can_auto_recover: view.execution_authorized && view.last_round_status.as_deref() != Some("unknown"),
+            can_auto_recover: false,
             fallback_boundary_note: boundary_note.into(),
-            recommended_action: "可由管家在已授权范围内执行一次有限补步收尾，或先保留半成品与报错等待调整参数。".into(),
+            recommended_action: "请检查存证目录磁盘空间、外部文件占用锁或写入权限，释锁后再手动恢复或唤醒下一轮。".into(),
         },
+        "run.inputs" | "run.arguments" => StewardDiagnosis {
+            severity: "invalid_input".into(),
+            summary: format!(
+                "实例「{}」因输入参数不符合卡带契约被拦截（{error_code}，未触发自动重试），已自动暂停。",
+                view.instance_name
+            ),
+            can_auto_recover: false,
+            fallback_boundary_note: boundary_note.into(),
+            recommended_action: "请在公开表单中修正参数并通过热更新提交后再恢复运行。".into(),
+        },
+        _ => {
+            let retry_desc = if actual_retries == 0 {
+                format!("本轮执行失败（{error_code}，共尝试 {attempts_used} 次、未触发自动重试）")
+            } else {
+                format!("自动重试 {actual_retries} 次后仍失败（{error_code}，共尝试 {attempts_used} 次）")
+            };
+            StewardDiagnosis {
+                severity: "recoverable".into(),
+                summary: format!(
+                    "实例「{}」{retry_desc}，已自动暂停并保留本轮公开日志与已有成果。",
+                    view.instance_name
+                ),
+                can_auto_recover: view.execution_authorized && view.last_round_status.as_deref() != Some("unknown"),
+                fallback_boundary_note: boundary_note.into(),
+                recommended_action: "可由管家在已授权范围内执行一次有限补步收尾，或先保留半成品与报错等待调整参数。".into(),
+            }
+        }
     }
 }
 

@@ -87,10 +87,23 @@ pub fn diagnose_failure(
     error_code: &str,
     trace: Option<&TraceCollector>,
 ) -> StewardDiagnosis {
+    diagnose_failure_with_attempts(view, error_code, 1, trace)
+}
+
+pub fn diagnose_failure_with_attempts(
+    view: &StewardPublicView,
+    error_code: &str,
+    attempts_used: u32,
+    trace: Option<&TraceCollector>,
+) -> StewardDiagnosis {
     if let Some(t) = trace {
-        t.enter("R4d", CODE_PATH, json!({"action": "diagnose_failure", "error_code": error_code}));
+        t.enter(
+            "R4d",
+            CODE_PATH,
+            json!({"action": "diagnose_failure", "error_code": error_code, "attempts_used": attempts_used}),
+        );
     }
-    let diag = actual::diagnose_failure_core(view, error_code);
+    let diag = actual::diagnose_failure_core(view, error_code, attempts_used.max(1));
     if let Some(t) = trace {
         t.exit("R4d", CODE_PATH, json!({"can_auto_recover": diag.can_auto_recover, "severity": diag.severity}));
     }
@@ -194,6 +207,7 @@ pub async fn handle_natural_language(
                     let diag = actual::diagnose_failure_core(
                         &view_for_reply,
                         view_for_reply.last_round_status.as_deref().unwrap_or("ok"),
+                        1,
                     );
                     format!("已完成基于公开日志的故障分析：{} {}", diag.summary, diag.recommended_action)
                 }
@@ -227,6 +241,7 @@ pub async fn handle_natural_language(
         Some(StewardAction::LimitedFallback { .. }) => Some(actual::diagnose_failure_core(
             view,
             view.last_round_status.as_deref().unwrap_or("failed"),
+            1,
         )),
         _ => None,
     };

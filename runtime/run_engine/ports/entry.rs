@@ -87,7 +87,7 @@ impl RunManager {
         if let Some(inner) = Arc::get_mut(&mut manager.inner) {
             let book = inner.state.get_mut().unwrap_or_else(|e| e.into_inner());
             let saved = records.reports();
-            book.order.extend(saved.keys().cloned());
+            book.order.extend(records.ordered_ids());
             book.accepted = saved;
             book.rolling_limit = Some(max_cached_rounds.max(1));
             inner.records = Some(records);

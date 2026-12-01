@@ -1116,7 +1116,12 @@ impl DesktopHost {
                 &log_snap,
                 None,
             );
-            let diag = instance_steward::diagnose_failure(&view, err_code, trace.as_ref());
+            let diag = instance_steward::diagnose_failure_with_attempts(
+                &view,
+                err_code,
+                attempts_used,
+                trace.as_ref(),
+            );
             diag_notice = Some(format!("{} {}", diag.summary, diag.recommended_action));
             let _ = self.inner.instances.append_log(
                 instance_id,

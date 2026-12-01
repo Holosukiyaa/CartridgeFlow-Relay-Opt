@@ -3,14 +3,15 @@
 use cap_std::{ambient_authority, fs::{Dir, OpenOptions}};
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, VecDeque},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     fs::File,
-    io::Read,
+    io::{Read, Write},
     path::Path,
     sync::{
         Arc, Mutex,
-        atomic::{AtomicU8, Ordering},
+        atomic::{AtomicU8, AtomicU64, Ordering},
     },
+    time::UNIX_EPOCH,
 };
 
 pub const MAX_RECORD_BYTES: usize = 4_194_304;
@@ -96,11 +97,85 @@ struct StoreEntries {
 }
 
 pub struct RecordStoreCore {
-    _root: Dir,
+    root: Dir,
     _lock: File,
     runs: Dir,
     rolling_limit: Option<usize>,
     entries: Mutex<StoreEntries>,
+}
+
+const ROLLING_ORDER_FILE: &str = "rolling_order.json";
+
+fn is_transient_run_dir(name: &str) -> bool {
+    name.starts_with(".reserve-") || name.starts_with(".evict-")
+}
+
+fn load_rolling_order(root: &Dir) -> Vec<String> {
+    let Ok(file) = root.open(ROLLING_ORDER_FILE) else {
+        return Vec::new();
+    };
+    let mut raw = Vec::new();
+    if file.take(262_144).read_to_end(&mut raw).is_err() {
+        return Vec::new();
+    }
+    let Ok(val) = serde_json::from_slice::<Value>(&raw) else {
+        return Vec::new();
+    };
+    if val["schema"] != "relay.rolling-order/1" {
+        return Vec::new();
+    }
+    val["order"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn save_rolling_order(root: &Dir, order: &VecDeque<String>) {
+    static ORDER_SEQ: AtomicU64 = AtomicU64::new(1);
+    let body = json!({
+        "schema": "relay.rolling-order/1",
+        "order": order.iter().cloned().collect::<Vec<_>>(),
+    });
+    let Ok(bytes) = serde_json::to_vec(&body) else {
+        return;
+    };
+    let tmp = format!(
+        ".rolling_order.tmp-{}-{}",
+        std::process::id(),
+        ORDER_SEQ.fetch_add(1, Ordering::Relaxed)
+    );
+    let write_ok = (|| -> std::io::Result<()> {
+        let mut opts = OpenOptions::new();
+        opts.write(true).create_new(true);
+        let mut f = root.open_with(&tmp, &opts)?;
+        f.write_all(&bytes)?;
+        f.sync_all()?;
+        drop(f);
+        if root.rename(&tmp, root, ROLLING_ORDER_FILE).is_err() {
+            let _ = root.remove_file(ROLLING_ORDER_FILE);
+            root.rename(&tmp, root, ROLLING_ORDER_FILE)?;
+        }
+        Ok(())
+    })();
+    if write_ok.is_err() {
+        let _ = root.remove_file(&tmp);
+    }
+}
+
+fn sweep_transient_dirs(runs: &Dir, deps: &RecordDeps<'_>, include_evict: bool) {
+    if let Ok(names) = (deps.dir_names)(runs) {
+        for name in names {
+            let should_sweep = name.starts_with(".reserve-")
+                || (include_evict && name.starts_with(".evict-"));
+            if should_sweep {
+                let _ = runs.remove_dir_all(&name);
+            }
+        }
+    }
 }
 
 fn load_json(dir: &Dir, name: &str, deps: &RecordDeps<'_>) -> Result<Value, String> {
@@ -311,11 +386,24 @@ impl RecordStoreCore {
         rolling_limit: Option<usize>,
         deps: &RecordDeps<'_>,
     ) -> Result<Self, String> {
+        let is_rolling = rolling_limit.is_some();
+        let is_allowed_root_entry = |name: &str| -> bool {
+            if matches!(name, "lock" | "store.json" | "runs") {
+                return true;
+            }
+            is_rolling && (name == ROLLING_ORDER_FILE || name.starts_with(".rolling_order.tmp-"))
+        };
+
         let root = Dir::open_ambient_dir(path, ambient_authority())
             .map_err(|e| format!("无法打开存储根目录：{e}"))?;
         let before = (deps.dir_names)(&root)?;
+        if !before.is_empty() && before.iter().any(|n| !is_allowed_root_entry(n)) {
+            return Err("存储目录既不为空，也不是合法的 relay.store/1 结构".into());
+        }
         if !before.is_empty()
-            && (before.len() != 3 || before.iter().any(|n| !["lock", "store.json", "runs"].contains(&n.as_str())))
+            && !["lock", "store.json", "runs"]
+                .iter()
+                .all(|req| before.iter().any(|n| n == req))
         {
             return Err("存储目录既不为空，也不是合法的 relay.store/1 结构".into());
         }
@@ -341,8 +429,20 @@ impl RecordStoreCore {
             (deps.sync_dir)(&root)?;
         }
 
+        if is_rolling {
+            for name in (deps.dir_names)(&root)? {
+                if name.starts_with(".rolling_order.tmp-") {
+                    let _ = root.remove_file(&name);
+                }
+            }
+        }
+
         let after = (deps.dir_names)(&root)?;
-        if after.len() != 3 || after.iter().any(|n| !["lock", "store.json", "runs"].contains(&n.as_str())) {
+        if after.iter().any(|n| !is_allowed_root_entry(n))
+            || !["lock", "store.json", "runs"]
+                .iter()
+                .all(|req| after.iter().any(|n| n == req))
+        {
             return Err("存储根目录项不合法".into());
         }
         (deps.ordinary)(&root, "lock", false)?;
@@ -358,8 +458,9 @@ impl RecordStoreCore {
         let raw_keys = (deps.dir_names)(&runs)?;
         let mut keys = Vec::new();
         for key in raw_keys {
-            // 仅自动清理未原子发布完成的 .reserve-* 暂存目录，已有合法槽位仍严格 fail-closed 防篡改。
-            if key.starts_with(".reserve-") {
+            // 仅自动清理未原子发布完成的 .reserve-* 暂存目录，以及滚动模式下待删除的 .evict-* 目录。
+            // 若某个 .evict-* 仍被外部句柄占用，忽略清理失败，绝不阻塞 open()。
+            if key.starts_with(".reserve-") || (is_rolling && key.starts_with(".evict-")) {
                 let _ = runs.remove_dir_all(&key);
                 continue;
             }
@@ -370,7 +471,7 @@ impl RecordStoreCore {
             return Err(format!("已保存运行记录超过 {slot_cap} 槽上限"));
         }
         let mut map = BTreeMap::new();
-        let mut order = VecDeque::new();
+        let mut fallback_mtimes: BTreeMap<String, u128> = BTreeMap::new();
         for key in keys {
             if !(deps.is_hex)(&key) {
                 return Err(format!("非法运行子目录名 `{key}`"));
@@ -378,6 +479,13 @@ impl RecordStoreCore {
             (deps.ordinary)(&runs, &key, true)?;
             let dir = runs.open_dir(&key).map_err(|e| e.to_string())?;
             check_layout(&dir, deps)?;
+            let intent_mtime = dir
+                .metadata("intent.json")
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .and_then(|t| t.into_std().duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
             let intent = unwrap_envelope(load_json(&dir, "intent.json", deps)?, "relay.intent/1", deps)?;
             validate_intent(&intent, &key, deps)?;
             let mut entry = Entry {
@@ -395,12 +503,35 @@ impl RecordStoreCore {
                 }
             }
             let req_id = entry.intent["request_id"].as_str().ok_or("缺少 request_id")?.to_owned();
-            order.push_back(req_id.clone());
+            fallback_mtimes.insert(req_id.clone(), intent_mtime);
             map.insert(req_id, entry);
         }
 
+        // 重建跨重启严格保序的 FIFO 淘汰队列：优先按 rolling_order.json，缺失尾项按 intent 修改时间兜底。
+        let mut order = VecDeque::new();
+        let mut seen = BTreeSet::new();
+        if is_rolling {
+            for id in load_rolling_order(&root) {
+                if map.contains_key(&id) && seen.insert(id.clone()) {
+                    order.push_back(id);
+                }
+            }
+        }
+        let mut remaining: Vec<(u128, String)> = map
+            .keys()
+            .filter(|id| !seen.contains(*id))
+            .map(|id| (*fallback_mtimes.get(id).unwrap_or(&0), id.clone()))
+            .collect();
+        remaining.sort();
+        for (_, id) in remaining {
+            order.push_back(id);
+        }
+        if is_rolling {
+            save_rolling_order(&root, &order);
+        }
+
         Ok(Self {
-            _root: root,
+            root,
             _lock: lock,
             runs,
             rolling_limit,
@@ -431,6 +562,16 @@ impl RecordStoreCore {
             .collect()
     }
 
+    pub fn ordered_ids(&self) -> Vec<String> {
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .order
+            .iter()
+            .cloned()
+            .collect()
+    }
+
     pub fn run_dir(&self, id: &str, deps: &RecordDeps<'_>) -> Result<Arc<Dir>, String> {
         if !(deps.valid_id)(id) {
             return Err("非法 request_id".into());
@@ -441,7 +582,8 @@ impl RecordStoreCore {
     }
 
     pub fn reserve(&self, card: &Value, report: &Value, deps: &RecordDeps<'_>) -> Result<(), String> {
-        static RESERVE_SEQ: AtomicU8 = AtomicU8::new(1);
+        static RESERVE_SEQ: AtomicU64 = AtomicU64::new(1);
+        static EVICT_SEQ: AtomicU64 = AtomicU64::new(1);
 
         let id = report["request_id"].as_str().ok_or("缺少 request_id")?;
         let plan: Vec<Value> = report["steps"]
@@ -467,31 +609,55 @@ impl RecordStoreCore {
             return Err("槽位已满或 request_id 已被占用".into());
         }
 
-        // 若启用滚动淘汰模式（用于长期实例独立存证库），在槽满前淘汰最早的已终结槽位（磁盘 + 内存同步删除）。
+        // 若启用滚动淘汰模式：
+        // 1) 先顺手清理此前未能删掉的 .evict-* 残余目录（外部锁释放后自动回收）；
+        // 2) 淘汰旧槽位时绝不直接 remove_dir_all 原目录，而是先原子 rename 成 .evict-*；
+        //    若 rename 因外部文件锁失败，则保留原槽位完整不动，跳过尝试下一个最早已终结槽位，
+        //    绝不制造“半删坏目录”导致下次 open() 失败。
         if let Some(limit) = self.rolling_limit {
+            sweep_transient_dirs(&self.runs, deps, true);
+            let mut evicted_any = false;
+            let mut skip_locked = BTreeSet::new();
             while entries.map.len() >= limit {
-                let Some(pos) = entries
-                    .order
-                    .iter()
-                    .position(|old_id| entries.map.get(old_id).is_some_and(|e| e.published))
-                else {
+                let candidate_pos = entries.order.iter().position(|old_id| {
+                    !skip_locked.contains(old_id)
+                        && entries.map.get(old_id).is_some_and(|e| e.published)
+                });
+                let Some(pos) = candidate_pos else {
                     break;
                 };
-                if let Some(old_id) = entries.order.remove(pos) {
-                    let old_key = (deps.sha256_hex)(old_id.as_bytes());
-                    let _ = self.runs.remove_dir_all(&old_key);
-                    entries.map.remove(&old_id);
+                let old_id = entries.order[pos].clone();
+                let old_key = (deps.sha256_hex)(old_id.as_bytes());
+                let evict_name = format!(
+                    ".evict-{}-{}",
+                    std::process::id(),
+                    EVICT_SEQ.fetch_add(1, Ordering::Relaxed)
+                );
+                match self.runs.rename(&old_key, &self.runs, &evict_name) {
+                    Ok(()) => {
+                        entries.order.remove(pos);
+                        entries.map.remove(&old_id);
+                        evicted_any = true;
+                        let _ = self.runs.remove_dir_all(&evict_name);
+                    }
+                    Err(_) => {
+                        // Windows 上被外部句柄锁定导致 rename 失败：原目录一字节未动，标记跳过并尝试下一旧槽。
+                        skip_locked.insert(old_id);
+                    }
                 }
+            }
+            if evicted_any {
+                save_rolling_order(&self.root, &entries.order);
             }
         }
 
         let slot_cap = self.rolling_limit.unwrap_or(MAX_SLOTS);
         let committed_dirs = (deps.dir_names)(&self.runs)?
             .into_iter()
-            .filter(|n| !n.starts_with(".reserve-"))
+            .filter(|n| !is_transient_run_dir(n))
             .count();
         if entries.map.len() >= slot_cap || committed_dirs >= slot_cap {
-            return Err("槽位已满或 request_id 已被占用".into());
+            return Err("槽位已满或旧槽位被外部占用无法淘汰".into());
         }
         if (deps.exists)(&self.runs, &key)? {
             return Err("目标运行槽目录已存在".into());
@@ -533,6 +699,9 @@ impl RecordStoreCore {
                 poisoned: false,
             },
         );
+        if self.rolling_limit.is_some() {
+            save_rolling_order(&self.root, &entries.order);
+        }
         if let Err(err) = (deps.sync_dir)(&self.runs) {
             eprintln!("records.reserve_sync_dir_warning({id}): {err}");
         }

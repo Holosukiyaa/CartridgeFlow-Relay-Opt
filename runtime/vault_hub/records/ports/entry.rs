@@ -99,6 +99,10 @@ impl RecordStore {
         self.core.reports()
     }
 
+    pub fn ordered_ids(&self) -> Vec<String> {
+        self.core.ordered_ids()
+    }
+
     pub fn run_dir(&self, id: &str) -> Result<Arc<Dir>, String> {
         with_deps!(deps, self.core.run_dir(id, &deps))
     }

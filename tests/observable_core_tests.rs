@@ -7,7 +7,7 @@ use cartridgeflow_relay::{
     StewardAction, StewardPublicView, TraceCollector, ai_node,
     instance_policy::{BasePolicyBounds, PolicyOverrides, resolve_policy},
     instance_scheduler::{RecoveryDecision, evaluate_recovery},
-    instance_steward::{diagnose_failure, validate_steward_action},
+    instance_steward::{diagnose_failure, diagnose_failure_with_attempts, validate_steward_action},
     instance_store::{InstanceStatus, InstanceStore, TriggerKind},
     package_inspect, package_prepare,
     records_vault::{CommitFence, PublishFailure},
@@ -1394,4 +1394,245 @@ async fn regression_probe2_and_probe3_concurrent_trigger_and_pause_preservation(
     );
 
     assert!(host.shutdown().await);
+}
+
+// ===== 长期实例滚动存证库（`*-instance-records`）回归 =====
+
+/// 准备一个已授权的 print-quote 目录包，返回 runtime.json 路径。
+fn rolling_fixture_config(work: &Path) -> PathBuf {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared_dir)["ok"], true);
+    prepared_dir.join("runtime.json")
+}
+
+async fn rolling_fixture_instance(host: &DesktopHost) -> String {
+    let created = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "滚动存证库回归实例",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "flyer", "quantity": "10"}
+        }))
+        .await
+        .unwrap();
+    created["instance"]["id"].as_str().unwrap().to_owned()
+}
+
+/// 在 work 下递归找到长期实例滚动存证库的 runs/ 目录。
+fn instance_records_runs_dir(work: &Path) -> PathBuf {
+    fn walk(dir: &Path) -> Option<PathBuf> {
+        for entry in fs::read_dir(dir).ok()?.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            if path.file_name()?.to_str()?.ends_with("-instance-records") {
+                return Some(path.join("runs"));
+            }
+            if let Some(found) = walk(&path) {
+                return Some(found);
+            }
+        }
+        None
+    }
+    walk(work).expect("未找到 *-instance-records 目录")
+}
+
+/// 正式槽位目录（排除 `.reserve-*` / `.evict-*` 等以点开头的临时目录）。
+fn committed_slot_dirs(runs: &Path) -> Vec<String> {
+    fs::read_dir(runs)
+        .unwrap()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str().map(str::to_owned))
+        .filter(|n| !n.starts_with('.'))
+        .collect()
+}
+
+async fn wake_round(host: &DesktopHost, inst_id: &str) -> Value {
+    host.request(json!({"op": "instance_wake", "instance_id": inst_id}))
+        .await
+        .unwrap_or_else(|e| panic!("instance_wake 返回错误：{e:?}"))
+}
+
+/// 回归：滚动库跑满 32 轮后关闭再重开，第 33 轮必须淘汰"最早的第 1 轮"，
+/// 而不是按 sha256 目录名列举顺序淘汰任意一轮。
+#[tokio::test(flavor = "current_thread")]
+async fn regression_rolling_store_evicts_oldest_round_after_reopen() {
+    let work = TempGuard::new("rolling-evict-order");
+    let config = rolling_fixture_config(work.path());
+
+    let mut round_ids = Vec::new();
+    let inst_id;
+    {
+        let host = DesktopHost::open(&config, DesktopRole::Runtime).unwrap();
+        inst_id = rolling_fixture_instance(&host).await;
+        for round in 1..=32 {
+            let res = wake_round(&host, &inst_id).await;
+            assert_eq!(res["round"]["status"], "succeeded", "round {round}: {res}");
+            round_ids.push(res["round"]["request_id"].as_str().unwrap().to_owned());
+        }
+        assert!(host.shutdown().await);
+    }
+
+    // 重开（模拟用户关闭再打开 CF），再跑第 33 轮触发一次淘汰
+    {
+        let host = DesktopHost::open(&config, DesktopRole::Runtime).unwrap();
+        let res = wake_round(&host, &inst_id).await;
+        assert_eq!(res["round"]["status"], "succeeded", "round 33 after reopen: {res}");
+        assert_eq!(res["round"]["integrity"], "verified", "round 33 after reopen: {res}");
+        assert!(host.shutdown().await);
+    }
+
+    let runs = instance_records_runs_dir(work.path());
+    let evicted: Vec<usize> = round_ids
+        .iter()
+        .enumerate()
+        .filter(|(_, id)| !runs.join(strict_json::sha256_hex(id.as_bytes())).exists())
+        .map(|(i, _)| i + 1)
+        .collect();
+    assert_eq!(
+        evicted,
+        vec![1],
+        "重开后应只淘汰最早的第 1 轮，实际被淘汰的轮次：{evicted:?}"
+    );
+    assert_eq!(committed_slot_dirs(&runs).len(), 32);
+}
+
+/// 回归：淘汰旧轮次时目录删除失败（文件被杀毒软件/索引器/用户占用），
+/// 锁释放后实例必须能自动恢复正常运行，不能在本次进程内永久卡死在"槽位已满"；
+/// 且磁盘与内存不得分裂，重开后仍能正常打开并继续运行。
+#[cfg(windows)]
+#[tokio::test(flavor = "current_thread")]
+async fn regression_rolling_store_recovers_after_eviction_delete_failure() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let work = TempGuard::new("rolling-evict-locked");
+    let config = rolling_fixture_config(work.path());
+    let host = DesktopHost::open(&config, DesktopRole::Runtime).unwrap();
+    let inst_id = rolling_fixture_instance(&host).await;
+
+    let mut oldest_id = String::new();
+    for round in 1..=32 {
+        let res = wake_round(&host, &inst_id).await;
+        assert_eq!(res["round"]["status"], "succeeded", "round {round}: {res}");
+        if round == 1 {
+            oldest_id = res["round"]["request_id"].as_str().unwrap().to_owned();
+        }
+    }
+
+    let runs = instance_records_runs_dir(work.path());
+    let victim = runs
+        .join(strict_json::sha256_hex(oldest_id.as_bytes()))
+        .join("intent.json");
+    assert!(victim.exists(), "最早一轮的 intent.json 应存在：{}", victim.display());
+
+    // 以"只共享读、不允许删除"方式占用最早一轮的文件，使其淘汰删除失败。
+    // 锁定期间的轮次结果不做要求（可失败、可降级），但绝不能 panic 或破坏库结构。
+    {
+        let _held = fs::OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&victim)
+            .unwrap();
+        for _ in 0..2 {
+            let _ = host
+                .request(json!({"op": "instance_wake", "instance_id": inst_id}))
+                .await;
+        }
+    }
+
+    // 锁已释放：下一轮必须恢复成功并真实存证
+    let res = wake_round(&host, &inst_id).await;
+    assert_eq!(
+        res["round"]["status"], "succeeded",
+        "淘汰删除失败且锁释放后，实例应自动恢复，而不是持续报槽位已满：{res}"
+    );
+    assert_eq!(res["round"]["integrity"], "verified", "{res}");
+    assert!(
+        committed_slot_dirs(&runs).len() <= 32,
+        "正式槽位目录数不得超过滚动上限 32"
+    );
+
+    // 关闭后重开：库必须能正常打开（不残留半删目录导致 fail-closed），并能继续跑
+    assert!(host.shutdown().await);
+    drop(host);
+    let reopened = DesktopHost::open(&config, DesktopRole::Runtime)
+        .expect("淘汰失败后重开，实例存证库必须仍可正常打开");
+    let res = wake_round(&reopened, &inst_id).await;
+    assert_eq!(res["round"]["status"], "succeeded", "reopen 后：{res}");
+    assert_eq!(res["round"]["integrity"], "verified", "reopen 后：{res}");
+    assert!(committed_slot_dirs(&runs).len() <= 32);
+    assert!(reopened.shutdown().await);
+}
+
+/// 回归：管家故障诊断文案必须与实际尝试次数（attempts_used）严格一致，
+/// 对 run.storage / run.inputs 等不可重试错误绝不能虚报“自动重试 N 次”。
+#[test]
+fn regression_steward_diagnosis_matches_actual_attempts_and_non_retryable_storage() {
+    let view = StewardPublicView {
+        instance_id: "inst-diag".into(),
+        instance_name: "诊断文案校验实例".into(),
+        card_id: "print-quote".into(),
+        status: "active".into(),
+        trigger_summary: "手动 / 外部接口唤醒".into(),
+        open_input_keys: vec!["stock".into()],
+        active_public_inputs: Map::new(),
+        pending_public_inputs: None,
+        missed_pending_count: 0,
+        total_rounds: 32,
+        last_round_status: Some("failed".into()),
+        recent_public_logs: vec![],
+        recent_round_summaries: vec![],
+        max_auto_retries: 2,
+        missed_ask_threshold: 3,
+        execution_authorized: true,
+        author_business_note: None,
+    };
+
+    // 1. 不可重试的 run.storage（实际 attempts=1）：严禁说“自动重试 1/2 次”
+    let diag_storage = diagnose_failure_with_attempts(&view, "run.storage", 1, None);
+    assert_eq!(diag_storage.severity, "storage");
+    assert!(!diag_storage.can_auto_recover);
+    assert!(
+        !diag_storage.summary.contains("自动重试 1 次") && !diag_storage.summary.contains("自动重试 2 次"),
+        "non-retryable run.storage must not falsely claim retries: {}",
+        diag_storage.summary
+    );
+    assert!(
+        diag_storage.summary.contains("未触发") && diag_storage.summary.contains("run.storage"),
+        "expected honest non-retry wording for run.storage: {}",
+        diag_storage.summary
+    );
+
+    // 2. 其他错误但实际仅尝试 1 次（0 次重试）：必须诚实说明未触发自动重试
+    let diag_once = diagnose_failure_with_attempts(&view, "run.tool", 1, None);
+    assert!(
+        diag_once.summary.contains("未触发自动重试"),
+        "attempts=1 must say no auto retries occurred: {}",
+        diag_once.summary
+    );
+
+    // 3. 真实重试 2 次（共尝试 3 次）：文案必须准确写出“自动重试 2 次”
+    let diag_retried = diagnose_failure_with_attempts(&view, "run.tool", 3, None);
+    assert!(
+        diag_retried.summary.contains("自动重试 2 次"),
+        "attempts=3 must report 2 actual retries: {}",
+        diag_retried.summary
+    );
 }
