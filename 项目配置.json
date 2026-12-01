@@ -11,6 +11,15 @@
   "root_notes": [
     "拆分依据.md"
   ],
+  "sync_loop": {
+    "test_command": [
+      "cargo",
+      "+stable-x86_64-pc-windows-msvc",
+      "test",
+      "--offline",
+      "--locked"
+    ]
+  },
   "journey": [
     {
       "step": "第 1 步 · 验卡",

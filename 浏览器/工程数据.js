@@ -15,6 +15,15 @@ window.ROOM_PROJECT_DATA = {
     "root_notes": [
       "拆分依据.md"
     ],
+    "sync_loop": {
+      "test_command": [
+        "cargo",
+        "+stable-x86_64-pc-windows-msvc",
+        "test",
+        "--offline",
+        "--locked"
+      ]
+    },
     "journey": [
       {
         "step": "第 1 步 · 验卡",
@@ -69,7 +78,7 @@ window.ROOM_PROJECT_DATA = {
       "tool-denied": "未授权工具被拦下"
     }
   },
-  "generated_at": "2026-12-01T03:16:25+00:00",
+  "generated_at": "2026-12-01T03:21:25+00:00",
   "pending": false,
   "root_names": [
     "接口与底座",

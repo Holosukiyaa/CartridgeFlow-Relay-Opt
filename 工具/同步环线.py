@@ -260,17 +260,50 @@ def is_forbidden_runtime_path(rel_path: str) -> str | None:
 
 
 def scan_staged_secrets(root: Path, staged: list[dict[str, str]]) -> list[str]:
+    """用单次 git cat-file --batch 批量扫描暂存区，避免逐文件起子进程拖慢 Windows 提交速度。"""
+    targets = [
+        entry["path"]
+        for entry in staged
+        if entry["status"] != "D"
+        and entry["path"] not in AUTO_MANAGED_FILES
+        and not entry["path"].endswith("Cargo.lock")
+    ]
+    if not targets:
+        return []
+    batch_input = "".join(f":{rel}\n" for rel in targets).encode("utf-8")
+    proc = subprocess.run(
+        ["git", "-c", "core.quotepath=false", "cat-file", "--batch"],
+        cwd=str(root),
+        input=batch_input,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return []
+
     findings: list[str] = []
-    for entry in staged:
-        if entry["status"] == "D":
+    data = proc.stdout
+    pos = 0
+    for rel in targets:
+        nl = data.find(b"\n", pos)
+        if nl == -1:
+            break
+        header = data[pos:nl].decode("utf-8", errors="replace").strip()
+        pos = nl + 1
+        if header.endswith(" missing"):
             continue
-        rel = entry["path"]
-        if rel in AUTO_MANAGED_FILES or rel.endswith("Cargo.lock"):
+        parts = header.rsplit(" ", 2)
+        if len(parts) < 3:
+            break
+        try:
+            size = int(parts[2])
+        except ValueError:
+            break
+        blob = data[pos : pos + size]
+        pos += size + 1  # trailing LF
+        if size > 2 * 1024 * 1024 or b"\x00" in blob:
             continue
-        proc = run_git(root, ["show", f":{rel}"])
-        if proc.returncode != 0 or len(proc.stdout) > 2 * 1024 * 1024 or b"\x00" in proc.stdout:
-            continue
-        text = proc.stdout.decode("utf-8", errors="ignore")
+        text = blob.decode("utf-8", errors="ignore")
         for match in SECRET_KEY_RE.finditer(text):
             token = match.group(0)
             lower_tok = token.lower()
@@ -483,15 +516,64 @@ def run_browser_gen_captured(root: Path, *, check_only: bool = False) -> dict[st
         }
 
 
-def run_cargo_tests(root: Path) -> dict[str, Any]:
-    """O-011：离线增量运行核心单元测试，复用共享 CARGO_TARGET_DIR。"""
+def load_sync_config(root: Path) -> dict[str, Any]:
+    cfg_path = root / "项目配置.json"
+    if not cfg_path.is_file():
+        return {}
+    try:
+        cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+    sync_cfg = cfg.get("sync_loop")
+    return sync_cfg if isinstance(sync_cfg, dict) else {}
+
+
+def resolve_test_command(root: Path) -> tuple[list[str] | None, dict[str, str]]:
+    """按 项目配置.json 的 sync_loop.test_command 解析测试命令，兼容 Python / Node / Rust 任意工程。"""
     env = os.environ.copy()
     if CARGO_BIN_HINT.is_dir():
         env["PATH"] = f"{CARGO_BIN_HINT};{env.get('PATH', '')}"
-    env.setdefault("CARGO_TARGET_DIR", str(DEFAULT_TARGET_DIR))
+    sync_cfg = load_sync_config(root)
 
-    cargo_exe = shutil.which("cargo", path=env.get("PATH", "")) or str(CARGO_BIN_HINT / "cargo.exe")
-    cmd = [cargo_exe, RUST_TOOLCHAIN_SPEC, "test", "--offline", "--locked"]
+    extra_env = sync_cfg.get("test_env")
+    if isinstance(extra_env, dict):
+        for k, v in extra_env.items():
+            env[str(k)] = str(v)
+
+    raw_cmd = sync_cfg.get("test_command")
+    if raw_cmd is False:
+        return None, env
+    if isinstance(raw_cmd, list) and raw_cmd:
+        cmd = [str(x) for x in raw_cmd]
+        if cmd[0] in ("python", "python3"):
+            cmd[0] = sys.executable
+        elif cmd[0] == "cargo":
+            cmd[0] = shutil.which("cargo", path=env.get("PATH", "")) or str(CARGO_BIN_HINT / "cargo.exe")
+            env.setdefault("CARGO_TARGET_DIR", str(DEFAULT_TARGET_DIR))
+        return cmd, env
+
+    # 自动识别常见工程类型（未显式配置时的通用兜底）
+    if (root / "Cargo.toml").is_file():
+        env.setdefault("CARGO_TARGET_DIR", str(DEFAULT_TARGET_DIR))
+        cargo_exe = shutil.which("cargo", path=env.get("PATH", "")) or str(CARGO_BIN_HINT / "cargo.exe")
+        return [cargo_exe, RUST_TOOLCHAIN_SPEC, "test", "--offline", "--locked"], env
+    if (root / "tests").is_dir() and any((root / "tests").glob("test_*.py")):
+        return [sys.executable, "-B", "-m", "unittest", "discover", "-s", "tests", "-v"], env
+    return None, env
+
+
+def run_cargo_tests(root: Path) -> dict[str, Any]:
+    """O-011：离线增量运行核心单元测试（按 项目配置.json 自动适配 Rust / Python / Node）。"""
+    cmd, env = resolve_test_command(root)
+    if not cmd:
+        return {
+            "ok": True,
+            "returncode": 0,
+            "elapsed_sec": 0.0,
+            "command": "(未配置测试命令，跳过)",
+            "summaries": ["未配置测试命令"],
+            "tail": "",
+        }
     t0 = time.perf_counter()
     proc = subprocess.run(
         cmd,
@@ -508,16 +590,16 @@ def run_cargo_tests(root: Path) -> dict[str, Any]:
     summary_lines = [
         line.strip()
         for line in combined.splitlines()
-        if line.strip().startswith("test result:")
+        if line.strip().startswith(("test result:", "Ran ", "OK", "FAILED"))
     ]
     return {
         "ok": proc.returncode == 0,
         "returncode": proc.returncode,
         "elapsed_sec": elapsed,
         "command": " ".join(cmd),
-        "target_dir": env["CARGO_TARGET_DIR"],
-        "summaries": summary_lines,
-        "tail": "\n".join(combined.splitlines()[-30:]) if proc.returncode != 0 else "\n".join(summary_lines),
+        "target_dir": env.get("CARGO_TARGET_DIR"),
+        "summaries": summary_lines[-6:],
+        "tail": "\n".join(combined.splitlines()[-30:]) if proc.returncode != 0 else "\n".join(summary_lines[-6:]),
     }
 
 
