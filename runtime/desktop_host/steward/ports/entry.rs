@@ -134,17 +134,17 @@ pub async fn handle_natural_language(
                 let action: StewardAction = match serde_json::from_value(args["candidate"].clone()) {
                     Ok(a) => a,
                     Err(e) => {
-                        *denied.lock().unwrap() = Some(("input.invalid".into(), format!("候选动作格式不合法：{e}")));
+                        *denied.lock().unwrap_or_else(|e| e.into_inner()) = Some(("input.invalid".into(), format!("候选动作格式不合法：{e}")));
                         return Ok(ToolOutput::json(json!({"allowed": false, "code": "input.invalid"})));
                     }
                 };
                 match actual::validate_steward_action(&view, &action) {
                     Ok(()) => {
-                        *approved.lock().unwrap() = Some(action.clone());
+                        *approved.lock().unwrap_or_else(|e| e.into_inner()) = Some(action.clone());
                         Ok(ToolOutput::json(json!({"allowed": true, "action": action})))
                     }
                     Err((code, reason)) => {
-                        *denied.lock().unwrap() = Some((code.to_owned(), reason.clone()));
+                        *denied.lock().unwrap_or_else(|e| e.into_inner()) = Some((code.to_owned(), reason.clone()));
                         Ok(ToolOutput::json(json!({"allowed": false, "code": code, "reason": reason})))
                     }
                 }
@@ -168,7 +168,7 @@ pub async fn handle_natural_language(
             .map_err(ProviderError::Provider)?;
             Ok(vec![call])
         } else {
-            if let Some((code, reason)) = denied_for_reply.lock().unwrap().clone() {
+            if let Some((code, reason)) = denied_for_reply.lock().unwrap_or_else(|e| e.into_inner()).clone() {
                 return Ok(vec![make_text_content(format!("已拦截（{code}）：{reason}"))]);
             }
             let text = match &action_for_reply {
@@ -221,8 +221,8 @@ pub async fn handle_natural_language(
     )
     .await?;
 
-    let denied = denied_slot.lock().unwrap().clone();
-    let approved = approved_slot.lock().unwrap().clone();
+    let denied = denied_slot.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let approved = approved_slot.lock().unwrap_or_else(|e| e.into_inner()).clone();
     let diagnosis = match &approved {
         Some(StewardAction::LimitedFallback { .. }) => Some(actual::diagnose_failure_core(
             view,

@@ -204,7 +204,7 @@ impl RelayLocalTransport {
 impl Transport<RelayLocalWire> for RelayLocalTransport {
     fn send(&self, request: CompletionRequest, _exchange: Exchange) -> Opening<LocalFrame> {
         let turn_idx = {
-            let mut n = self.turn_counter.lock().unwrap();
+            let mut n = self.turn_counter.lock().unwrap_or_else(|e| e.into_inner());
             let cur = *n;
             *n += 1;
             cur
@@ -276,7 +276,7 @@ pub async fn run_bounded_rig_agent_core(
         .await
         .map_err(|e| format!("rig-agent 循环终止：{e}"))?;
 
-    let turns_used = *turns_ref.lock().unwrap();
+    let turns_used = *turns_ref.lock().unwrap_or_else(|e| e.into_inner());
     Ok(AgentLoopOutcome {
         sdk: format!("{SDK_NAME} {SDK_VERSION}"),
         license: SDK_LICENSE.into(),
@@ -328,7 +328,7 @@ pub async fn run_ai_selection_node_core(
                     "selected": opt,
                     "reason": args["reason"].as_str().unwrap_or("")
                 });
-                *slot.lock().unwrap() = Some(record.clone());
+                *slot.lock().unwrap_or_else(|e| e.into_inner()) = Some(record.clone());
                 Ok(ToolOutput::json(record))
             })
         },

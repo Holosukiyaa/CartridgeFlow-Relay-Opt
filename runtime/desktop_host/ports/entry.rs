@@ -65,12 +65,25 @@ struct HostInner {
     instances: Arc<InstanceStore>,
     base_policy: BasePolicyBounds,
     manager: Option<RunManager>,
+    instance_manager: Option<RunManager>,
     sessions: SingleRunHub,
     closed: AtomicBool,
     events_tx: broadcast::Sender<DesktopPushEvent>,
     catchup_queue: Mutex<VecDeque<(String, String)>>,
+    instance_cancels: Mutex<BTreeMap<String, watch::Sender<bool>>>,
     scheduler_stop: watch::Sender<bool>,
     scheduler_task: Mutex<Option<JoinHandle<()>>>,
+}
+
+async fn wait_instance_cancel(mut rx: watch::Receiver<bool>) {
+    if *rx.borrow() {
+        return;
+    }
+    while rx.changed().await.is_ok() {
+        if *rx.borrow() {
+            return;
+        }
+    }
 }
 
 impl DesktopHost {
@@ -107,88 +120,118 @@ impl DesktopHost {
             .as_str()
             .map(|p| Bindings::load_with_artifacts(Path::new(p), &config.cards_root, &config.runs_root))
             .transpose()?;
+        let instance_bindings = config
+            .bindings
+            .as_str()
+            .map(|p| Bindings::load_with_artifacts(Path::new(p), &config.cards_root, &config.runs_root))
+            .transpose()?;
         let records = Arc::new(RecordStore::open(&config.runs_root)?);
         let instances = Arc::new(InstanceStore::open(&config.runs_root)?);
         let manager = bindings.map(|b| RunManager::new_persistent(cards.clone(), b, records.clone()));
+        let instance_manager =
+            instance_bindings.map(|b| RunManager::new_rolling(cards.clone(), b, 64));
         let card_specs: Vec<SessionCardSpec> = config.cards.iter().map(card_spec).collect();
         let sessions = SingleRunHub::from_records(&records, &card_specs);
 
         let base_policy = BasePolicyBounds::default();
         let mut catchup_queue = VecDeque::new();
+        let (events_tx, _) = broadcast::channel(256);
 
         // 重开 CF 时自动评估所有已存长期实例（I-037 / I-038：自动恢复、单次漏跑补做并提醒、连续多次漏跑待确认、unknown 绝不盲目重放）
-        if let Ok(saved_instances) = instances.load_all() {
-            for mut inst in saved_instances {
-                let Some(card) = config.cards.iter().find(|c| c.id == inst.card_id && c.digest == inst.card_digest) else {
-                    continue;
-                };
-                let open_keys: Vec<String> = card.inputs.iter().map(|i| i.key.clone()).collect();
-                let overrides = PolicyOverrides {
-                    max_auto_retries: inst.policy_overrides.max_auto_retries,
-                    missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,
-                    memory_max_entries: inst.policy_overrides.memory_max_entries,
-                };
-                let Ok(eff_policy) = instance_policy::resolve_policy(
-                    &base_policy,
-                    &overrides,
-                    manager.is_some(),
-                    &open_keys,
-                    trace,
-                ) else {
-                    continue;
-                };
-                match instance_scheduler::evaluate_recovery(&inst, &eff_policy, now_epoch, trace) {
-                    RecoveryDecision::KeepPaused | RecoveryDecision::ReadyManual => {}
-                    RecoveryDecision::HoldUnknownSideEffect { message } => {
-                        inst.status = InstanceStatus::NeedsAttention;
-                        inst.notice = Some(message.clone());
-                        inst.updated_at_epoch = now_epoch;
-                        let _ = instances.save(&inst);
-                        let _ = instances.append_log(&inst.id, "recovery_hold_unknown", &message);
-                    }
-                    RecoveryDecision::ResumeSchedule { next_due_epoch } => {
-                        inst.status = InstanceStatus::Active;
-                        inst.trigger.next_due_epoch = Some(next_due_epoch);
-                        inst.notice = Some("重新打开 CF 后已自动恢复定时守护。".into());
-                        inst.updated_at_epoch = now_epoch;
-                        let _ = instances.save(&inst);
-                        let _ = instances.append_log(&inst.id, "recovery_resumed", "重开后已自动恢复定时守护");
-                    }
-                    RecoveryDecision::AutoCatchUpOnce {
-                        missed_count,
-                        next_due_epoch,
-                        reminder,
-                    } => {
-                        inst.status = InstanceStatus::Active;
-                        inst.missed_pending_count = 0;
-                        inst.trigger.next_due_epoch = Some(next_due_epoch);
-                        inst.notice = Some(reminder.clone());
-                        inst.updated_at_epoch = now_epoch;
-                        let _ = instances.save(&inst);
-                        let _ = instances.append_log(
-                            &inst.id,
-                            "recovery_catchup_queued",
-                            &format!("离线漏跑 {missed_count} 轮，已排入自动补做队列"),
-                        );
-                        catchup_queue.push_back((inst.id.clone(), reminder));
-                    }
-                    RecoveryDecision::AskUserBeforeCatchUp {
-                        missed_count,
-                        prompt,
-                        ..
-                    } => {
-                        inst.status = InstanceStatus::NeedsAttention;
-                        inst.missed_pending_count = missed_count;
-                        inst.notice = Some(prompt.clone());
-                        inst.updated_at_epoch = now_epoch;
-                        let _ = instances.save(&inst);
-                        let _ = instances.append_log(&inst.id, "recovery_ask_user", &prompt);
+        match instances.load_all() {
+            Ok(saved_instances) => {
+                for mut inst in saved_instances {
+                    let Some(card) = config.cards.iter().find(|c| c.id == inst.card_id && c.digest == inst.card_digest) else {
+                        continue;
+                    };
+                    let open_keys: Vec<String> = card.inputs.iter().map(|i| i.key.clone()).collect();
+                    let overrides = PolicyOverrides {
+                        max_auto_retries: inst.policy_overrides.max_auto_retries,
+                        missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,
+                        memory_max_entries: inst.policy_overrides.memory_max_entries,
+                    };
+                    let Ok(eff_policy) = instance_policy::resolve_policy(
+                        &base_policy,
+                        &overrides,
+                        instance_manager.is_some(),
+                        &open_keys,
+                        trace,
+                    ) else {
+                        continue;
+                    };
+                    let save_inst = |inst: &InstanceRecord| {
+                        if let Err(err) = instances.save(inst) {
+                            eprintln!("desktop_host.recovery_save_failed({}): {err}", inst.id);
+                            if let Some(t) = trace {
+                                t.fail("R4", "runtime/desktop_host/ports/entry.rs", "R4b", "instance.save_failed", &err);
+                            }
+                        }
+                    };
+                    match instance_scheduler::evaluate_recovery(&inst, &eff_policy, now_epoch, trace) {
+                        RecoveryDecision::KeepPaused | RecoveryDecision::ReadyManual => {}
+                        RecoveryDecision::HoldUnknownSideEffect { message } => {
+                            inst.status = InstanceStatus::NeedsAttention;
+                            inst.notice = Some(message.clone());
+                            inst.updated_at_epoch = now_epoch;
+                            save_inst(&inst);
+                            let _ = instances.append_log(&inst.id, "recovery_hold_unknown", &message);
+                        }
+                        RecoveryDecision::ResumeSchedule { next_due_epoch } => {
+                            inst.status = InstanceStatus::Active;
+                            inst.trigger.next_due_epoch = Some(next_due_epoch);
+                            inst.notice = Some("重新打开 CF 后已自动恢复定时守护。".into());
+                            inst.updated_at_epoch = now_epoch;
+                            save_inst(&inst);
+                            let _ = instances.append_log(&inst.id, "recovery_resumed", "重开后已自动恢复定时守护");
+                        }
+                        RecoveryDecision::AutoCatchUpOnce {
+                            missed_count,
+                            next_due_epoch,
+                            reminder,
+                        } => {
+                            inst.status = InstanceStatus::Active;
+                            inst.missed_pending_count = 0;
+                            inst.trigger.next_due_epoch = Some(next_due_epoch);
+                            inst.notice = Some(reminder.clone());
+                            inst.updated_at_epoch = now_epoch;
+                            save_inst(&inst);
+                            let _ = instances.append_log(
+                                &inst.id,
+                                "recovery_catchup_queued",
+                                &format!("离线漏跑 {missed_count} 轮，已排入自动补做队列"),
+                            );
+                            catchup_queue.push_back((inst.id.clone(), reminder));
+                        }
+                        RecoveryDecision::AskUserBeforeCatchUp {
+                            missed_count,
+                            prompt,
+                            ..
+                        } => {
+                            inst.status = InstanceStatus::NeedsAttention;
+                            inst.missed_pending_count = missed_count;
+                            inst.notice = Some(prompt.clone());
+                            inst.updated_at_epoch = now_epoch;
+                            save_inst(&inst);
+                            let _ = instances.append_log(&inst.id, "recovery_ask_user", &prompt);
+                        }
                     }
                 }
             }
+            Err(err) => {
+                eprintln!("desktop_host.recovery_load_failed: {err}");
+                if let Some(t) = trace {
+                    t.fail("R4", "runtime/desktop_host/ports/entry.rs", "R4b", "instance.load_failed", &err);
+                }
+                let _ = events_tx.send(DesktopPushEvent {
+                    kind: "recovery_error".into(),
+                    card_id: String::new(),
+                    request_id: String::new(),
+                    step_id: None,
+                    status: err,
+                });
+            }
         }
 
-        let (events_tx, _) = broadcast::channel(256);
         let (scheduler_stop, _) = watch::channel(false);
         Ok(Self {
             inner: Arc::new(HostInner {
@@ -199,10 +242,12 @@ impl DesktopHost {
                 instances,
                 base_policy,
                 manager,
+                instance_manager,
                 sessions,
                 closed: AtomicBool::new(false),
                 events_tx,
                 catchup_queue: Mutex::new(catchup_queue),
+                instance_cancels: Mutex::new(BTreeMap::new()),
                 scheduler_stop,
                 scheduler_task: Mutex::new(None),
             }),
@@ -227,7 +272,7 @@ impl DesktopHost {
 
     /// 启动后台长期实例定时守护与重开自动补做协程（关窗 shutdown 时自动退出）。
     pub fn start_scheduler(&self) {
-        let mut slot = self.inner.scheduler_task.lock().unwrap();
+        let mut slot = self.inner.scheduler_task.lock().unwrap_or_else(|e| e.into_inner());
         if slot.is_some() {
             return;
         }
@@ -265,7 +310,7 @@ impl DesktopHost {
         let mut executed = 0usize;
         // 1. 先处理单次漏跑自动补做队列
         loop {
-            let next_item = { self.inner.catchup_queue.lock().unwrap().pop_front() };
+            let next_item = { self.inner.catchup_queue.lock().unwrap_or_else(|e| e.into_inner()).pop_front() };
             let Some((inst_id, reminder)) = next_item else {
                 break;
             };
@@ -620,6 +665,16 @@ impl DesktopHost {
         let now = now_epoch_secs();
         match action {
             "pause" => {
+                // 若该实例有在途轮次，立即广播取消信号
+                if let Some(cancel_tx) = self
+                    .inner
+                    .instance_cancels
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .get(instance_id)
+                {
+                    let _ = cancel_tx.send(true);
+                }
                 inst.status = InstanceStatus::Paused;
                 inst.notice = Some("实例已手动暂停，重开 CF 后也将保持暂停。".into());
                 inst.updated_at_epoch = now;
@@ -876,7 +931,7 @@ impl DesktopHost {
     ) -> Result<Value, ApiError> {
         let manager = self
             .inner
-            .manager
+            .instance_manager
             .as_ref()
             .ok_or_else(|| api_error("run.denied"))?
             .clone();
@@ -902,6 +957,13 @@ impl DesktopHost {
         )
         .map_err(|_| api_error("run.unavailable"))?;
 
+        let (cancel_tx, cancel_rx) = watch::channel(self.inner.closed.load(Ordering::Acquire));
+        self.inner
+            .instance_cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(instance_id.to_owned(), cancel_tx);
+
         let round_no = inst.total_rounds + 1;
         let max_attempts = 1 + eff_policy.max_auto_retries;
         let mut attempts_used: u32 = 0;
@@ -913,9 +975,9 @@ impl DesktopHost {
             attempts_used = attempt + 1;
             let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
             round_id = if attempt == 0 {
-                format!("{}-r{}-{}", inst.id, round_no, seq)
+                format!("{}-r{}-{}-{}", inst.id, round_no, now_epoch, seq)
             } else {
-                format!("{}-r{}-try{}-{}", inst.id, round_no, attempts_used, seq)
+                format!("{}-r{}-try{}-{}-{}", inst.id, round_no, attempts_used, now_epoch, seq)
             };
             let _ = self.inner.instances.append_log(
                 instance_id,
@@ -931,11 +993,21 @@ impl DesktopHost {
                     card.path.clone(),
                     active_inputs.clone(),
                     Some(card.digest.clone()),
-                    std::future::pending(),
+                    wait_instance_cancel(cancel_rx.clone()),
                     trace.clone(),
                 )
-                .await
-                .map_err(|_| api_error("run.unavailable"))?;
+                .await;
+            let result = match result {
+                Ok(v) => v,
+                Err(_) => {
+                    self.inner
+                        .instance_cancels
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .remove(instance_id);
+                    return Err(api_error("run.unavailable"));
+                }
+            };
             report = result
                 .structured_content
                 .unwrap_or_else(|| json!({"status": "failed", "error": {"code": "run.unavailable"}}));
@@ -948,6 +1020,8 @@ impl DesktopHost {
                 err_code,
                 "run.binding"
                     | "run.denied"
+                    | "run.storage"
+                    | "run.capacity"
                     | "card.changed"
                     | "run.card_changed"
                     | "run.inputs"
@@ -960,8 +1034,15 @@ impl DesktopHost {
                 break;
             }
         }
+        self.inner
+            .instance_cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(instance_id);
 
-        let integrity = if report.get("record_path").is_some() {
+        let integrity = if report.get("record_path").is_some()
+            || (status == "succeeded" && report["cleanup_unconfirmed"] != true)
+        {
             "verified"
         } else {
             "not_recorded"
@@ -1170,13 +1251,42 @@ impl DesktopHost {
     pub async fn shutdown(&self) -> bool {
         self.inner.closed.store(true, Ordering::Release);
         let _ = self.inner.scheduler_stop.send(true);
-        let sched = { self.inner.scheduler_task.lock().unwrap().take() };
+        // 取消所有正在运行的长期实例轮次
+        let active_cancels: Vec<_> = self
+            .inner
+            .instance_cancels
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values()
+            .cloned()
+            .collect();
+        for tx in active_cancels {
+            let _ = tx.send(true);
+        }
+        let sched = {
+            self.inner
+                .scheduler_task
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .take()
+        };
         if let Some(handle) = sched {
             let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
         }
-        self.inner
+        let single_clean = self
+            .inner
             .sessions
             .shutdown(self.inner.manager.as_ref())
-            .await
+            .await;
+        let inst_clean = match &self.inner.instance_manager {
+            Some(m) => {
+                m.notify_eof();
+                tokio::time::timeout(Duration::from_secs(7), m.shutdown())
+                    .await
+                    .unwrap_or(false)
+            }
+            None => true,
+        };
+        single_clean && inst_clean
     }
 }

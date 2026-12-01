@@ -1,0 +1,2 @@
+# 由 tools/build_viewer_data.py 自动生成的离线全景数据（保留入库确保任意 Git 回滚点双击 index.html 可用，屏蔽 diff 噪音）
+viewer/project_data.js linguist-generated=true -diff

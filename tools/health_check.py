@@ -2,10 +2,10 @@
 """通用房间式施工框架自动化体检工具（支持 Python / JS / TS / Rust，仅用标准库）。
 
 四项检查：
-1. 三格完整：每间房具备 连接/房间.json、代码/、说明/房间说明.md 及 division 拆分依据。
-2. FBP 边界门禁：代码/ 下严禁跨房 import / use crate::...（跨房协作一律收口在 连接/）。
-3. 连接真实性对账：解析 连接/ 下的真实跨房引用，确保走对方 连接/ 大门且已登记在 房间.json。
-4. 文档防过期基线：对比 工具/文档基线.json，若代码改动而房间说明未同步则亮黄灯提醒。
+1. 三格完整：每间房具备 `ports/room.json`、`code/`、`docs/room.md` 及 `division` 拆分依据。
+2. FBP 边界门禁：`code/` 下严禁跨房 import / `use crate::...`（跨房协作一律收口在 `ports/`）。
+3. 连接真实性对账：解析 `ports/` 下的真实跨房引用，确保走对方 `ports/` 大门且已登记在 `ports/room.json`。
+4. 文档防过期基线：对比 `tools/doc_baseline.json`，若代码改动而房间说明未同步则亮黄灯提醒。
 """
 from __future__ import annotations
 
@@ -33,7 +33,6 @@ RUST_PATH_MOD_RE = re.compile(
 RUST_CRATE_USE_RE = re.compile(r"""\bcrate::([A-Za-z0-9_]+)(?:::([A-Za-z0-9_]+))?""")
 RUST_CRATE_GROUP_RE = re.compile(r"""\bcrate::\{([^}]*)\}""", re.S)
 RUST_GROUP_IDENT_RE = re.compile(r"""(?:^|,)\s*(?:self\b|([A-Za-z0-9_]+))""")
-RUST_STR_COMMENT_RE = re.compile(r"""//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*" """)
 
 
 def load_roots(root: Path) -> list[str]:
@@ -111,13 +110,42 @@ def discover_rust_mod_map(root: Path) -> dict[str, Path]:
 
 
 def strip_rust_comments_and_tests(source: str) -> str:
-    """去掉 Rust 行/块注释与 #[cfg(test)] 段，避免测试或注释误报跨房引用。"""
-    test_idx = source.find("#[cfg(test)]")
-    if test_idx != -1:
-        source = source[:test_idx]
+    """去掉 Rust 注释、字符串字面量与 #[cfg(test)] 块，避免测试或注释误报跨房引用，同时不截断测试块之后的正式代码。"""
     cleaned = re.sub(r"//[^\n]*|/\*[\s\S]*?\*/", " ", source)
     cleaned = re.sub(r'"(?:\\.|[^"\\])*"', '""', cleaned)
-    return cleaned
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    marker = "#[cfg(test)]"
+    while i < n:
+        pos = cleaned.find(marker, i)
+        if pos == -1:
+            out.append(cleaned[i:])
+            break
+        out.append(cleaned[i:pos])
+        j = pos + len(marker)
+        # 找到 #[cfg(test)] 后紧跟的 item（如 mod tests { ... } 或 fn ... { ... } 或 mod tests;）
+        brace = cleaned.find("{", j)
+        semi = cleaned.find(";", j)
+        if semi != -1 and (brace == -1 or semi < brace):
+            i = semi + 1
+            continue
+        if brace == -1:
+            break
+        depth = 0
+        k = brace
+        while k < n:
+            ch = cleaned[k]
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    k += 1
+                    break
+            k += 1
+        i = k
+    return "".join(out)
 
 
 def extract_rust_imports(rs_path: Path, mod_map: dict[str, Path]) -> list[Path]:

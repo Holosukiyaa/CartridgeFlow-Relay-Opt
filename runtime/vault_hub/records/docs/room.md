@@ -1,11 +1,10 @@
 # 运行记录库（R3a）
 
-这间房负责把每一笔运行单的卡带副本、步骤结果和最终输出封存进 `runs/<request_id>/record.json`。
+这间房负责把每一笔单次运行（及 MCP `relay_run`）的卡带副本、步骤结果和最终输出封存进 `runs/<sha256(request_id)>/record.json`（遵循 `schema/record.md` 的 32 个永久槽位与防篡改审计契约）：
 
 ```
-reserve 预订目录 ─▶ 跑完步骤 ─▶ 先抢 CommitFence 栅栏 ─▶ 写 record.tmp 刷盘 ─▶ 无覆盖原子改名 record.json
+.reserve-* 写完 intent.json 并刷盘 ─▶ 原子 rename 为正式槽位 ─▶ 跑完抢 CommitFence ─▶ record.tmp 无覆盖 hard_link 为 record.json
 ```
 
-这里专门修掉了原版的一个并发毛病（F1）：现在一定要先拿到 `CommitFence` 提交许可，才会动手创建 `record.tmp`。如果发布前一刻被取消，直接干净退出，绝不留下孤儿临时文件，也不会错报成磁盘故障。
-
-以后每次读取历史记录时，都会连同卡带摘要和关联产物一起复验，哪怕磁盘被篡改了一个字节也会当场报 `record.integrity`。
+- **原子预留与崩溃清扫**：`reserve()` 先在 `.reserve-*` 暂存目录写完同步 `intent.json` 后再一步重命名并登记内存，失败零槽位泄漏、崩溃不留空目录；`open()` 自动清扫未完成的 `.reserve-*` 暂存目录以及已发布 `record.json` 旁残留的 `record.tmp`，而对已提交槽位的任何字节篡改依然严格 `fail-closed`。
+- **F1 并发栅栏与无锁中毒**：发布前必须抢占 `CommitFence`，`write_new_synced` 失败即清理半截 `record.tmp`；所有互斥锁均防锁中毒 panic。

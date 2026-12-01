@@ -77,7 +77,7 @@ impl TraceCollector {
     }
 
     pub fn enter(&self, room_id: &str, code_path: &str, input: Value) {
-        let mut st = self.state.lock().unwrap();
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
         st.events.push(TraceRecord {
             room_id: room_id.into(),
@@ -92,7 +92,7 @@ impl TraceCollector {
     }
 
     pub fn exit(&self, room_id: &str, code_path: &str, output: Value) {
-        let mut st = self.state.lock().unwrap();
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
         st.events.push(TraceRecord {
             room_id: room_id.into(),
@@ -108,7 +108,7 @@ impl TraceCollector {
 
     pub fn fail(&self, room_id: &str, code_path: &str, root_room_id: &str, code: &str, message: impl Into<String>) {
         let message = message.into();
-        let mut st = self.state.lock().unwrap();
+        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
         let err = TraceError {
             room_id: root_room_id.into(),
@@ -136,11 +136,11 @@ impl TraceCollector {
     }
 
     pub fn set_status(&self, status: &str) {
-        self.state.lock().unwrap().status = status.into();
+        self.state.lock().unwrap_or_else(|e| e.into_inner()).status = status.into();
     }
 
     pub fn to_trace_json(&self) -> Value {
-        let st = self.state.lock().unwrap();
+        let st = self.state.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = json!({
             "case": st.case_name,
             "status": st.status,

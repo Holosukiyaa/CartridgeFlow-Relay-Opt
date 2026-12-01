@@ -237,12 +237,39 @@ pub fn open_regular_file_checked(
 #[cfg(windows)]
 fn is_single_link(file: &File) -> bool {
     use std::os::windows::io::AsRawHandle;
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct FileTime {
+        low_date_time: u32,
+        high_date_time: u32,
+    }
+
+    #[repr(C)]
+    #[derive(Default)]
+    struct ByHandleFileInformation {
+        file_attributes: u32,
+        creation_time: FileTime,
+        last_access_time: FileTime,
+        last_write_time: FileTime,
+        volume_serial_number: u32,
+        file_size_high: u32,
+        file_size_low: u32,
+        number_of_links: u32,
+        file_index_high: u32,
+        file_index_low: u32,
+    }
+
     #[link(name = "kernel32")]
     unsafe extern "system" {
-        fn GetFileInformationByHandle(handle: *mut std::ffi::c_void, info: *mut u32) -> i32;
+        fn GetFileInformationByHandle(
+            handle: *mut std::ffi::c_void,
+            info: *mut ByHandleFileInformation,
+        ) -> i32;
     }
-    let mut info = [0u32; 13];
-    unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) != 0 && info[10] == 1 }
+
+    let mut info = ByHandleFileInformation::default();
+    unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) != 0 && info.number_of_links == 1 }
 }
 
 #[cfg(unix)]
@@ -267,21 +294,34 @@ pub fn atomic_publish_dir_no_replace(stage: &Path, dest: &Path) -> Result<(), St
     let from: Vec<u16> = stage.as_os_str().encode_wide().chain(Some(0)).collect();
     let to: Vec<u16> = dest.as_os_str().encode_wide().chain(Some(0)).collect();
     if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {
-        return Err("无覆盖原子发布目录失败（目标可能已存在）".into());
+        let os_err = std::io::Error::last_os_error();
+        return Err(format!("无覆盖原子发布目录失败：{os_err}"));
     }
     Ok(())
 }
 
 #[cfg(target_os = "linux")]
 pub fn atomic_publish_dir_no_replace(stage: &Path, dest: &Path) -> Result<(), String> {
-    use std::{ffi::CString, os::unix::ffi::OsStrExt};
+    use std::{
+        ffi::{CString, c_char},
+        os::unix::ffi::OsStrExt,
+    };
+    const AT_FDCWD: i32 = -100;
+    const RENAME_NOREPLACE: u32 = 1;
     unsafe extern "C" {
-        fn renameat2(oldfd: i32, old: *const i8, newfd: i32, new: *const i8, flags: u32) -> i32;
+        fn renameat2(
+            oldfd: i32,
+            old: *const c_char,
+            newfd: i32,
+            new: *const c_char,
+            flags: u32,
+        ) -> i32;
     }
     let from = CString::new(stage.as_os_str().as_bytes()).map_err(|_| "源路径含空字符")?;
     let to = CString::new(dest.as_os_str().as_bytes()).map_err(|_| "目标路径含空字符")?;
-    if unsafe { renameat2(-100, from.as_ptr(), -100, to.as_ptr(), 1) } != 0 {
-        return Err("无覆盖原子发布目录失败（renameat2 拒绝）".into());
+    if unsafe { renameat2(AT_FDCWD, from.as_ptr(), AT_FDCWD, to.as_ptr(), RENAME_NOREPLACE) } != 0 {
+        let os_err = std::io::Error::last_os_error();
+        return Err(format!("无覆盖原子发布目录失败（renameat2）：{os_err}"));
     }
     Ok(())
 }

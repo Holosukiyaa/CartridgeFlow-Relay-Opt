@@ -22,6 +22,30 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
+struct TempGuard(PathBuf);
+
+impl TempGuard {
+    fn new(name: &str) -> Self {
+        let nanos = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos();
+        let dir = env::temp_dir().join(format!("cf-relay-test-{name}-{nanos}"));
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for TempGuard {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
 fn temp_dir(name: &str) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -1072,4 +1096,204 @@ fn c3c_xray_slots_and_author_mcp_end_to_end_stdio_roundtrip() {
     assert!(bridge["revision"].as_u64().unwrap() >= 4);
 
     let _ = fs::remove_dir_all(&work);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn p0_long_running_instance_runs_35_rounds_beyond_32_slot_limit() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("p0-35-rounds");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    let prepared_dir = work.path().join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared_dir)["ok"], true);
+
+    let host = DesktopHost::open(&prepared_dir.join("runtime.json"), DesktopRole::Runtime).unwrap();
+    let created = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "35轮耐力测试实例",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "flyer", "quantity": "10"}
+        }))
+        .await
+        .unwrap();
+    let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    // 连续运行 35 轮，必须全部成功且绝不触发 R3a 32 永久槽位上限
+    for round in 1..=35 {
+        let res = host
+            .request(json!({"op": "instance_wake", "instance_id": inst_id, "reason": format!("endurance_{round}")}))
+            .await
+            .unwrap_or_else(|e| panic!("round {round} failed unexpectedly: {e:?}"));
+        assert_eq!(res["round"]["status"], "succeeded", "round {round} not succeeded: {res}");
+        assert_eq!(res["round"]["outputs"][2]["value"], 370);
+        assert_eq!(res["instance"]["total_rounds"], round);
+    }
+
+    let detail = host
+        .request(json!({"op": "instance_detail", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(detail["instance"]["total_rounds"], 35);
+    assert_eq!(detail["memory"]["rounds"].as_array().unwrap().len(), 35);
+
+    // 验证 R3a 单次运行记录库仍然完好且 0 槽被长期实例占用
+    let single_start = host
+        .request(json!({
+            "op": "start",
+            "card_id": "print-quote",
+            "request_id": "single-after-35",
+            "inputs": {"stock": "flyer", "quantity": "10"}
+        }))
+        .await
+        .unwrap();
+    assert!(matches!(single_start["status"].as_str(), Some("running" | "succeeded")));
+    assert!(host.shutdown().await);
+}
+
+#[test]
+fn p0_r3a_atomic_reserve_crash_cleanup_and_record_tmp_sweep() {
+    let work = TempGuard::new("p0-r3a-atomic");
+    let card_bytes = fs::read("schema/examples/minimal.json").unwrap();
+    let card: Value = serde_json::from_slice(&card_bytes).unwrap();
+    let card_val = validate_bytes(&card_bytes);
+    let input_digest = strict_json::canonical_digest(&json!({"text": "hi"})).unwrap();
+
+    // 1. 填满 32 个永久槽位；第 33 个必须被拒且绝不残留暂存目录或泄漏槽位
+    {
+        let store = RecordStore::open(work.path()).unwrap();
+        for idx in 1..=32 {
+            let req_id = format!("slot-{idx:02}");
+            let mut report = json!({
+                "request_id": req_id,
+                "status": "running",
+                "card_digest": card_val["digest"],
+                "input_digest": input_digest,
+                "steps": [{"id": "work", "status": "not_started"}],
+                "artifacts": []
+            });
+            store.reserve(&card, &report, None).unwrap();
+            if idx == 1 {
+                let fence = CommitFence::default();
+                report["status"] = "succeeded".into();
+                report["steps"][0]["status"] = "succeeded".into();
+                report["outputs"] = json!({"result": {"ok": true}});
+                store.publish(&card, &mut report, &fence, None).unwrap();
+            }
+        }
+        let overflow_report = json!({
+            "request_id": "slot-33-overflow",
+            "status": "running",
+            "card_digest": card_val["digest"],
+            "input_digest": input_digest,
+            "steps": [{"id": "work", "status": "not_started"}],
+            "artifacts": []
+        });
+        assert!(store.reserve(&card, &overflow_report, None).is_err());
+        assert_eq!(store.reports().len(), 32);
+    }
+
+    // 2. 模拟崩溃现场：runs/ 下遗留未发布完成的 .reserve-999-1 暂存目录 + slot-01 遗留 record.tmp
+    let orphan_stage = work.path().join("runs").join(".reserve-999-1");
+    fs::create_dir_all(&orphan_stage).unwrap();
+    let slot1_key = strict_json::sha256_hex(b"slot-01");
+    let slot1_tmp = work.path().join("runs").join(&slot1_key).join("record.tmp");
+    fs::write(&slot1_tmp, b"partial-leftover").unwrap();
+
+    // 重新 open() 必须自动清扫孤儿 .reserve-* 与已发布槽位的 record.tmp，且正常读回 slot-01
+    {
+        let reopened = RecordStore::open(work.path()).unwrap();
+        assert!(!orphan_stage.exists(), "orphan .reserve-* staging dir should be cleaned on open()");
+        assert!(!slot1_tmp.exists(), "leftover record.tmp alongside committed record.json should be swept on open()");
+        let readback = reopened.read("slot-01", None);
+        assert_eq!(readback["integrity"], "verified");
+    }
+
+    // 3. 安全底线不变：若某个已提交的 64 位 hex 槽位被外部篡改删掉 intent.json，仍必须 fail-closed 拒开
+    let slot2_key = strict_json::sha256_hex(b"slot-02");
+    fs::remove_file(work.path().join("runs").join(&slot2_key).join("intent.json")).unwrap();
+    assert!(RecordStore::open(work.path()).is_err());
+}
+
+#[test]
+fn p1_r4c_recovery_branches_strict_json_and_policy_bounds() {
+    use cartridgeflow_relay::instance_store::{InstanceRecord, PolicyOverrideSnap, TriggerSpec};
+
+    // 1. B3 strict_json 深层嵌套（> 40 层）与超限安全整数边界
+    let deep_open = "[".repeat(45);
+    let deep_close = "]".repeat(45);
+    let deep_json = format!("{deep_open}1{deep_close}");
+    assert!(strict_json::parse_card_json(deep_json.as_bytes()).is_err());
+    assert!(strict_json::parse_card_json(br#"{"x": -9007199254740992}"#).is_err());
+    assert!(strict_json::parse_card_json(br#"{"x": 9007199254740991}"#).is_ok());
+
+    // 2. R4a instance_policy 上下界裁剪与越界拦截
+    let base = BasePolicyBounds::default();
+    assert!(resolve_policy(&base, &PolicyOverrides { max_auto_retries: Some(99), ..Default::default() }, true, &[], None).is_err());
+    assert!(resolve_policy(&base, &PolicyOverrides { memory_max_entries: Some(1), ..Default::default() }, true, &[], None).is_err());
+    let pol = resolve_policy(&base, &PolicyOverrides { missed_ask_threshold: Some(3), ..Default::default() }, true, &[], None).unwrap();
+
+    // 3. R4c evaluate_recovery 全 6 条分支逐一核验
+    let make_inst = |status: InstanceStatus, kind: TriggerKind, next_due: Option<u64>, last_status: Option<&str>| InstanceRecord {
+        schema: "relay.instance/1".into(),
+        id: "inst-branch".into(),
+        name: "分支测试".into(),
+        card_id: "print-quote".into(),
+        card_digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000".into(),
+        status,
+        trigger: TriggerSpec {
+            kind,
+            interval_secs: Some(60),
+            next_due_epoch: next_due,
+            last_run_at_epoch: Some(1000),
+        },
+        active_inputs: Map::new(),
+        pending_inputs: None,
+        policy_overrides: PolicyOverrideSnap::default(),
+        missed_pending_count: 0,
+        total_rounds: 1,
+        last_round_id: None,
+        last_round_status: last_status.map(str::to_owned),
+        notice: None,
+        created_at_epoch: 900,
+        updated_at_epoch: 1000,
+    };
+
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Paused, TriggerKind::Interval, Some(1060), Some("succeeded")), &pol, 2000, None),
+        RecoveryDecision::KeepPaused
+    ));
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Manual, None, Some("succeeded")), &pol, 2000, None),
+        RecoveryDecision::ReadyManual
+    ));
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Interval, Some(1060), Some("unknown")), &pol, 2000, None),
+        RecoveryDecision::HoldUnknownSideEffect { .. }
+    ));
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Interval, Some(2500), Some("succeeded")), &pol, 2000, None),
+        RecoveryDecision::ResumeSchedule { next_due_epoch: 2500 }
+    ));
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Interval, Some(1980), Some("succeeded")), &pol, 2000, None),
+        RecoveryDecision::AutoCatchUpOnce { missed_count: 1, .. }
+    ));
+    assert!(matches!(
+        evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Interval, Some(1700), Some("succeeded")), &pol, 2000, None),
+        RecoveryDecision::AskUserBeforeCatchUp { missed_count: 6, .. }
+    ));
 }

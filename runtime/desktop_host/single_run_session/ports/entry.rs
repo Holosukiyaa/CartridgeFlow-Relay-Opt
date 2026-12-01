@@ -52,14 +52,14 @@ impl SingleRunHub {
     pub fn register_completed(&self, request_id: String, card_id: String, report: Value) {
         self.entries
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .insert(request_id, Arc::new(actual::RunSlot::completed(card_id, Some(report))));
     }
 
     pub fn list_entries(&self) -> Vec<(String, String)> {
         self.entries
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .map(|(id, slot)| (id.clone(), slot.card_id.clone()))
             .collect()
@@ -72,7 +72,7 @@ impl SingleRunHub {
         let slot = self
             .entries
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .get(id)
             .cloned()
             .ok_or("run.unavailable")?;
@@ -87,7 +87,7 @@ impl SingleRunHub {
         Ok(slot.trigger_cancel())
     }
 
-    /// 读取并复验单次运行状态（优先 R3a 持久记录，其次 R2 内存实时快照）。
+    /// 读取并复验单次运行状态（优先 R3a 持久记录，其次 R2 内存实时快照，再其次长期实例滚动缓存）。
     pub async fn read(
         &self,
         card: &SessionCardSpec,
@@ -96,7 +96,7 @@ impl SingleRunHub {
         records: &Arc<RecordStore>,
         project: impl Fn(&Value, &str) -> Value,
     ) -> Result<Value, &'static str> {
-        self.find_slot(&card.id, id)?;
+        let slot = self.find_slot(&card.id, id)?;
         let live = manager.and_then(|m| m.snapshot(id));
         let (records_arc, owned_id, snapshot) = (records.clone(), id.to_owned(), live.clone());
         let value = tokio::task::spawn_blocking(move || records_arc.read(&owned_id, snapshot))
@@ -111,6 +111,9 @@ impl SingleRunHub {
         if value["error"]["code"] == "record.not_found" {
             if let Some(live) = live.filter(|_| !records.reports().contains_key(id)) {
                 return Ok(project(&live, "pending"));
+            }
+            if let Some(cached) = slot.result.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+                return Ok(project(&cached, "rolling"));
             }
             return Err("run.unavailable");
         }
@@ -149,7 +152,7 @@ impl SingleRunHub {
         if closed.load(Ordering::Acquire) {
             return Err("run.unavailable");
         }
-        let previous = self.entries.lock().unwrap().get(&id).cloned();
+        let previous = self.entries.lock().unwrap_or_else(|e| e.into_inner()).get(&id).cloned();
         if let Some(slot) = previous {
             if !slot.is_same_request(&card.id, &inputs) {
                 return Err("run.conflict");
@@ -192,7 +195,7 @@ impl SingleRunHub {
             cancel,
             wakeup.clone(),
         ));
-        self.entries.lock().unwrap().insert(id.clone(), slot.clone());
+        self.entries.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), slot.clone());
 
         let trace = TraceCollector::new(format!("desktop-{}", id));
         trace.enter("R4e", CODE_PATH, json!({"card_id": card.id, "request_id": id}));
@@ -261,9 +264,9 @@ impl SingleRunHub {
                 .unwrap_or_else(|| json!({"status": "rejected", "error": {"code": "run.unavailable"}}));
             let final_status = report["status"].as_str().unwrap_or("unknown").to_owned();
             trace.exit("R4e", CODE_PATH, json!({"status": final_status}));
-            *running.result.lock().unwrap() = Some(report);
+            *running.result.lock().unwrap_or_else(|e| e.into_inner()) = Some(report);
             if !records_arc.reports().contains_key(&run_id) && mgr.snapshot(&run_id).is_none() {
-                entries_arc.lock().unwrap().remove(&run_id);
+                entries_arc.lock().unwrap_or_else(|e| e.into_inner()).remove(&run_id);
             }
             settle_emit(SessionPushEvent {
                 kind: "settled".into(),
@@ -275,11 +278,11 @@ impl SingleRunHub {
             running.wakeup.notify_waiters();
             forwarder.abort();
         });
-        *slot.owner.lock().unwrap() = Some(owner);
+        *slot.owner.lock().unwrap_or_else(|e| e.into_inner()) = Some(owner);
 
         loop {
             let notified = wakeup.notified();
-            let result = { slot.result.lock().unwrap().clone() };
+            let result = { slot.result.lock().unwrap_or_else(|e| e.into_inner()).clone() };
             if let Some(report) = result {
                 if records.reports().contains_key(&id) {
                     return self.read(card, &id, Some(manager), records, project).await;
@@ -313,7 +316,7 @@ impl SingleRunHub {
                     .is_some_and(|h| h.is_finished())
             };
             if owner_done {
-                self.entries.lock().unwrap().remove(&id);
+                self.entries.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
                 return Err("run.unavailable");
             }
             let _ = tokio::time::timeout(Duration::from_millis(50), notified).await;
@@ -322,7 +325,7 @@ impl SingleRunHub {
 
     /// 关窗时向所有在途单次运行广播取消信号，并在 7 秒内等待引擎与协程排空。
     pub async fn shutdown(&self, manager: Option<&RunManager>) -> bool {
-        let slots: Vec<_> = self.entries.lock().unwrap().values().cloned().collect();
+        let slots: Vec<_> = self.entries.lock().unwrap_or_else(|e| e.into_inner()).values().cloned().collect();
         for slot in &slots {
             let _ = slot.trigger_cancel();
         }
@@ -335,7 +338,7 @@ impl SingleRunHub {
                 None => true,
             };
             for slot in slots {
-                let owner = slot.owner.lock().unwrap().take();
+                let owner = slot.owner.lock().unwrap_or_else(|e| e.into_inner()).take();
                 if let Some(owner) = owner {
                     clean &= owner.await.is_ok();
                 }

@@ -3,7 +3,7 @@
 
 use rmcp::model::CallToolResult;
 use serde_json::{Map, Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 
 pub const MAX_ACCEPTED_SLOTS: usize = 32;
 pub const MAX_SAFE_NUMBER: f64 = 9_007_199_254_740_991.0;
@@ -239,6 +239,8 @@ pub fn outputs_core(
 #[derive(Default)]
 pub struct AdmissionBook {
     pub accepted: BTreeMap<String, Value>,
+    pub order: VecDeque<String>,
+    pub rolling_limit: Option<usize>,
     pub active: Option<String>,
     pub owner: Option<tokio::task::JoinHandle<()>>,
     pub owner_joining: bool,
@@ -287,10 +289,21 @@ pub fn try_admit_slot(
     if book.active.is_some() {
         return SlotCheck::Rejected("run.busy");
     }
-    if book.accepted.len() >= MAX_ACCEPTED_SLOTS {
+    if let Some(limit) = book.rolling_limit {
+        let cap = limit.max(1);
+        while book.accepted.len() >= cap {
+            let Some(oldest) = book.order.pop_front() else {
+                break;
+            };
+            if book.active.as_deref() != Some(oldest.as_str()) {
+                book.accepted.remove(&oldest);
+            }
+        }
+    } else if book.accepted.len() >= MAX_ACCEPTED_SLOTS {
         return SlotCheck::Rejected("run.capacity");
     }
     book.active = Some(request_id.to_owned());
     book.accepted.insert(request_id.to_owned(), report.clone());
+    book.order.push_back(request_id.to_owned());
     SlotCheck::Admit
 }

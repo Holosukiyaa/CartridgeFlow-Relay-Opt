@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """通用房间式工程浏览数据生成器（仅用标准库）。
 
-读取根目录「项目配置.json」，扫描配置中声明的顶层模块及其任意层子房间，
-连同「演示结果/*/trace.json」一起打包成离线可直接打开的「浏览器/工程数据.js」。
+读取根目录 `project.config.json`，扫描配置中声明的顶层模块及其任意层子房间，
+连同 `traces/*/trace.json` 一起打包成离线可直接打开的 `viewer/project_data.js`。
 """
 from __future__ import annotations
 

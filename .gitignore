@@ -13,6 +13,7 @@ workspace/
 # === 编译与缓存产物 ===
 target/
 desktop/target/
+desktop/ui/
 **/__pycache__/
 *.py[cod]
 .pytest_cache/

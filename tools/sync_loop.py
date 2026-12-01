@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """可观测工程结构同步环线核心引擎（仅用标准库）。
 
-落地用户已确认的结构标准（O-001 ~ O-011）：
+落地用户已确认的结构标准（O-001 ~ O-012）：
 1. 用户运行态硬隔离（O-010）：禁止演示产物 / *.env / runs_root / *-instances / 疑似 API Key 入库。
-2. 零口子逐房说明同步门禁（O-007）：不设 wip 豁免；凡改动某间房的 代码/ 或 连接/，
-   必须同步修改该房 说明/房间说明.md，或在提交信息中写明 `<房间ID>: 说明未改理由：<具体理由>`。
-3. 增删房间强制同步拆分依据（O-010）：新增或删除任何 连接/房间.json 时必须同步暂存 拆分依据.md。
-4. 全景快照随 Git 自动刷新入库（O-008 方案 A）：提交前自动跑 施工体检.py 与 生成浏览数据.py，
-   并暂存 浏览器/工程数据.js 与 工具/文档基线.json。
-5. 单次增量核心单元测试门禁（O-011）：离线运行 cargo test --offline --locked（复用共享 target 缓存，
-   绝不调外网付费 API）；通过 MCP deliver 提交时按 Git tree 哈希复用当次结果，避免 AG 式重复跑。
+2. 零口子逐房说明同步门禁（O-007）：不设 wip 豁免；凡改动某间房的 `code/` 或 `ports/`，
+   必须同步修改该房 `docs/room.md`，或在提交信息中写明 `<房间ID>: 说明未改理由：<具体理由>`。
+3. 增删房间强制同步架构文档（O-010）：新增或删除任何 `ports/room.json` 时必须同步暂存 `ARCHITECTURE.md`。
+4. 全景快照随 Git 自动刷新入库（O-008 方案 A）：提交前自动跑 `tools/health_check.py` 与 `tools/build_viewer_data.py`，
+   并暂存 `viewer/project_data.js` 与 `tools/doc_baseline.json`。
+5. 单次增量核心单元测试门禁（O-011）：离线运行 `cargo test --offline --locked`（复用共享 target 缓存，
+   绝不调外网付费 API）；通过 MCP deliver 提交时按 Git tree 哈希复用当次结果，避免重复跑。
 """
 from __future__ import annotations
 
@@ -530,7 +530,7 @@ def load_sync_config(root: Path) -> dict[str, Any]:
 
 
 def resolve_test_command(root: Path) -> tuple[list[str] | None, dict[str, str]]:
-    """按 项目配置.json 的 sync_loop.test_command 解析测试命令，兼容 Python / Node / Rust 任意工程。"""
+    """按 `project.config.json` 的 `sync_loop.test_command` 解析测试命令，兼容 Python / Node / Rust 任意工程。"""
     env = os.environ.copy()
     if CARGO_BIN_HINT.is_dir():
         env["PATH"] = f"{CARGO_BIN_HINT};{env.get('PATH', '')}"
@@ -564,7 +564,7 @@ def resolve_test_command(root: Path) -> tuple[list[str] | None, dict[str, str]]:
 
 
 def run_cargo_tests(root: Path) -> dict[str, Any]:
-    """O-011：离线增量运行核心单元测试（按 项目配置.json 自动适配 Rust / Python / Node）。"""
+    """O-011：离线增量运行核心单元测试（按 `project.config.json` 自动适配 Rust / Python / Node）。"""
     cmd, env = resolve_test_command(root)
     if not cmd:
         return {

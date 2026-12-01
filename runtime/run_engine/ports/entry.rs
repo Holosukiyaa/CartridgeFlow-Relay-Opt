@@ -77,6 +77,15 @@ impl RunManager {
         }
     }
 
+    pub fn new_rolling(store: Arc<CardStore>, bindings: Bindings, max_cached_rounds: usize) -> Self {
+        let mut manager = Self::new(store, bindings);
+        if let Some(inner) = Arc::get_mut(&mut manager.inner) {
+            inner.state.get_mut().unwrap_or_else(|e| e.into_inner()).rolling_limit =
+                Some(max_cached_rounds.max(1));
+        }
+        manager
+    }
+
     pub fn new_persistent(
         store: Arc<CardStore>,
         bindings: Bindings,
@@ -84,7 +93,7 @@ impl RunManager {
     ) -> Self {
         let mut manager = Self::new(store, bindings);
         let inner = Arc::get_mut(&mut manager.inner).unwrap();
-        inner.state.get_mut().unwrap().accepted = records.reports();
+        inner.state.get_mut().unwrap_or_else(|e| e.into_inner()).accepted = records.reports();
         inner.records = Some(records);
         manager
     }
@@ -93,7 +102,7 @@ impl RunManager {
         self.inner
             .state
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .accepted
             .get(id)
             .filter(|report| report["status"] == "running")
@@ -178,7 +187,7 @@ impl RunManager {
 
         // 步骤 1b：先查已有槽位（同 ID 幂等重放或冲突拒绝）
         let existing = {
-            let book = self.inner.state.lock().unwrap();
+            let book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             check_existing_slot(&book, &request_id, &report["card_digest"], &report["input_digest"])
         };
         if let Some(check) = existing {
@@ -237,7 +246,7 @@ impl RunManager {
             trace: trace.clone(),
         };
         {
-            let mut book = self.inner.state.lock().unwrap();
+            let mut book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             let eof_reached = self.inner.eof.borrow().is_some();
             match try_admit_slot(&mut book, &request_id, &report, eof_reached) {
                 SlotCheck::Replay(prev) => {
@@ -310,7 +319,7 @@ impl RunManager {
         self.notify_eof();
         let deadline = self.inner.eof.borrow().unwrap() + EOF_SHUTDOWN_BUDGET;
         let owner = {
-            let mut book = self.inner.state.lock().unwrap();
+            let mut book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             if book.owner_joining {
                 return false;
             }
@@ -320,7 +329,7 @@ impl RunManager {
         };
         if let Some(mut owner) = owner {
             let joined = timeout_at(deadline, &mut owner).await;
-            let mut book = self.inner.state.lock().unwrap();
+            let mut book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             book.owner_joining = false;
             if !matches!(&joined, Ok(Ok(()))) {
                 book.owner_failed = true;
@@ -329,7 +338,7 @@ impl RunManager {
                 }
             }
         }
-        let book = self.inner.state.lock().unwrap();
+        let book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
         !book.owner_failed
             && !book.owner_joining
             && book.active.is_none()
@@ -362,7 +371,7 @@ impl ActiveRun {
                 true
             }
             _ => {
-                self.manager.state.lock().unwrap().unfinished_io.push(job);
+                self.manager.state.lock().unwrap_or_else(|e| e.into_inner()).unfinished_io.push(job);
                 false
             }
         }
@@ -384,7 +393,7 @@ impl ActiveRun {
                 _ = cancelled => ("run.cancelled", Instant::now()),
                 _ = sleep_until(deadline) => ("run.timeout", deadline),
             };
-            let publishing = publishing.lock().unwrap();
+            let publishing = publishing.lock().unwrap_or_else(|e| e.into_inner());
             if *publishing {
                 commit.cancel();
             }
@@ -463,7 +472,7 @@ impl ActiveRun {
         if io_clean {
             if let Some(records) = self.manager.records.clone() {
                 {
-                    let mut publishing = publication.lock().unwrap();
+                    let mut publishing = publication.lock().unwrap_or_else(|e| e.into_inner());
                     if let Some((code, _)) = *stopped.borrow() {
                         if code == "run.cancelled" && self.report["status"] == "succeeded" {
                             stop_report(&mut self.report, "cancelled", "run.cancelled", "$");
@@ -509,7 +518,7 @@ impl ActiveRun {
                             [self.report["request_id"].as_str().unwrap()]
                         .clone();
                         if let Some(job) = self.io.take() {
-                            self.manager.state.lock().unwrap().unfinished_io.push(job);
+                            self.manager.state.lock().unwrap_or_else(|e| e.into_inner()).unfinished_io.push(job);
                         }
                     } else if unfinished || fence.committing() {
                         self.settle_io(Instant::now()).await;
@@ -531,7 +540,7 @@ impl ActiveRun {
 
         watcher.abort();
         {
-            let mut book = self.manager.state.lock().unwrap();
+            let mut book = self.manager.state.lock().unwrap_or_else(|e| e.into_inner());
             let id = self.report["request_id"].as_str().unwrap();
             book.accepted.insert(id.into(), self.report.clone());
             book.active = None;
