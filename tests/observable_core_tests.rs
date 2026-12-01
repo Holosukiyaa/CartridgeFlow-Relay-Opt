@@ -1058,7 +1058,10 @@ fn c3c_xray_slots_and_author_mcp_end_to_end_stdio_roundtrip() {
     assert_eq!(reinspected["ok"], true);
     assert_eq!(reinspected["digest"], exp_res["package_digest"]);
 
-    // 3. 验证实时桥接文件已更新为 connected=true 且包含最新操作记录
+    // 3. 验证实时桥接文件已更新为 connected=true、包含最新操作记录，且绝不污染 R3a runs_root 导致 AuthorDesk 无法重开
+    assert!(!runs_dir.join("author-agent-bridge.json").exists());
+    let desk_reopen = AuthorDesk::open(&author_cfg).expect("AuthorDesk must reopen cleanly after author-mcp bridge writes");
+    drop(desk_reopen);
     let bridge = cartridgeflow_relay::author_agent::read_bridge_status(
         &author_cfg,
         &runs_dir,

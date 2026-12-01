@@ -31,8 +31,8 @@
   },
   "C3c": {
     "name": "设计台透视与代理控制",
-    "code_sha256": "dfee0b2a4cbf355edcc1252a8c308fff8ff8059b86db0c7df16553cca3e31e5c",
-    "docs_sha256": "7afc018ecf300b976ca065be70a13ea083a28320e89386ceb48591f4996ab8d0"
+    "code_sha256": "e77a2efecebc764c2a282c6edc5d08e1e37e61628ec15c3b191f0bc00e3da6ac",
+    "docs_sha256": "1d79e9a165f9538d3c824f4259bd3565630a6fd611ae5616692f7da093d197da"
   },
   "C3a": {
     "name": "卡带编排与导出",

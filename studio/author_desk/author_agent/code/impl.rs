@@ -70,7 +70,11 @@ pub struct AuthorBridgeState {
 }
 
 pub fn bridge_file_path(runs_root: &Path) -> PathBuf {
-    runs_root.join(BRIDGE_FILE_NAME)
+    let name = runs_root
+        .file_name()
+        .map(|n| format!("{}-agent-bridge.json", n.to_string_lossy()))
+        .unwrap_or_else(|| BRIDGE_FILE_NAME.to_owned());
+    runs_root.parent().unwrap_or(runs_root).join(name)
 }
 
 pub fn load_bridge_state(runs_root: &Path) -> AuthorBridgeState {
@@ -82,9 +86,10 @@ pub fn load_bridge_state(runs_root: &Path) -> AuthorBridgeState {
 }
 
 pub fn save_bridge_state(runs_root: &Path, state: &AuthorBridgeState) -> Result<(), String> {
-    fs::create_dir_all(runs_root).map_err(|e| format!("创建桥接目录失败：{e}"))?;
     let target = bridge_file_path(runs_root);
-    let tmp = runs_root.join(format!(
+    let parent = target.parent().unwrap_or(runs_root);
+    fs::create_dir_all(parent).map_err(|e| format!("创建桥接目录失败：{e}"))?;
+    let tmp = parent.join(format!(
         ".{BRIDGE_FILE_NAME}.{}.{}.tmp",
         std::process::id(),
         now_epoch_secs()
