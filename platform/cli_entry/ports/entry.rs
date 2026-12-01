@@ -5,6 +5,7 @@ mod actual;
 
 use crate::{
     ai_node,
+    author_agent,
     author_studio::{self, DraftPackageSpec, DraftViewInput, DraftViewOutput},
     desktop_host::{DesktopHost, DesktopRole},
     mcp_server::{self, ServeError},
@@ -99,6 +100,13 @@ pub fn run_cli() -> ExitCode {
                 ExitCode::from(1)
             }
         },
+        actual::CliCommand::AuthorMcp(config_path) => {
+            if let Err(err) = author_agent::serve_author_mcp(&config_path) {
+                eprintln!("error: {err}");
+                return ExitCode::from(1);
+            }
+            ExitCode::SUCCESS
+        }
         actual::CliCommand::UsageError => {
             eprintln!("error: invalid arguments; use --help");
             ExitCode::from(2)

@@ -24,6 +24,12 @@
       "when": "生成 author-export 轨迹时"
     },
     {
+      "to": "C3c",
+      "kind": "call",
+      "what": "启动面向外部 AI Agent 的设计台 stdio MCP 服务（author-mcp --config <author.json>）",
+      "when": "外部 Agent 客户端通过命令行拉起设计台 MCP 进程时"
+    },
+    {
       "to": "R0",
       "kind": "call",
       "what": "在 demo-traces 演练中打开运行台执行真实报价与拒权场景",

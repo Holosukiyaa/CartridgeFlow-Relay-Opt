@@ -1,0 +1,40 @@
+{
+  "id": "C3c",
+  "name": "设计台透视与代理控制",
+  "status": "已填示例",
+  "summary": "承接卡带三档自由度契约（slots.json: locked/slot/vibe）、源码节点透视（Recipe X-Ray）、有界插槽强校验写入，以及面向外部 AI Agent 的低学习成本 6 工具 stdio MCP 服务与实时 GUI 桥接。",
+  "inputs": [
+    "author.json 工作区路径、卡带目录内的 slots.json 与伴随源码/模板样例",
+    "外部 AI Agent 发来的 stdio MCP 2025-11-25 工具调用或设计台 GUI 的透视/同步请求"
+  ],
+  "outputs": [
+    "含三档自由度、源码行号片段与样例模板的节点透视报告（relay.xray/1）",
+    "经强契约校验的新插槽文件与实时同步给设计台画布的共享草稿状态（author-agent-bridge.json）",
+    "经 C1 校验与 C2a 整包复验的便携卡带包导出结果"
+  ],
+  "connections": [
+    {
+      "to": "C1",
+      "kind": "call",
+      "what": "读取并静态校验工作区卡带结构与执行拓扑序",
+      "when": "Agent 调用 cf_desk_overview 或初始化共享草稿时"
+    },
+    {
+      "to": "C3a",
+      "kind": "call",
+      "what": "对共享草稿执行实时校验并一键导出经 C2a 复验的便携目录卡带包",
+      "when": "Agent 调用 cf_draft_update 或 cf_validate_and_export 时"
+    },
+    {
+      "to": "B4",
+      "kind": "call",
+      "what": "校验新增步骤标识合法性并守住安全路径边界",
+      "when": "Agent 通过 cf_draft_update 新增步骤时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "节点源码透视、有界插槽校验与外部 Agent stdio MCP 会话各自围绕同一套「人机协同改卡」契约运转，但与 C3a 离线打包器和 R4 运行实例锁完全不同，单独成房后可与打开的设计台 GUI 零锁冲突协同。",
+    "这间房负责什么": "解析 slots.json、提取步骤源码片段、校验并写入插槽 JSON、持久化共享桥接文件 author-agent-bridge.json，以及提供 6 个低学习成本 MCP 工具。",
+    "相邻房间负责什么": "C3 负责把桌面 IPC 路由给本房；C3a 负责最终便携包组装与 C2a 复验；B1 负责暴露 author-mcp 命令行子入口。"
+  }
+}

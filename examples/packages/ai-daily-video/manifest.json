@@ -3,6 +3,7 @@
   "card": "card.json",
   "files": [
     "card.json",
+    "slots.json",
     "server.py",
     "feeds.json",
     "templates/cyber-editorial.json",

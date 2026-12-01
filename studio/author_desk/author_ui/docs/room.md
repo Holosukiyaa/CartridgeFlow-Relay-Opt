@@ -1,7 +1,7 @@
 # 设计台前端总装（C3b）
 
-专门承载作者设计台前端骨架、样式与状态编排，彻底把 Web UI 从 Rust 房间 `C3` 中抽离并清除全部原型死代码：
+专门承载作者设计台前端骨架、样式与状态编排，串联画布、透视检查器与外部 Agent 实时接入中心：
 
-- **纯生产 IPC 通道（`ports/entry.js`）**：只对接真实 Tauri `desktop_request`（`catalog` / `inspect` / `author_validate_draft` / `author_export_package`），删除全部硬编码假卡带与离线假校验；宿主机未连接时给出清晰空态。
-- **单一事实源交互**：左侧栏统一控制 `蓝图巡检 / 编排打包`，顶栏统一承担编排期动作（添加步骤 / 重置 / 校验 / 导出），移除重复按钮、死面包屑与过早耦合的运行台跳转。
-- **FBP 子房装配**：纯草稿状态模型沉淀在 `code/impl.js`，通过 `ports/entry.js` 从大门调用 `C3b1 蓝图自由画布` 与 `C3b2 节点与边界检查器`。
+- **纯生产 IPC 通道（`ports/entry.js`）**：对接真实 Tauri `desktop_request`（`catalog` / `inspect` / `author_xray` / `author_agent_status` / `author_sync_draft` / `author_validate_draft` / `author_export_package`），无硬编码原型假数据。
+- **外部 Agent 实时联动**：顶栏实时显示 Agent 连接胶囊，点击打开「Agent 接入」面板可一键复制 MCP 配置 JSON 与空白 AI 上手口令；外部 Agent 通过 `C3c` 修改插槽或草稿后，画布每 2.5 秒自动刷新并高亮变动节点。
+- **FBP 子房装配**：纯草稿模型与 AI 微调指引拼装沉淀在 `code/impl.js`，通过 `ports/entry.js` 装配 `C3b1` 画布与 `C3b2` 检查器。

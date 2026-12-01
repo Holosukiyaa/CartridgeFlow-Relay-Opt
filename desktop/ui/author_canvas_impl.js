@@ -219,6 +219,8 @@
       world.classList.remove('is-empty');
       const keepPositions = opts.keepPositions === true;
       isDraftMode = opts.draftMode === true;
+      const xraySteps = opts.xray?.steps || {};
+      const highlightedStepId = opts.highlightedStepId || null;
       currentCard = card;
       const layout = computeAutoLayout(card, plan);
       currentPlan = layout.ordered;
@@ -242,8 +244,20 @@
         const pos = positions.get(stepId);
         if (!step || !pos) return;
         const toolDef = card.tools?.[step.tool] || { role: '未声明角色', name: step.tool };
+        const stepXray = xraySteps[step.id] || null;
+        const freedom = stepXray?.freedom || 'locked';
+        const freedomText = freedom === 'slot'
+          ? '有界插槽 · 可换样例'
+          : freedom === 'vibe'
+            ? 'AI 现场生成口'
+            : '固定配方';
 
-        const cardEl = el('article', '', `work-card${isDraftMode ? ' is-draft' : ''}`);
+        const isAgentTouched = highlightedStepId && highlightedStepId === step.id;
+        const cardEl = el(
+          'article',
+          '',
+          `work-card is-freedom-${freedom}${isDraftMode ? ' is-draft' : ''}${isAgentTouched ? ' agent-touched' : ''}`
+        );
         cardEl.dataset.nodeId = step.id;
         cardEl.setAttribute('role', 'button');
         cardEl.setAttribute('tabindex', '0');
@@ -262,17 +276,17 @@
           el('span', `读：${describeInputs(step)}`),
           el('span', describeOutputs(card, step.id, edges))
         );
-        const statusBadge = el(
-          'span',
-          isDraftMode ? '草稿步骤 · 可编辑' : '正式步骤 · 已校验',
-          `form-badge${isDraftMode ? ' is-draft' : ''}`
-        );
-        main.append(head, toolLine, details, statusBadge);
+        const badgeRow = el('div', '', 'badge-row');
+        badgeRow.append(el('span', freedomText, `freedom-badge is-${freedom}`));
+        if (isDraftMode) badgeRow.append(el('span', '草稿', 'form-badge is-draft'));
+        if (isAgentTouched) badgeRow.append(el('span', 'Agent 刚操作', 'agent-tag'));
+        main.append(head, toolLine, details, badgeRow);
 
         const strip = el('div', '', 'recipe-strip');
+        const slotCount = Array.isArray(stepXray?.slot_ids) ? stepXray.slot_ids.length : 0;
         strip.append(
-          el('span', `别名：${step.tool}`),
-          el('span', isDraftMode ? '右侧编辑 ›' : '查看拆解 ›')
+          el('span', slotCount ? `插槽×${slotCount} · 别名 ${step.tool}` : `别名：${step.tool}`),
+          el('span', isDraftMode ? '右侧编辑 ›' : '透视源码 ›')
         );
 
         cardEl.append(main, strip, el('span', '', 'port port-in'), el('span', '', 'port port-out'));

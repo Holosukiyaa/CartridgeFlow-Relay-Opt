@@ -1,0 +1,138 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "ai-daily-video",
+  "summary": "AI 科技日报视频卡带的三档自由度与有界插槽契约：把固定管线、可替换模板插槽和 AI 现场生成口显式声明出来，供设计台透视与外部 Agent 安全微调。",
+  "steps": {
+    "fetch_rss": {
+      "freedom": "slot",
+      "label": "有界插槽 · 资讯源清单",
+      "summary": "从 feeds.json 声明的 RSS/Atom 频道拉取今日 AI 科技资讯，允许增删资讯源但不得改动解析超时与清洗边界。",
+      "impl_file": "server.py",
+      "impl_symbol": "fetch_ai_rss",
+      "slot_ids": ["rss_feeds"],
+      "vibe_guidance": "如需增减新闻来源，编辑 feeds.json 的 feeds 数组即可；无需改动 Python 抓取逻辑。"
+    },
+    "search_trends": {
+      "freedom": "locked",
+      "label": "固定配方 · 只读联网检索",
+      "summary": "调用 DeepSeek 只读联网搜索补充近期热点上下文，锁死外部接口协议与重试超时边界。",
+      "impl_file": "server.py",
+      "impl_symbol": "search_ai_trends",
+      "slot_ids": [],
+      "vibe_guidance": "固定配方步骤：如需更改检索主题焦点，请通过公开参数 topic_focus 调整，不要修改底层联网调用。"
+    },
+    "write_script": {
+      "freedom": "vibe",
+      "label": "AI 现场生成口 · 口播与锐评文稿",
+      "summary": "运行期由 AI 在严格分镜 JSON 契约内现场创作「真实报道 + 活人锐评」口播稿，输出字段受 normalized_items 强校验约束。",
+      "impl_file": "server.py",
+      "impl_symbol": "write_daily_script",
+      "slot_ids": [],
+      "output_contract": {
+        "required_top_keys": ["episode_title", "opening_subtitle", "opening_hook", "outro_cta", "items"],
+        "item_keys": ["index", "tag", "headline", "source", "heat_score", "fact_bullets", "opinion_quote", "narration_fact", "narration_opinion"]
+      },
+      "vibe_guidance": "允许 AI 现场发挥口播语气、观点锐评和标题钩子，但必须满足分镜 JSON 契约（至少 2 条 items，每条含事实要点与观点金句）。"
+    },
+    "render_video": {
+      "freedom": "slot",
+      "label": "有界插槽 · 动效模板皮肤",
+      "summary": "固定使用 Windows 原生 TTS + Pillow/NumPy + FFmpeg 渲染管线，把视觉配色、卡片风格与动效节奏开放为可自由替换的 JSON 模板插槽。",
+      "impl_file": "server.py",
+      "impl_symbol": "render_daily_video",
+      "slot_ids": ["motion_template"],
+      "vibe_guidance": "用户或外部 AI 可参考 templates/cyber-editorial.json 等样例自由创作新动效模板 JSON，写入 templates/<id>.json 即可被运行台直接选用。"
+    }
+  },
+  "slots": [
+    {
+      "id": "motion_template",
+      "title": "动效模板皮肤（templates/*.json）",
+      "freedom": "slot",
+      "kind": "directory_json",
+      "dir": "templates",
+      "input_key": "template",
+      "sample_files": [
+        "templates/cyber-editorial.json",
+        "templates/warm-magazine.json",
+        "templates/flash-briefing.json"
+      ],
+      "description": "控制整支日报视频的渐变背景、光晕、新闻卡片配色、字幕条与动效波形风格。可照着样例自由新增任意套皮肤。",
+      "required_keys": [
+        "id",
+        "display_name",
+        "badge_text",
+        "ticker_prefix",
+        "bg_top",
+        "bg_bottom",
+        "orb_a",
+        "orb_b",
+        "grid_color",
+        "card_bg",
+        "card_border",
+        "opinion_bg",
+        "opinion_border",
+        "accent",
+        "accent_warm",
+        "text_primary",
+        "text_secondary",
+        "subtitle_bg",
+        "subtitle_text",
+        "motion_style",
+        "wave_style"
+      ],
+      "rgb_keys": [
+        "bg_top",
+        "bg_bottom",
+        "orb_a",
+        "orb_b",
+        "grid_color",
+        "card_bg",
+        "card_border",
+        "opinion_bg",
+        "opinion_border",
+        "accent",
+        "accent_warm",
+        "text_primary",
+        "text_secondary",
+        "subtitle_bg",
+        "subtitle_text"
+      ],
+      "enum_values": {
+        "motion_style": ["spring_up", "magazine_slide", "broadcast_snap"],
+        "wave_style": ["neon_bars", "editorial_wave", "ticker_pulse"]
+      },
+      "field_hints": {
+        "bg_top": "画面顶部渐变底色（RGB）",
+        "bg_bottom": "画面底部渐变底色（RGB）",
+        "orb_a": "左上氛围光晕主色（RGB）",
+        "orb_b": "右下氛围光晕辅色（RGB）",
+        "grid_color": "背景细网格线颜色（RGB）",
+        "card_bg": "「真实报道」事实卡片背景色（RGB）",
+        "card_border": "事实卡片边框色（RGB）",
+        "opinion_bg": "「个人观点锐评」卡片背景色（RGB）",
+        "opinion_border": "锐评卡片高亮边框色（RGB）",
+        "accent": "主强调色：标题胶囊、波形与焦点边框（RGB）",
+        "accent_warm": "次强调色：锐评标签与暖色点缀（RGB）",
+        "text_primary": "主标题与正文文字色，需与 card_bg 保持高对比度（RGB）",
+        "text_secondary": "来源与辅助说明文字色（RGB）",
+        "subtitle_bg": "底部字幕条背景色（RGB）",
+        "subtitle_text": "底部字幕文字色，需与 subtitle_bg 高对比度（RGB）"
+      },
+      "vibe_guidance": "新增模板时确保 id 为小写英文/数字/短横线且与文件名一致，全部 RGB 字段为 [0..255, 0..255, 0..255] 三元组，并保证 text_primary 与 card_bg 具备清晰阅读对比度。"
+    },
+    {
+      "id": "rss_feeds",
+      "title": "RSS 资讯源列表（feeds.json）",
+      "freedom": "slot",
+      "kind": "single_json",
+      "file": "feeds.json",
+      "sample_files": ["feeds.json"],
+      "description": "控制第 1 步 fetch_rss 拉取的 RSS/Atom 频道清单，每项包含 name / url / filter_ai。",
+      "required_keys": ["feeds"],
+      "rgb_keys": [],
+      "enum_values": {},
+      "vibe_guidance": "只增删公开可访问的 RSS/Atom 地址，保持 feeds 为非空对象数组。"
+    }
+  ]
+}

@@ -72,7 +72,7 @@
       </div>
 
       <div class="sidebar-assets">
-        <div class="sidebar-label"><span>工作区抽屉</span></div>
+        <div class="sidebar-label"><span>工作区与代理</span></div>
         <button id="asset-boundary-btn" type="button">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
@@ -86,6 +86,13 @@
             <line x1="12" y1="15" x2="12" y2="3"/>
           </svg>
           <span>校验与导出面板</span>
+        </button>
+        <button id="asset-agent-btn" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="3"/>
+            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
+          </svg>
+          <span>Agent MCP 接入中心</span>
         </button>
       </div>
 
@@ -104,6 +111,10 @@
         <div id="card-chips" class="meta-chips"></div>
       </div>
       <div class="topbar-actions">
+        <button id="agent-pill-btn" type="button" class="agent-pill is-idle" title="查看外部 AI Agent 连接状态与一键 MCP 配置">
+          <i id="agent-pill-dot" class="dot"></i>
+          <span id="agent-pill-text">Agent 未连接 · 接入指引</span>
+        </button>
         <button id="draft-add-step" type="button" class="button hidden">+ 添加下游步骤</button>
         <button id="draft-reset-btn" type="button" class="button hidden">重置草稿</button>
         <button id="draft-validate-btn" type="button" class="button hidden">1. 校验草稿</button>
@@ -125,9 +136,9 @@
         </div>
 
         <div class="canvas-legend" aria-hidden="true">
-          <span><i class="dot green"></i> 正式步骤</span>
-          <span><i class="dot amber"></i> 草稿修改</span>
-          <span><i class="dot"></i> 依赖连线</span>
+          <span><i class="dot green"></i> 固定配方</span>
+          <span><i class="dot indigo"></i> 有界插槽</span>
+          <span><i class="dot amber"></i> AI 现场生成口</span>
         </div>
 
         <div id="canvas-viewport" class="canvas-viewport">
@@ -162,9 +173,10 @@
       </div>
 
       <div class="detail-tabs" role="tablist" aria-label="右侧面板页签">
-        <button id="rtab-node" type="button" role="tab" aria-selected="true" class="active">节点详情</button>
+        <button id="rtab-node" type="button" role="tab" aria-selected="true" class="active">节点与透视</button>
         <button id="rtab-boundary" type="button" role="tab" aria-selected="false">公开边界</button>
         <button id="rtab-export" type="button" role="tab" aria-selected="false">校验与导出</button>
+        <button id="rtab-agent" type="button" role="tab" aria-selected="false">Agent 接入</button>
       </div>
 
       <div class="inspector-scroll">
@@ -209,11 +221,15 @@
             <div id="draft-steps-list" class="draft-steps-list"></div>
           </div>
         </section>
+
+        <section id="panel-agent" class="inspector-panel hidden">
+          <div id="agent-hub-body" class="muted">正在读取外部 Agent 桥接状态…</div>
+        </section>
       </div>
 
       <footer class="inspector-footer">
         <span id="insp-footer-left">relay.card/1</span>
-        <span id="insp-footer-right">C3b → C3b1 / C3b2</span>
+        <span id="insp-footer-right">C3b → C3b1 / C3b2 / C3c</span>
       </footer>
     </aside>
   </div>

@@ -30,6 +30,7 @@ pub enum CliCommand {
     },
     DemoTraces(PathBuf),
     PrepareDemo(PathBuf),
+    AuthorMcp(PathBuf),
     InternalQuoteMcp,
     UsageError,
 }
@@ -42,6 +43,7 @@ pub fn help_text() -> String {
                 cartridgeflow-relay package inspect <directory>\n\
                 cartridgeflow-relay package prepare <directory> --digest <hash> --local <file> --out <new-directory>\n\
                 cartridgeflow-relay serve --cards-root <directory> [--bindings <file>] [--runs-root <directory>]\n\
+                cartridgeflow-relay author-mcp --config <author.json>\n\
                 cartridgeflow-relay demo-traces <output-directory>\n\n\
            --help           Show this help and exit\n\
            --version        Show the version and exit\n\
@@ -49,7 +51,8 @@ pub fn help_text() -> String {
            package inspect  Inspect a portable directory package\n\
            package prepare  Verify digest & local authorization and publish a runnable copy\n\
            serve            MCP over stdio; read-only unless --bindings is explicit\n\
-           demo-traces      Run 4 real end-to-end scenarios and write trace.json files\n\n\
+           author-mcp       Author Desk MCP over stdio for external AI agents (live-synced with GUI)\n\
+           demo-traces      Run real end-to-end scenarios and write trace.json files\n\n\
          Exit codes: 0 success/help/version/EOF, 1 validation/service error, 2 usage error.",
         env!("CARGO_PKG_VERSION")
     )
@@ -64,6 +67,9 @@ pub fn parse_args(args: &[OsString]) -> CliCommand {
         [cmd, file] if cmd == "validate" => CliCommand::Validate(PathBuf::from(file)),
         [cmd, out] if cmd == "demo-traces" => CliCommand::DemoTraces(PathBuf::from(out)),
         [cmd, out] if cmd == "prepare-demo" => CliCommand::PrepareDemo(PathBuf::from(out)),
+        [cmd, flag, cfg] if cmd == "author-mcp" && flag == "--config" => {
+            CliCommand::AuthorMcp(PathBuf::from(cfg))
+        }
         [cmd, action, root] if cmd == "package" && action == "inspect" => {
             CliCommand::PackageInspect(PathBuf::from(root))
         }

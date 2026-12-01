@@ -104,6 +104,26 @@
     };
   }
 
+  function buildAiTweakBrief(card, step, stepXray, linkedSlots, userGoal) {
+    const lines = [
+      `# CartridgeFlow 节点微调指引`,
+      `- 卡带：${card.title || card.id} (\`${card.id}\`)`,
+      `- 目标步骤：\`${step.id}\`（自由度：${stepXray?.label || stepXray?.freedom || 'locked'}）`
+    ];
+    if (userGoal) lines.push(`- 作者目标：${userGoal}`);
+    if (stepXray?.source) {
+      lines.push(`- 源码位置：\`${stepXray.source.abs_path}\`（L${stepXray.source.start_line}-L${stepXray.source.end_line}，函数 \`${stepXray.source.symbol}\`）`);
+    }
+    if (stepXray?.vibe_guidance) lines.push(`- 边界红线：${stepXray.vibe_guidance}`);
+    if (Array.isArray(linkedSlots) && linkedSlots.length) {
+      lines.push(`- 关联有界插槽：${linkedSlots.map((s) => `${s.id} (${s.dir || s.file})`).join('、')}`);
+      lines.push(`- 建议操作：直接通过 CartridgeFlow Author MCP 依次调用 cf_slot_read → cf_slot_upsert → cf_validate_and_export(export=true)。`);
+    } else {
+      lines.push(`- 建议操作：通过 CartridgeFlow Author MCP 调用 cf_step_xray("${step.id}") 确认契约后，再用 cf_draft_update 与 cf_validate_and_export 校验。`);
+    }
+    return lines.join('\n');
+  }
+
   const exportsObj = {
     createDraftFromInspect,
     syncFinalOutputToLastStep,
@@ -111,7 +131,8 @@
     changeStepDependency,
     addDownstreamStep,
     deleteStep,
-    buildDraftPayload
+    buildDraftPayload,
+    buildAiTweakBrief
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;

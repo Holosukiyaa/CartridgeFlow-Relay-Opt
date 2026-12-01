@@ -909,3 +909,164 @@ async fn route3_author_draft_validation_and_portable_package_export() {
 
     let _ = fs::remove_dir_all(&work);
 }
+
+#[test]
+fn c3c_xray_slots_and_author_mcp_end_to_end_stdio_roundtrip() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3c-author-mcp");
+    let payload_dir = work.join("payload");
+    let runs_dir = work.join("author-runs");
+    fs::create_dir_all(payload_dir.join("templates")).unwrap();
+    fs::create_dir_all(&runs_dir).unwrap();
+
+    let src_pkg = Path::new("examples/packages/ai-daily-video");
+    for rel in [
+        "card.json",
+        "slots.json",
+        "manifest.json",
+        "server.py",
+        "feeds.json",
+        "README.md",
+        "templates/cyber-editorial.json",
+        "templates/warm-magazine.json",
+        "templates/flash-briefing.json",
+    ] {
+        fs::copy(src_pkg.join(rel), payload_dir.join(rel)).unwrap();
+    }
+
+    let card_val = validate_bytes(&fs::read(payload_dir.join("card.json")).unwrap());
+    assert_eq!(card_val["valid"], true);
+    let card_digest = card_val["digest"].as_str().unwrap();
+
+    let author_cfg = work.join("author.json");
+    let manifest: Value = serde_json::from_slice(&fs::read(payload_dir.join("manifest.json")).unwrap()).unwrap();
+    let mut card_entry = manifest["view"].clone();
+    card_entry["id"] = json!("ai-daily-video");
+    card_entry["title"] = json!("AI 科技日报视频卡带");
+    card_entry["path"] = json!("card.json");
+    card_entry["digest"] = json!(card_digest);
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": payload_dir,
+            "runs_root": runs_dir,
+            "bindings": null,
+            "cards": [card_entry]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 1. 直接验证 X-Ray 透视输出三档自由度与 server.py 源码片段
+    let card_json: Value = serde_json::from_slice(&fs::read(payload_dir.join("card.json")).unwrap()).unwrap();
+    let xray = cartridgeflow_relay::author_agent::inspect_card_xray(&payload_dir, &card_json);
+    assert_eq!(xray["has_slots_manifest"], true);
+    assert_eq!(xray["steps"]["fetch_rss"]["freedom"], "slot");
+    assert_eq!(xray["steps"]["search_trends"]["freedom"], "locked");
+    assert_eq!(xray["steps"]["write_script"]["freedom"], "vibe");
+    assert_eq!(xray["steps"]["render_video"]["freedom"], "slot");
+    assert!(
+        xray["steps"]["render_video"]["source"]["snippet"]
+            .as_str()
+            .unwrap_or("")
+            .contains("def render_daily_video"),
+        "expected server.py snippet for render_daily_video: {xray}"
+    );
+
+    // 2. 启动真实子进程 `cartridgeflow-relay author-mcp --config author.json` 走 stdio MCP 协议
+    let mut child = Command::new(bin)
+        .args(["author-mcp", "--config", author_cfg.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let mut sample_tpl: Value =
+        serde_json::from_slice(&fs::read(payload_dir.join("templates/warm-magazine.json")).unwrap()).unwrap();
+    sample_tpl["id"] = json!("warm-paper-editorial");
+    sample_tpl["display_name"] = json!("暖纸编辑风 · Warm Paper");
+
+    let messages = vec![
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "integration-test", "version": "1.0"}
+            }
+        }),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}),
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "cf_desk_overview", "arguments": {}}}),
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "cf_slot_upsert", "arguments": {
+            "slot_id": "motion_template",
+            "item_id": "warm-paper-editorial",
+            "content": sample_tpl,
+            "set_as_default": true
+        }}}),
+        json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "cf_draft_update", "arguments": {
+            "input_updates": [{"key": "news_count", "public": false, "default": "3"}]
+        }}}),
+        json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "cf_validate_and_export", "arguments": {
+            "export": true,
+            "export_name": "ai-daily-warm-paper"
+        }}}),
+    ];
+    {
+        let stdin = child.stdin.as_mut().unwrap();
+        for msg in &messages {
+            writeln!(stdin, "{}", serde_json::to_string(msg).unwrap()).unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "author-mcp failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout_str = String::from_utf8_lossy(&out.stdout);
+    let responses: Vec<Value> = stdout_str
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+
+    let by_id = |id: u64| -> &Value {
+        responses
+            .iter()
+            .find(|r| r["id"].as_u64() == Some(id))
+            .unwrap_or_else(|| panic!("missing response id={id} in {stdout_str}"))
+    };
+
+    assert_eq!(by_id(2)["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(by_id(3)["result"]["structuredContent"]["ok"], true);
+    assert_eq!(by_id(4)["result"]["structuredContent"]["ok"], true);
+    assert_eq!(by_id(5)["result"]["structuredContent"]["ok"], true);
+    let exp_res = &by_id(6)["result"]["structuredContent"];
+    assert_eq!(exp_res["ok"], true, "export failed: {exp_res}");
+    assert_eq!(exp_res["c2a_verified"], true);
+
+    let export_dir = PathBuf::from(exp_res["export_dir"].as_str().unwrap());
+    assert!(export_dir.join("templates/warm-paper-editorial.json").is_file());
+    assert!(export_dir.join("slots.json").is_file());
+    let reinspected = package_inspect(&export_dir);
+    assert_eq!(reinspected["ok"], true);
+    assert_eq!(reinspected["digest"], exp_res["package_digest"]);
+
+    // 3. 验证实时桥接文件已更新为 connected=true 且包含最新操作记录
+    let bridge = cartridgeflow_relay::author_agent::read_bridge_status(
+        &author_cfg,
+        &runs_dir,
+        &payload_dir,
+        Some(&card_json),
+    );
+    assert_eq!(bridge["connected"], true);
+    assert!(bridge["revision"].as_u64().unwrap() >= 4);
+
+    let _ = fs::remove_dir_all(&work);
+}

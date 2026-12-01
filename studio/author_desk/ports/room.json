@@ -19,6 +19,12 @@
       "when": "作者在可视化编排器里校验草稿或点击一键导出时"
     },
     {
+      "to": "C3c",
+      "kind": "call",
+      "what": "提供节点三档自由度与源码透视(author_xray)、有界插槽写入(author_slot_upsert)以及外部 Agent 连接与共享草稿桥接(author_agent_status)",
+      "when": "作者点开节点内部透视或设计台轮询外部 Agent 实时连接状态时"
+    },
+    {
       "to": "C3b",
       "kind": "data",
       "what": "通过 Tauri desktop_request IPC 向设计台前端总装提供卡带目录、拓扑校验与导出响应",

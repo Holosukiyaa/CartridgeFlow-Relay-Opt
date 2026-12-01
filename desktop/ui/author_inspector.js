@@ -1,4 +1,4 @@
-/* C3b2 节点与边界检查器 · 连接入口（对外暴露右侧检查器渲染端口） */
+/* C3b2 节点与边界检查器 · 连接入口（对外暴露右侧检查器与 Agent 接入中心渲染端口） */
 (function (global) {
   'use strict';
 
@@ -13,7 +13,8 @@
     renderDraftInputs: impl.renderDraftInputs,
     renderDraftStepsList: impl.renderDraftStepsList,
     renderValidationResult: impl.renderValidationResult,
-    renderExportResult: impl.renderExportResult
+    renderExportResult: impl.renderExportResult,
+    renderAgentHub: impl.renderAgentHub
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = port;

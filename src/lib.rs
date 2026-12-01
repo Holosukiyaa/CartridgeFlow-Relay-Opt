@@ -22,6 +22,8 @@ pub mod package_hub;
 pub mod studio;
 #[path = "../studio/author_desk/author_studio/ports/entry.rs"]
 pub mod author_studio;
+#[path = "../studio/author_desk/author_agent/ports/entry.rs"]
+pub mod author_agent;
 #[path = "../studio/author_desk/ports/entry.rs"]
 pub mod author_desk;
 
