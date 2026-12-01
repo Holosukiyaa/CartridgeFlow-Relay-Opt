@@ -3,7 +3,7 @@
 这是 `CartridgeFlow-Relay` 按**房间式可观测施工框架**彻底拆解重构后的新工程（原 `Code/CartridgeFlow-Relay` 保留未动）。
 
 - **全景结构图与轨迹亮灯**：双击打开 [index.html](index.html)
-- **拆分理由与黑盒对照**：阅读 [为什么分成这些房间](拆分依据.md)
+- **拆分理由与黑盒对照**：阅读 [为什么分成这些房间](ARCHITECTURE.md)
 
 ## 房间分工一览（3 大模块 / 19 间房）
 
@@ -21,8 +21,8 @@ cargo test --offline --locked
 cargo run --offline --locked -- demo-traces 演示结果
 
 # 刷新全景结构图数据
-python -B 工具/生成浏览数据.py
+python -B tools/build_viewer_data.py
 
 # 运行 Rust + 文档保鲜施工体检
-python -B 工具/施工体检.py
+python -B tools/health_check.py
 ```

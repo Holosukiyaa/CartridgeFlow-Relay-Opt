@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>项目结构全景</title>
-  <link rel="stylesheet" href="浏览器/样式.css">
-  <script defer src="浏览器/工程数据.js"></script>
-  <script defer src="浏览器/轨迹.js"></script>
-  <script defer src="浏览器/浏览.js"></script>
+  <link rel="stylesheet" href="viewer/style.css">
+  <script defer src="viewer/project_data.js"></script>
+  <script defer src="viewer/trace.js"></script>
+  <script defer src="viewer/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">跳到内容</a>
@@ -33,7 +33,7 @@
       <div id="app-message" role="status" aria-live="polite"></div>
       <section id="trace-panel" class="trace-panel" aria-labelledby="trace-title" hidden>
         <div class="section-heading"><h2 id="trace-title">回放运行轨迹</h2><button id="trace-close" class="text-button" type="button">收起</button></div>
-        <p class="muted">选一份运行记录（例如 <code>演示结果/good/trace.json</code>），按顺序看看任务经过了哪些房间。</p>
+        <p class="muted">选一份运行记录（例如 <code>traces/good/trace.json</code>），按顺序看看任务经过了哪些房间。</p>
         <label class="file-label">选择轨迹文件（JSON） <input id="trace-file" type="file" accept=".json,application/json"></label>
         <div id="trace-feedback" role="status" aria-live="polite"></div>
         <div id="trace-content"></div>

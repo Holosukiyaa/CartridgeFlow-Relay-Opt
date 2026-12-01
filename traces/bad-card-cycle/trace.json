@@ -1,0 +1,83 @@
+{
+  "case": "bad-card-cycle",
+  "error": {
+    "code": "card.cycle",
+    "message": "步骤之间存在循环依赖，无法排出执行顺序",
+    "room_id": "C1"
+  },
+  "events": [
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "循环依赖卡带静态校验拦截"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 1.1,
+      "error": null,
+      "input": {
+        "action": "validate_card"
+      },
+      "output": null,
+      "room_id": "C0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 1.2,
+      "error": null,
+      "input": {
+        "bytes": 605
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 1.5,
+      "error": {
+        "code": "card.cycle",
+        "message": "步骤之间存在循环依赖，无法排出执行顺序",
+        "room_id": "C1"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "C1",
+      "stage": "error"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 1.5,
+      "error": {
+        "code": "card.cycle",
+        "message": "Cyclic step dependencies.",
+        "room_id": "C1"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "C0",
+      "stage": "error"
+    },
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 1.5,
+      "error": {
+        "code": "card.cycle",
+        "message": "步骤之间形成死循环依赖，在校验房即被拦截",
+        "room_id": "C1"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "B1",
+      "stage": "error"
+    }
+  ],
+  "status": "error"
+}

@@ -1,0 +1,227 @@
+{
+  "case": "tool-denied",
+  "error": {
+    "code": "run.binding",
+    "message": "角色 `printer` 未授权调用工具 `quote_print`（不在本机 tools 白名单内）",
+    "room_id": "R2b"
+  },
+  "events": [
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "运行预检拦截未授权工具，绝不拉起子进程"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 4.4,
+      "error": null,
+      "input": {
+        "with_records": false
+      },
+      "output": null,
+      "room_id": "R0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/bindings/code/impl.rs",
+      "elapsed_ms": 4.5,
+      "error": null,
+      "input": {
+        "with_artifacts": false
+      },
+      "output": null,
+      "room_id": "R1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/bindings/code/impl.rs",
+      "elapsed_ms": 4.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "roles": 1,
+        "timeout_ms": 5000
+      },
+      "room_id": "R1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 4.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "ready": true
+      },
+      "room_id": "R0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 4.7,
+      "error": null,
+      "input": {
+        "action": "run_once",
+        "request_id": "demo-denied-001"
+      },
+      "output": null,
+      "room_id": "R0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/code/impl.rs",
+      "elapsed_ms": 4.7,
+      "error": null,
+      "input": {
+        "path": "print-quote.json",
+        "request_id": "demo-denied-001"
+      },
+      "output": null,
+      "room_id": "R2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 4.9,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 5.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/admission/code/impl.rs",
+      "elapsed_ms": 5.2,
+      "error": null,
+      "input": {
+        "pinned": false,
+        "request_id": "demo-denied-001"
+      },
+      "output": null,
+      "room_id": "R2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/admission/code/impl.rs",
+      "elapsed_ms": 5.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "request_id": "demo-denied-001",
+        "steps": 1
+      },
+      "room_id": "R2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/preflight/code/impl.rs",
+      "elapsed_ms": 5.3,
+      "error": null,
+      "input": {
+        "declared_tools": 1
+      },
+      "output": null,
+      "room_id": "R2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/preflight/code/impl.rs",
+      "elapsed_ms": 5.3,
+      "error": {
+        "code": "run.binding",
+        "message": "角色 `printer` 未授权调用工具 `quote_print`（不在本机 tools 白名单内）",
+        "room_id": "R2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "R2b",
+      "stage": "error"
+    },
+    {
+      "code_path": "runtime/run_engine/cleanup/code/impl.rs",
+      "elapsed_ms": 5.3,
+      "error": null,
+      "input": {
+        "connections": 0
+      },
+      "output": null,
+      "room_id": "R2d",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/cleanup/code/impl.rs",
+      "elapsed_ms": 5.3,
+      "error": null,
+      "input": null,
+      "output": {
+        "confirmed": true,
+        "reaped": 0
+      },
+      "room_id": "R2d",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/code/impl.rs",
+      "elapsed_ms": 5.4,
+      "error": {
+        "code": "run.binding",
+        "message": "A declared capability is not authorized.",
+        "room_id": "R2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "R2",
+      "stage": "error"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 5.4,
+      "error": {
+        "code": "run.binding",
+        "message": "运行台单轮执行未成功",
+        "room_id": "R2"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "R0",
+      "stage": "error"
+    },
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 5.5,
+      "error": {
+        "code": "run.binding",
+        "message": "工具 quote_print 不在 printer 角色的本机白名单中，已提前拦截",
+        "room_id": "R2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "B1",
+      "stage": "error"
+    }
+  ],
+  "status": "error"
+}

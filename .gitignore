@@ -1,4 +1,5 @@
 # === 用户运行态与本机密钥（O-010：永不进 Git，与工程结构彻底隔离） ===
+demo_artifacts/
 演示产物/
 local.env
 *.env

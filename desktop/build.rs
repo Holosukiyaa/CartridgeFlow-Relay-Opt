@@ -44,23 +44,23 @@ fn sync_room_ui_assets() {
 
     let sources = [
         (
-            repo_root.join("运行台/客户运行台/代码/界面/runtime.html"),
+            repo_root.join("runtime/client_desk/code/ui/runtime.html"),
             ui_dir.join("runtime.html"),
         ),
         (
-            repo_root.join("运行台/客户运行台/代码/界面/runtime.js"),
+            repo_root.join("runtime/client_desk/code/ui/runtime.js"),
             ui_dir.join("runtime.js"),
         ),
         (
-            repo_root.join("运行台/客户运行台/代码/界面/common.css"),
+            repo_root.join("runtime/client_desk/code/ui/common.css"),
             ui_dir.join("common.css"),
         ),
         (
-            repo_root.join("卡带与创作台/作者开发台/代码/界面/author.html"),
+            repo_root.join("studio/author_desk/code/ui/author.html"),
             ui_dir.join("author.html"),
         ),
         (
-            repo_root.join("卡带与创作台/作者开发台/代码/界面/author.js"),
+            repo_root.join("studio/author_desk/code/ui/author.js"),
             ui_dir.join("author.js"),
         ),
     ];

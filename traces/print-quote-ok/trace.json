@@ -1,0 +1,506 @@
+{
+  "case": "print-quote-ok",
+  "events": [
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "印刷报价卡带整包准备并端到端真实执行"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 1.3,
+      "error": null,
+      "input": {
+        "action": "package_inspect"
+      },
+      "output": null,
+      "room_id": "C0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/package_hub/code/impl.rs",
+      "elapsed_ms": 1.3,
+      "error": null,
+      "input": {
+        "action": "inspect"
+      },
+      "output": null,
+      "room_id": "C2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
+      "elapsed_ms": 1.4,
+      "error": null,
+      "input": {
+        "action": "load_snapshot"
+      },
+      "output": null,
+      "room_id": "C2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 5.2,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 6.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
+      "elapsed_ms": 6.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "files": 4
+      },
+      "room_id": "C2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/package_hub/code/impl.rs",
+      "elapsed_ms": 6.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "ok": true
+      },
+      "room_id": "C2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 6.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "ok": true
+      },
+      "room_id": "C0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 7.9,
+      "error": null,
+      "input": {
+        "action": "package_prepare"
+      },
+      "output": null,
+      "room_id": "C0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/package_hub/code/impl.rs",
+      "elapsed_ms": 7.9,
+      "error": null,
+      "input": {
+        "action": "prepare"
+      },
+      "output": null,
+      "room_id": "C2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_prepare/code/impl.rs",
+      "elapsed_ms": 7.9,
+      "error": null,
+      "input": {
+        "expected_digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f"
+      },
+      "output": null,
+      "room_id": "C2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
+      "elapsed_ms": 7.9,
+      "error": null,
+      "input": {
+        "action": "load_snapshot"
+      },
+      "output": null,
+      "room_id": "C2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 9.1,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 9.3,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_inspect/code/impl.rs",
+      "elapsed_ms": 9.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "files": 4
+      },
+      "room_id": "C2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/package_hub/pkg_prepare/code/impl.rs",
+      "elapsed_ms": 40.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "ok": true
+      },
+      "room_id": "C2b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/package_hub/code/impl.rs",
+      "elapsed_ms": 40.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "ok": true
+      },
+      "room_id": "C2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "studio/code/impl.rs",
+      "elapsed_ms": 40.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "ok": true
+      },
+      "room_id": "C0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 40.2,
+      "error": null,
+      "input": {
+        "with_records": true
+      },
+      "output": null,
+      "room_id": "R0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/bindings/code/impl.rs",
+      "elapsed_ms": 47.4,
+      "error": null,
+      "input": {
+        "with_artifacts": true
+      },
+      "output": null,
+      "room_id": "R1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/bindings/code/impl.rs",
+      "elapsed_ms": 47.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "roles": 1,
+        "timeout_ms": 10000
+      },
+      "room_id": "R1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 47.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "ready": true
+      },
+      "room_id": "R0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 48.0,
+      "error": null,
+      "input": {
+        "action": "run_once",
+        "request_id": "demo-quote-001"
+      },
+      "output": null,
+      "room_id": "R0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/code/impl.rs",
+      "elapsed_ms": 48.0,
+      "error": null,
+      "input": {
+        "path": "card.json",
+        "request_id": "demo-quote-001"
+      },
+      "output": null,
+      "room_id": "R2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 48.3,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "studio/card_rules/code/impl.rs",
+      "elapsed_ms": 48.5,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/admission/code/impl.rs",
+      "elapsed_ms": 48.6,
+      "error": null,
+      "input": {
+        "pinned": false,
+        "request_id": "demo-quote-001"
+      },
+      "output": null,
+      "room_id": "R2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/admission/code/impl.rs",
+      "elapsed_ms": 48.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "request_id": "demo-quote-001",
+        "steps": 1
+      },
+      "room_id": "R2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/vault_hub/records/code/impl.rs",
+      "elapsed_ms": 49.3,
+      "error": null,
+      "input": {
+        "action": "reserve",
+        "request_id": "demo-quote-001"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/vault_hub/records/code/impl.rs",
+      "elapsed_ms": 56.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "reserved": true
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/preflight/code/impl.rs",
+      "elapsed_ms": 56.2,
+      "error": null,
+      "input": {
+        "declared_tools": 1
+      },
+      "output": null,
+      "room_id": "R2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/preflight/code/impl.rs",
+      "elapsed_ms": 122.5,
+      "error": null,
+      "input": null,
+      "output": {
+        "capabilities": 1,
+        "connected_roles": 1
+      },
+      "room_id": "R2b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/executor/code/impl.rs",
+      "elapsed_ms": 122.6,
+      "error": null,
+      "input": {
+        "request_id": "demo-quote-001",
+        "steps": 1
+      },
+      "output": null,
+      "room_id": "R2c",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/executor/code/impl.rs",
+      "elapsed_ms": 124.6,
+      "error": null,
+      "input": null,
+      "output": {
+        "output_keys": 1,
+        "steps_completed": 1
+      },
+      "room_id": "R2c",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/cleanup/code/impl.rs",
+      "elapsed_ms": 124.6,
+      "error": null,
+      "input": {
+        "connections": 1
+      },
+      "output": null,
+      "room_id": "R2d",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/run_engine/cleanup/code/impl.rs",
+      "elapsed_ms": 127.6,
+      "error": null,
+      "input": null,
+      "output": {
+        "confirmed": true,
+        "reaped": 1
+      },
+      "room_id": "R2d",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/vault_hub/records/code/impl.rs",
+      "elapsed_ms": 127.7,
+      "error": null,
+      "input": {
+        "action": "publish",
+        "request_id": "demo-quote-001",
+        "status": "succeeded"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "runtime/vault_hub/records/code/impl.rs",
+      "elapsed_ms": 135.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "published": true,
+        "record_path": "runs/68312b398eae137c80583450ad35b6f85d8266df43678e0169f902154053f2ab/record.json"
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/run_engine/code/impl.rs",
+      "elapsed_ms": 136.3,
+      "error": null,
+      "input": null,
+      "output": {
+        "error": null,
+        "request_id": "demo-quote-001",
+        "status": "succeeded"
+      },
+      "room_id": "R2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "runtime/code/impl.rs",
+      "elapsed_ms": 136.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "status": "succeeded"
+      },
+      "room_id": "R0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "platform/cli_entry/code/impl.rs",
+      "elapsed_ms": 136.5,
+      "error": null,
+      "input": null,
+      "output": {
+        "outputs": {
+          "quote": {
+            "currency": "USD",
+            "quantity": 100,
+            "stock": "flyer",
+            "total_cents": 1450
+          }
+        },
+        "status": "succeeded"
+      },
+      "room_id": "B1",
+      "stage": "exit"
+    }
+  ],
+  "status": "ok"
+}
