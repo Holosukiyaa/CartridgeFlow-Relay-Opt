@@ -1636,3 +1636,83 @@ fn regression_steward_diagnosis_matches_actual_attempts_and_non_retryable_storag
         diag_retried.summary
     );
 }
+
+/// 构造一份 minimal.json 卡带的"运行中"报告，用于直接驱动 RecordStore。
+fn rolling_running_report(card_digest: &Value, request_id: &str) -> Value {
+    json!({
+        "request_id": request_id,
+        "status": "running",
+        "card_digest": card_digest,
+        "input_digest": strict_json::canonical_digest(&json!({"text": "hi"})).unwrap(),
+        "steps": [{"id": "work", "status": "not_started"}],
+        "artifacts": []
+    })
+}
+
+/// 回归：进程在某轮运行中被杀（崩溃 / 强关 / 断电）后，重开读回的"中断"槽位（只有 intent.json、
+/// 无 record.json）已是终态，滚动库必须能把它当作淘汰候选；否则累计 N 次中断后
+/// 实例存证库会永久写不进去，且重启也无法恢复。
+#[test]
+fn regression_rolling_store_evicts_interrupted_slots_left_by_crashes() {
+    let work = TempGuard::new("rolling-interrupted");
+    let card_bytes = fs::read("schema/examples/minimal.json").unwrap();
+    let card: Value = serde_json::from_slice(&card_bytes).unwrap();
+    let card_digest = validate_bytes(&card_bytes)["digest"].clone();
+    const LIMIT: usize = 3;
+
+    // 连续 5 次"预留后崩溃（不发布直接 drop）再重开"，每一次预留都必须成功
+    for i in 1..=5 {
+        let store = RecordStore::open_rolling(work.path(), LIMIT)
+            .unwrap_or_else(|e| panic!("第 {i} 次重开滚动库失败：{e}"));
+        let id = format!("crash-{i}");
+        store
+            .reserve(&card, &rolling_running_report(&card_digest, &id), None)
+            .unwrap_or_else(|e| {
+                panic!("第 {i} 次崩溃重开后预留失败（中断槽位未被淘汰）：{e}")
+            });
+        drop(store); // 模拟进程在运行中被杀：既不 publish 也不清理
+    }
+
+    // 只保留最近 LIMIT 个中断槽位，且淘汰的是最早的那些（FIFO）
+    let runs = work.path().join("runs");
+    let present: Vec<usize> = (1..=5)
+        .filter(|i| runs.join(strict_json::sha256_hex(format!("crash-{i}").as_bytes())).exists())
+        .collect();
+    assert_eq!(
+        present,
+        vec![3, 4, 5],
+        "应按 FIFO 淘汰最早的中断槽位，实际保留：{present:?}"
+    );
+}
+
+/// 回归（保护边界）：本进程内刚预留、仍在运行（未发布）的槽位绝不能被滚动淘汰，
+/// 否则会删掉正在执行轮次的存证目录。修复"中断槽位可淘汰"时不得放宽这一条。
+#[test]
+fn regression_rolling_store_never_evicts_live_in_process_slots() {
+    let work = TempGuard::new("rolling-live-guard");
+    let card_bytes = fs::read("schema/examples/minimal.json").unwrap();
+    let card: Value = serde_json::from_slice(&card_bytes).unwrap();
+    let card_digest = validate_bytes(&card_bytes)["digest"].clone();
+    const LIMIT: usize = 3;
+
+    let store = RecordStore::open_rolling(work.path(), LIMIT).unwrap();
+    for i in 1..=LIMIT {
+        store
+            .reserve(&card, &rolling_running_report(&card_digest, &format!("live-{i}")), None)
+            .unwrap();
+    }
+    // 三个都是本进程内的在途槽位：第 4 个必须被拒，而不是淘汰掉任何一个在途槽位
+    assert!(
+        store
+            .reserve(&card, &rolling_running_report(&card_digest, "live-4"), None)
+            .is_err(),
+        "在途槽位已占满时，新预留必须被拒"
+    );
+    let runs = work.path().join("runs");
+    for i in 1..=LIMIT {
+        assert!(
+            runs.join(strict_json::sha256_hex(format!("live-{i}").as_bytes())).exists(),
+            "在途槽位 live-{i} 的存证目录不得被淘汰"
+        );
+    }
+}

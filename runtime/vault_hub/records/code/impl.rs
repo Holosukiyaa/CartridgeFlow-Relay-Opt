@@ -69,6 +69,7 @@ struct Entry {
     intent: Value,
     report: Value,
     published: bool,
+    interrupted: bool,
     poisoned: bool,
 }
 
@@ -492,11 +493,13 @@ impl RecordStoreCore {
                 report: interrupted_report(&intent),
                 intent,
                 published: false,
+                interrupted: true,
                 poisoned: false,
             };
             if (deps.exists)(&dir, "record.json")? {
                 entry.report = Self::read_terminal(&dir, &entry.intent, deps)?["payload"]["result"].clone();
                 entry.published = true;
+                entry.interrupted = false;
                 // 若上次在 hard_link 后、remove_file 前崩溃，此处自动清扫残留的 record.tmp。
                 if (deps.exists)(&dir, "record.tmp")? {
                     let _ = dir.remove_file("record.tmp");
@@ -619,9 +622,14 @@ impl RecordStoreCore {
             let mut evicted_any = false;
             let mut skip_locked = BTreeSet::new();
             while entries.map.len() >= limit {
+                // 仅允许淘汰已终结槽位：已发布（published）或重开读回的崩溃中断槽位（interrupted）；
+                // 本进程内刚预留、仍在途的槽位（!published && !interrupted）绝不淘汰。
                 let candidate_pos = entries.order.iter().position(|old_id| {
                     !skip_locked.contains(old_id)
-                        && entries.map.get(old_id).is_some_and(|e| e.published)
+                        && entries
+                            .map
+                            .get(old_id)
+                            .is_some_and(|e| e.published || e.interrupted)
                 });
                 let Some(pos) = candidate_pos else {
                     break;
@@ -696,6 +704,7 @@ impl RecordStoreCore {
                 intent,
                 report: report.clone(),
                 published: false,
+                interrupted: false,
                 poisoned: false,
             },
         );
@@ -770,7 +779,7 @@ impl RecordStoreCore {
                     "integrity": "verified"
                 })));
             }
-            let (report, integrity) = match live.filter(|r| r["status"] == "running") {
+            let (report, integrity) = match live.filter(|r| !entry.interrupted && r["status"] == "running") {
                 Some(report) => {
                     validate_report(&entry.intent, &report, false, deps)?;
                     (report, "running")
@@ -828,6 +837,7 @@ impl RecordStoreCore {
                 .cloned()
                 .ok_or_else(|| PublishFailure::Storage("未找到已预留的 intent".into()))?;
             if entry.published
+                || entry.interrupted
                 || card != &entry.intent["card"]
                 || self.verify_current(&id, &entry, deps).map_err(PublishFailure::Storage)?.is_some()
             {
