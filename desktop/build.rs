@@ -60,6 +60,22 @@ fn sync_room_ui_assets() {
             ui_dir.join("author.html"),
         ),
         (
+            repo_root.join("studio/author_desk/code/ui/author.css"),
+            ui_dir.join("author.css"),
+        ),
+        (
+            repo_root.join("studio/author_desk/code/ui/author_api.js"),
+            ui_dir.join("author_api.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/code/ui/author_canvas.js"),
+            ui_dir.join("author_canvas.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/code/ui/author_inspector.js"),
+            ui_dir.join("author_inspector.js"),
+        ),
+        (
             repo_root.join("studio/author_desk/code/ui/author.js"),
             ui_dir.join("author.js"),
         ),

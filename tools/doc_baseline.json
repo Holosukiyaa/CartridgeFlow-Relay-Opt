@@ -36,8 +36,8 @@
   },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "4cb09b48f21f05f9e3e90c5cce35fb729bac4f41b43e732f4f926f524fdc25bc",
-    "docs_sha256": "6ccb6adebc05a5a08cbc225a212c9b1ea84b5817401e3acea29652e7768a8722"
+    "code_sha256": "52ef1a2cbf742501479e5df42dff99dd6014122ddb77ef264a8cba849ef0a681",
+    "docs_sha256": "ea13a539062e7701d9bd07d223cc3093621f19c373ac009739f4312aca4a3176"
   },
   "C1": {
     "name": "卡带规则校验",
