@@ -152,7 +152,7 @@ pub fn diagnose_failure_core(view: &StewardPublicView, error_code: &str) -> Stew
             ),
             can_auto_recover: false,
             fallback_boundary_note: boundary_note.into(),
-            recommended_action: "请先核查外部系统是否已落单，确认无重复扣费后再手动恢复或发起新单。".into(),
+            recommended_action: "请先核查外部系统是否已实际落单，确认无重复扣费后再手动恢复或发起新单。".into(),
         },
         "run.binding" | "run.denied" | "card.changed" => StewardDiagnosis {
             severity: "blocked".into(),
