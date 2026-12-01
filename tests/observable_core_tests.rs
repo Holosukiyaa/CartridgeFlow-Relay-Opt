@@ -1132,16 +1132,36 @@ async fn p0_long_running_instance_runs_35_rounds_beyond_32_slot_limit() {
         .unwrap();
     let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
 
-    // 连续运行 35 轮，必须全部成功且绝不触发 R3a 32 永久槽位上限
+    // 连续运行 35 轮，必须全部成功、每轮真实落盘存证（verified）且绝不触发 R3a 32 永久槽位上限
     for round in 1..=35 {
         let res = host
             .request(json!({"op": "instance_wake", "instance_id": inst_id, "reason": format!("endurance_{round}")}))
             .await
             .unwrap_or_else(|e| panic!("round {round} failed unexpectedly: {e:?}"));
         assert_eq!(res["round"]["status"], "succeeded", "round {round} not succeeded: {res}");
+        assert_eq!(res["round"]["integrity"], "verified", "round {round} must be genuinely verified on disk: {res}");
         assert_eq!(res["round"]["outputs"][2]["value"], 370);
         assert_eq!(res["instance"]["total_rounds"], round);
     }
+
+    // PROBE1 复验：独立滚动存证目录中必须存在真实的 record.json 文件（滚动保留 32 份），绝非 0 份虚报！
+    let inst_runs_dir = prepared_dir.join("runtime-runs-instance-records").join("runs");
+    let record_json_count = fs::read_dir(&inst_runs_dir)
+        .unwrap()
+        .flatten()
+        .filter(|e| e.path().join("record.json").is_file())
+        .count();
+    assert_eq!(
+        record_json_count, 32,
+        "rolling instance record store must keep 32 real record.json files on disk after 35 rounds"
+    );
+
+    // 主 R3a 单次运行库保持 0 槽被长期实例占用
+    let primary_runs_count = fs::read_dir(prepared_dir.join("runtime-runs").join("runs"))
+        .unwrap()
+        .flatten()
+        .count();
+    assert_eq!(primary_runs_count, 0, "primary 32-slot single-run vault must not be consumed by long-running instances");
 
     let detail = host
         .request(json!({"op": "instance_detail", "instance_id": inst_id}))
@@ -1296,4 +1316,82 @@ fn p1_r4c_recovery_branches_strict_json_and_policy_bounds() {
         evaluate_recovery(&make_inst(InstanceStatus::Active, TriggerKind::Interval, Some(1700), Some("succeeded")), &pol, 2000, None),
         RecoveryDecision::AskUserBeforeCatchUp { missed_count: 6, .. }
     ));
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn regression_probe2_and_probe3_concurrent_trigger_and_pause_preservation() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("probe2-probe3");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    let prepared_dir = work.path().join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared_dir)["ok"], true);
+
+    let host = DesktopHost::open(&prepared_dir.join("runtime.json"), DesktopRole::Runtime).unwrap();
+    let created = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "并发与暂停回归实例",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "flyer", "quantity": "100"}
+        }))
+        .await
+        .unwrap();
+    let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    // PROBE2：同一实例同时触发两轮 -> 一轮正常成功（绝不被误取消），另一轮被干净拒为 instance.busy
+    let (r1, r2) = tokio::join!(
+        host.request(json!({"op": "instance_wake", "instance_id": inst_id, "reason": "concurrent_a"})),
+        host.request(json!({"op": "instance_wake", "instance_id": inst_id, "reason": "concurrent_b"})),
+    );
+    let (ok_res, err_res) = match (r1, r2) {
+        (Ok(ok), Err(err)) | (Err(err), Ok(ok)) => (ok, err),
+        other => panic!("expected exactly one succeeded and one instance.busy, got: {other:?}"),
+    };
+    assert_eq!(ok_res["round"]["status"], "succeeded", "active round must NOT be cancelled: {ok_res}");
+    assert_eq!(ok_res["round"]["integrity"], "verified");
+    assert_eq!(err_res.code, "instance.busy");
+
+    // PROBE3：运行期间点“暂停” -> 轮次收尾合并绝不能把 Paused 覆盖回 Active 或 NeedsAttention
+    let host_wake = host.clone();
+    let id_wake = inst_id.clone();
+    let wake_task = tokio::spawn(async move {
+        host_wake
+            .request(json!({"op": "instance_wake", "instance_id": id_wake, "reason": "during_pause"}))
+            .await
+    });
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    let pause_res = host
+        .request(json!({"op": "instance_toggle", "instance_id": inst_id, "action": "pause"}))
+        .await
+        .unwrap();
+    assert_eq!(pause_res["instance"]["status"], "paused");
+    let wake_outcome = wake_task.await.unwrap().unwrap();
+    assert_eq!(
+        wake_outcome["instance"]["status"], "paused",
+        "round completion must preserve Paused status instead of overwriting with stale Active: {wake_outcome}"
+    );
+    let final_detail = host
+        .request(json!({"op": "instance_detail", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(
+        final_detail["instance"]["status"], "paused",
+        "persisted instance status must remain paused: {final_detail}"
+    );
+
+    assert!(host.shutdown().await);
 }

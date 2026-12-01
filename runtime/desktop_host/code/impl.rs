@@ -45,6 +45,7 @@ pub fn api_error(code: &str) -> ApiError {
             "run.timeout" => "run.timeout",
             "run.cleanup" => "run.cleanup",
             "run.busy" => "run.busy",
+            "instance.busy" => "instance.busy",
             "run.capacity" => "run.capacity",
             _ => "run.unavailable",
         },

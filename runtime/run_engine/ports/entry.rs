@@ -77,11 +77,20 @@ impl RunManager {
         }
     }
 
-    pub fn new_rolling(store: Arc<CardStore>, bindings: Bindings, max_cached_rounds: usize) -> Self {
+    pub fn new_rolling_persistent(
+        store: Arc<CardStore>,
+        bindings: Bindings,
+        records: Arc<RecordStore>,
+        max_cached_rounds: usize,
+    ) -> Self {
         let mut manager = Self::new(store, bindings);
         if let Some(inner) = Arc::get_mut(&mut manager.inner) {
-            inner.state.get_mut().unwrap_or_else(|e| e.into_inner()).rolling_limit =
-                Some(max_cached_rounds.max(1));
+            let book = inner.state.get_mut().unwrap_or_else(|e| e.into_inner());
+            let saved = records.reports();
+            book.order.extend(saved.keys().cloned());
+            book.accepted = saved;
+            book.rolling_limit = Some(max_cached_rounds.max(1));
+            inner.records = Some(records);
         }
         manager
     }

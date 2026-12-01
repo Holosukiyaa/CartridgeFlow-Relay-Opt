@@ -9,6 +9,7 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
+    sync::Mutex,
     time::{SystemTime, UNIX_EPOCH},
 };
 
@@ -108,6 +109,7 @@ pub fn now_epoch_secs() -> u64 {
 
 pub struct InstanceStoreCore {
     root: PathBuf,
+    io_lock: Mutex<()>,
 }
 
 impl InstanceStoreCore {
@@ -119,7 +121,10 @@ impl InstanceStoreCore {
             .unwrap_or("runs");
         let root = runs_root.with_file_name(format!("{base_name}-instances"));
         fs::create_dir_all(&root).map_err(|e| format!("创建实例根目录失败：{e}"))?;
-        Ok(Self { root })
+        Ok(Self {
+            root,
+            io_lock: Mutex::new(()),
+        })
     }
 
     fn instance_dir(&self, id: &str, valid_id: &dyn Fn(&str) -> bool) -> Result<PathBuf, String> {
@@ -177,11 +182,39 @@ impl InstanceStoreCore {
         record: &InstanceRecord,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<(), String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.instance_dir(&record.id, valid_id)?;
         if !dir.is_dir() {
             return Err(format!("实例 `{}` 目录不存在", record.id));
         }
         Self::atomic_write_json(&dir.join("instance.json"), record)
+    }
+
+    /// 在互斥锁内原子执行“读取最新实例状态 -> 局部合并修改 -> 原子写回”，避免并发暂停/热更新被旧快照覆盖。
+    pub fn update<F>(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+        mutate: F,
+    ) -> Result<InstanceRecord, String>
+    where
+        F: FnOnce(&mut InstanceRecord),
+    {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        if !dir.is_dir() {
+            return Err(format!("实例 `{id}` 目录不存在"));
+        }
+        let raw = fs::read(dir.join("instance.json"))
+            .map_err(|e| format!("读取实例 `{id}` 状态失败：{e}"))?;
+        let mut rec: InstanceRecord =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例 `{id}` 状态失败：{e}"))?;
+        if rec.schema != "relay.instance/1" || rec.id != id {
+            return Err(format!("实例 `{id}` 档案校验不通过"));
+        }
+        mutate(&mut rec);
+        Self::atomic_write_json(&dir.join("instance.json"), &rec)?;
+        Ok(rec)
     }
 
     pub fn load(

@@ -70,18 +70,42 @@ struct HostInner {
     closed: AtomicBool,
     events_tx: broadcast::Sender<DesktopPushEvent>,
     catchup_queue: Mutex<VecDeque<(String, String)>>,
-    instance_cancels: Mutex<BTreeMap<String, watch::Sender<bool>>>,
+    instance_cancels: Arc<Mutex<BTreeMap<String, (u64, watch::Sender<bool>)>>>,
     scheduler_stop: watch::Sender<bool>,
     scheduler_task: Mutex<Option<JoinHandle<()>>>,
 }
 
+/// 只有在收到显式 `true` 取消信号时才触发取消；若发送端正常 drop，永不误判为取消。
 async fn wait_instance_cancel(mut rx: watch::Receiver<bool>) {
     if *rx.borrow() {
         return;
     }
-    while rx.changed().await.is_ok() {
-        if *rx.borrow() {
-            return;
+    loop {
+        match rx.changed().await {
+            Ok(()) => {
+                if *rx.borrow() {
+                    return;
+                }
+            }
+            Err(_) => {
+                std::future::pending::<()>().await;
+            }
+        }
+    }
+}
+
+/// RAII 守卫：退出本轮时只移除自己 token 对应的取消登记，绝不误删并发请求的新条目。
+struct InstanceRunGuard {
+    cancels: Arc<Mutex<BTreeMap<String, (u64, watch::Sender<bool>)>>>,
+    instance_id: String,
+    token: u64,
+}
+
+impl Drop for InstanceRunGuard {
+    fn drop(&mut self) {
+        let mut map = self.cancels.lock().unwrap_or_else(|e| e.into_inner());
+        if map.get(&self.instance_id).is_some_and(|(t, _)| *t == self.token) {
+            map.remove(&self.instance_id);
         }
     }
 }
@@ -115,6 +139,18 @@ impl DesktopHost {
             CardStore::open(&config.cards_root)
                 .map_err(|e| format!("打开卡带目录失败：{e}"))?,
         );
+        let records = Arc::new(RecordStore::open(&config.runs_root)?);
+        let inst_records_dir = {
+            let base = config
+                .runs_root
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("runs");
+            config.runs_root.with_file_name(format!("{base}-instance-records"))
+        };
+        std::fs::create_dir_all(&inst_records_dir)
+            .map_err(|e| format!("创建长期实例存证目录失败：{e}"))?;
+        let instance_records = Arc::new(RecordStore::open_rolling(&inst_records_dir, 32)?);
         let bindings = config
             .bindings
             .as_str()
@@ -123,13 +159,12 @@ impl DesktopHost {
         let instance_bindings = config
             .bindings
             .as_str()
-            .map(|p| Bindings::load_with_artifacts(Path::new(p), &config.cards_root, &config.runs_root))
+            .map(|p| Bindings::load_with_artifacts(Path::new(p), &config.cards_root, &inst_records_dir))
             .transpose()?;
-        let records = Arc::new(RecordStore::open(&config.runs_root)?);
         let instances = Arc::new(InstanceStore::open(&config.runs_root)?);
         let manager = bindings.map(|b| RunManager::new_persistent(cards.clone(), b, records.clone()));
-        let instance_manager =
-            instance_bindings.map(|b| RunManager::new_rolling(cards.clone(), b, 64));
+        let instance_manager = instance_bindings
+            .map(|b| RunManager::new_rolling_persistent(cards.clone(), b, instance_records.clone(), 32));
         let card_specs: Vec<SessionCardSpec> = config.cards.iter().map(card_spec).collect();
         let sessions = SingleRunHub::from_records(&records, &card_specs);
 
@@ -247,7 +282,7 @@ impl DesktopHost {
                 closed: AtomicBool::new(false),
                 events_tx,
                 catchup_queue: Mutex::new(catchup_queue),
-                instance_cancels: Mutex::new(BTreeMap::new()),
+                instance_cancels: Arc::new(Mutex::new(BTreeMap::new())),
                 scheduler_stop,
                 scheduler_task: Mutex::new(None),
             }),
@@ -657,16 +692,20 @@ impl DesktopHost {
     }
 
     fn instance_toggle(&self, instance_id: &str, action: &str) -> Result<Value, ApiError> {
-        let mut inst = self
-            .inner
-            .instances
-            .load(instance_id)
-            .map_err(|_| api_error("run.unavailable"))?;
         let now = now_epoch_secs();
-        match action {
+        let inst = match action {
             "pause" => {
-                // 若该实例有在途轮次，立即广播取消信号
-                if let Some(cancel_tx) = self
+                // 先原子落盘 Paused，再向在途轮次广播取消，确保轮次收尾合并时绝不覆盖 Paused。
+                let updated = self
+                    .inner
+                    .instances
+                    .update(instance_id, |inst| {
+                        inst.status = InstanceStatus::Paused;
+                        inst.notice = Some("实例已手动暂停，重开 CF 后也将保持暂停。".into());
+                        inst.updated_at_epoch = now;
+                    })
+                    .map_err(|_| api_error("run.unavailable"))?;
+                if let Some((_, cancel_tx)) = self
                     .inner
                     .instance_cancels
                     .lock()
@@ -675,33 +714,30 @@ impl DesktopHost {
                 {
                     let _ = cancel_tx.send(true);
                 }
-                inst.status = InstanceStatus::Paused;
-                inst.notice = Some("实例已手动暂停，重开 CF 后也将保持暂停。".into());
-                inst.updated_at_epoch = now;
-                self.inner
-                    .instances
-                    .save(&inst)
-                    .map_err(|_| api_error("run.unavailable"))?;
                 let _ = self.inner.instances.append_log(instance_id, "paused", "用户手动暂停实例");
+                updated
             }
             "resume" => {
-                inst.status = InstanceStatus::Active;
-                inst.missed_pending_count = 0;
-                if inst.trigger.kind == TriggerKind::Interval {
-                    let secs = inst.trigger.interval_secs.unwrap_or(60);
-                    inst.trigger.next_due_epoch =
-                        Some(instance_scheduler::compute_next_due_after(now, secs));
-                }
-                inst.notice = Some("实例已恢复守护。".into());
-                inst.updated_at_epoch = now;
-                self.inner
+                let updated = self
+                    .inner
                     .instances
-                    .save(&inst)
+                    .update(instance_id, |inst| {
+                        inst.status = InstanceStatus::Active;
+                        inst.missed_pending_count = 0;
+                        if inst.trigger.kind == TriggerKind::Interval {
+                            let secs = inst.trigger.interval_secs.unwrap_or(60);
+                            inst.trigger.next_due_epoch =
+                                Some(instance_scheduler::compute_next_due_after(now, secs));
+                        }
+                        inst.notice = Some("实例已恢复守护。".into());
+                        inst.updated_at_epoch = now;
+                    })
                     .map_err(|_| api_error("run.unavailable"))?;
                 let _ = self.inner.instances.append_log(instance_id, "resumed", "用户手动恢复实例");
+                updated
             }
             _ => return Err(api_error("input.invalid")),
-        }
+        };
         self.emit_instance_updated(&inst.card_id, &inst.id, action);
         Ok(json!({ "instance": self.serialize_instance_view(&inst) }))
     }
@@ -935,7 +971,28 @@ impl DesktopHost {
             .as_ref()
             .ok_or_else(|| api_error("run.denied"))?
             .clone();
-        let (mut inst, active_inputs, hot_applied) = self
+
+        // 同实例并发防重入闸门：已有在途轮次时直接拒为 instance.busy，绝不覆盖或误取消正在跑的轮次。
+        let token = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let (cancel_tx, cancel_rx) = watch::channel(self.inner.closed.load(Ordering::Acquire));
+        {
+            let mut cancels = self
+                .inner
+                .instance_cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if cancels.contains_key(instance_id) {
+                return Err(api_error("instance.busy"));
+            }
+            cancels.insert(instance_id.to_owned(), (token, cancel_tx));
+        }
+        let _run_guard = InstanceRunGuard {
+            cancels: self.inner.instance_cancels.clone(),
+            instance_id: instance_id.to_owned(),
+            token,
+        };
+
+        let (inst, active_inputs, hot_applied) = self
             .inner
             .instances
             .commit_inputs_for_round(instance_id, trace.as_ref())
@@ -956,13 +1013,6 @@ impl DesktopHost {
             trace.as_ref(),
         )
         .map_err(|_| api_error("run.unavailable"))?;
-
-        let (cancel_tx, cancel_rx) = watch::channel(self.inner.closed.load(Ordering::Acquire));
-        self.inner
-            .instance_cancels
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(instance_id.to_owned(), cancel_tx);
 
         let round_no = inst.total_rounds + 1;
         let max_attempts = 1 + eff_policy.max_auto_retries;
@@ -996,18 +1046,8 @@ impl DesktopHost {
                     wait_instance_cancel(cancel_rx.clone()),
                     trace.clone(),
                 )
-                .await;
-            let result = match result {
-                Ok(v) => v,
-                Err(_) => {
-                    self.inner
-                        .instance_cancels
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .remove(instance_id);
-                    return Err(api_error("run.unavailable"));
-                }
-            };
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
             report = result
                 .structured_content
                 .unwrap_or_else(|| json!({"status": "failed", "error": {"code": "run.unavailable"}}));
@@ -1034,32 +1074,18 @@ impl DesktopHost {
                 break;
             }
         }
-        self.inner
-            .instance_cancels
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .remove(instance_id);
+        drop(_run_guard);
 
-        let integrity = if report.get("record_path").is_some()
-            || (status == "succeeded" && report["cleanup_unconfirmed"] != true)
-        {
+        // 严格诚实存证：只有真实落盘且拿到 record_path 的轮次才标 verified，绝不虚报。
+        let integrity = if report.get("record_path").is_some() {
             "verified"
         } else {
             "not_recorded"
         };
         let projected = project_run_report(&card, &round_id, &report, integrity);
 
-        inst.total_rounds += 1;
-        inst.last_round_id = Some(round_id.clone());
-        inst.last_round_status = Some(status.clone());
-        inst.trigger.last_run_at_epoch = Some(now_epoch);
-        if inst.trigger.kind == TriggerKind::Interval {
-            let secs = inst.trigger.interval_secs.unwrap_or(60);
-            inst.trigger.next_due_epoch =
-                Some(instance_scheduler::compute_next_due_after(now_epoch, secs));
-        }
-
         let mut steward_diagnosis = None;
+        let mut diag_notice: Option<String> = None;
         if status == "unknown" || status == "failed" {
             let err_code = if status == "unknown" {
                 "unknown"
@@ -1081,8 +1107,9 @@ impl DesktopHost {
                 .instances
                 .read_recent_logs(instance_id, 20)
                 .unwrap_or_default();
+            let latest_snap = self.inner.instances.load(instance_id).unwrap_or(inst.clone());
             let view = instance_steward::build_public_view(
-                &inst,
+                &latest_snap,
                 &eff_policy,
                 &open_keys,
                 &mem_snap,
@@ -1090,25 +1117,45 @@ impl DesktopHost {
                 None,
             );
             let diag = instance_steward::diagnose_failure(&view, err_code, trace.as_ref());
-            inst.status = InstanceStatus::NeedsAttention;
-            inst.notice = Some(format!("{} {}", diag.summary, diag.recommended_action));
+            diag_notice = Some(format!("{} {}", diag.summary, diag.recommended_action));
             let _ = self.inner.instances.append_log(
                 instance_id,
                 "steward_diagnosis",
                 &diag.summary,
             );
             steward_diagnosis = Some(diag);
-        } else if let Some(msg) = custom_notice {
-            inst.notice = Some(msg);
-        } else if hot_applied {
-            inst.notice = Some("热更新参数已在本轮自动生效并完成执行。".into());
-        } else {
-            inst.notice = Some(format!("最近一轮（{round_id}）状态：{status}"));
         }
-        inst.updated_at_epoch = now_epoch;
-        self.inner
+
+        // 在互斥锁内重新读取最新档案并做局部字段合并：若运行期间用户点了“暂停”，坚决保留 Paused 状态。
+        let round_id_for_merge = round_id.clone();
+        let status_for_merge = status.clone();
+        let saved_inst = self
+            .inner
             .instances
-            .save(&inst)
+            .update(instance_id, |latest| {
+                latest.total_rounds += 1;
+                latest.last_round_id = Some(round_id_for_merge.clone());
+                latest.last_round_status = Some(status_for_merge.clone());
+                latest.trigger.last_run_at_epoch = Some(now_epoch);
+                if latest.trigger.kind == TriggerKind::Interval {
+                    let secs = latest.trigger.interval_secs.unwrap_or(60);
+                    latest.trigger.next_due_epoch =
+                        Some(instance_scheduler::compute_next_due_after(now_epoch, secs));
+                }
+                if latest.status != InstanceStatus::Paused {
+                    if let Some(msg) = diag_notice.take() {
+                        latest.status = InstanceStatus::NeedsAttention;
+                        latest.notice = Some(msg);
+                    } else if let Some(msg) = custom_notice {
+                        latest.notice = Some(msg);
+                    } else if hot_applied {
+                        latest.notice = Some("热更新参数已在本轮自动生效并完成执行。".into());
+                    } else {
+                        latest.notice = Some(format!("最近一轮（{round_id_for_merge}）状态：{status_for_merge}"));
+                    }
+                }
+                latest.updated_at_epoch = now_epoch;
+            })
             .map_err(|_| api_error("run.unavailable"))?;
 
         let mem_entry = MemoryRoundEntry {
@@ -1133,17 +1180,20 @@ impl DesktopHost {
         let _ = self.inner.instances.append_log(
             instance_id,
             "round_finished",
-            &format!("第 {} 轮结束（单号：{round_id}，状态：{status}，尝试 {attempts_used} 次）", inst.total_rounds),
+            &format!(
+                "第 {} 轮结束（单号：{round_id}，状态：{status}，尝试 {attempts_used} 次）",
+                saved_inst.total_rounds
+            ),
         );
 
         // 也把记录登记到单次运行会话表（R4e）里，方便按 request_id 统一查看
         self.inner
             .sessions
             .register_completed(round_id.clone(), card.id.clone(), report);
-        self.emit_instance_updated(&card.id, &inst.id, &status);
+        self.emit_instance_updated(&card.id, &saved_inst.id, &status);
 
         Ok(json!({
-            "instance": self.serialize_instance_view(&inst),
+            "instance": self.serialize_instance_view(&saved_inst),
             "round": projected,
             "hot_update_applied": hot_applied,
             "attempts": attempts_used,
@@ -1258,7 +1308,7 @@ impl DesktopHost {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .values()
-            .cloned()
+            .map(|(_, tx)| tx.clone())
             .collect();
         for tx in active_cancels {
             let _ = tx.send(true);

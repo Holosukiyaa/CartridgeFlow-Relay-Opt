@@ -96,8 +96,8 @@
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "8dc7cdd5359f85c6ade89bdc4a4405433a30399ff58399cff6f4be1d0ce14e16",
-    "docs_sha256": "17ef46c193a58ab1cfb63c470be31c3418cb180d8ce35c1b962690cb00c28658"
+    "code_sha256": "c29b8d4fba7e8c81922b764a15ad861ee6ed433b0de5d08404c0260c806ee553",
+    "docs_sha256": "9df449a2d3a2b787f5af4832e1cc8d6c78cb5b518464ca36c1118f15e7f09d17"
   },
   "R4a": {
     "name": "轻量策略层",
@@ -106,8 +106,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "31b8a5cd51e05faba8f0eea32ceed0874218e36da69d11759ae9e3b9c14b9082",
-    "docs_sha256": "a3e05095b2d73f17d1ebf0b88b0ca8c5ef37ac9fb25b5d873aac6aed7b95a3fb"
+    "code_sha256": "19373268c3cfb46f8770070cc05126282e6fb26332824a4ba7005ed80a7a9a7b",
+    "docs_sha256": "93edc71494d7c3f00b6d324e3b70e3b49e242ef5e3610285e541b414e7c6b5de"
   },
   "R4c": {
     "name": "触发与恢复调度",
@@ -151,8 +151,8 @@
   },
   "R2": {
     "name": "单轮执行引擎",
-    "code_sha256": "492fd23c6dd4d037909f10868c06d910c2f8488c9b61db6b9577a916007590c8",
-    "docs_sha256": "f27b8db1a7f38b5312fa07b45e95dd8c4f5b3c7eaf4216fa231ab417a445368c"
+    "code_sha256": "30c3a011145d1305a8e84ff01ff33a336eebc6a4fd5dbadb21422f08deddd345",
+    "docs_sha256": "cbeeb224206fe4be9b6cca4ddca7bebfb43442d6ae41a8024274d0ae08fcb089"
   },
   "R2b": {
     "name": "预检与进程监管",
@@ -171,7 +171,7 @@
   },
   "R3a": {
     "name": "运行记录库",
-    "code_sha256": "8eda3beb1b516d66b0371c61e20a124dc54a55c52eb0df303ccd89b312d5ff6a",
-    "docs_sha256": "ff14a77ff42f0855e5c734dacaf9e35aba6984179f68df1bbe63db940df81270"
+    "code_sha256": "5961721d37d688f457d5166743dc60c45e39ec6e6ebcc01f29884e48aeea3c57",
+    "docs_sha256": "3243896fe258daccdae922ab5622695397e1eb5493be197aff97111b56401e2c"
   }
 }

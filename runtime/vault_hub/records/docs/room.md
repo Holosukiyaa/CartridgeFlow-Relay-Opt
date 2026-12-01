@@ -1,10 +1,7 @@
 # 运行记录库（R3a）
 
-这间房负责把每一笔单次运行（及 MCP `relay_run`）的卡带副本、步骤结果和最终输出封存进 `runs/<sha256(request_id)>/record.json`（遵循 `schema/record.md` 的 32 个永久槽位与防篡改审计契约）：
+这间房负责把每一笔运行单的卡带副本、步骤结果、产物清单和最终输出封存进 `runs/<sha256(request_id)>/record.json`：
 
-```
-.reserve-* 写完 intent.json 并刷盘 ─▶ 原子 rename 为正式槽位 ─▶ 跑完抢 CommitFence ─▶ record.tmp 无覆盖 hard_link 为 record.json
-```
-
-- **原子预留与崩溃清扫**：`reserve()` 先在 `.reserve-*` 暂存目录写完同步 `intent.json` 后再一步重命名并登记内存，失败零槽位泄漏、崩溃不留空目录；`open()` 自动清扫未完成的 `.reserve-*` 暂存目录以及已发布 `record.json` 旁残留的 `record.tmp`，而对已提交槽位的任何字节篡改依然严格 `fail-closed`。
-- **F1 并发栅栏与无锁中毒**：发布前必须抢占 `CommitFence`，`write_new_synced` 失败即清理半截 `record.tmp`；所有互斥锁均防锁中毒 panic。
+- **双模式支持**：`RecordStore::open` 严格遵循 `schema/record.md` 的 32 个永久槽位（不淘汰、防篡改 `fail-closed`），服务单次运行与 MCP `relay_run`；`RecordStore::open_rolling` 面向长期实例独立存证目录（`<runs_root>-instance-records`），每轮真实落盘 `intent.json / record.json` 与产物并在槽满时按 FIFO 淘汰最早已终结槽位。
+- **原子预留与崩溃清扫**：`reserve()` 先在 `.reserve-*` 暂存目录写完刷盘再原子 `rename` 成正式槽位，一旦 `rename` 成功必同步登记内存（`sync_dir` 失败仅告警不分裂状态）；`open()` 自动清扫未发布的 `.reserve-*` 孤儿目录及已发布槽位旁残留的 `record.tmp`。
+- **F1 并发栅栏与防锁中毒**：发布前必须抢占 `CommitFence`，所有互斥锁均免于锁中毒 panic。

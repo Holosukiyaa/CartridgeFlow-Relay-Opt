@@ -6,5 +6,5 @@
 请求 ─▶ R2a 准入与幂等 ─▶ R2b 预检与进程监管 ─▶ R2c 按步执行器 ─▶ R2d 取消与有界清理 ─▶ R3a 落盘存证
 ```
 
-- 提供 `new_persistent`（面向单次运行与 MCP，严格 32 永久槽落盘 `R3a`）与 `new_rolling`（面向 `R4` 长期实例，支持无限轮次滚动淘汰）两种装配入口。
+- 提供 `new_persistent`（单次运行与 MCP，严格 32 永久槽落盘）与 `new_rolling_persistent`（长期实例专用：绑定滚动落盘 `RecordStore::open_rolling`，每轮真实落盘存证与导入产物，且支持无限轮次滚动淘汰）。
 - 无论失败、超时或取消，一律经 `R2d` 收干净子进程；所有内部互斥锁均免疫锁中毒 panic。

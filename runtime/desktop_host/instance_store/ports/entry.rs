@@ -43,6 +43,13 @@ impl InstanceStore {
         self.core.save(record, &safe_fs::is_valid_request_id)
     }
 
+    pub fn update<F>(&self, id: &str, mutate: F) -> Result<InstanceRecord, String>
+    where
+        F: FnOnce(&mut InstanceRecord),
+    {
+        self.core.update(id, &safe_fs::is_valid_request_id, mutate)
+    }
+
     pub fn load(&self, id: &str) -> Result<InstanceRecord, String> {
         self.core.load(id, &safe_fs::is_valid_request_id)
     }

@@ -88,6 +88,13 @@ impl RecordStore {
         with_deps!(deps, actual::RecordStoreCore::open(path, &deps).map(|core| Self { core }))
     }
 
+    pub fn open_rolling(path: &Path, max_slots: usize) -> Result<Self, String> {
+        with_deps!(
+            deps,
+            actual::RecordStoreCore::open_rolling(path, max_slots, &deps).map(|core| Self { core })
+        )
+    }
+
     pub fn reports(&self) -> BTreeMap<String, Value> {
         self.core.reports()
     }

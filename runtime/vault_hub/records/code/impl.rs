@@ -3,7 +3,7 @@
 use cap_std::{ambient_authority, fs::{Dir, OpenOptions}};
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, VecDeque},
     fs::File,
     io::Read,
     path::Path,
@@ -90,11 +90,17 @@ pub struct RecordDeps<'a> {
     pub sync_dir: &'a dyn Fn(&Dir) -> Result<(), String>,
 }
 
+struct StoreEntries {
+    map: BTreeMap<String, Entry>,
+    order: VecDeque<String>,
+}
+
 pub struct RecordStoreCore {
     _root: Dir,
     _lock: File,
     runs: Dir,
-    entries: Mutex<BTreeMap<String, Entry>>,
+    rolling_limit: Option<usize>,
+    entries: Mutex<StoreEntries>,
 }
 
 fn load_json(dir: &Dir, name: &str, deps: &RecordDeps<'_>) -> Result<Value, String> {
@@ -293,6 +299,18 @@ pub fn mark_storage_failure(report: &mut Value) {
 
 impl RecordStoreCore {
     pub fn open(path: &Path, deps: &RecordDeps<'_>) -> Result<Self, String> {
+        Self::open_with_limit(path, None, deps)
+    }
+
+    pub fn open_rolling(path: &Path, max_slots: usize, deps: &RecordDeps<'_>) -> Result<Self, String> {
+        Self::open_with_limit(path, Some(max_slots.max(1)), deps)
+    }
+
+    fn open_with_limit(
+        path: &Path,
+        rolling_limit: Option<usize>,
+        deps: &RecordDeps<'_>,
+    ) -> Result<Self, String> {
         let root = Dir::open_ambient_dir(path, ambient_authority())
             .map_err(|e| format!("无法打开存储根目录：{e}"))?;
         let before = (deps.dir_names)(&root)?;
@@ -347,10 +365,12 @@ impl RecordStoreCore {
             }
             keys.push(key);
         }
-        if keys.len() > MAX_SLOTS {
-            return Err("已保存运行记录超过 32 槽上限".into());
+        let slot_cap = rolling_limit.unwrap_or(MAX_SLOTS);
+        if keys.len() > slot_cap {
+            return Err(format!("已保存运行记录超过 {slot_cap} 槽上限"));
         }
-        let mut entries = BTreeMap::new();
+        let mut map = BTreeMap::new();
+        let mut order = VecDeque::new();
         for key in keys {
             if !(deps.is_hex)(&key) {
                 return Err(format!("非法运行子目录名 `{key}`"));
@@ -375,10 +395,17 @@ impl RecordStoreCore {
                 }
             }
             let req_id = entry.intent["request_id"].as_str().ok_or("缺少 request_id")?.to_owned();
-            entries.insert(req_id, entry);
+            order.push_back(req_id.clone());
+            map.insert(req_id, entry);
         }
 
-        Ok(Self { _root: root, _lock: lock, runs, entries: Mutex::new(entries) })
+        Ok(Self {
+            _root: root,
+            _lock: lock,
+            runs,
+            rolling_limit,
+            entries: Mutex::new(StoreEntries { map, order }),
+        })
     }
 
     fn read_terminal(dir: &Dir, intent: &Value, deps: &RecordDeps<'_>) -> Result<Value, String> {
@@ -398,6 +425,7 @@ impl RecordStoreCore {
         self.entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .map
             .iter()
             .map(|(id, e)| (id.clone(), e.report.clone()))
             .collect()
@@ -435,25 +463,48 @@ impl RecordStoreCore {
         let bytes = encode_record(&make_envelope("relay.intent/1", intent.clone(), deps)?, deps)?;
 
         let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
+        if entries.map.contains_key(id) {
+            return Err("槽位已满或 request_id 已被占用".into());
+        }
+
+        // 若启用滚动淘汰模式（用于长期实例独立存证库），在槽满前淘汰最早的已终结槽位（磁盘 + 内存同步删除）。
+        if let Some(limit) = self.rolling_limit {
+            while entries.map.len() >= limit {
+                let Some(pos) = entries
+                    .order
+                    .iter()
+                    .position(|old_id| entries.map.get(old_id).is_some_and(|e| e.published))
+                else {
+                    break;
+                };
+                if let Some(old_id) = entries.order.remove(pos) {
+                    let old_key = (deps.sha256_hex)(old_id.as_bytes());
+                    let _ = self.runs.remove_dir_all(&old_key);
+                    entries.map.remove(&old_id);
+                }
+            }
+        }
+
+        let slot_cap = self.rolling_limit.unwrap_or(MAX_SLOTS);
         let committed_dirs = (deps.dir_names)(&self.runs)?
             .into_iter()
             .filter(|n| !n.starts_with(".reserve-"))
             .count();
-        if entries.contains_key(id) || entries.len() >= MAX_SLOTS || committed_dirs >= MAX_SLOTS {
+        if entries.map.len() >= slot_cap || committed_dirs >= slot_cap {
             return Err("槽位已满或 request_id 已被占用".into());
         }
         if (deps.exists)(&self.runs, &key)? {
             return Err("目标运行槽目录已存在".into());
         }
 
-        // 原子预留：先在 .reserve-* 暂存目录写完并同步 intent.json，再一步 rename 为正式槽位，最后才插入内存。
+        // 原子预留：先在 .reserve-* 暂存目录写完并同步 intent.json，再一步 rename 为正式槽位。
         let seq = RESERVE_SEQ.fetch_add(1, Ordering::Relaxed);
         let stage_name = format!(".reserve-{}-{seq}", std::process::id());
         let _ = self.runs.remove_dir_all(&stage_name);
         self.runs
             .create_dir(&stage_name)
             .map_err(|e| format!("创建预留暂存目录失败：{e}"))?;
-        let stage_commit = (|| -> Result<(), String> {
+        let stage_rename = (|| -> Result<(), String> {
             let stage_dir = self
                 .runs
                 .open_dir(&stage_name)
@@ -464,14 +515,16 @@ impl RecordStoreCore {
             self.runs
                 .rename(&stage_name, &self.runs, &key)
                 .map_err(|e| format!("原子发布运行槽目录失败：{e}"))?;
-            (deps.sync_dir)(&self.runs)?;
             Ok(())
         })();
-        if let Err(err) = stage_commit {
+        if let Err(err) = stage_rename {
             let _ = self.runs.remove_dir_all(&stage_name);
             return Err(err);
         }
-        entries.insert(
+
+        // 一旦 rename 已经把正式目录落盘，必须同步登记到内存，避免 sync_dir 失败导致磁盘与内存分裂。
+        entries.order.push_back(id.into());
+        entries.map.insert(
             id.into(),
             Entry {
                 intent,
@@ -480,6 +533,9 @@ impl RecordStoreCore {
                 poisoned: false,
             },
         );
+        if let Err(err) = (deps.sync_dir)(&self.runs) {
+            eprintln!("records.reserve_sync_dir_warning({id}): {err}");
+        }
         Ok(())
     }
 
@@ -511,6 +567,7 @@ impl RecordStoreCore {
             .entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .map
             .get(id)
             .cloned()
             .ok_or("未找到该运行记录")?;
@@ -525,6 +582,7 @@ impl RecordStoreCore {
             .entries
             .lock()
             .unwrap_or_else(|e| e.into_inner())
+            .map
             .get(id)
             .cloned();
         let outcome: Result<Option<Value>, String> = (|| {
@@ -561,9 +619,21 @@ impl RecordStoreCore {
     }
 
     pub fn rollback(&self, id: &str, dir: &Dir) -> Result<(), String> {
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id).ok_or("缺少槽位")?.poisoned = true;
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map
+            .get_mut(id)
+            .ok_or("缺少槽位")?
+            .poisoned = true;
         dir.remove_file("record.json").map_err(|e| format!("回滚删除 record.json 失败：{e}"))?;
-        self.entries.lock().unwrap_or_else(|e| e.into_inner()).get_mut(id).ok_or("缺少槽位")?.poisoned = false;
+        self.entries
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .map
+            .get_mut(id)
+            .ok_or("缺少槽位")?
+            .poisoned = false;
         Ok(())
     }
 
@@ -583,7 +653,8 @@ impl RecordStoreCore {
             let entry = self
                 .entries
                 .lock()
-                .unwrap()
+                .unwrap_or_else(|e| e.into_inner())
+                .map
                 .get(&id)
                 .cloned()
                 .ok_or_else(|| PublishFailure::Storage("未找到已预留的 intent".into()))?;
@@ -644,7 +715,10 @@ impl RecordStoreCore {
             }
             let _ = dir.remove_file("record.tmp");
             let mut entries = self.entries.lock().unwrap_or_else(|e| e.into_inner());
-            let entry = entries.get_mut(&id).ok_or_else(|| PublishFailure::Storage("槽位消失".into()))?;
+            let entry = entries
+                .map
+                .get_mut(&id)
+                .ok_or_else(|| PublishFailure::Storage("槽位消失".into()))?;
             entry.published = true;
             entry.report = report.clone();
             drop(entries);
@@ -659,6 +733,7 @@ impl RecordStoreCore {
                 .entries
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
+                .map
                 .get_mut(&id)
             {
                 if entry.poisoned {
