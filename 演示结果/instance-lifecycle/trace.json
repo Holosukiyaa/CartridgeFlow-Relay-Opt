@@ -1,0 +1,707 @@
+{
+  "case": "instance-lifecycle",
+  "events": [
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "长期实例热更新与重开漏跑自动补做"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 40.8,
+      "error": null,
+      "input": {
+        "authorized": true,
+        "open_inputs": 2
+      },
+      "output": null,
+      "room_id": "R4a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 40.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "authorized": true,
+        "max_auto_retries": 1,
+        "missed_ask_threshold": 3
+      },
+      "room_id": "R4a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 40.9,
+      "error": null,
+      "input": {
+        "action": "create",
+        "instance_id": "inst-1796051213-1"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 48.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "created": "inst-1796051213-1"
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 50.5,
+      "error": null,
+      "input": {
+        "action": "hot_update_stage",
+        "instance_id": "inst-1796051213-1"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 55.8,
+      "error": null,
+      "input": null,
+      "output": {
+        "staged_for_next_round": true
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 56.4,
+      "error": null,
+      "input": {
+        "action": "commit_round_inputs",
+        "instance_id": "inst-1796051213-1"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 62.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "hot_update_applied": true
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 62.0,
+      "error": null,
+      "input": {
+        "authorized": true,
+        "open_inputs": 2
+      },
+      "output": null,
+      "room_id": "R4a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 62.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "authorized": true,
+        "max_auto_retries": 1,
+        "missed_ask_threshold": 3
+      },
+      "room_id": "R4a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+      "elapsed_ms": 62.3,
+      "error": null,
+      "input": {
+        "path": "card.json",
+        "request_id": "inst-1796051213-1-r1-2"
+      },
+      "output": null,
+      "room_id": "R2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 62.5,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 62.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+      "elapsed_ms": 62.8,
+      "error": null,
+      "input": {
+        "pinned": true,
+        "request_id": "inst-1796051213-1-r1-2"
+      },
+      "output": null,
+      "room_id": "R2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+      "elapsed_ms": 62.8,
+      "error": null,
+      "input": null,
+      "output": {
+        "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "request_id": "inst-1796051213-1-r1-2",
+        "steps": 1
+      },
+      "room_id": "R2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 63.0,
+      "error": null,
+      "input": {
+        "action": "reserve",
+        "request_id": "inst-1796051213-1-r1-2"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 69.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "reserved": true
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+      "elapsed_ms": 69.1,
+      "error": null,
+      "input": {
+        "declared_tools": 1
+      },
+      "output": null,
+      "room_id": "R2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+      "elapsed_ms": 120.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "capabilities": 1,
+        "connected_roles": 1
+      },
+      "room_id": "R2b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+      "elapsed_ms": 120.0,
+      "error": null,
+      "input": {
+        "request_id": "inst-1796051213-1-r1-2",
+        "steps": 1
+      },
+      "output": null,
+      "room_id": "R2c",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+      "elapsed_ms": 121.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "output_keys": 1,
+        "steps_completed": 1
+      },
+      "room_id": "R2c",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+      "elapsed_ms": 121.3,
+      "error": null,
+      "input": {
+        "connections": 1
+      },
+      "output": null,
+      "room_id": "R2d",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+      "elapsed_ms": 127.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "confirmed": true,
+        "reaped": 1
+      },
+      "room_id": "R2d",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 127.5,
+      "error": null,
+      "input": {
+        "action": "publish",
+        "request_id": "inst-1796051213-1-r1-2",
+        "status": "succeeded"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 135.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "published": true,
+        "record_path": "runs/ee19a8a9894583c3c6d29431db6b2e01fa9054c9d8e7f95968a656eefeee687c/record.json"
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+      "elapsed_ms": 135.3,
+      "error": null,
+      "input": null,
+      "output": {
+        "error": null,
+        "request_id": "inst-1796051213-1-r1-2",
+        "status": "succeeded"
+      },
+      "room_id": "R2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 140.4,
+      "error": null,
+      "input": {
+        "action": "append_memory",
+        "instance_id": "inst-1796051213-1",
+        "round_id": "inst-1796051213-1-r1-2"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 145.5,
+      "error": null,
+      "input": null,
+      "output": {
+        "memory_rounds": 1
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 151.4,
+      "error": null,
+      "input": {
+        "authorized": true,
+        "open_inputs": 2
+      },
+      "output": null,
+      "room_id": "R4a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 151.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "authorized": true,
+        "max_auto_retries": 1,
+        "missed_ask_threshold": 3
+      },
+      "room_id": "R4a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/触发与恢复调度/代码/实际.rs",
+      "elapsed_ms": 151.4,
+      "error": null,
+      "input": {
+        "instance_id": "inst-1796051213-1",
+        "status": "active",
+        "trigger": "interval"
+      },
+      "output": null,
+      "room_id": "R4c",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/触发与恢复调度/代码/实际.rs",
+      "elapsed_ms": 151.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "action": "auto_catch_up_once",
+        "missed_count": 1,
+        "next_due_epoch": 1796051343,
+        "reminder": "离线期间漏跑 1 轮，重新打开后已自动补做 1 轮并恢复定时计划。"
+      },
+      "room_id": "R4c",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 158.1,
+      "error": null,
+      "input": {
+        "action": "commit_round_inputs",
+        "instance_id": "inst-1796051213-1"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 158.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "hot_update_applied": false
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 158.4,
+      "error": null,
+      "input": {
+        "authorized": true,
+        "open_inputs": 2
+      },
+      "output": null,
+      "room_id": "R4a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 158.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "authorized": true,
+        "max_auto_retries": 1,
+        "missed_ask_threshold": 3
+      },
+      "room_id": "R4a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+      "elapsed_ms": 158.7,
+      "error": null,
+      "input": {
+        "path": "card.json",
+        "request_id": "inst-1796051213-1-r2-3"
+      },
+      "output": null,
+      "room_id": "R2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 158.9,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 159.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+      "elapsed_ms": 159.1,
+      "error": null,
+      "input": {
+        "pinned": true,
+        "request_id": "inst-1796051213-1-r2-3"
+      },
+      "output": null,
+      "room_id": "R2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+      "elapsed_ms": 159.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "request_id": "inst-1796051213-1-r2-3",
+        "steps": 1
+      },
+      "room_id": "R2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 159.3,
+      "error": null,
+      "input": {
+        "action": "reserve",
+        "request_id": "inst-1796051213-1-r2-3"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 165.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "reserved": true
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+      "elapsed_ms": 166.0,
+      "error": null,
+      "input": {
+        "declared_tools": 1
+      },
+      "output": null,
+      "room_id": "R2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+      "elapsed_ms": 215.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "capabilities": 1,
+        "connected_roles": 1
+      },
+      "room_id": "R2b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+      "elapsed_ms": 215.1,
+      "error": null,
+      "input": {
+        "request_id": "inst-1796051213-1-r2-3",
+        "steps": 1
+      },
+      "output": null,
+      "room_id": "R2c",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+      "elapsed_ms": 216.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "output_keys": 1,
+        "steps_completed": 1
+      },
+      "room_id": "R2c",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+      "elapsed_ms": 216.0,
+      "error": null,
+      "input": {
+        "connections": 1
+      },
+      "output": null,
+      "room_id": "R2d",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+      "elapsed_ms": 219.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "confirmed": true,
+        "reaped": 1
+      },
+      "room_id": "R2d",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 219.1,
+      "error": null,
+      "input": {
+        "action": "publish",
+        "request_id": "inst-1796051213-1-r2-3",
+        "status": "succeeded"
+      },
+      "output": null,
+      "room_id": "R3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+      "elapsed_ms": 225.9,
+      "error": null,
+      "input": null,
+      "output": {
+        "published": true,
+        "record_path": "runs/a371388e8441f842ccd3388673123eae7dfa459438cce656fad59509f33f8f7d/record.json"
+      },
+      "room_id": "R3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+      "elapsed_ms": 226.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "error": null,
+        "request_id": "inst-1796051213-1-r2-3",
+        "status": "succeeded"
+      },
+      "room_id": "R2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 230.7,
+      "error": null,
+      "input": {
+        "action": "append_memory",
+        "instance_id": "inst-1796051213-1",
+        "round_id": "inst-1796051213-1-r2-3"
+      },
+      "output": null,
+      "room_id": "R4b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+      "elapsed_ms": 234.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "memory_rounds": 2
+      },
+      "room_id": "R4b",
+      "stage": "exit"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 235.8,
+      "error": null,
+      "input": {
+        "authorized": true,
+        "open_inputs": 2
+      },
+      "output": null,
+      "room_id": "R4a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+      "elapsed_ms": 235.8,
+      "error": null,
+      "input": null,
+      "output": {
+        "authorized": true,
+        "max_auto_retries": 1,
+        "missed_ask_threshold": 3
+      },
+      "room_id": "R4a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 236.5,
+      "error": null,
+      "input": null,
+      "output": {
+        "instance_id": "inst-1796051213-1",
+        "rounds": 2
+      },
+      "room_id": "B1",
+      "stage": "exit"
+    }
+  ],
+  "status": "ok"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "B5",
+  "name": "运行事件与轨迹",
+  "status": "已填示例",
+  "summary": "提供强类型实时 RunEvent 广播频道（供阶段二桌面订阅告别 1ms 忙轮询）和标准 trace.json 录制器，直接点亮离线全景浏览器。",
+  "inputs": [
+    "各房间上报的 enter / exit / fail 节点、步骤状态切换与运行终态事件"
+  ],
+  "outputs": [
+    "tokio::sync::broadcast 实时事件流",
+    "标准格式 trace.json 文件"
+  ],
+  "connections": [],
+  "division": {
+    "为什么要单独拆一间": "可观测性必须作为一等公民底座独立存在：业务房间只需在入口报一声“进门/出门/出错”，就能同时驱动实时界面订阅和离线全景图轨迹点亮。",
+    "这间房负责什么": "定义 RunEvent 枚举与 TraceCollector，维护耗时毫秒数、首个根因错误（root_error）以及标准 trace.json 写出。",
+    "相邻房间负责什么": "业务房间通过可选参数接入本房间；不传 TraceCollector 时零额外文件开销，保持生产执行极速干净。"
+  }
+}

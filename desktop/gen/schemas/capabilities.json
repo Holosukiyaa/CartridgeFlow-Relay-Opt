@@ -1,0 +1,1 @@
+{"author":{"identifier":"author","description":"","local":true,"webviews":["author"],"permissions":["core:event:default","allow-desktop-request"]},"runtime":{"identifier":"runtime","description":"","local":true,"webviews":["runtime"],"permissions":["core:event:default","allow-desktop-request"]}}

@@ -1,0 +1,11 @@
+{
+  "identifier": "runtime",
+  "local": true,
+  "webviews": [
+    "runtime"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-desktop-request"
+  ]
+}

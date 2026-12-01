@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "card.cycle",
+    "message": "Cyclic step dependencies.",
+    "path": "$.steps"
+  },
+  "valid": false
+}

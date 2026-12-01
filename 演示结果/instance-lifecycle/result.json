@@ -1,0 +1,188 @@
+{
+  "instance": {
+    "active_inputs": {
+      "quantity": "200",
+      "stock": "flyer"
+    },
+    "card_id": "print-quote",
+    "has_pending_hot_update": false,
+    "id": "inst-1796051213-1",
+    "last_round_id": "inst-1796051213-1-r2-3",
+    "last_round_status": "succeeded",
+    "memory_count": 2,
+    "missed_pending_count": 0,
+    "name": "每日传单报价实例",
+    "notice": "离线期间漏跑 1 轮，重新打开后已自动补做 1 轮并恢复定时计划。",
+    "pending_inputs": null,
+    "policy_overrides": {
+      "max_auto_retries": null,
+      "memory_max_entries": 100,
+      "missed_ask_threshold": 3
+    },
+    "status": "active",
+    "total_rounds": 2,
+    "trigger": {
+      "interval_secs": 60,
+      "kind": "interval",
+      "last_run_at_epoch": 1796051283,
+      "next_due_epoch": 1796051343
+    },
+    "updated_at_epoch": 1796051283
+  },
+  "logs": [
+    {
+      "kind": "created",
+      "message": "创建长期实例「每日传单报价实例」",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "hot_update_staged",
+      "message": "已登记公开参数热更新（下一轮生效）",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "hot_update_applied",
+      "message": "待生效的参数热更新已在本轮自动生效",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "round_started",
+      "message": "触发第 1 轮执行（第 1 次尝试，原因：hot_update_round，单号：inst-1796051213-1-r1-2）",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "round_finished",
+      "message": "第 1 轮结束（单号：inst-1796051213-1-r1-2，状态：succeeded，尝试 1 次）",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "recovery_catchup_queued",
+      "message": "离线漏跑 1 轮，已排入自动补做队列",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "round_started",
+      "message": "触发第 2 轮执行（第 1 次尝试，原因：auto_catchup，单号：inst-1796051213-1-r2-3）",
+      "timestamp_epoch": 1796051213
+    },
+    {
+      "kind": "round_finished",
+      "message": "第 2 轮结束（单号：inst-1796051213-1-r2-3，状态：succeeded，尝试 1 次）",
+      "timestamp_epoch": 1796051213
+    }
+  ],
+  "memory": {
+    "facts": {
+      "last_outputs": [
+        {
+          "label": "Stock",
+          "value": "flyer"
+        },
+        {
+          "label": "Copies",
+          "value": 200
+        },
+        {
+          "label": "Total (cents)",
+          "value": 2650
+        },
+        {
+          "label": "Currency",
+          "value": "USD"
+        }
+      ],
+      "last_round_id": "inst-1796051213-1-r2-3",
+      "last_status": "succeeded"
+    },
+    "instance_id": "inst-1796051213-1",
+    "rounds": [
+      {
+        "inputs_used": {
+          "quantity": "200",
+          "stock": "flyer"
+        },
+        "note": "本轮应用了热更新参数",
+        "outputs_summary": [
+          {
+            "label": "Stock",
+            "value": "flyer"
+          },
+          {
+            "label": "Copies",
+            "value": 200
+          },
+          {
+            "label": "Total (cents)",
+            "value": 2650
+          },
+          {
+            "label": "Currency",
+            "value": "USD"
+          }
+        ],
+        "round_id": "inst-1796051213-1-r1-2",
+        "status": "succeeded",
+        "timestamp_epoch": 1796051213,
+        "trigger_reason": "hot_update_round"
+      },
+      {
+        "inputs_used": {
+          "quantity": "200",
+          "stock": "flyer"
+        },
+        "note": null,
+        "outputs_summary": [
+          {
+            "label": "Stock",
+            "value": "flyer"
+          },
+          {
+            "label": "Copies",
+            "value": 200
+          },
+          {
+            "label": "Total (cents)",
+            "value": 2650
+          },
+          {
+            "label": "Currency",
+            "value": "USD"
+          }
+        ],
+        "round_id": "inst-1796051213-1-r2-3",
+        "status": "succeeded",
+        "timestamp_epoch": 1796051283,
+        "trigger_reason": "auto_catchup"
+      }
+    ],
+    "schema": "relay.instance-memory/1"
+  },
+  "policy": {
+    "division_summary": {
+      "business_requirement": {
+        "open_inputs": [
+          "stock",
+          "quantity"
+        ],
+        "owner": "卡带作者定义公开范围，客户仅调开放项"
+      },
+      "default_config": {
+        "max_auto_retries": 1,
+        "memory_max_entries": 100,
+        "missed_ask_threshold": 3,
+        "owner": "平台基础默认值 + 允许范围内覆盖"
+      },
+      "resource_authority": {
+        "execution_authorized": true,
+        "owner": "仅由本机使用者 bindings.json 决定"
+      }
+    },
+    "hot_update_scope": "仅允许下一轮热更新公开字段：stock、quantity",
+    "max_auto_retries": 1,
+    "max_interval_secs": 2592000,
+    "memory_max_entries": 100,
+    "min_interval_secs": 5,
+    "missed_ask_threshold": 3,
+    "resource_execution_authorized": true
+  }
+}

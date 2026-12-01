@@ -1,0 +1,23 @@
+{
+  "id": "warm-magazine",
+  "display_name": "暖调深度志 · Warm Magazine",
+  "badge_text": "每日 AI 观察室",
+  "ticker_prefix": "EDITORIAL BRIEF",
+  "bg_top": [248, 244, 236],
+  "bg_bottom": [238, 229, 214],
+  "orb_a": [240, 148, 86],
+  "orb_b": [64, 152, 122],
+  "grid_color": [224, 214, 198],
+  "card_bg": [255, 253, 248],
+  "card_border": [216, 200, 176],
+  "opinion_bg": [255, 244, 232],
+  "opinion_border": [228, 108, 48],
+  "accent": [220, 88, 36],
+  "accent_warm": [28, 128, 96],
+  "text_primary": [28, 26, 24],
+  "text_secondary": [94, 86, 76],
+  "subtitle_bg": [30, 27, 24],
+  "subtitle_text": [255, 250, 242],
+  "motion_style": "magazine_slide",
+  "wave_style": "editorial_wave"
+}

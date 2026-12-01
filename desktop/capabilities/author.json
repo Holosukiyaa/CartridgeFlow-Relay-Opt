@@ -1,0 +1,11 @@
+{
+  "identifier": "author",
+  "local": true,
+  "webviews": [
+    "author"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-desktop-request"
+  ]
+}

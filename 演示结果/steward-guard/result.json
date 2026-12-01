@@ -1,0 +1,32 @@
+{
+  "ai_node": {
+    "license": "MIT",
+    "reason": "根据任务「根据客户需求选择印刷纸张档位」与上下文匹配作者开放列表",
+    "reply": "已完成有界 AI 节点选择，选项已通过宿主白名单校验。",
+    "sdk": "rig-core + rig-agent 0.47.1",
+    "selection": "poster",
+    "turns_used": 2
+  },
+  "steward_hot_update": {
+    "answer": "已为您登记公开参数热更新（quantity=250、stock=flyer），不会打断当前轮次，将在下一轮触发时自动生效。",
+    "boundary_denied": false,
+    "denied_code": null,
+    "diagnosis": null,
+    "executed_action": "stage_public_hot_update",
+    "license": "MIT",
+    "public_scope_only": true,
+    "sdk": "rig-core + rig-agent 0.47.1",
+    "turns_used": 2
+  },
+  "steward_overreach": {
+    "answer": "已拦截（steward.boundary_denied）：实例管家仅被授权读取运行日志与对外公开信息，无权查看卡带内部源码、私有提示词或未公开实现（意图 I-030）。",
+    "boundary_denied": true,
+    "denied_code": "steward.boundary_denied",
+    "diagnosis": null,
+    "executed_action": "refused",
+    "license": "MIT",
+    "public_scope_only": true,
+    "sdk": "rig-core + rig-agent 0.47.1",
+    "turns_used": 2
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "currency": "USD",
+  "stocks": {
+    "flyer": {
+      "setup_cents": 250,
+      "unit_cents": 12
+    },
+    "poster": {
+      "setup_cents": 500,
+      "unit_cents": 85
+    }
+  }
+}

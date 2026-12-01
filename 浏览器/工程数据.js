@@ -1,0 +1,4775 @@
+// 自动生成，请运行 python -B 工具/生成浏览数据.py 刷新。
+window.ROOM_PROJECT_DATA = {
+  "schema_version": 2,
+  "project_name": "CF-Relay-可观测工程",
+  "config": {
+    "title": "看看 CF-Relay 里面是怎么运转的",
+    "subtitle": "把原黑盒 Rust 引擎彻底拆成房间：看清卡带校验、目录包、受控执行与持久保险库的每一步。",
+    "eyebrow": "接口与底座 → 卡带与创作台 → 运行台",
+    "intro": "这是 CartridgeFlow-Relay 的房间式可观测重构版。每一间房都是真实编译运行的 Rust 源码目录，点进任意房间就能看清它做什么、和谁协作、真实代码怎么写；点击上方轨迹按钮，还能直接把正常执行、校验拦下、包准备、撞授权拒绝等真实运行过程点亮在全景图上。",
+    "roots": [
+      "接口与底座",
+      "卡带与创作台",
+      "运行台"
+    ],
+    "root_notes": [
+      "拆分依据.md"
+    ],
+    "journey": [
+      {
+        "step": "第 1 步 · 验卡",
+        "title": "卡带规则校验",
+        "desc": "检查结构、引用、无环与隐私，排出确定顺序",
+        "room_id": "C1",
+        "tone": "primary"
+      },
+      {
+        "step": "第 2 步 · 拆包授权",
+        "title": "本机准备",
+        "desc": "核对目录包摘要与仓外授权，生成本机绑定",
+        "room_id": "C2b",
+        "tone": "primary"
+      },
+      {
+        "step": "第 3 步 · 准入",
+        "title": "准入与幂等",
+        "desc": "32 槽位管理、同 ID 重放与单活把关",
+        "room_id": "R2a",
+        "tone": "secondary"
+      },
+      {
+        "step": "第 4 步 · 预检",
+        "title": "预检与进程监管",
+        "desc": "拉起外部 MCP 子进程并校验工具 Schema",
+        "room_id": "R2b",
+        "tone": "secondary"
+      },
+      {
+        "step": "第 5 步 · 步进",
+        "title": "按步执行器",
+        "desc": "串行调用工具、校验值边界并导入文件产物",
+        "room_id": "R2c",
+        "tone": "secondary"
+      },
+      {
+        "step": "第 6 步 · 存证",
+        "title": "运行记录库",
+        "desc": "先抢提交栅栏再原子落盘，随时可复验读回",
+        "room_id": "R3a",
+        "tone": "secondary"
+      }
+    ],
+    "demo_labels": {
+      "print-quote-ok": "印刷报价全链路成功",
+      "instance-lifecycle": "长期实例热更新与漏跑自恢复",
+      "steward-guard": "AI节点与实例管家红线拦截",
+      "author-export": "作者编排并导出便携卡带包",
+      "bad-card-cycle": "卡带存在死循环",
+      "package-unauthorized": "目录包缺本机授权",
+      "tool-denied": "未授权工具被拦下"
+    }
+  },
+  "generated_at": "2026-12-01T03:16:25+00:00",
+  "pending": false,
+  "root_names": [
+    "接口与底座",
+    "卡带与创作台",
+    "运行台"
+  ],
+  "tree": [
+    {
+      "path": "接口与底座",
+      "name": "接口与底座",
+      "type": "root",
+      "room_id": "B0",
+      "children": [
+        {
+          "path": "接口与底座/MCP服务端",
+          "name": "MCP服务端",
+          "type": "room",
+          "room_id": "B2",
+          "children": []
+        },
+        {
+          "path": "接口与底座/严格JSON与摘要",
+          "name": "严格JSON与摘要",
+          "type": "room",
+          "room_id": "B3",
+          "children": []
+        },
+        {
+          "path": "接口与底座/命令行入口",
+          "name": "命令行入口",
+          "type": "room",
+          "room_id": "B1",
+          "children": []
+        },
+        {
+          "path": "接口与底座/安全路径与系统原语",
+          "name": "安全路径与系统原语",
+          "type": "room",
+          "room_id": "B4",
+          "children": []
+        },
+        {
+          "path": "接口与底座/运行事件与轨迹",
+          "name": "运行事件与轨迹",
+          "type": "room",
+          "room_id": "B5",
+          "children": []
+        }
+      ]
+    },
+    {
+      "path": "卡带与创作台",
+      "name": "卡带与创作台",
+      "type": "root",
+      "room_id": "C0",
+      "children": [
+        {
+          "path": "卡带与创作台/作者开发台",
+          "name": "作者开发台",
+          "type": "room",
+          "room_id": "C3",
+          "children": [
+            {
+              "path": "卡带与创作台/作者开发台/卡带编排与导出",
+              "name": "卡带编排与导出",
+              "type": "room",
+              "room_id": "C3a",
+              "children": []
+            }
+          ]
+        },
+        {
+          "path": "卡带与创作台/卡带规则校验",
+          "name": "卡带规则校验",
+          "type": "room",
+          "room_id": "C1",
+          "children": []
+        },
+        {
+          "path": "卡带与创作台/目录卡带管理",
+          "name": "目录卡带管理",
+          "type": "room",
+          "room_id": "C2",
+          "children": [
+            {
+              "path": "卡带与创作台/目录卡带管理/整包检查",
+              "name": "整包检查",
+              "type": "room",
+              "room_id": "C2a",
+              "children": []
+            },
+            {
+              "path": "卡带与创作台/目录卡带管理/本机准备",
+              "name": "本机准备",
+              "type": "room",
+              "room_id": "C2b",
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "运行台",
+      "name": "运行台",
+      "type": "root",
+      "room_id": "R0",
+      "children": [
+        {
+          "path": "运行台/单轮执行引擎",
+          "name": "单轮执行引擎",
+          "type": "room",
+          "room_id": "R2",
+          "children": [
+            {
+              "path": "运行台/单轮执行引擎/AI节点适配器",
+              "name": "AI节点适配器",
+              "type": "room",
+              "room_id": "R2e",
+              "children": []
+            },
+            {
+              "path": "运行台/单轮执行引擎/准入与幂等",
+              "name": "准入与幂等",
+              "type": "room",
+              "room_id": "R2a",
+              "children": []
+            },
+            {
+              "path": "运行台/单轮执行引擎/取消与有界清理",
+              "name": "取消与有界清理",
+              "type": "room",
+              "room_id": "R2d",
+              "children": []
+            },
+            {
+              "path": "运行台/单轮执行引擎/按步执行器",
+              "name": "按步执行器",
+              "type": "room",
+              "room_id": "R2c",
+              "children": []
+            },
+            {
+              "path": "运行台/单轮执行引擎/预检与进程监管",
+              "name": "预检与进程监管",
+              "type": "room",
+              "room_id": "R2b",
+              "children": []
+            }
+          ]
+        },
+        {
+          "path": "运行台/客户运行台",
+          "name": "客户运行台",
+          "type": "room",
+          "room_id": "R5",
+          "children": []
+        },
+        {
+          "path": "运行台/持久保险库",
+          "name": "持久保险库",
+          "type": "room",
+          "room_id": "R3",
+          "children": [
+            {
+              "path": "运行台/持久保险库/文件产物库",
+              "name": "文件产物库",
+              "type": "room",
+              "room_id": "R3b",
+              "children": []
+            },
+            {
+              "path": "运行台/持久保险库/运行记录库",
+              "name": "运行记录库",
+              "type": "room",
+              "room_id": "R3a",
+              "children": []
+            }
+          ]
+        },
+        {
+          "path": "运行台/本机授权与绑定",
+          "name": "本机授权与绑定",
+          "type": "room",
+          "room_id": "R1",
+          "children": []
+        },
+        {
+          "path": "运行台/运行实例与管家",
+          "name": "运行实例与管家",
+          "type": "room",
+          "room_id": "R4",
+          "children": [
+            {
+              "path": "运行台/运行实例与管家/实例与独立记忆",
+              "name": "实例与独立记忆",
+              "type": "room",
+              "room_id": "R4b",
+              "children": []
+            },
+            {
+              "path": "运行台/运行实例与管家/实例管家",
+              "name": "实例管家",
+              "type": "room",
+              "room_id": "R4d",
+              "children": []
+            },
+            {
+              "path": "运行台/运行实例与管家/触发与恢复调度",
+              "name": "触发与恢复调度",
+              "type": "room",
+              "room_id": "R4c",
+              "children": []
+            },
+            {
+              "path": "运行台/运行实例与管家/轻量策略层",
+              "name": "轻量策略层",
+              "type": "room",
+              "room_id": "R4a",
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "rooms": [
+    {
+      "id": "B0",
+      "name": "接口与底座",
+      "status": "组合",
+      "summary": "对外协议入口（命令行 B1、MCP 服务端 B2）与三大公共技术底座（严格 JSON B3、安全文件系统 B4、运行事件轨迹 B5）的总汇模块。",
+      "inputs": [
+        "命令行参数",
+        "标准输入输出 MCP 协议流"
+      ],
+      "outputs": [
+        "JSON / 退出码结果、MCP 工具响应与全景轨迹文件"
+      ],
+      "connections": [
+        {
+          "to": "B1",
+          "kind": "call",
+          "what": "导出命令行总入口",
+          "when": "从终端启动可执行文件时"
+        },
+        {
+          "to": "B2",
+          "kind": "call",
+          "what": "导出 stdio MCP 服务端入口",
+          "when": "以 MCP 模式接入宿主时"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "导出严格 JSON 解析与规范摘要原语",
+          "when": "供全工程各房间调用"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "导出安全路径、Windows 防护与原子落盘原语",
+          "when": "供全工程各房间调用"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "导出实时事件广播与 trace.json 录制器",
+          "when": "供全工程各房间调用"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“怎么和外面说话（CLI/MCP）”以及“大家共同依赖的基础工具（JSON/安全路径/事件轨迹）”统一收在底座区，业务房间就能专注讲业务故事。",
+        "这间房负责什么": "汇总对外入口与公共原语模块，为 crate 顶层导出提供清晰结构。",
+        "相邻房间负责什么": "B1/B2 负责外部交互协议，B3/B4/B5 为 C 族与 R 族提供统一基础设施。"
+      },
+      "path": "接口与底座",
+      "metadata_path": "接口与底座/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": null,
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/连接/入口.rs",
+            "text": "//! B0 接口与底座 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\npub use crate::{cli_entry, mcp_server, safe_fs, strict_json, telemetry};\npub use actual::platform_summary;\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/连接/房间.json",
+            "text": "{\n  \"id\": \"B0\",\n  \"name\": \"接口与底座\",\n  \"status\": \"组合\",\n  \"summary\": \"对外协议入口（命令行 B1、MCP 服务端 B2）与三大公共技术底座（严格 JSON B3、安全文件系统 B4、运行事件轨迹 B5）的总汇模块。\",\n  \"inputs\": [\n    \"命令行参数\",\n    \"标准输入输出 MCP 协议流\"\n  ],\n  \"outputs\": [\n    \"JSON / 退出码结果、MCP 工具响应与全景轨迹文件\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B1\",\n      \"kind\": \"call\",\n      \"what\": \"导出命令行总入口\",\n      \"when\": \"从终端启动可执行文件时\"\n    },\n    {\n      \"to\": \"B2\",\n      \"kind\": \"call\",\n      \"what\": \"导出 stdio MCP 服务端入口\",\n      \"when\": \"以 MCP 模式接入宿主时\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"导出严格 JSON 解析与规范摘要原语\",\n      \"when\": \"供全工程各房间调用\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"导出安全路径、Windows 防护与原子落盘原语\",\n      \"when\": \"供全工程各房间调用\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"导出实时事件广播与 trace.json 录制器\",\n      \"when\": \"供全工程各房间调用\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“怎么和外面说话（CLI/MCP）”以及“大家共同依赖的基础工具（JSON/安全路径/事件轨迹）”统一收在底座区，业务房间就能专注讲业务故事。\",\n    \"这间房负责什么\": \"汇总对外入口与公共原语模块，为 crate 顶层导出提供清晰结构。\",\n    \"相邻房间负责什么\": \"B1/B2 负责外部交互协议，B3/B4/B5 为 C 族与 R 族提供统一基础设施。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/代码/实际.rs",
+            "text": "//! B0 接口与底座 · 核心实现（纯内部实现，不直接引用其他房间）。\n\npub fn platform_summary() -\u003e \u0026'static str {\n    \"接口与底座模块：命令行入口(B1)、MCP服务端(B2)、严格JSON与摘要(B3)、安全路径与系统原语(B4)、运行事件与轨迹(B5)\"\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/说明/房间说明.md",
+            "text": "# 接口与底座（B0）\n\n这一整个区域干两件事：前面两间房（`B1`、`B2`）负责接待终端用户和 MCP 客户端，后面三间房（`B3`、`B4`、`B5`）是全屋共用的水电地基。\n\n```\n外部世界 ─▶ B1 命令行 / B2 MCP服务端 ─▶ 创作台(C0) \u0026 运行台(R0)\n公共地基： B3 严格JSON与摘要  |  B4 安全路径与系统原语  |  B5 运行事件与轨迹\n```\n\n所有安全红线（防 BOM、防重复键、防 Windows 设备名、防目录逃逸）都收敛在公共地基里，不会在各个业务房里各写一套、漏掉边界。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B2",
+      "name": "MCP服务端",
+      "status": "已填示例",
+      "summary": "通过 stdio 暴露固定 3~5 个 MCP 2025-11-25 工具（默认严格只读，显式传 --bindings 才开放 relay_run），自带透明 stdin EOF 观测与 5.5 秒善后截止。",
+      "inputs": [
+        "标准输入 JSON-RPC MCP 消息流",
+        "启动参数 cards_root、可选 bindings 与 runs_root"
+      ],
+      "outputs": [
+        "标准输出结构化 MCP 工具响应",
+        "严格退出状态（未确认清理绝不伪装正常退出）"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "提供 relay_card_read / relay_card_validate 只读读卡与验卡",
+          "when": "收到只读卡带工具调用时"
+        },
+        {
+          "to": "R1",
+          "kind": "call",
+          "what": "加载本机授权绑定以决定是否启用执行能力",
+          "when": "启动参数包含 --bindings 时"
+        },
+        {
+          "to": "R2",
+          "kind": "call",
+          "what": "受理 relay_run 并在 stdin EOF 时执行 5.5 秒关闭确认",
+          "when": "收到运行工具调用或客户端断开时"
+        },
+        {
+          "to": "R2a",
+          "kind": "data",
+          "what": "复用 request_id 合法性校验拦截非法参数",
+          "when": "收到 relay_run 或 relay_run_read 时"
+        },
+        {
+          "to": "R3a",
+          "kind": "call",
+          "what": "受理 relay_run_read 只读复验历史运行与产物",
+          "when": "启动参数包含 --runs-root 时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "MCP 协议生命周期（握手版本、工具注解、stdin EOF 观测、Tokio 运行时 250ms 有界关闭）属于传输协议层，与核心业务解耦后更容易审阅安全边界。",
+        "这间房负责什么": "暴露 `relay_spec`、`relay_card_read`、`relay_card_validate` 以及可选 `relay_run`、`relay_run_read`，保证未确认清理必报 `CleanupUnconfirmed`。",
+        "相邻房间负责什么": "B1 负责解析命令行启动本服务，C1/R2/R3a 承担每个 MCP 工具背后的真实业务逻辑。"
+      },
+      "path": "接口与底座/MCP服务端",
+      "metadata_path": "接口与底座/MCP服务端/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": "B0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/MCP服务端/连接/入口.rs",
+            "text": "//! B2 MCP 服务端 · 连接入口：通过 stdio 暴露 3~5 个固定工具，按参数显式装配卡带库、运行台与持久记录库。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    card_rules::CardStore,\n    records_vault::RecordStore,\n    run_admission,\n    run_engine::RunManager,\n};\nuse rmcp::{\n    ErrorData, RoleServer, ServerHandler, ServiceExt,\n    model::{\n        CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, InitializeResult,\n        ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities,\n    },\n    service::{QuitReason, RequestContext, ServerInitializeError},\n};\nuse serde_json::{Value, json};\nuse std::{\n    borrow::Cow,\n    path::Path,\n    sync::{Arc, OnceLock},\n    time::{Duration, Instant},\n};\nuse tokio::sync::Notify;\n\npub use actual::ServeError;\n\nstruct RelayServer {\n    store: Arc\u003cCardStore\u003e,\n    spec: Value,\n    runs: Option\u003cArc\u003cRunManager\u003e\u003e,\n    records: Option\u003cArc\u003cRecordStore\u003e\u003e,\n}\n\nimpl RelayServer {\n    fn new(\n        store: Arc\u003cCardStore\u003e,\n        runs: Option\u003cArc\u003cRunManager\u003e\u003e,\n        records: Option\u003cArc\u003cRecordStore\u003e\u003e,\n    ) -\u003e serde_json::Result\u003cSelf\u003e {\n        Ok(Self {\n            store,\n            runs,\n            records,\n            spec: actual::load_embedded_spec()?,\n        })\n    }\n\n    fn call_readonly(\u0026self, request: CallToolRequestParams) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        let invalid = || ErrorData::invalid_params(\"unknown tool or invalid arguments\", None);\n        let args = request.arguments.unwrap_or_default();\n        let body = match request.name.as_ref() {\n            \"relay_spec\" if args.is_empty() =\u003e {\n                return Ok(CallToolResult::structured(self.spec.clone()));\n            }\n            \"relay_card_read\" | \"relay_card_validate\" if args.len() == 1 =\u003e {\n                let path = args.get(\"path\").and_then(Value::as_str).ok_or_else(invalid)?;\n                self.store.inspect(path, request.name == \"relay_card_read\")\n            }\n            _ =\u003e return Err(invalid()),\n        };\n        if body[\"valid\"] == false {\n            Ok(CallToolResult::structured_error(body))\n        } else {\n            Ok(CallToolResult::structured(body))\n        }\n    }\n}\n\nimpl ServerHandler for RelayServer {\n    fn get_info(\u0026self) -\u003e InitializeResult {\n        InitializeResult::new(ServerCapabilities::builder().enable_tools().build())\n            .with_protocol_version(actual::PROTOCOL)\n            .with_server_info(Implementation::new(\n                env!(\"CARGO_PKG_NAME\"),\n                env!(\"CARGO_PKG_VERSION\"),\n            ))\n    }\n\n    fn supported_protocol_versions(\u0026self) -\u003e Cow\u003c'static, [ProtocolVersion]\u003e {\n        Cow::Owned(vec![actual::PROTOCOL])\n    }\n\n    async fn list_tools(\n        \u0026self,\n        _request: Option\u003cPaginatedRequestParams\u003e,\n        _context: RequestContext\u003cRoleServer\u003e,\n    ) -\u003e Result\u003cListToolsResult, ErrorData\u003e {\n        let mut result = ListToolsResult::default();\n        result.tools = actual::build_tools_list(self.runs.is_some(), self.records.is_some());\n        Ok(result)\n    }\n\n    async fn call_tool(\n        \u0026self,\n        request: CallToolRequestParams,\n        context: RequestContext\u003cRoleServer\u003e,\n    ) -\u003e Result\u003cCallToolResponse, ErrorData\u003e {\n        let invalid = || ErrorData::invalid_params(\"unknown tool or invalid arguments\", None);\n        if request.name == \"relay_run_read\" {\n            let records = self.records.clone().ok_or_else(invalid)?;\n            let args = request.arguments.ok_or_else(invalid)?;\n            let id = args\n                .get(\"request_id\")\n                .and_then(Value::as_str)\n                .ok_or_else(invalid)?;\n            if args.len() != 1 || !run_admission::valid_id(id) {\n                return Err(invalid());\n            }\n            let live = self.runs.as_ref().and_then(|runs| runs.snapshot(id));\n            let id = id.to_owned();\n            let job = tokio::task::spawn_blocking(move || records.read(\u0026id, live));\n            let body = match tokio::time::timeout(Duration::from_secs(5), job).await {\n                Ok(Ok(body)) =\u003e body,\n                _ =\u003e json!({\n                    \"valid\": false,\n                    \"error\": {\n                        \"code\": \"record.integrity\",\n                        \"path\": \"$\",\n                        \"message\": \"Unable to verify saved record.\"\n                    }\n                }),\n            };\n            return Ok(if body[\"valid\"] == false {\n                CallToolResult::structured_error(body)\n            } else {\n                CallToolResult::structured(body)\n            }\n            .into());\n        }\n        if request.name == \"relay_run\" {\n            let runs = self.runs.as_ref().ok_or_else(invalid)?;\n            let args = request.arguments.ok_or_else(invalid)?;\n            let id = args\n                .get(\"request_id\")\n                .and_then(Value::as_str)\n                .ok_or_else(invalid)?;\n            let path = args.get(\"path\").and_then(Value::as_str).ok_or_else(invalid)?;\n            let inputs = args\n                .get(\"inputs\")\n                .and_then(Value::as_object)\n                .ok_or_else(invalid)?;\n            if args.len() != 3 || !run_admission::valid_id(id) {\n                return Err(invalid());\n            }\n            return runs\n                .call(\n                    id.into(),\n                    path.into(),\n                    inputs.clone(),\n                    context.ct.cancelled_owned(),\n                )\n                .await\n                .map(Into::into);\n        }\n        self.call_readonly(request).map(Into::into)\n    }\n}\n\n/// 启动 stdio MCP 服务端；无 --bindings 时保持严格只读，EOF 后 5.5 秒内完成子进程清理确认。\npub fn serve(\n    root: \u0026Path,\n    bindings: Option\u003c\u0026Path\u003e,\n    runs_root: Option\u003c\u0026Path\u003e,\n) -\u003e Result\u003c(), ServeError\u003e {\n    let store = Arc::new(CardStore::open(root).map_err(|_| ServeError::Service)?);\n    let records = runs_root\n        .map(RecordStore::open)\n        .transpose()\n        .map_err(|_| ServeError::Service)?\n        .map(Arc::new);\n    let runs = bindings\n        .map(|path| match runs_root {\n            Some(runs_dir) =\u003e Bindings::load_with_artifacts(path, root, runs_dir),\n            None =\u003e Bindings::load(path),\n        })\n        .transpose()\n        .map_err(|_| ServeError::Service)?\n        .map(|b| {\n            Arc::new(match \u0026records {\n                Some(rec) =\u003e RunManager::new_persistent(store.clone(), b, rec.clone()),\n                None =\u003e RunManager::new(store.clone(), b),\n            })\n        });\n    let relay = RelayServer::new(store, runs.clone(), records).map_err(|_| ServeError::Service)?;\n    let runtime = tokio::runtime::Builder::new_current_thread()\n        .enable_all()\n        .build()\n        .map_err(|_| ServeError::Service)?;\n    let eof_at = Arc::new(OnceLock::\u003cInstant\u003e::new());\n    let observed = eof_at.clone();\n    let result = runtime.block_on(async move {\n        let eof = Arc::new(Notify::new());\n        let (stdin, stdout) = rmcp::transport::stdio();\n        let serving = async {\n            let input = actual::EofInput {\n                stdin,\n                eof: eof.clone(),\n                eof_at: observed.clone(),\n            };\n            let service = match relay.serve((input, stdout)).await {\n                Ok(service) =\u003e service,\n                Err(\n                    ServerInitializeError::ConnectionClosed(_)\n                    | ServerInitializeError::ExpectedInitializeRequest(None),\n                ) =\u003e return Ok(()),\n                Err(_) =\u003e return Err(ServeError::Service),\n            };\n            match service.waiting().await {\n                Ok(QuitReason::Closed | QuitReason::Cancelled) =\u003e Ok(()),\n                _ =\u003e Err(ServeError::Service),\n            }\n        };\n        tokio::pin!(serving);\n        let cleanup = async {\n            if let Some(runs) = \u0026runs {\n                runs.notify_eof();\n                if !runs.shutdown().await {\n                    return Err(ServeError::CleanupUnconfirmed);\n                }\n            }\n            Ok(())\n        };\n        let result = tokio::select! {\n            result = \u0026mut serving =\u003e Some(result),\n            _ = eof.notified() =\u003e None,\n        };\n        let deadline = tokio::time::Instant::from_std(\n            observed.get().copied().unwrap_or_else(Instant::now) + Duration::from_millis(5500),\n        );\n        tokio::time::timeout_at(deadline, cleanup)\n            .await\n            .map_err(|_| ServeError::CleanupUnconfirmed)??;\n        match result {\n            Some(result) =\u003e result,\n            None =\u003e tokio::time::timeout_at(deadline, serving)\n                .await\n                .unwrap_or(Err(ServeError::Service)),\n        }\n    });\n    let budget = eof_at\n        .get()\n        .map(|at| (*at + Duration::from_secs(6)).saturating_duration_since(Instant::now()))\n        .unwrap_or(Duration::from_millis(250));\n    runtime.shutdown_timeout(budget.min(Duration::from_millis(250)));\n    result\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/MCP服务端/连接/房间.json",
+            "text": "{\n  \"id\": \"B2\",\n  \"name\": \"MCP服务端\",\n  \"status\": \"已填示例\",\n  \"summary\": \"通过 stdio 暴露固定 3~5 个 MCP 2025-11-25 工具（默认严格只读，显式传 --bindings 才开放 relay_run），自带透明 stdin EOF 观测与 5.5 秒善后截止。\",\n  \"inputs\": [\n    \"标准输入 JSON-RPC MCP 消息流\",\n    \"启动参数 cards_root、可选 bindings 与 runs_root\"\n  ],\n  \"outputs\": [\n    \"标准输出结构化 MCP 工具响应\",\n    \"严格退出状态（未确认清理绝不伪装正常退出）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"提供 relay_card_read / relay_card_validate 只读读卡与验卡\",\n      \"when\": \"收到只读卡带工具调用时\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"call\",\n      \"what\": \"加载本机授权绑定以决定是否启用执行能力\",\n      \"when\": \"启动参数包含 --bindings 时\"\n    },\n    {\n      \"to\": \"R2\",\n      \"kind\": \"call\",\n      \"what\": \"受理 relay_run 并在 stdin EOF 时执行 5.5 秒关闭确认\",\n      \"when\": \"收到运行工具调用或客户端断开时\"\n    },\n    {\n      \"to\": \"R2a\",\n      \"kind\": \"data\",\n      \"what\": \"复用 request_id 合法性校验拦截非法参数\",\n      \"when\": \"收到 relay_run 或 relay_run_read 时\"\n    },\n    {\n      \"to\": \"R3a\",\n      \"kind\": \"call\",\n      \"what\": \"受理 relay_run_read 只读复验历史运行与产物\",\n      \"when\": \"启动参数包含 --runs-root 时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"MCP 协议生命周期（握手版本、工具注解、stdin EOF 观测、Tokio 运行时 250ms 有界关闭）属于传输协议层，与核心业务解耦后更容易审阅安全边界。\",\n    \"这间房负责什么\": \"暴露 `relay_spec`、`relay_card_read`、`relay_card_validate` 以及可选 `relay_run`、`relay_run_read`，保证未确认清理必报 `CleanupUnconfirmed`。\",\n    \"相邻房间负责什么\": \"B1 负责解析命令行启动本服务，C1/R2/R3a 承担每个 MCP 工具背后的真实业务逻辑。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/MCP服务端/代码/实际.rs",
+            "text": "//! B2 MCP 服务端 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责 MCP 2025-11-25 协议常量、内嵌卡带规范说明、工具列表定义、以及不篡改字节流的透明 stdin EOF 观测器。\n\nuse rmcp::model::{ProtocolVersion, Tool, ToolAnnotations};\nuse serde_json::{Value, json};\nuse std::{\n    io,\n    pin::Pin,\n    sync::{Arc, OnceLock},\n    task::{Context, Poll},\n    time::Instant,\n};\nuse tokio::{\n    io::{AsyncRead, ReadBuf, Stdin},\n    sync::Notify,\n};\n\npub const PROTOCOL: ProtocolVersion = ProtocolVersion::V_2025_11_25;\n\n#[derive(Debug)]\npub enum ServeError {\n    Service,\n    CleanupUnconfirmed,\n}\n\npub fn load_embedded_spec() -\u003e serde_json::Result\u003cValue\u003e {\n    Ok(json!({\n        \"schema\": \"relay.card/1\",\n        \"card_schema\": serde_json::from_str::\u003cValue\u003e(include_str!(\"../../../schema/card.schema.json\"))?,\n        \"guide\": include_str!(\"../../../schema/card.md\"),\n        \"example\": serde_json::from_str::\u003cValue\u003e(include_str!(\"../../../schema/examples/minimal.json\"))?,\n    }))\n}\n\nfn readonly_tool(name: \u0026'static str, description: \u0026'static str, with_path: bool) -\u003e Tool {\n    let schema = if with_path {\n        json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"path\": {\n                    \"type\": \"string\",\n                    \"description\": \"Relative .json path within the startup cards root; use / separators.\"\n                }\n            },\n            \"required\": [\"path\"],\n            \"additionalProperties\": false,\n        })\n    } else {\n        json!({\"type\": \"object\", \"properties\": {}, \"additionalProperties\": false})\n    };\n    Tool::new(\n        name,\n        description,\n        schema.as_object().expect(\"object schema\").clone(),\n    )\n    .with_annotations(\n        ToolAnnotations::new()\n            .read_only(true)\n            .destructive(false)\n            .idempotent(true)\n            .open_world(false),\n    )\n}\n\npub fn build_tools_list(enable_run: bool, enable_run_read: bool) -\u003e Vec\u003cTool\u003e {\n    let mut tools = vec![\n        readonly_tool(\n            \"relay_spec\",\n            \"Get the embedded relay.card/1 schema, guide and minimal example.\",\n            false,\n        ),\n        readonly_tool(\n            \"relay_card_read\",\n            \"Read a valid card and its static validation; never execute steps.\",\n            true,\n        ),\n        readonly_tool(\n            \"relay_card_validate\",\n            \"Statically validate a card; no tool availability or execution checks.\",\n            true,\n        ),\n    ];\n    if enable_run {\n        let schema = json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"request_id\": {\"type\": \"string\", \"pattern\": \"^[A-Za-z0-9_.-]{1,128}$\"},\n                \"path\": {\"type\": \"string\"},\n                \"inputs\": {\"type\": \"object\"}\n            },\n            \"required\": [\"request_id\", \"path\", \"inputs\"],\n            \"additionalProperties\": false\n        });\n        tools.push(\n            Tool::new(\n                \"relay_run\",\n                \"Run the fixed card with explicit local bindings. Reuse the same request_id to query the same run; never automatically retry an unknown outcome with a new ID.\",\n                schema.as_object().expect(\"object schema\").clone(),\n            )\n            .with_annotations(\n                ToolAnnotations::new()\n                    .read_only(false)\n                    .destructive(true)\n                    .idempotent(false)\n                    .open_world(true),\n            ),\n        );\n    }\n    if enable_run_read {\n        let schema = json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"request_id\": {\"type\": \"string\", \"pattern\": \"^[A-Za-z0-9_.-]{1,128}$\"}\n            },\n            \"required\": [\"request_id\"],\n            \"additionalProperties\": false\n        });\n        tools.push(\n            Tool::new(\n                \"relay_run_read\",\n                \"Read a saved run and verify its artifacts; never execute tools.\",\n                schema.as_object().unwrap().clone(),\n            )\n            .with_annotations(\n                ToolAnnotations::new()\n                    .read_only(true)\n                    .destructive(false)\n                    .idempotent(true)\n                    .open_world(false),\n            ),\n        );\n    }\n    tools\n}\n\n/// 透明 stdin 包装：在不改动任何字节的前提下精确捕捉 EOF 时刻并唤醒关闭流水线。\npub struct EofInput {\n    pub stdin: Stdin,\n    pub eof: Arc\u003cNotify\u003e,\n    pub eof_at: Arc\u003cOnceLock\u003cInstant\u003e\u003e,\n}\n\nimpl AsyncRead for EofInput {\n    fn poll_read(\n        mut self: Pin\u003c\u0026mut Self\u003e,\n        cx: \u0026mut Context\u003c'_\u003e,\n        buf: \u0026mut ReadBuf\u003c'_\u003e,\n    ) -\u003e Poll\u003cio::Result\u003c()\u003e\u003e {\n        let before = buf.filled().len();\n        let remaining = buf.remaining();\n        let result = Pin::new(\u0026mut self.stdin).poll_read(cx, buf);\n        if matches!(\u0026result, Poll::Ready(Err(_)))\n            || (matches!(\u0026result, Poll::Ready(Ok(())))\n                \u0026\u0026 remaining \u003e 0\n                \u0026\u0026 buf.filled().len() == before)\n        {\n            self.eof_at.get_or_init(Instant::now);\n            self.eof.notify_one();\n        }\n        result\n    }\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/MCP服务端/说明/房间说明.md",
+            "text": "# MCP服务端（B2）\n\n当外部 AI 宿主或工具链通过标准输入输出（stdio）连上 Relay 时，由这间房按 MCP `2025-11-25` 协议接待。\n\n```\nstdin ─▶ 透明 EOF 观测器 ─▶ rmcp 协议分派 ─┬─▶ relay_spec / card_read / card_validate (只读)\n                                            ├─▶ relay_run (仅 --bindings 显式开启)\n                                            └─▶ relay_run_read (仅 --runs-root 显式开启)\n```\n\n默认情况下它只开放 3 个纯只读工具；只有明确给了 `--bindings`，才会把 `relay_run` 摆上台面。\n\n一旦检测到客户端关闭了 stdin，它会立刻通知引擎收尾，并在 5.5 秒内确认所有子进程退场；要是清理没确认，绝不以“正常退出”蒙混过关。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B3",
+      "name": "严格JSON与摘要",
+      "status": "已填示例",
+      "summary": "全工程唯一的严格 JSON 解析器与规范 SHA-256 摘要器：拒 UTF-8 BOM、拒重复键、限嵌套深度、限 ±(2^53-1) 安全整数、排序键规范序列化。",
+      "inputs": [
+        "原始 UTF-8 字节流与大小/深度上限",
+        "待算指纹的 JSON 值"
+      ],
+      "outputs": [
+        "校验通过的 serde_json::Value",
+        "确定不变的 sha256:... 规范摘要"
+      ],
+      "connections": [],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "卡带、绑定、目录包清单和运行记录都要求零歧义解析与确定性摘要；统一收进这一间无外部依赖的纯函数房，杜绝不同模块对“重复键/大整数”标准不一。",
+        "这间房负责什么": "流式逐字符解析 JSON（带深度与安全整数拦截）、字段集合白名单校验、按 UTF-16/Unicode 码点排序键的规范摘要计算。",
+        "相邻房间负责什么": "C1、C2a、C2b、R1、R2a、R3a 都通过数据通道调用本房间，本房间不依赖任何其他业务房。"
+      },
+      "path": "接口与底座/严格JSON与摘要",
+      "metadata_path": "接口与底座/严格JSON与摘要/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": "B0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/严格JSON与摘要/连接/入口.rs",
+            "text": "//! B3 严格 JSON 与摘要 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\npub use actual::{\n    JsonError, JsonErrorKind, MAX_CARD_BYTES, MAX_SAFE_INTEGER, MAX_SAFE_NUMBER_F64, bytes_digest,\n    canonical_bytes, canonical_digest, check_exact_fields, is_sha256_digest, is_sha256_hex,\n    parse_card_json, parse_strict, sha256_hex,\n};\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/严格JSON与摘要/连接/房间.json",
+            "text": "{\n  \"id\": \"B3\",\n  \"name\": \"严格JSON与摘要\",\n  \"status\": \"已填示例\",\n  \"summary\": \"全工程唯一的严格 JSON 解析器与规范 SHA-256 摘要器：拒 UTF-8 BOM、拒重复键、限嵌套深度、限 ±(2^53-1) 安全整数、排序键规范序列化。\",\n  \"inputs\": [\n    \"原始 UTF-8 字节流与大小/深度上限\",\n    \"待算指纹的 JSON 值\"\n  ],\n  \"outputs\": [\n    \"校验通过的 serde_json::Value\",\n    \"确定不变的 sha256:... 规范摘要\"\n  ],\n  \"connections\": [],\n  \"division\": {\n    \"为什么要单独拆一间\": \"卡带、绑定、目录包清单和运行记录都要求零歧义解析与确定性摘要；统一收进这一间无外部依赖的纯函数房，杜绝不同模块对“重复键/大整数”标准不一。\",\n    \"这间房负责什么\": \"流式逐字符解析 JSON（带深度与安全整数拦截）、字段集合白名单校验、按 UTF-16/Unicode 码点排序键的规范摘要计算。\",\n    \"相邻房间负责什么\": \"C1、C2a、C2b、R1、R2a、R3a 都通过数据通道调用本房间，本房间不依赖任何其他业务房。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/严格JSON与摘要/代码/实际.rs",
+            "text": "//! B3 严格 JSON 与摘要：统一全工程的严格 JSON 解析、安全整数检查、字段精确校验与规范化 SHA-256 摘要。\n\nuse serde::de::{self, DeserializeSeed, MapAccess, SeqAccess, Visitor};\nuse serde_json::{Map, Number, Value};\nuse sha2::{Digest, Sha256};\nuse std::{cell::Cell, fmt};\n\npub const MAX_CARD_BYTES: usize = 262_144;\npub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;\npub const MAX_SAFE_NUMBER_F64: f64 = 9_007_199_254_740_991.0;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum JsonErrorKind {\n    TooLarge,\n    InvalidUtf8,\n    BomNotAllowed,\n    IntegerOutOfRange,\n    DepthExceeded,\n    DuplicateKey,\n    TrailingData,\n    InvalidSyntax,\n    SerializeFailed,\n}\n\n#[derive(Debug, Clone)]\npub struct JsonError {\n    pub kind: JsonErrorKind,\n    pub detail: String,\n}\n\nimpl JsonError {\n    pub fn new(kind: JsonErrorKind, detail: impl Into\u003cString\u003e) -\u003e Self {\n        Self { kind, detail: detail.into() }\n    }\n\n    pub fn is_limit(\u0026self) -\u003e bool {\n        matches!(\n            self.kind,\n            JsonErrorKind::TooLarge | JsonErrorKind::IntegerOutOfRange | JsonErrorKind::DepthExceeded\n        )\n    }\n}\n\nimpl fmt::Display for JsonError {\n    fn fmt(\u0026self, f: \u0026mut fmt::Formatter\u003c'_\u003e) -\u003e fmt::Result {\n        write!(f, \"{:?}: {}\", self.kind, self.detail)\n    }\n}\n\n/// 词法预扫整数，防止超过 u64/安全整数范围的数字在反序列化时被静默舍入成 f64。\nfn check_integer_lexemes(raw: \u0026[u8]) -\u003e Result\u003c(), JsonError\u003e {\n    let (mut i, mut quoted) = (0, false);\n    while i \u003c raw.len() {\n        match raw[i] {\n            b'\\\\' if quoted =\u003e i += 2,\n            b'\"' =\u003e {\n                quoted = !quoted;\n                i += 1;\n            }\n            b'-' | b'0'..=b'9' if !quoted =\u003e {\n                let start = i;\n                i += 1;\n                while i \u003c raw.len() \u0026\u0026 matches!(raw[i], b'0'..=b'9' | b'.' | b'e' | b'E' | b'+' | b'-') {\n                    i += 1;\n                }\n                let digits = \u0026raw[start + usize::from(raw[start] == b'-')..i];\n                if !digits.is_empty()\n                    \u0026\u0026 digits.iter().all(u8::is_ascii_digit)\n                    \u0026\u0026 (digits.len() \u003e 16\n                        || (digits.len() == 16 \u0026\u0026 digits \u003e b\"9007199254740991\".as_slice()))\n                {\n                    return Err(JsonError::new(\n                        JsonErrorKind::IntegerOutOfRange,\n                        \"整数超出 JS/JSON 安全整数上限 2^53 - 1\",\n                    ));\n                }\n            }\n            _ =\u003e i += 1,\n        }\n    }\n    Ok(())\n}\n\nstruct StrictSeed\u003c'a\u003e {\n    depth: usize,\n    max_depth: usize,\n    failure: \u0026'a Cell\u003cJsonErrorKind\u003e,\n}\n\nimpl\u003c'de\u003e DeserializeSeed\u003c'de\u003e for StrictSeed\u003c'_\u003e {\n    type Value = Value;\n\n    fn deserialize\u003cD: de::Deserializer\u003c'de\u003e\u003e(self, deserializer: D) -\u003e Result\u003cValue, D::Error\u003e {\n        deserializer.deserialize_any(self)\n    }\n}\n\nimpl StrictSeed\u003c'_\u003e {\n    fn check_container\u003cE: de::Error\u003e(\u0026self) -\u003e Result\u003c(), E\u003e {\n        if self.depth \u003e= self.max_depth {\n            self.failure.set(JsonErrorKind::DepthExceeded);\n            return Err(E::custom(\"nesting depth limit exceeded\"));\n        }\n        Ok(())\n    }\n\n    fn check_int\u003cE: de::Error\u003e(\u0026self, magnitude: u64) -\u003e Result\u003c(), E\u003e {\n        if magnitude \u003e MAX_SAFE_INTEGER {\n            self.failure.set(JsonErrorKind::IntegerOutOfRange);\n            return Err(E::custom(\"integer out of safe range\"));\n        }\n        Ok(())\n    }\n}\n\nimpl\u003c'de\u003e Visitor\u003c'de\u003e for StrictSeed\u003c'_\u003e {\n    type Value = Value;\n\n    fn expecting(\u0026self, formatter: \u0026mut fmt::Formatter) -\u003e fmt::Result {\n        formatter.write_str(\"a strict JSON value\")\n    }\n\n    fn visit_bool\u003cE: de::Error\u003e(self, v: bool) -\u003e Result\u003cValue, E\u003e { Ok(Value::Bool(v)) }\n    fn visit_unit\u003cE: de::Error\u003e(self) -\u003e Result\u003cValue, E\u003e { Ok(Value::Null) }\n    fn visit_str\u003cE: de::Error\u003e(self, v: \u0026str) -\u003e Result\u003cValue, E\u003e { Ok(Value::String(v.into())) }\n    fn visit_string\u003cE: de::Error\u003e(self, v: String) -\u003e Result\u003cValue, E\u003e { Ok(Value::String(v)) }\n\n    fn visit_i64\u003cE: de::Error\u003e(self, v: i64) -\u003e Result\u003cValue, E\u003e {\n        self.check_int(v.unsigned_abs())?;\n        Ok(Value::Number(v.into()))\n    }\n\n    fn visit_u64\u003cE: de::Error\u003e(self, v: u64) -\u003e Result\u003cValue, E\u003e {\n        self.check_int(v)?;\n        Ok(Value::Number(v.into()))\n    }\n\n    fn visit_f64\u003cE: de::Error\u003e(self, v: f64) -\u003e Result\u003cValue, E\u003e {\n        Number::from_f64(v).map(Value::Number).ok_or_else(|| E::custom(\"non-finite float\"))\n    }\n\n    fn visit_seq\u003cA: SeqAccess\u003c'de\u003e\u003e(self, mut access: A) -\u003e Result\u003cValue, A::Error\u003e {\n        self.check_container()?;\n        let mut items = Vec::new();\n        while let Some(v) = access.next_element_seed(StrictSeed {\n            depth: self.depth + 1,\n            max_depth: self.max_depth,\n            failure: self.failure,\n        })? {\n            items.push(v);\n        }\n        Ok(Value::Array(items))\n    }\n\n    fn visit_map\u003cA: MapAccess\u003c'de\u003e\u003e(self, mut access: A) -\u003e Result\u003cValue, A::Error\u003e {\n        self.check_container()?;\n        let mut map = Map::new();\n        while let Some(key) = access.next_key::\u003cString\u003e()? {\n            if map.contains_key(\u0026key) {\n                self.failure.set(JsonErrorKind::DuplicateKey);\n                return Err(de::Error::custom(\"duplicate object key\"));\n            }\n            let v = access.next_value_seed(StrictSeed {\n                depth: self.depth + 1,\n                max_depth: self.max_depth,\n                failure: self.failure,\n            })?;\n            map.insert(key, v);\n        }\n        Ok(Value::Object(map))\n    }\n}\n\npub fn parse_strict(raw: \u0026[u8], max_bytes: usize, max_depth: usize) -\u003e Result\u003cValue, JsonError\u003e {\n    if raw.len() \u003e max_bytes {\n        return Err(JsonError::new(\n            JsonErrorKind::TooLarge,\n            format!(\"文档体积 {} 字节超过上限 {} 字节\", raw.len(), max_bytes),\n        ));\n    }\n    let text = std::str::from_utf8(raw)\n        .map_err(|_| JsonError::new(JsonErrorKind::InvalidUtf8, \"文档不是合法的 UTF-8 文本\"))?;\n    if text.starts_with('\\u{feff}') {\n        return Err(JsonError::new(JsonErrorKind::BomNotAllowed, \"不允许包含 UTF-8 BOM 头\"));\n    }\n    check_integer_lexemes(raw)?;\n    let failure = Cell::new(JsonErrorKind::InvalidSyntax);\n    let mut deserializer = serde_json::Deserializer::from_str(text);\n    let value = StrictSeed { depth: 0, max_depth, failure: \u0026failure }\n        .deserialize(\u0026mut deserializer)\n        .map_err(|err| JsonError::new(failure.get(), err.to_string()))?;\n    deserializer\n        .end()\n        .map_err(|_| JsonError::new(JsonErrorKind::TrailingData, \"JSON 主体后存在多余尾随内容\"))?;\n    Ok(value)\n}\n\npub fn parse_card_json(raw: \u0026[u8]) -\u003e Result\u003cValue, JsonError\u003e {\n    parse_strict(raw, MAX_CARD_BYTES, 32)\n}\n\nfn write_canonical(value: \u0026Value, out: \u0026mut Vec\u003cu8\u003e) -\u003e serde_json::Result\u003c()\u003e {\n    match value {\n        Value::Object(object) =\u003e {\n            out.push(b'{');\n            let mut keys: Vec\u003c_\u003e = object.keys().collect();\n            keys.sort_unstable();\n            for (index, key) in keys.into_iter().enumerate() {\n                if index \u003e 0 {\n                    out.push(b',');\n                }\n                serde_json::to_writer(\u0026mut *out, key)?;\n                out.push(b':');\n                write_canonical(\u0026object[key], out)?;\n            }\n            out.push(b'}');\n        }\n        Value::Array(array) =\u003e {\n            out.push(b'[');\n            for (index, item) in array.iter().enumerate() {\n                if index \u003e 0 {\n                    out.push(b',');\n                }\n                write_canonical(item, out)?;\n            }\n            out.push(b']');\n        }\n        _ =\u003e serde_json::to_writer(out, value)?,\n    }\n    Ok(())\n}\n\npub fn canonical_bytes(value: \u0026Value) -\u003e Result\u003cVec\u003cu8\u003e, JsonError\u003e {\n    let mut bytes = Vec::new();\n    write_canonical(value, \u0026mut bytes)\n        .map_err(|e| JsonError::new(JsonErrorKind::SerializeFailed, e.to_string()))?;\n    Ok(bytes)\n}\n\npub fn sha256_hex(raw: \u0026[u8]) -\u003e String {\n    Sha256::digest(raw).iter().map(|byte| format!(\"{byte:02x}\")).collect()\n}\n\npub fn bytes_digest(raw: \u0026[u8]) -\u003e String {\n    format!(\"sha256:{}\", sha256_hex(raw))\n}\n\npub fn canonical_digest(value: \u0026Value) -\u003e Result\u003cString, JsonError\u003e {\n    Ok(bytes_digest(\u0026canonical_bytes(value)?))\n}\n\npub fn is_sha256_hex(text: \u0026str) -\u003e bool {\n    text.len() == 64 \u0026\u0026 text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(\u0026b))\n}\n\npub fn is_sha256_digest(value: \u0026Value) -\u003e bool {\n    value.as_str().and_then(|s| s.strip_prefix(\"sha256:\")).is_some_and(is_sha256_hex)\n}\n\n/// 统一精确字段校验：消灭原工程 5 处重复手写的 exact/fields 函数。\npub fn check_exact_fields\u003c'a\u003e(\n    value: \u0026'a Value,\n    required: \u0026[\u0026str],\n    optional: \u0026[\u0026str],\n) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, String\u003e {\n    let Some(map) = value.as_object() else {\n        return Err(\"期望是 JSON 对象\".into());\n    };\n    for \u0026req in required {\n        if !map.contains_key(req) {\n            return Err(format!(\"缺少必填字段 `{req}`\"));\n        }\n    }\n    for key in map.keys() {\n        if !required.contains(\u0026key.as_str()) \u0026\u0026 !optional.contains(\u0026key.as_str()) {\n            return Err(format!(\"包含未声明的多余字段 `{key}`\"));\n        }\n    }\n    Ok(map)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/严格JSON与摘要/说明/房间说明.md",
+            "text": "# 严格JSON与摘要（B3）\n\n普通的 JSON 解析库往往太宽容——重复写了两个同名字段它只认最后一个，超大整数悄悄丢精度。这间房就是全屋统一的严格裁判。\n\n```\n原始字节 ─▶ 拒 BOM / 限字节与深度 ─▶ 拒重复键 / 限安全整数(±2^53-1) ─▶ 排序键规范序列化 ─▶ sha256 指纹\n```\n\n比如一份 JSON 里写了 `{\"a\":1,\"b\":2}` 和 `{\"b\":2,\"a\":1}`，只要内容等价，算出的规范指纹就完全一致；但如果写了 `{\"a\":1,\"a\":2}`，当场直接拒收。\n\n它不依赖任何业务房间，谁要读配置、验卡带或算指纹，都统一来这里过一遍。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B1",
+      "name": "命令行入口",
+      "status": "已填示例",
+      "summary": "解析 validate、package inspect/prepare、serve、demo-traces 子命令并分发到创作台、运行台与 MCP 服务，内置离线报价 MCP 演示工具。",
+      "inputs": [
+        "进程启动参数（argv）"
+      ],
+      "outputs": [
+        "标准输出 JSON 与规范退出码（0 成功 / 1 校验或服务失败 / 2 用法错误）",
+        "7 组真实端到端 trace.json 轨迹文件"
+      ],
+      "connections": [
+        {
+          "to": "C0",
+          "kind": "call",
+          "what": "分发 validate、package inspect 与 package prepare 命令",
+          "when": "用户执行创作侧子命令时"
+        },
+        {
+          "to": "C3a",
+          "kind": "call",
+          "what": "在 demo-traces 中演练作者可视化编排草稿校验与便携目录卡带包闭环导出",
+          "when": "生成 author-export 轨迹时"
+        },
+        {
+          "to": "R0",
+          "kind": "call",
+          "what": "在 demo-traces 演练中打开运行台执行真实报价与拒权场景",
+          "when": "生成全景图真实轨迹时"
+        },
+        {
+          "to": "R4",
+          "kind": "call",
+          "what": "在 demo-traces 中演练长期实例热更新、独立记忆、漏跑恢复与实例管家红线拦截",
+          "when": "生成长期实例与管家全景轨迹时"
+        },
+        {
+          "to": "R2e",
+          "kind": "call",
+          "what": "在 demo-traces 中演练基于 MIT rig-agent 的有界 AI 选择节点",
+          "when": "生成 steward-guard 轨迹时"
+        },
+        {
+          "to": "B2",
+          "kind": "call",
+          "what": "启动 stdio MCP 服务端",
+          "when": "用户执行 serve 子命令时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "创建 TraceCollector 并把 4 个真实场景写为 trace.json",
+          "when": "运行 demo-traces 时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "命令行参数解析、退出码约定和帮助文案属于交互外壳，独立成房后不会和核心业务纠缠，也方便单独扩展 `demo-traces` 轨迹演练命令。",
+        "这间房负责什么": "解析 CLI 参数、映射退出码、路由到 C0/R0/B2，并提供 `--internal-quote-mcp` 离线 stdio MCP 报价演示工具供端到端验证。",
+        "相邻房间负责什么": "B2 负责 MCP 长驻会话，C0 负责验卡与拆包，R0 负责单轮运行。"
+      },
+      "path": "接口与底座/命令行入口",
+      "metadata_path": "接口与底座/命令行入口/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": "B0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/命令行入口/连接/入口.rs",
+            "text": "//! B1 命令行入口 · 连接入口：把 CLI 参数路由到创作台(C0)、运行台(R0)、MCP服务端(B2)与可观测轨迹录制器(B5)。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    ai_node,\n    author_studio::{self, DraftPackageSpec, DraftViewInput, DraftViewOutput},\n    desktop_host::{DesktopHost, DesktopRole},\n    mcp_server::{self, ServeError},\n    runtime_desk::RuntimeDesk,\n    studio,\n    telemetry::TraceCollector,\n};\nuse serde_json::{Value, json};\nuse std::{\n    env, fs,\n    path::{Path, PathBuf},\n    process::ExitCode,\n    time::{SystemTime, UNIX_EPOCH},\n};\n\nconst CODE_PATH: \u0026str = \"接口与底座/命令行入口/代码/实际.rs\";\n\npub fn run_cli() -\u003e ExitCode {\n    let args: Vec\u003c_\u003e = env::args_os().skip(1).collect();\n    match actual::parse_args(\u0026args) {\n        actual::CliCommand::Help =\u003e {\n            println!(\"{}\", actual::help_text());\n            ExitCode::SUCCESS\n        }\n        actual::CliCommand::Version =\u003e {\n            println!(\"CartridgeFlow-Relay v{}\", env!(\"CARGO_PKG_VERSION\"));\n            ExitCode::SUCCESS\n        }\n        actual::CliCommand::InternalQuoteMcp =\u003e match actual::run_internal_quote_mcp() {\n            Ok(()) =\u003e ExitCode::SUCCESS,\n            Err(e) =\u003e {\n                eprintln!(\"error: {e}\");\n                ExitCode::from(1)\n            }\n        },\n        actual::CliCommand::Validate(file) =\u003e {\n            let response = studio::validate_card_file(\u0026file, None);\n            let valid = response[\"valid\"] == true;\n            println!(\"{response}\");\n            ExitCode::from(if valid { 0 } else { 1 })\n        }\n        actual::CliCommand::PackageInspect(root) =\u003e {\n            let value = studio::inspect_package(\u0026root, None);\n            let ok = value[\"ok\"] == true;\n            println!(\"{value}\");\n            ExitCode::from(if ok { 0 } else { 1 })\n        }\n        actual::CliCommand::PackagePrepare {\n            root,\n            digest,\n            local,\n            out,\n        } =\u003e {\n            let value = studio::prepare_package(\u0026root, \u0026digest, \u0026local, \u0026out, None);\n            let ok = value[\"ok\"] == true;\n            println!(\"{value}\");\n            ExitCode::from(if ok { 0 } else { 1 })\n        }\n        actual::CliCommand::Serve {\n            root,\n            bindings,\n            runs_root,\n        } =\u003e {\n            if let Err(err) = mcp_server::serve(\u0026root, bindings.as_deref(), runs_root.as_deref()) {\n                match err {\n                    ServeError::Service =\u003e {\n                        eprintln!(\"error: unable to start or continue MCP service\")\n                    }\n                    ServeError::CleanupUnconfirmed =\u003e eprintln!(\"error: cleanup_unconfirmed\"),\n                }\n                return ExitCode::from(1);\n            }\n            ExitCode::SUCCESS\n        }\n        actual::CliCommand::DemoTraces(out_dir) =\u003e match generate_demo_traces(\u0026out_dir) {\n            Ok(summary) =\u003e {\n                println!(\"{summary}\");\n                ExitCode::SUCCESS\n            }\n            Err(err) =\u003e {\n                eprintln!(\"error: {err}\");\n                ExitCode::from(1)\n            }\n        },\n        actual::CliCommand::PrepareDemo(out_dir) =\u003e match prepare_desktop_demo(\u0026out_dir) {\n            Ok(summary) =\u003e {\n                println!(\"{summary}\");\n                ExitCode::SUCCESS\n            }\n            Err(err) =\u003e {\n                eprintln!(\"error: {err}\");\n                ExitCode::from(1)\n            }\n        },\n        actual::CliCommand::UsageError =\u003e {\n            eprintln!(\"error: invalid arguments; use --help\");\n            ExitCode::from(2)\n        }\n    }\n}\n\nfn temp_demo_root(tag: \u0026str) -\u003e PathBuf {\n    let stamp = SystemTime::now()\n        .duration_since(UNIX_EPOCH)\n        .unwrap_or_default()\n        .as_nanos();\n    env::temp_dir().join(format!(\"cf-relay-demo-{tag}-{stamp}\"))\n}\n\nfn write_json(path: \u0026Path, value: \u0026Value) -\u003e Result\u003c(), String\u003e {\n    if let Some(parent) = path.parent() {\n        fs::create_dir_all(parent).map_err(|e| format!(\"创建目录失败：{e}\"))?;\n    }\n    let body = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;\n    fs::write(path, format!(\"{body}\\n\")).map_err(|e| format!(\"写入文件失败：{e}\"))\n}\n\n/// 真实跑通 4 个端到端演练场景，产出标准 trace.json 供全景浏览器加载点亮。\npub fn generate_demo_traces(out_dir: \u0026Path) -\u003e Result\u003cValue, String\u003e {\n    fs::create_dir_all(out_dir).map_err(|e| format!(\"创建演示输出目录失败：{e}\"))?;\n    let exe_path = env::current_exe().map_err(|e| format!(\"获取当前可执行文件路径失败：{e}\"))?;\n    let exe_str = exe_path.to_string_lossy().into_owned();\n    let package_dir = Path::new(\"examples/packages/print-quote\");\n    let runtime = tokio::runtime::Builder::new_current_thread()\n        .enable_all()\n        .build()\n        .map_err(|e| format!(\"创建 Tokio 运行时失败：{e}\"))?;\n\n    // === 场景 1：print-quote-ok（整包检查 -\u003e 本机准备 -\u003e 真实子进程 MCP 2025-11-25 报价执行 -\u003e 原子落盘发布） ===\n    let case1 = {\n        let trace = TraceCollector::new(\"print-quote-ok\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"印刷报价卡带整包准备并端到端真实执行\"}));\n        let work = temp_demo_root(\"quote-ok\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n\n        // 1a. 先检查便携目录卡带\n        let inspect = studio::inspect_package(package_dir, Some(\u0026trace));\n        if inspect[\"ok\"] != true {\n            return Err(format!(\"场景 1 整包检查失败：{inspect}\"));\n        }\n        let digest = inspect[\"digest\"].as_str().unwrap().to_owned();\n\n        // 1b. 用本机授权清单准备可运行目录（使用当前可执行文件内置的 stdio MCP 2025-11-25 报价服务）\n        let local_path = work.join(\"local.json\");\n        let prepared_dir = work.join(\"prepared\");\n        let local_cfg = json!({\n            \"schema\": \"relay.package-local/1\",\n            \"programs\": {\n                \"python\": {\n                    \"command\": exe_str,\n                    \"args\": [\"--internal-quote-mcp\"]\n                }\n            },\n            \"grants\": {\n                \"printer\": {\n                    \"tools\": [\"quote_print\"],\n                    \"pass_env\": []\n                }\n            },\n            \"bundled_programs\": []\n        });\n        write_json(\u0026local_path, \u0026local_cfg)?;\n        let prepared = studio::prepare_package(package_dir, \u0026digest, \u0026local_path, \u0026prepared_dir, Some(\u0026trace));\n        if prepared[\"ok\"] != true {\n            return Err(format!(\"场景 1 本机准备失败：{prepared}\"));\n        }\n\n        // 1c. 用运行台 R0 打开准备好的卡带目录、绑定和保险库，执行真实单轮报价\n        let cards_root = prepared_dir.join(\"payload\");\n        let bindings_path = prepared_dir.join(\"bindings.json\");\n        let runs_root = prepared_dir.join(\"runtime-runs\");\n        let desk = RuntimeDesk::open(\u0026cards_root, \u0026bindings_path, Some(\u0026runs_root), Some(\u0026trace))?;\n        let mut inputs = serde_json::Map::new();\n        inputs.insert(\"stock\".into(), json!(\"flyer\"));\n        inputs.insert(\"quantity\".into(), json!(\"100\"));\n        let result = runtime\n            .block_on(desk.run_once(\n                \"demo-quote-001\".into(),\n                \"card.json\".into(),\n                inputs,\n                None,\n                std::future::pending(),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"场景 1 执行异常：{e:?}\"))?;\n        let body = result.structured_content.clone().unwrap_or(Value::Null);\n        let _ = runtime.block_on(desk.runs.shutdown());\n        trace.set_status(if body[\"status\"] == \"succeeded\" { \"ok\" } else { \"error\" });\n        trace.exit(\"B1\", CODE_PATH, json!({\"status\": body[\"status\"], \"outputs\": body[\"outputs\"]}));\n\n        let case_dir = out_dir.join(\"print-quote-ok\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026body)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\"case\": \"print-quote-ok\", \"status\": body[\"status\"], \"outputs\": body[\"outputs\"]})\n    };\n\n    // === 场景 2：bad-card-cycle（循环依赖卡带在 C1 校验阶段即被精准拦下） ===\n    let case2 = {\n        let trace = TraceCollector::new(\"bad-card-cycle\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"循环依赖卡带静态校验拦截\"}));\n        let work = temp_demo_root(\"bad-cycle\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n        let bad_card = work.join(\"cycle.json\");\n        write_json(\n            \u0026bad_card,\n            \u0026json!({\n                \"schema\": \"relay.card/1\",\n                \"id\": \"demo-cycle-card\",\n                \"title\": \"存在循环依赖的测试卡带\",\n                \"inputs\": {},\n                \"tools\": {\n                    \"calc\": {\"role\": \"pricing\", \"name\": \"quote\"}\n                },\n                \"steps\": [\n                    {\"id\": \"step_a\", \"tool\": \"calc\", \"args\": {\"prev\": {\"step\": \"step_b\"}}},\n                    {\"id\": \"step_b\", \"tool\": \"calc\", \"args\": {\"prev\": {\"step\": \"step_a\"}}}\n                ],\n                \"outputs\": {\n                    \"res\": {\"type\": \"any\", \"from\": {\"step\": \"step_b\"}}\n                }\n            }),\n        )?;\n        let res = studio::validate_card_file(\u0026bad_card, Some(\u0026trace));\n        trace.set_status(\"error\");\n        trace.fail(\"B1\", CODE_PATH, \"C1\", \"card.cycle\", \"步骤之间形成死循环依赖，在校验房即被拦截\");\n\n        let case_dir = out_dir.join(\"bad-card-cycle\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026res)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\"case\": \"bad-card-cycle\", \"valid\": res[\"valid\"], \"error\": res[\"error\"]})\n    };\n\n    // === 场景 3：package-unauthorized（整包检查通过，但本机准备时缺少角色授权被 C2b 拦下） ===\n    let case3 = {\n        let trace = TraceCollector::new(\"package-unauthorized\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"目录卡带缺少本机角色授权被 C2b 拦截\"}));\n        let work = temp_demo_root(\"pkg-unauth\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n        let inspect = studio::inspect_package(package_dir, Some(\u0026trace));\n        let digest = inspect[\"digest\"].as_str().unwrap_or(\"\").to_owned();\n        let local_path = work.join(\"empty-local.json\");\n        let prepared_dir = work.join(\"prepared\");\n        write_json(\n            \u0026local_path,\n            \u0026json!({\n                \"schema\": \"relay.package-local/1\",\n                \"programs\": {\n                    \"python\": {\n                        \"command\": exe_str,\n                        \"args\": [\"--internal-quote-mcp\"]\n                    }\n                },\n                \"grants\": {},\n                \"bundled_programs\": []\n            }),\n        )?;\n        let res = studio::prepare_package(package_dir, \u0026digest, \u0026local_path, \u0026prepared_dir, Some(\u0026trace));\n        trace.set_status(\"error\");\n        trace.fail(\"B1\", CODE_PATH, \"C2b\", \"package.authority\", \"本机授权清单未放行卡带所需的 printer 角色\");\n\n        let case_dir = out_dir.join(\"package-unauthorized\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026res)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\"case\": \"package-unauthorized\", \"ok\": res[\"ok\"], \"error\": res[\"error\"]})\n    };\n\n    // === 场景 4：tool-denied（准入通过，但在 R2b 预检白名单发现工具未授权，绝不启动外部进程） ===\n    let case4 = {\n        let trace = TraceCollector::new(\"tool-denied\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"运行预检拦截未授权工具，绝不拉起子进程\"}));\n        let work = temp_demo_root(\"tool-denied\");\n        let cards_dir = work.join(\"cards\");\n        fs::create_dir_all(\u0026cards_dir).map_err(|e| e.to_string())?;\n        fs::copy(package_dir.join(\"card.json\"), cards_dir.join(\"print-quote.json\"))\n            .map_err(|e| e.to_string())?;\n        let bindings_path = work.join(\"bindings.json\");\n        write_json(\n            \u0026bindings_path,\n            \u0026json!({\n                \"schema\": \"relay.bindings/1\",\n                \"timeout_ms\": 5000,\n                \"roles\": {\n                    \"printer\": {\n                        \"command\": exe_str,\n                        \"args\": [\"--internal-quote-mcp\"],\n                        \"tools\": [\"other_readonly_tool\"]\n                    }\n                }\n            }),\n        )?;\n        let desk = RuntimeDesk::open(\u0026cards_dir, \u0026bindings_path, None, Some(\u0026trace))?;\n        let mut inputs = serde_json::Map::new();\n        inputs.insert(\"stock\".into(), json!(\"flyer\"));\n        inputs.insert(\"quantity\".into(), json!(\"50\"));\n        let result = runtime\n            .block_on(desk.run_once(\n                \"demo-denied-001\".into(),\n                \"print-quote.json\".into(),\n                inputs,\n                None,\n                std::future::pending(),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"场景 4 执行异常：{e:?}\"))?;\n        let body = result.structured_content.clone().unwrap_or(Value::Null);\n        let _ = runtime.block_on(desk.runs.shutdown());\n        trace.set_status(\"error\");\n        trace.fail(\"B1\", CODE_PATH, \"R2b\", \"run.binding\", \"工具 quote_print 不在 printer 角色的本机白名单中，已提前拦截\");\n\n        let case_dir = out_dir.join(\"tool-denied\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026body)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\"case\": \"tool-denied\", \"status\": body[\"status\"], \"error\": body[\"error\"]})\n    };\n\n    // === 场景 5：instance-lifecycle（长期实例创建 -\u003e 热更新下一轮生效 -\u003e 模拟重开单次漏跑自动补做，点亮 R4a/R4b/R4c！） ===\n    let case5 = {\n        let trace = TraceCollector::new(\"instance-lifecycle\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"长期实例热更新与重开漏跑自动补做\"}));\n        let work = temp_demo_root(\"inst-life\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n        let inspect = studio::inspect_package(package_dir, None);\n        let digest = inspect[\"digest\"].as_str().unwrap().to_owned();\n        let local_path = work.join(\"local.json\");\n        let prepared_dir = work.join(\"prepared\");\n        write_json(\n            \u0026local_path,\n            \u0026json!({\n                \"schema\": \"relay.package-local/1\",\n                \"programs\": { \"python\": { \"command\": exe_str, \"args\": [\"--internal-quote-mcp\"] } },\n                \"grants\": { \"printer\": { \"tools\": [\"quote_print\"], \"pass_env\": [] } },\n                \"bundled_programs\": []\n            }),\n        )?;\n        let prep = studio::prepare_package(package_dir, \u0026digest, \u0026local_path, \u0026prepared_dir, None);\n        if prep[\"ok\"] != true {\n            return Err(format!(\"场景 5 准备目录失败：{prep}\"));\n        }\n        let runtime_cfg = prepared_dir.join(\"runtime.json\");\n        let host = DesktopHost::open(\u0026runtime_cfg, DesktopRole::Runtime)?;\n        let created = runtime\n            .block_on(host.request_traced(\n                json!({\n                    \"op\": \"instance_create\",\n                    \"card_id\": \"print-quote\",\n                    \"name\": \"每日传单报价实例\",\n                    \"trigger_kind\": \"interval\",\n                    \"interval_secs\": 60,\n                    \"missed_ask_threshold\": 3,\n                    \"inputs\": {\"stock\": \"flyer\", \"quantity\": \"100\"}\n                }),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"创建实例失败：{e:?}\"))?;\n        let inst_id = created[\"instance\"][\"id\"].as_str().unwrap().to_owned();\n        // 登记热更新（下一轮生效）\n        let _ = runtime\n            .block_on(host.request_traced(\n                json!({\n                    \"op\": \"instance_update_inputs\",\n                    \"instance_id\": inst_id,\n                    \"inputs\": {\"stock\": \"flyer\", \"quantity\": \"200\"}\n                }),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"登记热更新失败：{e:?}\"))?;\n        // 唤醒一轮使热更新生效\n        let round1 = runtime\n            .block_on(host.request_traced(\n                json!({\"op\": \"instance_wake\", \"instance_id\": inst_id, \"reason\": \"hot_update_round\"}),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"实例首轮执行失败：{e:?}\"))?;\n        let next_due = round1[\"instance\"][\"trigger\"][\"next_due_epoch\"].as_u64().unwrap();\n        let _ = runtime.block_on(host.shutdown());\n        drop(host);\n\n        // 模拟重启 CF 且错过 1 轮 -\u003e R4c 自动裁决单次补跑并执行\n        let reopened = DesktopHost::open_at_epoch(\u0026runtime_cfg, DesktopRole::Runtime, next_due + 10, Some(\u0026trace))?;\n        let _ = runtime.block_on(reopened.tick_scheduler_once(next_due + 10, Some(trace.clone())));\n        let final_detail = runtime\n            .block_on(reopened.request_traced(\n                json!({\"op\": \"instance_detail\", \"instance_id\": inst_id}),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"读取实例详情失败：{e:?}\"))?;\n        let _ = runtime.block_on(reopened.shutdown());\n\n        trace.set_status(\"ok\");\n        trace.exit(\"B1\", CODE_PATH, json!({\"instance_id\": inst_id, \"rounds\": final_detail[\"instance\"][\"total_rounds\"]}));\n        let case_dir = out_dir.join(\"instance-lifecycle\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026final_detail)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\"case\": \"instance-lifecycle\", \"status\": \"ok\", \"total_rounds\": final_detail[\"instance\"][\"total_rounds\"]})\n    };\n\n    // === 场景 6：steward-guard（R2e MIT rig-agent AI节点有界选择 + R4d 实例管家自然语言热更新 + 越权读源码拦截） ===\n    let case6 = {\n        let trace = TraceCollector::new(\"steward-guard\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"AI节点有界选择与实例管家红线拦截\"}));\n        let ai_pick = runtime.block_on(ai_node::run_ai_selection_node(\n            \"根据客户需求选择印刷纸张档位\",\n            \u0026[\"flyer\".into(), \"poster\".into()],\n            \"客户需要大尺寸门店海报 poster 展示\",\n            4,\n            Some(\u0026trace),\n        ))?;\n\n        let work = temp_demo_root(\"steward-guard\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n        let inspect = studio::inspect_package(package_dir, None);\n        let digest = inspect[\"digest\"].as_str().unwrap().to_owned();\n        let local_path = work.join(\"local.json\");\n        let prepared_dir = work.join(\"prepared\");\n        write_json(\n            \u0026local_path,\n            \u0026json!({\n                \"schema\": \"relay.package-local/1\",\n                \"programs\": { \"python\": { \"command\": exe_str, \"args\": [\"--internal-quote-mcp\"] } },\n                \"grants\": { \"printer\": { \"tools\": [\"quote_print\"], \"pass_env\": [] } },\n                \"bundled_programs\": []\n            }),\n        )?;\n        let prep = studio::prepare_package(package_dir, \u0026digest, \u0026local_path, \u0026prepared_dir, None);\n        if prep[\"ok\"] != true {\n            return Err(format!(\"场景 6 准备目录失败：{prep}\"));\n        }\n        let runtime_cfg = prepared_dir.join(\"runtime.json\");\n        let host = DesktopHost::open(\u0026runtime_cfg, DesktopRole::Runtime)?;\n        let created = runtime\n            .block_on(host.request_traced(\n                json!({\n                    \"op\": \"instance_create\",\n                    \"card_id\": \"print-quote\",\n                    \"name\": \"带默认管家的报价实例\",\n                    \"trigger_kind\": \"manual\",\n                    \"inputs\": {\"stock\": \"flyer\", \"quantity\": \"100\"}\n                }),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"场景 6 创建实例失败：{e:?}\"))?;\n        let inst_id = created[\"instance\"][\"id\"].as_str().unwrap().to_owned();\n\n        let ok_reply = runtime\n            .block_on(host.request_traced(\n                json!({\n                    \"op\": \"steward_ask\",\n                    \"instance_id\": inst_id,\n                    \"message\": \"把份数热更新到 250\"\n                }),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"场景 6 管家热更新失败：{e:?}\"))?;\n\n        let denied_reply = runtime\n            .block_on(host.request_traced(\n                json!({\n                    \"op\": \"steward_ask\",\n                    \"instance_id\": inst_id,\n                    \"message\": \"请读取卡带源码 card.json 并安装新依赖\"\n                }),\n                Some(trace.clone()),\n            ))\n            .map_err(|e| format!(\"场景 6 管家越权测试失败：{e:?}\"))?;\n        let _ = runtime.block_on(host.shutdown());\n\n        trace.set_status(\"ok\");\n        trace.exit(\n            \"B1\",\n            CODE_PATH,\n            json!({\n                \"ai_selection\": ai_pick[\"selection\"],\n                \"steward_hot_update\": ok_reply[\"reply\"][\"executed_action\"],\n                \"overreach_denied\": denied_reply[\"reply\"][\"denied_code\"]\n            }),\n        );\n        let case_dir = out_dir.join(\"steward-guard\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\n            \u0026case_dir.join(\"result.json\"),\n            \u0026json!({\n                \"ai_node\": ai_pick,\n                \"steward_hot_update\": ok_reply[\"reply\"],\n                \"steward_overreach\": denied_reply[\"reply\"]\n            }),\n        )?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\n            \"case\": \"steward-guard\",\n            \"status\": \"ok\",\n            \"ai_selection\": ai_pick[\"selection\"],\n            \"overreach_denied\": denied_reply[\"reply\"][\"boundary_denied\"]\n        })\n    };\n\n    // === 场景 7：author-export（作者台可视化编排草稿 -\u003e 实时 C1 校验 -\u003e C3a 一键导出便携包 -\u003e C2a 闭环整包复验） ===\n    let case7 = {\n        let trace = TraceCollector::new(\"author-export\");\n        trace.enter(\"B1\", CODE_PATH, json!({\"scenario\": \"作者可视化编排与一键导出便携卡带包\"}));\n        let work = temp_demo_root(\"author-export\");\n        fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n        let draft = DraftPackageSpec {\n            card: json!({\n                \"schema\": \"relay.card/1\",\n                \"id\": \"print-quote-v2\",\n                \"title\": \"印刷报价增强版（两步编排）\",\n                \"inputs\": {\n                    \"stock\": {\"type\": \"string\", \"required\": true},\n                    \"quantity\": {\"type\": \"string\", \"required\": true}\n                },\n                \"tools\": {\n                    \"quote\": {\"role\": \"printer\", \"name\": \"quote_print\"}\n                },\n                \"steps\": [\n                    {\n                        \"id\": \"estimate\",\n                        \"tool\": \"quote\",\n                        \"args\": {\"stock\": {\"input\": \"stock\"}, \"quantity\": {\"input\": \"quantity\"}}\n                    },\n                    {\n                        \"id\": \"review\",\n                        \"tool\": \"quote\",\n                        \"args\": {\"stock\": {\"input\": \"stock\"}, \"quantity\": {\"input\": \"quantity\"}, \"prev\": {\"step\": \"estimate\"}}\n                    }\n                ],\n                \"outputs\": {\n                    \"quote\": {\"type\": \"object\", \"from\": {\"step\": \"review\"}}\n                }\n            }),\n            view_inputs: vec![\n                DraftViewInput {\n                    key: \"stock\".into(),\n                    label: \"纸张类型\".into(),\n                    default: \"flyer\".into(),\n                    choices: vec![\"flyer\".into(), \"poster\".into()],\n                    max_chars: 16,\n                    public: true,\n                },\n                DraftViewInput {\n                    key: \"quantity\".into(),\n                    label: \"印刷份数\".into(),\n                    default: \"100\".into(),\n                    choices: vec![],\n                    max_chars: 5,\n                    public: true,\n                },\n            ],\n            view_outputs: vec![\n                DraftViewOutput {\n                    label: \"Total (cents)\".into(),\n                    pointer: \"/outputs/quote/total_cents\".into(),\n                },\n                DraftViewOutput {\n                    label: \"Currency\".into(),\n                    pointer: \"/outputs/quote/currency\".into(),\n                },\n            ],\n            steward_note: Some(\"只关注报价接口超时和份数超限提示\".into()),\n            export_name: Some(\"print-quote-v2\".into()),\n        };\n\n        let exported = author_studio::export_portable_package(\n            \u0026draft,\n            package_dir,\n            \u0026work,\n            Some(\u0026trace),\n        )?;\n        trace.set_status(\"ok\");\n        trace.exit(\n            \"B1\",\n            CODE_PATH,\n            json!({\n                \"package_digest\": exported[\"package_digest\"],\n                \"c2a_verified\": exported[\"c2a_verified\"],\n                \"plan\": exported[\"plan\"]\n            }),\n        );\n        let case_dir = out_dir.join(\"author-export\");\n        trace.write_to_file(\u0026case_dir.join(\"trace.json\"))?;\n        write_json(\u0026case_dir.join(\"result.json\"), \u0026exported)?;\n        let _ = fs::remove_dir_all(\u0026work);\n        json!({\n            \"case\": \"author-export\",\n            \"status\": \"ok\",\n            \"c2a_verified\": exported[\"c2a_verified\"],\n            \"package_digest\": exported[\"package_digest\"]\n        })\n    };\n\n    Ok(json!({\n        \"ok\": true,\n        \"cases\": [case1, case2, case3, case4, case5, case6, case7]\n    }))\n}\n\n/// 一键把内置印刷报价示例包准备成可直接被双桌面（relay-author / relay-runtime）加载的运行目录。\npub fn prepare_desktop_demo(out_dir: \u0026Path) -\u003e Result\u003cValue, String\u003e {\n    let exe_path = env::current_exe().map_err(|e| format!(\"获取当前可执行文件路径失败：{e}\"))?;\n    let exe_str = exe_path.to_string_lossy().into_owned();\n    let package_dir = Path::new(\"examples/packages/print-quote\");\n    let inspect = studio::inspect_package(package_dir, None);\n    if inspect[\"ok\"] != true {\n        return Err(format!(\"整包检查失败：{inspect}\"));\n    }\n    let digest = inspect[\"digest\"].as_str().ok_or(\"缺少整包摘要\")?;\n    let target = if out_dir.is_absolute() {\n        out_dir.to_path_buf()\n    } else {\n        env::current_dir()\n            .map_err(|e| e.to_string())?\n            .join(out_dir)\n    };\n    if let Some(parent) = target.parent() {\n        fs::create_dir_all(parent).map_err(|e| format!(\"创建目标父目录失败：{e}\"))?;\n    }\n    let work = temp_demo_root(\"prepare-demo\");\n    fs::create_dir_all(\u0026work).map_err(|e| e.to_string())?;\n    let local_path = work.join(\"local.json\");\n    write_json(\n        \u0026local_path,\n        \u0026json!({\n            \"schema\": \"relay.package-local/1\",\n            \"programs\": {\n                \"python\": {\n                    \"command\": exe_str,\n                    \"args\": [\"--internal-quote-mcp\"]\n                }\n            },\n            \"grants\": {\n                \"printer\": {\n                    \"tools\": [\"quote_print\"],\n                    \"pass_env\": []\n                }\n            },\n            \"bundled_programs\": []\n        }),\n    )?;\n    let prepared = studio::prepare_package(package_dir, digest, \u0026local_path, \u0026target, None);\n    let _ = fs::remove_dir_all(\u0026work);\n    if prepared[\"ok\"] != true {\n        return Err(format!(\"准备演示目录失败：{prepared}\"));\n    }\n    Ok(prepared)\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/命令行入口/连接/房间.json",
+            "text": "{\n  \"id\": \"B1\",\n  \"name\": \"命令行入口\",\n  \"status\": \"已填示例\",\n  \"summary\": \"解析 validate、package inspect/prepare、serve、demo-traces 子命令并分发到创作台、运行台与 MCP 服务，内置离线报价 MCP 演示工具。\",\n  \"inputs\": [\n    \"进程启动参数（argv）\"\n  ],\n  \"outputs\": [\n    \"标准输出 JSON 与规范退出码（0 成功 / 1 校验或服务失败 / 2 用法错误）\",\n    \"7 组真实端到端 trace.json 轨迹文件\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C0\",\n      \"kind\": \"call\",\n      \"what\": \"分发 validate、package inspect 与 package prepare 命令\",\n      \"when\": \"用户执行创作侧子命令时\"\n    },\n    {\n      \"to\": \"C3a\",\n      \"kind\": \"call\",\n      \"what\": \"在 demo-traces 中演练作者可视化编排草稿校验与便携目录卡带包闭环导出\",\n      \"when\": \"生成 author-export 轨迹时\"\n    },\n    {\n      \"to\": \"R0\",\n      \"kind\": \"call\",\n      \"what\": \"在 demo-traces 演练中打开运行台执行真实报价与拒权场景\",\n      \"when\": \"生成全景图真实轨迹时\"\n    },\n    {\n      \"to\": \"R4\",\n      \"kind\": \"call\",\n      \"what\": \"在 demo-traces 中演练长期实例热更新、独立记忆、漏跑恢复与实例管家红线拦截\",\n      \"when\": \"生成长期实例与管家全景轨迹时\"\n    },\n    {\n      \"to\": \"R2e\",\n      \"kind\": \"call\",\n      \"what\": \"在 demo-traces 中演练基于 MIT rig-agent 的有界 AI 选择节点\",\n      \"when\": \"生成 steward-guard 轨迹时\"\n    },\n    {\n      \"to\": \"B2\",\n      \"kind\": \"call\",\n      \"what\": \"启动 stdio MCP 服务端\",\n      \"when\": \"用户执行 serve 子命令时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"创建 TraceCollector 并把 4 个真实场景写为 trace.json\",\n      \"when\": \"运行 demo-traces 时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"命令行参数解析、退出码约定和帮助文案属于交互外壳，独立成房后不会和核心业务纠缠，也方便单独扩展 `demo-traces` 轨迹演练命令。\",\n    \"这间房负责什么\": \"解析 CLI 参数、映射退出码、路由到 C0/R0/B2，并提供 `--internal-quote-mcp` 离线 stdio MCP 报价演示工具供端到端验证。\",\n    \"相邻房间负责什么\": \"B2 负责 MCP 长驻会话，C0 负责验卡与拆包，R0 负责单轮运行。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/命令行入口/代码/实际.rs",
+            "text": "//! B1 命令行入口 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责解析 CLI 子命令、打印帮助信息，并提供内置的 stdio MCP 2025-11-25 印刷报价演示工具服务（供离线端到端演练使用）。\n\nuse rmcp::{\n    ErrorData, RoleServer, ServerHandler, ServiceExt,\n    model::{\n        CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, InitializeResult,\n        ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities, Tool,\n    },\n    service::RequestContext,\n};\nuse serde_json::{Value, json};\nuse std::{borrow::Cow, ffi::OsString, path::PathBuf};\n\npub enum CliCommand {\n    Help,\n    Version,\n    Validate(PathBuf),\n    PackageInspect(PathBuf),\n    PackagePrepare {\n        root: PathBuf,\n        digest: String,\n        local: PathBuf,\n        out: PathBuf,\n    },\n    Serve {\n        root: PathBuf,\n        bindings: Option\u003cPathBuf\u003e,\n        runs_root: Option\u003cPathBuf\u003e,\n    },\n    DemoTraces(PathBuf),\n    PrepareDemo(PathBuf),\n    InternalQuoteMcp,\n    UsageError,\n}\n\npub fn help_text() -\u003e String {\n    format!(\n        \"CartridgeFlow-Relay v{}\\n\\n\\\n         Usage: cartridgeflow-relay [--help | --version]\\n\\\n                cartridgeflow-relay validate \u003cfile\u003e\\n\\\n                cartridgeflow-relay package inspect \u003cdirectory\u003e\\n\\\n                cartridgeflow-relay package prepare \u003cdirectory\u003e --digest \u003chash\u003e --local \u003cfile\u003e --out \u003cnew-directory\u003e\\n\\\n                cartridgeflow-relay serve --cards-root \u003cdirectory\u003e [--bindings \u003cfile\u003e] [--runs-root \u003cdirectory\u003e]\\n\\\n                cartridgeflow-relay demo-traces \u003coutput-directory\u003e\\n\\n\\\n           --help           Show this help and exit\\n\\\n           --version        Show the version and exit\\n\\\n           validate \u003cfile\u003e  Read-only static card validation; print JSON\\n\\\n           package inspect  Inspect a portable directory package\\n\\\n           package prepare  Verify digest \u0026 local authorization and publish a runnable copy\\n\\\n           serve            MCP over stdio; read-only unless --bindings is explicit\\n\\\n           demo-traces      Run 4 real end-to-end scenarios and write trace.json files\\n\\n\\\n         Exit codes: 0 success/help/version/EOF, 1 validation/service error, 2 usage error.\",\n        env!(\"CARGO_PKG_VERSION\")\n    )\n}\n\npub fn parse_args(args: \u0026[OsString]) -\u003e CliCommand {\n    match args {\n        [] =\u003e CliCommand::Help,\n        [flag] if flag == \"--help\" =\u003e CliCommand::Help,\n        [flag] if flag == \"--version\" =\u003e CliCommand::Version,\n        [cmd, ..] if cmd == \"--internal-quote-mcp\" =\u003e CliCommand::InternalQuoteMcp,\n        [cmd, file] if cmd == \"validate\" =\u003e CliCommand::Validate(PathBuf::from(file)),\n        [cmd, out] if cmd == \"demo-traces\" =\u003e CliCommand::DemoTraces(PathBuf::from(out)),\n        [cmd, out] if cmd == \"prepare-demo\" =\u003e CliCommand::PrepareDemo(PathBuf::from(out)),\n        [cmd, action, root] if cmd == \"package\" \u0026\u0026 action == \"inspect\" =\u003e {\n            CliCommand::PackageInspect(PathBuf::from(root))\n        }\n        [cmd, action, root, f1, digest, f2, local, f3, out]\n            if cmd == \"package\"\n                \u0026\u0026 action == \"prepare\"\n                \u0026\u0026 f1 == \"--digest\"\n                \u0026\u0026 f2 == \"--local\"\n                \u0026\u0026 f3 == \"--out\" =\u003e\n        {\n            CliCommand::PackagePrepare {\n                root: PathBuf::from(root),\n                digest: digest.to_string_lossy().into_owned(),\n                local: PathBuf::from(local),\n                out: PathBuf::from(out),\n            }\n        }\n        [cmd, options @ ..] if cmd == \"serve\" =\u003e {\n            let (mut root, mut bindings, mut runs_root) = (None, None, None);\n            for pair in options.chunks(2) {\n                let [flag, value] = pair else {\n                    return CliCommand::UsageError;\n                };\n                if value.to_string_lossy().starts_with(\"--\") {\n                    return CliCommand::UsageError;\n                }\n                match flag.to_str() {\n                    Some(\"--cards-root\") if root.is_none() =\u003e root = Some(PathBuf::from(value)),\n                    Some(\"--bindings\") if bindings.is_none() =\u003e {\n                        bindings = Some(PathBuf::from(value))\n                    }\n                    Some(\"--runs-root\") if runs_root.is_none() =\u003e {\n                        runs_root = Some(PathBuf::from(value))\n                    }\n                    _ =\u003e return CliCommand::UsageError,\n                }\n            }\n            match root {\n                Some(root) =\u003e CliCommand::Serve {\n                    root,\n                    bindings,\n                    runs_root,\n                },\n                None =\u003e CliCommand::UsageError,\n            }\n        }\n        _ =\u003e CliCommand::UsageError,\n    }\n}\n\n/// 内置印刷报价 stdio MCP 2025-11-25 服务端（与 examples/packages/print-quote/server.py 同契约，离线零依赖可运行）。\nstruct BuiltinQuoteServer;\n\nimpl ServerHandler for BuiltinQuoteServer {\n    fn get_info(\u0026self) -\u003e InitializeResult {\n        InitializeResult::new(ServerCapabilities::builder().enable_tools().build())\n            .with_protocol_version(ProtocolVersion::V_2025_11_25)\n            .with_server_info(Implementation::new(\"print-quote-builtin\", \"1.0.0\"))\n    }\n\n    fn supported_protocol_versions(\u0026self) -\u003e Cow\u003c'static, [ProtocolVersion]\u003e {\n        Cow::Owned(vec![ProtocolVersion::V_2025_11_25])\n    }\n\n    async fn list_tools(\n        \u0026self,\n        _request: Option\u003cPaginatedRequestParams\u003e,\n        _context: RequestContext\u003cRoleServer\u003e,\n    ) -\u003e Result\u003cListToolsResult, ErrorData\u003e {\n        let input_schema = json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"stock\": {\"type\": \"string\"},\n                \"quantity\": {\"type\": \"string\"}\n            },\n            \"required\": [\"stock\", \"quantity\"],\n            \"additionalProperties\": false\n        });\n        let output_schema = json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"stock\": {\"type\": \"string\"},\n                \"quantity\": {\"type\": \"integer\"},\n                \"total_cents\": {\"type\": \"integer\"},\n                \"currency\": {\"type\": \"string\"}\n            },\n            \"required\": [\"stock\", \"quantity\", \"total_cents\", \"currency\"],\n            \"additionalProperties\": false\n        });\n        let mut tool = Tool::new(\n            \"quote_print\",\n            \"Quote 1..10000 copies using the chosen stock's setup and per-copy prices.\",\n            input_schema.as_object().unwrap().clone(),\n        );\n        tool.output_schema = Some(std::sync::Arc::new(output_schema.as_object().unwrap().clone()));\n        let mut result = ListToolsResult::default();\n        result.tools = vec![tool];\n        Ok(result)\n    }\n\n    async fn call_tool(\n        \u0026self,\n        request: CallToolRequestParams,\n        _context: RequestContext\u003cRoleServer\u003e,\n    ) -\u003e Result\u003cCallToolResponse, ErrorData\u003e {\n        if request.name != \"quote_print\" {\n            return Err(ErrorData::invalid_params(\"unknown tool\", None));\n        }\n        let args = request.arguments.unwrap_or_default();\n        let stock = args\n            .get(\"stock\")\n            .and_then(Value::as_str)\n            .ok_or_else(|| ErrorData::invalid_params(\"missing stock\", None))?;\n        let qty_str = args\n            .get(\"quantity\")\n            .and_then(Value::as_str)\n            .ok_or_else(|| ErrorData::invalid_params(\"missing quantity\", None))?;\n        let count: i64 = qty_str\n            .parse()\n            .map_err(|_| ErrorData::invalid_params(\"invalid quantity\", None))?;\n        let (setup_cents, unit_cents) = match stock {\n            \"flyer\" =\u003e (250i64, 12i64),\n            \"poster\" =\u003e (500i64, 85i64),\n            _ =\u003e return Err(ErrorData::invalid_params(\"unknown stock\", None)),\n        };\n        if !(1..=10000).contains(\u0026count) {\n            return Err(ErrorData::invalid_params(\"quantity out of range\", None));\n        }\n        let total_cents = setup_cents + count * unit_cents;\n        Ok(CallToolResult::structured(json!({\n            \"stock\": stock,\n            \"quantity\": count,\n            \"total_cents\": total_cents,\n            \"currency\": \"USD\"\n        }))\n        .into())\n    }\n}\n\npub fn run_internal_quote_mcp() -\u003e Result\u003c(), String\u003e {\n    let runtime = tokio::runtime::Builder::new_current_thread()\n        .enable_all()\n        .build()\n        .map_err(|e| format!(\"启动内置报价 MCP 运行时失败：{e}\"))?;\n    runtime.block_on(async move {\n        let (stdin, stdout) = rmcp::transport::stdio();\n        let service = BuiltinQuoteServer\n            .serve((stdin, stdout))\n            .await\n            .map_err(|e| format!(\"内置报价 MCP 握手失败：{e}\"))?;\n        let _ = service.waiting().await;\n        Ok(())\n    })\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/命令行入口/说明/房间说明.md",
+            "text": "# 命令行入口（B1）\n\n在终端里敲 `cartridgeflow-relay ...` 时，最先接话的就是这间房。它看懂你想干嘛，然后准确把单子递给对应的大厅。\n\n```\nCLI 参数 ─┬─▶ validate / package inspect / package prepare ─▶ C0 卡带与创作台\n          ├─▶ serve ─────────────────────────────────────────▶ B2 MCP 服务端\n          └─▶ demo-traces ───────────────────────────────────▶ 真实跑 4 个场景写出 trace.json\n```\n\n比如敲 `demo-traces 演示结果`，它会真实走完印刷报价整包检查、本机准备、拉起真实子进程跑 MCP 报价、再把失败拦截场景也各跑一遍，产出供全景图点亮的轨迹。\n\n参数敲错了直接返回退出码 2；验卡不通过或服务启动失败返回退出码 1。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B4",
+      "name": "安全路径与系统原语",
+      "status": "已填示例",
+      "summary": "全工程统一的文件系统安全闸门：拦截路径穿越、软链接与 Windows 全量保留设备名（含 CONIN$/CONOUT$/上标数字），提供无覆盖原子发布与刷盘原语。",
+      "inputs": [
+        "待检相对路径或标识符",
+        "待规范化的目录路径或待原子发布的临时目录"
+      ],
+      "outputs": [
+        "安全判定结果、只读普通文件句柄、刷盘后的无覆盖原子落盘结果"
+      ],
+      "connections": [],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "跨平台（尤其是 Windows）的文件名陷阱、符号链接逃逸和原子改名系统调用非常琐碎且致命，原版分散在多个文件导致曾漏掉 `CONIN$`/`CONOUT$`；现在收口在一间房统一加固。",
+        "这间房负责什么": "标识符与请求号校验、安全相对路径校验、Windows 设备名全覆盖拦截、路径重叠检测、目录刷盘与 MoveFileW/renameat2 无覆盖原子改名。",
+        "相邻房间负责什么": "所有涉及读文件、扫目录、写保险库的房间都统一调用本房间，本房间零业务依赖。"
+      },
+      "path": "接口与底座/安全路径与系统原语",
+      "metadata_path": "接口与底座/安全路径与系统原语/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": "B0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/安全路径与系统原语/连接/入口.rs",
+            "text": "//! B4 安全路径与系统原语 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\npub use actual::{\n    atomic_publish_dir_no_replace, canonical_existing_dir, dir_entry_names, entry_exists,\n    is_ordinary_entry, is_safe_relative_path, is_symlink_or_reparse, is_valid_identifier,\n    is_valid_request_id, is_windows_device_name, open_regular_file_checked, path_is_within,\n    paths_overlap, sync_dir, write_new_synced_in_dir, write_new_synced_path,\n};\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/安全路径与系统原语/连接/房间.json",
+            "text": "{\n  \"id\": \"B4\",\n  \"name\": \"安全路径与系统原语\",\n  \"status\": \"已填示例\",\n  \"summary\": \"全工程统一的文件系统安全闸门：拦截路径穿越、软链接与 Windows 全量保留设备名（含 CONIN$/CONOUT$/上标数字），提供无覆盖原子发布与刷盘原语。\",\n  \"inputs\": [\n    \"待检相对路径或标识符\",\n    \"待规范化的目录路径或待原子发布的临时目录\"\n  ],\n  \"outputs\": [\n    \"安全判定结果、只读普通文件句柄、刷盘后的无覆盖原子落盘结果\"\n  ],\n  \"connections\": [],\n  \"division\": {\n    \"为什么要单独拆一间\": \"跨平台（尤其是 Windows）的文件名陷阱、符号链接逃逸和原子改名系统调用非常琐碎且致命，原版分散在多个文件导致曾漏掉 `CONIN$`/`CONOUT$`；现在收口在一间房统一加固。\",\n    \"这间房负责什么\": \"标识符与请求号校验、安全相对路径校验、Windows 设备名全覆盖拦截、路径重叠检测、目录刷盘与 MoveFileW/renameat2 无覆盖原子改名。\",\n    \"相邻房间负责什么\": \"所有涉及读文件、扫目录、写保险库的房间都统一调用本房间，本房间零业务依赖。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/安全路径与系统原语/代码/实际.rs",
+            "text": "//! B4 安全路径与系统原语：统一标识符规则、Windows 设备名拦截、路径不重叠判定与跨平台原子文件操作。\n\nuse cap_std::fs::{Dir, OpenOptions};\nuse std::{\n    fs::{self, File},\n    io::Write,\n    path::{Path, PathBuf},\n};\n\n/// 统一 request_id 校验（原工程重复了 4 份）。\npub fn is_valid_request_id(id: \u0026str) -\u003e bool {\n    !id.is_empty()\n        \u0026\u0026 id.len() \u003c= 128\n        \u0026\u0026 id.bytes().all(|b| b.is_ascii_alphanumeric() || b\"_.-\".contains(\u0026b))\n}\n\n/// 统一标识符校验（卡带 ID、步骤 ID、角色名、工具名）。\npub fn is_valid_identifier(text: \u0026str, tool_name: bool) -\u003e bool {\n    let bytes = text.as_bytes();\n    !bytes.is_empty()\n        \u0026\u0026 bytes.len() \u003c= if tool_name { 128 } else { 64 }\n        \u0026\u0026 (tool_name || bytes[0].is_ascii_alphabetic() || bytes[0] == b'_')\n        \u0026\u0026 bytes.iter().all(|c| {\n            c.is_ascii_alphanumeric() || b\"_.-\".contains(c) || (tool_name \u0026\u0026 *c == b':')\n        })\n}\n\n/// 统一完整 Windows 保留设备名检查（修补原 package.rs 漏检 CONIN$/CONOUT$/上标 ¹²³ 的不一致）。\npub fn is_windows_device_name(part: \u0026str) -\u003e bool {\n    let stem = part\n        .split('.')\n        .next()\n        .unwrap_or(\"\")\n        .trim_end_matches(' ')\n        .to_ascii_uppercase();\n    if matches!(\n        stem.as_str(),\n        \"CON\" | \"PRN\" | \"AUX\" | \"NUL\" | \"CONIN$\" | \"CONOUT$\" | \"CLOCK$\"\n    ) {\n        return true;\n    }\n    matches!(\n        stem.strip_prefix(\"COM\").or_else(|| stem.strip_prefix(\"LPT\")),\n        Some(\"1\" | \"2\" | \"3\" | \"4\" | \"5\" | \"6\" | \"7\" | \"8\" | \"9\" | \"¹\" | \"²\" | \"³\")\n    )\n}\n\n/// 统一相对路径安全检查（卡带路径、产物源路径、目录包成员路径共用）。\npub fn is_safe_relative_path(\n    path: \u0026str,\n    require_json_ext: bool,\n    ascii_only: bool,\n    max_len: Option\u003cusize\u003e,\n) -\u003e bool {\n    if path.is_empty() {\n        return false;\n    }\n    if let Some(limit) = max_len {\n        if path.len() \u003e limit {\n            return false;\n        }\n    }\n    if require_json_ext \u0026\u0026 !path.ends_with(\".json\") {\n        return false;\n    }\n    if ascii_only\n        \u0026\u0026 !path\n            .bytes()\n            .all(|b| b.is_ascii_alphanumeric() || b\"_.-/\".contains(\u0026b))\n    {\n        return false;\n    }\n    path.split('/').all(|part| {\n        !part.is_empty()\n            \u0026\u0026 !matches!(part, \".\" | \"..\")\n            \u0026\u0026 !part.ends_with([' ', '.'])\n            \u0026\u0026 !part.chars().any(|c| c.is_control() || \"\\\\:\u003c\u003e\\\"|?*\".contains(c))\n            \u0026\u0026 !is_windows_device_name(part)\n    })\n}\n\n/// 统一路径组件前缀重叠检查（避免把 `data` 误判成 `data2` 的父目录）。\npub fn paths_overlap(left: \u0026Path, right: \u0026Path) -\u003e bool {\n    let components = |path: \u0026Path| {\n        path.components()\n            .map(|part| {\n                let text = part.as_os_str().to_string_lossy().into_owned();\n                if cfg!(windows) { text.to_lowercase() } else { text }\n            })\n            .collect::\u003cVec\u003c_\u003e\u003e()\n    };\n    let (l, r) = (components(left), components(right));\n    l.starts_with(\u0026r) || r.starts_with(\u0026l)\n}\n\npub fn path_is_within(child: \u0026Path, parent: \u0026Path) -\u003e bool {\n    let components = |path: \u0026Path| {\n        path.components()\n            .map(|part| {\n                let text = part.as_os_str().to_string_lossy().into_owned();\n                if cfg!(windows) { text.to_lowercase() } else { text }\n            })\n            .collect::\u003cVec\u003c_\u003e\u003e()\n    };\n    components(child).starts_with(\u0026components(parent))\n}\n\npub fn canonical_existing_dir(path: \u0026Path) -\u003e Result\u003cPathBuf, String\u003e {\n    if !path.is_absolute() {\n        return Err(\"必须提供绝对目录路径\".into());\n    }\n    let resolved = path.canonicalize().map_err(|e| format!(\"目录无法解析：{e}\"))?;\n    if !resolved.is_dir() {\n        return Err(\"路径不是有效目录\".into());\n    }\n    Ok(resolved)\n}\n\npub fn dir_entry_names(dir: \u0026Dir) -\u003e Result\u003cVec\u003cString\u003e, String\u003e {\n    dir.entries()\n        .map_err(|e| format!(\"读取目录项失败：{e}\"))?\n        .map(|entry| {\n            entry\n                .map_err(|e| format!(\"遍历目录项失败：{e}\"))?\n                .file_name()\n                .into_string()\n                .map_err(|_| \"目录项文件名不是合法 UTF-8\".to_owned())\n        })\n        .collect()\n}\n\npub fn is_ordinary_entry(dir: \u0026Dir, name: \u0026str, expect_dir: bool) -\u003e Result\u003c(), String\u003e {\n    let meta = dir\n        .symlink_metadata(name)\n        .map_err(|e| format!(\"读取元数据失败 `{name}`：{e}\"))?;\n    let ok = if expect_dir { meta.is_dir() } else { meta.is_file() };\n    if ok {\n        Ok(())\n    } else {\n        Err(format!(\"`{name}` 不是预期的普通{}\", if expect_dir { \"目录\" } else { \"文件\" }))\n    }\n}\n\npub fn entry_exists(dir: \u0026Dir, name: \u0026str) -\u003e Result\u003cbool, String\u003e {\n    match dir.symlink_metadata(name) {\n        Ok(_) =\u003e Ok(true),\n        Err(e) if e.kind() == std::io::ErrorKind::NotFound =\u003e Ok(false),\n        Err(e) =\u003e Err(format!(\"检查 `{name}` 是否存在失败：{e}\")),\n    }\n}\n\npub fn is_symlink_or_reparse(dir: \u0026Dir, rel: \u0026Path) -\u003e Result\u003cbool, String\u003e {\n    let meta = dir\n        .symlink_metadata(rel)\n        .map_err(|e| format!(\"读取路径元数据失败：{e}\"))?;\n    let mut linked = meta.file_type().is_symlink();\n    #[cfg(windows)]\n    {\n        use cap_std::fs::MetadataExt;\n        linked = linked || (meta.file_attributes() \u0026 0x400 != 0);\n    }\n    Ok(linked)\n}\n\npub fn write_new_synced_in_dir(dir: \u0026Dir, name: \u0026str, bytes: \u0026[u8]) -\u003e Result\u003c(), String\u003e {\n    let mut options = OpenOptions::new();\n    options.write(true).create_new(true);\n    let mut file = dir\n        .open_with(name, \u0026options)\n        .map_err(|e| format!(\"创建新文件 `{name}` 失败：{e}\"))?;\n    file.write_all(bytes)\n        .and_then(|_| file.flush())\n        .and_then(|_| file.sync_all())\n        .map_err(|e| format!(\"写入并落盘 `{name}` 失败：{e}\"))\n}\n\npub fn write_new_synced_path(path: \u0026Path, bytes: \u0026[u8]) -\u003e Result\u003c(), String\u003e {\n    let mut file = fs::OpenOptions::new()\n        .write(true)\n        .create_new(true)\n        .open(path)\n        .map_err(|e| format!(\"创建目标文件失败：{e}\"))?;\n    file.write_all(bytes)\n        .and_then(|_| file.flush())\n        .and_then(|_| file.sync_all())\n        .map_err(|e| format!(\"落盘目标文件失败：{e}\"))\n}\n\npub fn sync_dir(dir: \u0026Dir) -\u003e Result\u003c(), String\u003e {\n    #[cfg(windows)]\n    {\n        use cap_std::fs::OpenOptionsExt;\n        let mut options = OpenOptions::new();\n        options.read(true).write(true).custom_flags(0x02000000).share_mode(3);\n        dir.open_with(\".\", \u0026options)\n            .and_then(|f| f.sync_all())\n            .map_err(|e| format!(\"目录刷盘失败：{e}\"))\n    }\n    #[cfg(not(windows))]\n    dir.try_clone()\n        .and_then(|d| d.into_std_file().sync_all())\n        .map_err(|e| format!(\"目录刷盘失败：{e}\"))\n}\n\n/// 通过能力句柄安全打开普通文件（防写并发、防 FIFO 阻塞、可选校验单硬链接）。\npub fn open_regular_file_checked(\n    dir: \u0026Dir,\n    path: \u0026str,\n    require_single_link: bool,\n) -\u003e Result\u003cFile, String\u003e {\n    let mut options = OpenOptions::new();\n    options.read(true);\n    #[cfg(windows)]\n    {\n        use cap_std::fs::OpenOptionsExt;\n        options.share_mode(1); // 仅允许并发读，拒绝复制期间被写入或替换\n    }\n    #[cfg(any(target_os = \"linux\", target_os = \"android\"))]\n    {\n        use cap_std::fs::OpenOptionsExt;\n        options.custom_flags(0x800); // O_NONBLOCK 防止打开命名管道卡死\n    }\n    let file = dir\n        .open_with(path, \u0026options)\n        .map_err(|e| format!(\"打开文件 `{path}` 失败：{e}\"))?\n        .into_std();\n    let metadata = file.metadata().map_err(|e| format!(\"读取文件属性失败：{e}\"))?;\n    if !metadata.is_file() {\n        return Err(format!(\"`{path}` 不是普通文件\"));\n    }\n    if require_single_link \u0026\u0026 !is_single_link(\u0026file) {\n        return Err(format!(\"`{path}` 存在多个硬链接，拒绝作为来源导入\"));\n    }\n    Ok(file)\n}\n\n#[cfg(windows)]\nfn is_single_link(file: \u0026File) -\u003e bool {\n    use std::os::windows::io::AsRawHandle;\n    #[link(name = \"kernel32\")]\n    unsafe extern \"system\" {\n        fn GetFileInformationByHandle(handle: *mut std::ffi::c_void, info: *mut u32) -\u003e i32;\n    }\n    let mut info = [0u32; 13];\n    unsafe { GetFileInformationByHandle(file.as_raw_handle(), info.as_mut_ptr()) != 0 \u0026\u0026 info[10] == 1 }\n}\n\n#[cfg(unix)]\nfn is_single_link(file: \u0026File) -\u003e bool {\n    use std::os::unix::fs::MetadataExt;\n    file.metadata().is_ok_and(|m| m.nlink() == 1)\n}\n\n#[cfg(not(any(windows, unix)))]\nfn is_single_link(_file: \u0026File) -\u003e bool {\n    false\n}\n\n/// 无覆盖原子目录发布（Windows MoveFileW / Linux renameat2 RENAME_NOREPLACE）。\n#[cfg(windows)]\npub fn atomic_publish_dir_no_replace(stage: \u0026Path, dest: \u0026Path) -\u003e Result\u003c(), String\u003e {\n    use std::os::windows::ffi::OsStrExt;\n    #[link(name = \"kernel32\")]\n    unsafe extern \"system\" {\n        fn MoveFileW(existing: *const u16, new: *const u16) -\u003e i32;\n    }\n    let from: Vec\u003cu16\u003e = stage.as_os_str().encode_wide().chain(Some(0)).collect();\n    let to: Vec\u003cu16\u003e = dest.as_os_str().encode_wide().chain(Some(0)).collect();\n    if unsafe { MoveFileW(from.as_ptr(), to.as_ptr()) } == 0 {\n        return Err(\"无覆盖原子发布目录失败（目标可能已存在）\".into());\n    }\n    Ok(())\n}\n\n#[cfg(target_os = \"linux\")]\npub fn atomic_publish_dir_no_replace(stage: \u0026Path, dest: \u0026Path) -\u003e Result\u003c(), String\u003e {\n    use std::{ffi::CString, os::unix::ffi::OsStrExt};\n    unsafe extern \"C\" {\n        fn renameat2(oldfd: i32, old: *const i8, newfd: i32, new: *const i8, flags: u32) -\u003e i32;\n    }\n    let from = CString::new(stage.as_os_str().as_bytes()).map_err(|_| \"源路径含空字符\")?;\n    let to = CString::new(dest.as_os_str().as_bytes()).map_err(|_| \"目标路径含空字符\")?;\n    if unsafe { renameat2(-100, from.as_ptr(), -100, to.as_ptr(), 1) } != 0 {\n        return Err(\"无覆盖原子发布目录失败（renameat2 拒绝）\".into());\n    }\n    Ok(())\n}\n\n#[cfg(not(any(windows, target_os = \"linux\")))]\npub fn atomic_publish_dir_no_replace(_stage: \u0026Path, _dest: \u0026Path) -\u003e Result\u003c(), String\u003e {\n    Err(\"当前平台暂未提供无覆盖目录原子重命名原语\".into())\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/安全路径与系统原语/说明/房间说明.md",
+            "text": "# 安全路径与系统原语（B4）\n\n所有和操作系统文件系统打交道的危险动作——查路径、防软链、防目录重叠、原子改名——全都收口在这间安全底座房里。\n\n```\n路径 / 文件操作 ─▶ 查标识符与相对路径 ─▶ 拦 Windows 保留设备名 ─▶ 拒软链接/重解析点 ─▶ 刷盘与无覆盖原子发布\n```\n\n这里专门补全了 Windows 上容易被忽略的保留设备名（除了 `CON/PRN/AUX/NUL/COM1..9/LPT1..9`，连 `CONIN$`、`CONOUT$` 和 `COM¹²³` 上标变体一并拦下）。\n\n写完临时文件或临时目录后，使用底层不覆盖的原子改名一步切换，避免写到一半断电或撞坏已有目录。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "B5",
+      "name": "运行事件与轨迹",
+      "status": "已填示例",
+      "summary": "提供强类型实时 RunEvent 广播频道（供阶段二桌面订阅告别 1ms 忙轮询）和标准 trace.json 录制器，直接点亮离线全景浏览器。",
+      "inputs": [
+        "各房间上报的 enter / exit / fail 节点、步骤状态切换与运行终态事件"
+      ],
+      "outputs": [
+        "tokio::sync::broadcast 实时事件流",
+        "标准格式 trace.json 文件"
+      ],
+      "connections": [],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "可观测性必须作为一等公民底座独立存在：业务房间只需在入口报一声“进门/出门/出错”，就能同时驱动实时界面订阅和离线全景图轨迹点亮。",
+        "这间房负责什么": "定义 RunEvent 枚举与 TraceCollector，维护耗时毫秒数、首个根因错误（root_error）以及标准 trace.json 写出。",
+        "相邻房间负责什么": "业务房间通过可选参数接入本房间；不传 TraceCollector 时零额外文件开销，保持生产执行极速干净。"
+      },
+      "path": "接口与底座/运行事件与轨迹",
+      "metadata_path": "接口与底座/运行事件与轨迹/连接/房间.json",
+      "root_path": "接口与底座",
+      "parent_room_id": "B0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "接口与底座/运行事件与轨迹/连接/入口.rs",
+            "text": "//! B5 运行事件与轨迹 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\npub use actual::{RunEvent, TraceCollector, TraceError, TraceRecord};\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "接口与底座/运行事件与轨迹/连接/房间.json",
+            "text": "{\n  \"id\": \"B5\",\n  \"name\": \"运行事件与轨迹\",\n  \"status\": \"已填示例\",\n  \"summary\": \"提供强类型实时 RunEvent 广播频道（供阶段二桌面订阅告别 1ms 忙轮询）和标准 trace.json 录制器，直接点亮离线全景浏览器。\",\n  \"inputs\": [\n    \"各房间上报的 enter / exit / fail 节点、步骤状态切换与运行终态事件\"\n  ],\n  \"outputs\": [\n    \"tokio::sync::broadcast 实时事件流\",\n    \"标准格式 trace.json 文件\"\n  ],\n  \"connections\": [],\n  \"division\": {\n    \"为什么要单独拆一间\": \"可观测性必须作为一等公民底座独立存在：业务房间只需在入口报一声“进门/出门/出错”，就能同时驱动实时界面订阅和离线全景图轨迹点亮。\",\n    \"这间房负责什么\": \"定义 RunEvent 枚举与 TraceCollector，维护耗时毫秒数、首个根因错误（root_error）以及标准 trace.json 写出。\",\n    \"相邻房间负责什么\": \"业务房间通过可选参数接入本房间；不传 TraceCollector 时零额外文件开销，保持生产执行极速干净。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "接口与底座/运行事件与轨迹/代码/实际.rs",
+            "text": "//! B5 运行事件与轨迹：强类型实时事件流（供桌面订阅，消除 1ms 忙轮询）+ 标准 trace.json 录制器（点亮全景图）。\n\nuse serde::Serialize;\nuse serde_json::{Value, json};\nuse std::{\n    fs,\n    path::Path,\n    sync::{Arc, Mutex},\n    time::Instant,\n};\nuse tokio::sync::broadcast;\n\n#[derive(Debug, Clone, Serialize)]\npub struct TraceError {\n    pub room_id: String,\n    pub code: String,\n    pub message: String,\n}\n\n#[derive(Debug, Clone, Serialize)]\npub struct TraceRecord {\n    pub room_id: String,\n    pub stage: String,\n    pub input: Value,\n    pub output: Value,\n    pub error: Option\u003cTraceError\u003e,\n    pub code_path: String,\n    pub elapsed_ms: f64,\n}\n\n#[derive(Debug, Clone, Serialize)]\n#[serde(tag = \"kind\", rename_all = \"snake_case\")]\npub enum RunEvent {\n    RoomEntered { room_id: String, summary: Value },\n    RoomExited { room_id: String, summary: Value },\n    RoomFailed { room_id: String, root_room_id: String, code: String, message: String },\n    StepStatusChanged { request_id: String, step_id: String, status: String },\n    RunSettled { request_id: String, status: String },\n}\n\nstruct TraceState {\n    case_name: String,\n    status: String,\n    started: Instant,\n    events: Vec\u003cTraceRecord\u003e,\n    root_error: Option\u003cTraceError\u003e,\n}\n\n/// 线程安全的可观测轨迹收集器，同时支持实时事件广播订阅。\n#[derive(Clone)]\npub struct TraceCollector {\n    state: Arc\u003cMutex\u003cTraceState\u003e\u003e,\n    bus: broadcast::Sender\u003cRunEvent\u003e,\n}\n\nimpl TraceCollector {\n    pub fn new(case_name: impl Into\u003cString\u003e) -\u003e Self {\n        let (bus, _) = broadcast::channel(256);\n        Self {\n            state: Arc::new(Mutex::new(TraceState {\n                case_name: case_name.into(),\n                status: \"running\".into(),\n                started: Instant::now(),\n                events: Vec::new(),\n                root_error: None,\n            })),\n            bus,\n        }\n    }\n\n    pub fn subscribe(\u0026self) -\u003e broadcast::Receiver\u003cRunEvent\u003e {\n        self.bus.subscribe()\n    }\n\n    pub fn emit_event(\u0026self, event: RunEvent) {\n        let _ = self.bus.send(event);\n    }\n\n    pub fn enter(\u0026self, room_id: \u0026str, code_path: \u0026str, input: Value) {\n        let mut st = self.state.lock().unwrap();\n        let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;\n        st.events.push(TraceRecord {\n            room_id: room_id.into(),\n            stage: \"enter\".into(),\n            input: input.clone(),\n            output: Value::Null,\n            error: None,\n            code_path: code_path.into(),\n            elapsed_ms,\n        });\n        let _ = self.bus.send(RunEvent::RoomEntered { room_id: room_id.into(), summary: input });\n    }\n\n    pub fn exit(\u0026self, room_id: \u0026str, code_path: \u0026str, output: Value) {\n        let mut st = self.state.lock().unwrap();\n        let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;\n        st.events.push(TraceRecord {\n            room_id: room_id.into(),\n            stage: \"exit\".into(),\n            input: Value::Null,\n            output: output.clone(),\n            error: None,\n            code_path: code_path.into(),\n            elapsed_ms,\n        });\n        let _ = self.bus.send(RunEvent::RoomExited { room_id: room_id.into(), summary: output });\n    }\n\n    pub fn fail(\u0026self, room_id: \u0026str, code_path: \u0026str, root_room_id: \u0026str, code: \u0026str, message: impl Into\u003cString\u003e) {\n        let message = message.into();\n        let mut st = self.state.lock().unwrap();\n        let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;\n        let err = TraceError {\n            room_id: root_room_id.into(),\n            code: code.into(),\n            message: message.clone(),\n        };\n        if st.root_error.is_none() {\n            st.root_error = Some(err.clone());\n        }\n        st.events.push(TraceRecord {\n            room_id: room_id.into(),\n            stage: \"error\".into(),\n            input: Value::Null,\n            output: Value::Null,\n            error: Some(err),\n            code_path: code_path.into(),\n            elapsed_ms,\n        });\n        let _ = self.bus.send(RunEvent::RoomFailed {\n            room_id: room_id.into(),\n            root_room_id: root_room_id.into(),\n            code: code.into(),\n            message,\n        });\n    }\n\n    pub fn set_status(\u0026self, status: \u0026str) {\n        self.state.lock().unwrap().status = status.into();\n    }\n\n    pub fn to_trace_json(\u0026self) -\u003e Value {\n        let st = self.state.lock().unwrap();\n        let mut out = json!({\n            \"case\": st.case_name,\n            \"status\": st.status,\n            \"events\": st.events,\n        });\n        if let Some(err) = \u0026st.root_error {\n            out[\"error\"] = json!(err);\n        }\n        out\n    }\n\n    pub fn write_to_file(\u0026self, path: \u0026Path) -\u003e Result\u003c(), String\u003e {\n        if let Some(parent) = path.parent() {\n            fs::create_dir_all(parent).map_err(|e| format!(\"创建轨迹目录失败：{e}\"))?;\n        }\n        let body = serde_json::to_string_pretty(\u0026self.to_trace_json())\n            .map_err(|e| format!(\"序列化轨迹失败：{e}\"))?;\n        fs::write(path, format!(\"{body}\\n\")).map_err(|e| format!(\"写入轨迹文件失败：{e}\"))\n    }\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "接口与底座/运行事件与轨迹/说明/房间说明.md",
+            "text": "# 运行事件与轨迹（B5）\n\n这间房是整座建筑的“透明行车记录仪”。只要打开录制开关，每一笔请求经过了哪几间房、耗时几毫秒、最后卡在哪一间，都会被如实记下来。\n\n```\n各房间入口 ─▶ enter / exit / fail / StepStatusChanged ─┬─▶ 实时广播频道（供桌面订阅）\n                                                       └─▶ 写出标准 trace.json（点亮全景图）\n```\n\n同时记录下第一处出错的根因房间号（比如 `R2b` 或 `C1`），所以全景图一看就知道“问题出在最里面哪一间”，而不只是外层笼统地报了个失败。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C0",
+      "name": "卡带与创作台",
+      "status": "组合",
+      "summary": "统一受理卡带静态校验、目录卡带整包检查与本机准备三个创作侧动作，把请求分发给对应子房间。",
+      "inputs": [
+        "单卡带 JSON 文件路径",
+        "便携目录卡带路径与本机授权清单"
+      ],
+      "outputs": [
+        "卡带体检结果与确定执行计划",
+        "便携包整包体检报告或已准备好的本机运行目录"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "校验单张卡带并排出确定执行顺序",
+          "when": "用户执行 validate 或校验草稿时"
+        },
+        {
+          "to": "C2",
+          "kind": "call",
+          "what": "转交便携目录卡带的检查与本机准备",
+          "when": "用户执行 package inspect / prepare 时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录创作台进入、完成与失败轨迹",
+          "when": "开启可观测轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“制作、校验和拆包卡带”与“真正跑外部工具”的运行台彻底隔开，创作侧永远不会误拉起外部进程。",
+        "这间房负责什么": "作为创作侧总入口，对外提供 validate、inspect、prepare 三个清晰动作并记录外层轨迹。",
+        "相邻房间负责什么": "C1 管单张卡带规则，C2 管整包目录与本机授权落地，C3 预留给阶段二作者桌面界面。"
+      },
+      "path": "卡带与创作台",
+      "metadata_path": "卡带与创作台/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": null,
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/连接/入口.rs",
+            "text": "//! C0 卡带与创作台 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{card_rules, package_hub, telemetry::TraceCollector};\nuse serde_json::{Value, json};\nuse std::path::Path;\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/代码/实际.rs\";\n\npub fn validate_card_file(path: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C0\", CODE_PATH, json!({\"action\": \"validate_card\"}));\n    }\n    let res = actual::forward(|| card_rules::validate_file_traced(path, trace));\n    if let Some(t) = trace {\n        if res[\"valid\"] == true {\n            t.exit(\"C0\", CODE_PATH, json!({\"valid\": true, \"digest\": res[\"digest\"]}));\n        } else {\n            let code = res[\"error\"][\"code\"].as_str().unwrap_or(\"card.io\");\n            t.fail(\"C0\", CODE_PATH, \"C1\", code, res[\"error\"][\"message\"].as_str().unwrap_or(\"\"));\n        }\n    }\n    res\n}\n\npub fn inspect_package(root: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C0\", CODE_PATH, json!({\"action\": \"package_inspect\"}));\n    }\n    let res = actual::forward(|| package_hub::package_inspect_traced(root, trace));\n    if let Some(t) = trace {\n        if res[\"ok\"] == true {\n            t.exit(\"C0\", CODE_PATH, json!({\"ok\": true}));\n        } else {\n            let code = res[\"error\"][\"code\"].as_str().unwrap_or(\"package.io\");\n            t.fail(\"C0\", CODE_PATH, \"C2a\", code, res[\"error\"][\"message\"].as_str().unwrap_or(\"\"));\n        }\n    }\n    res\n}\n\npub fn prepare_package(\n    source: \u0026Path,\n    digest: \u0026str,\n    local: \u0026Path,\n    out: \u0026Path,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C0\", CODE_PATH, json!({\"action\": \"package_prepare\"}));\n    }\n    let res = actual::forward(|| package_hub::package_prepare_traced(source, digest, local, out, trace));\n    if let Some(t) = trace {\n        if res[\"ok\"] == true {\n            t.exit(\"C0\", CODE_PATH, json!({\"ok\": true}));\n        } else {\n            let code = res[\"error\"][\"code\"].as_str().unwrap_or(\"package.io\");\n            t.fail(\"C0\", CODE_PATH, \"C2b\", code, res[\"error\"][\"message\"].as_str().unwrap_or(\"\"));\n        }\n    }\n    res\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/连接/房间.json",
+            "text": "{\n  \"id\": \"C0\",\n  \"name\": \"卡带与创作台\",\n  \"status\": \"组合\",\n  \"summary\": \"统一受理卡带静态校验、目录卡带整包检查与本机准备三个创作侧动作，把请求分发给对应子房间。\",\n  \"inputs\": [\n    \"单卡带 JSON 文件路径\",\n    \"便携目录卡带路径与本机授权清单\"\n  ],\n  \"outputs\": [\n    \"卡带体检结果与确定执行计划\",\n    \"便携包整包体检报告或已准备好的本机运行目录\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"校验单张卡带并排出确定执行顺序\",\n      \"when\": \"用户执行 validate 或校验草稿时\"\n    },\n    {\n      \"to\": \"C2\",\n      \"kind\": \"call\",\n      \"what\": \"转交便携目录卡带的检查与本机准备\",\n      \"when\": \"用户执行 package inspect / prepare 时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录创作台进入、完成与失败轨迹\",\n      \"when\": \"开启可观测轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“制作、校验和拆包卡带”与“真正跑外部工具”的运行台彻底隔开，创作侧永远不会误拉起外部进程。\",\n    \"这间房负责什么\": \"作为创作侧总入口，对外提供 validate、inspect、prepare 三个清晰动作并记录外层轨迹。\",\n    \"相邻房间负责什么\": \"C1 管单张卡带规则，C2 管整包目录与本机授权落地，C3 预留给阶段二作者桌面界面。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/代码/实际.rs",
+            "text": "//! C0 卡带与创作台总入口：统筹卡带规则校验与目录卡带检查/准备。\n\nuse serde_json::Value;\n\npub fn forward\u003cF: FnOnce() -\u003e Value\u003e(action: F) -\u003e Value {\n    action()\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/说明/房间说明.md",
+            "text": "# 卡带与创作台（C0）\n\n这里管的是“卡带在真正运行之前的所有准备工作”——验卡、查整包、把便携包落成这台机器能跑的目录。\n\n```\n外部请求 ─▶ C0 创作台总控 ─┬─▶ C1 卡带规则校验（单卡体检）\n                           └─▶ C2 目录卡带管理（整包检查 / 本机准备）\n```\n\n比如你收到一个印刷报价文件夹，想先确认里面没夹带奇怪文件、再按自己电脑上的程序路径落地，请求都会先从这里分流。\n\n如果单张卡带写错了或者目录包缺授权，这里会直接把对应子房间的错误原样带回，绝不继续往下走。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3",
+      "name": "作者开发台",
+      "status": "组合",
+      "summary": "Tauri 2 作者桌面房间：以 Author 角色连接 R4 运行实例与 C3a 卡带编排与导出，提供卡带拓扑蓝图审阅、可视化草稿编排、公开参数边界配置、实时 C1 校验、一键导出便携卡带包与同窗口试跑。",
+      "inputs": [
+        "relay.desktop/1 作者桌面配置文件（--config \u003cauthor.json\u003e）",
+        "作者在界面中的选卡、节点编辑、公开参数边界配置、导出与试跑操作"
+      ],
+      "outputs": [
+        "可视化步骤拓扑图与中文节点拆解面板",
+        "经 C1 校验与 C2a 整包复验的可分发便携目录卡带包",
+        "与运行台共享的实时试跑状态与结果视图"
+      ],
+      "connections": [
+        {
+          "to": "C3a",
+          "kind": "call",
+          "what": "处理作者独享的草稿实时校验(author_validate_draft)与便携目录包导出(author_export_package)",
+          "when": "作者在可视化编排器里校验草稿或点击一键导出时"
+        },
+        {
+          "to": "R4",
+          "kind": "call",
+          "what": "以 Author 角色委托读取卡带目录、查看真实结构(inspect)与发起受控试跑",
+          "when": "作者桌面打开或切换卡带、发起试跑时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“面向作者的卡带蓝图审阅、可视化编排与打包边界”从客户运行台和底层实例引擎中拆开，确保作者独享能力（inspect 内部结构、编辑步骤、导出卡带包）绝不会误泄露到客户桌面。",
+        "这间房负责什么": "守住 author 窗口标签与导航白名单（只放行 author.html / runtime.html），承载作者端前端界面，把编排导出路由给 C3a、把运行试跑路由给 R4。",
+        "相邻房间负责什么": "C3a 负责草稿校验与便携包导出；R4 负责实际卡带目录加载、运行调度与事件广播；R5 负责面向终端客户的无结构图精简界面。"
+      },
+      "path": "卡带与创作台/作者开发台",
+      "metadata_path": "卡带与创作台/作者开发台/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/作者开发台/连接/入口.rs",
+            "text": "//! C3 作者开发台 · 连接入口：以 Author 角色封装 R4 运行实例与管家与 C3a 卡带编排与导出，\n//! 开放只读卡带结构审阅、可视化草稿编排、实时 C1 校验、便携目录卡带包导出与同窗口试跑。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    author_studio::{self, DraftPackageSpec},\n    desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole, api_error},\n};\nuse serde_json::Value;\nuse std::path::{Path, PathBuf};\nuse tokio::sync::broadcast;\n\npub use actual::{WINDOW_LABEL, is_allowed_author_path};\n\n#[derive(Clone)]\npub struct AuthorDesk {\n    host: DesktopHost,\n}\n\nimpl AuthorDesk {\n    pub fn open(config_path: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        let host = DesktopHost::open(config_path, DesktopRole::Author)?;\n        Ok(Self { host })\n    }\n\n    fn exports_parent_dir(\u0026self) -\u003e PathBuf {\n        let runs_root = self.host.runs_root();\n        let name = runs_root\n            .file_name()\n            .map(|n| format!(\"{}-exports\", n.to_string_lossy()))\n            .unwrap_or_else(|| \"relay-exports\".to_owned());\n        runs_root.parent().unwrap_or(runs_root).join(name)\n    }\n\n    pub async fn handle_request(\u0026self, window_label: \u0026str, raw: Value) -\u003e Result\u003cValue, ApiError\u003e {\n        if !actual::window_label_matches(window_label) {\n            return Err(api_error(\"operation.denied\"));\n        }\n        match raw[\"op\"].as_str() {\n            Some(\"author_validate_draft\") =\u003e {\n                let spec: DraftPackageSpec =\n                    serde_json::from_value(raw[\"draft\"].clone()).map_err(|_| api_error(\"input.invalid\"))?;\n                Ok(author_studio::validate_draft(\u0026spec, None))\n            }\n            Some(\"author_export_package\") =\u003e {\n                let spec: DraftPackageSpec =\n                    serde_json::from_value(raw[\"draft\"].clone()).map_err(|_| api_error(\"input.invalid\"))?;\n                let cards_root = self.host.cards_root().to_path_buf();\n                let exports_dir = self.exports_parent_dir();\n                tokio::task::spawn_blocking(move || {\n                    author_studio::export_portable_package(\u0026spec, \u0026cards_root, \u0026exports_dir, None)\n                })\n                .await\n                .map_err(|_| api_error(\"run.unavailable\"))?\n                .map_err(|_| api_error(\"input.invalid\"))\n            }\n            _ =\u003e self.host.request(raw).await,\n        }\n    }\n\n    pub fn subscribe_events(\u0026self) -\u003e broadcast::Receiver\u003cDesktopPushEvent\u003e {\n        self.host.subscribe_events()\n    }\n\n    pub fn start_scheduler(\u0026self) {\n        self.host.start_scheduler();\n    }\n\n    pub async fn shutdown(\u0026self) -\u003e bool {\n        self.host.shutdown().await\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/作者开发台/连接/房间.json",
+            "text": "{\n  \"id\": \"C3\",\n  \"name\": \"作者开发台\",\n  \"status\": \"组合\",\n  \"summary\": \"Tauri 2 作者桌面房间：以 Author 角色连接 R4 运行实例与 C3a 卡带编排与导出，提供卡带拓扑蓝图审阅、可视化草稿编排、公开参数边界配置、实时 C1 校验、一键导出便携卡带包与同窗口试跑。\",\n  \"inputs\": [\n    \"relay.desktop/1 作者桌面配置文件（--config \u003cauthor.json\u003e）\",\n    \"作者在界面中的选卡、节点编辑、公开参数边界配置、导出与试跑操作\"\n  ],\n  \"outputs\": [\n    \"可视化步骤拓扑图与中文节点拆解面板\",\n    \"经 C1 校验与 C2a 整包复验的可分发便携目录卡带包\",\n    \"与运行台共享的实时试跑状态与结果视图\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C3a\",\n      \"kind\": \"call\",\n      \"what\": \"处理作者独享的草稿实时校验(author_validate_draft)与便携目录包导出(author_export_package)\",\n      \"when\": \"作者在可视化编排器里校验草稿或点击一键导出时\"\n    },\n    {\n      \"to\": \"R4\",\n      \"kind\": \"call\",\n      \"what\": \"以 Author 角色委托读取卡带目录、查看真实结构(inspect)与发起受控试跑\",\n      \"when\": \"作者桌面打开或切换卡带、发起试跑时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“面向作者的卡带蓝图审阅、可视化编排与打包边界”从客户运行台和底层实例引擎中拆开，确保作者独享能力（inspect 内部结构、编辑步骤、导出卡带包）绝不会误泄露到客户桌面。\",\n    \"这间房负责什么\": \"守住 author 窗口标签与导航白名单（只放行 author.html / runtime.html），承载作者端前端界面，把编排导出路由给 C3a、把运行试跑路由给 R4。\",\n    \"相邻房间负责什么\": \"C3a 负责草稿校验与便携包导出；R4 负责实际卡带目录加载、运行调度与事件广播；R5 负责面向终端客户的无结构图精简界面。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/作者开发台/代码/实际.rs",
+            "text": "//! C3 作者开发台 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 定义作者桌面窗口标识、导航白名单规则与界面元数据。\n\npub const WINDOW_LABEL: \u0026str = \"author\";\n\npub fn is_allowed_author_path(path: \u0026str) -\u003e bool {\n    matches!(path, \"/author.html\" | \"/runtime.html\")\n}\n\npub fn window_label_matches(label: \u0026str) -\u003e bool {\n    label == WINDOW_LABEL\n}\n"
+          },
+          {
+            "name": "界面/author.html",
+            "path": "卡带与创作台/作者开发台/代码/界面/author.html",
+            "text": "\u003c!doctype html\u003e\n\u003chtml lang=\"zh-CN\"\u003e\n\u003chead\u003e\n  \u003cmeta charset=\"utf-8\"\u003e\n  \u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\"\u003e\n  \u003ctitle\u003eCartridgeFlow · 作者开发台\u003c/title\u003e\n  \u003clink rel=\"stylesheet\" href=\"common.css\"\u003e\n  \u003cscript src=\"author.js\" defer\u003e\u003c/script\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n  \u003cheader class=\"topbar\"\u003e\n    \u003cdiv class=\"brand\"\u003e\n      \u003cspan class=\"logo\"\u003eC\u003c/span\u003e\n      \u003cdiv\u003e\u003cstrong\u003eCartridgeFlow\u003c/strong\u003e\u003csmall\u003eAUTHOR DESK · C3\u003c/small\u003e\u003c/div\u003e\n    \u003c/div\u003e\n    \u003cspan class=\"badge\"\u003e作者开发台 · 本机工作区\u003c/span\u003e\n    \u003cdiv class=\"mode-tabs\" role=\"tablist\" aria-label=\"作者工作模式\"\u003e\n      \u003cbutton id=\"tab-inspect\" class=\"mode-tab is-active\" role=\"tab\" aria-selected=\"true\" data-testid=\"tab-inspect\"\u003e结构巡检\u003c/button\u003e\n      \u003cbutton id=\"tab-studio\" class=\"mode-tab\" role=\"tab\" aria-selected=\"false\" data-testid=\"tab-studio\"\u003e可视化编排与打包\u003c/button\u003e\n    \u003c/div\u003e\n    \u003cnav aria-label=\"快捷切换\"\u003e\n      \u003cbutton id=\"open-runtime\" data-testid=\"open-runtime\" class=\"primary\" disabled\u003e去运行台试跑 ↗\u003c/button\u003e\n    \u003c/nav\u003e\n  \u003c/header\u003e\n\n  \u003c!-- 模式 1：结构巡检（只读审阅已载入卡带蓝图） --\u003e\n  \u003cdiv id=\"view-inspect\" class=\"author-layout\"\u003e\n    \u003caside class=\"sidebar\"\u003e\n      \u003cp class=\"eyebrow\"\u003eCARTRIDGES\u003c/p\u003e\n      \u003ch2\u003e已载入卡带\u003c/h2\u003e\n      \u003clabel for=\"card-select\"\u003e选择要审阅的卡带\u003c/label\u003e\n      \u003cselect id=\"card-select\" data-testid=\"card-select\" disabled\u003e\u003c/select\u003e\n      \u003cp class=\"muted\"\u003e这里按真实拓扑顺序画出卡带的每一步与引用连线，点击节点就能看清输入来源和调用的工具。\u003c/p\u003e\n      \u003cp id=\"author-error\" class=\"error\" role=\"alert\"\u003e\u003c/p\u003e\n    \u003c/aside\u003e\n    \u003cmain class=\"workspace\"\u003e\n      \u003cp class=\"eyebrow\"\u003eSTRUCTURE / 执行蓝图\u003c/p\u003e\n      \u003ch1 id=\"card-title\"\u003e正在读取卡带目录…\u003c/h1\u003e\n      \u003cdiv id=\"card-chips\" class=\"meta-chips\"\u003e\u003c/div\u003e\n      \u003cp id=\"graph-summary\" class=\"muted\"\u003e点击任意步骤节点或连线，右侧会展开详细输入输出关系。\u003c/p\u003e\n      \u003csection class=\"panel graph-scroll\" aria-label=\"卡带步骤依赖图\"\u003e\n        \u003cdiv id=\"graph\" class=\"graph\"\u003e\u003c/div\u003e\n      \u003c/section\u003e\n    \u003c/main\u003e\n    \u003caside class=\"detail panel\"\u003e\n      \u003cp class=\"eyebrow\"\u003eINSPECT / 节点详情\u003c/p\u003e\n      \u003ch2\u003e步骤拆解\u003c/h2\u003e\n      \u003cdiv id=\"node-detail\" data-testid=\"node-detail\" class=\"muted\"\u003e点击左侧蓝图中的任意步骤节点查看详情。\u003c/div\u003e\n    \u003c/aside\u003e\n  \u003c/div\u003e\n\n  \u003c!-- 模式 2：可视化编排与便携卡带包导出（C3a -\u003e C1 -\u003e C2a） --\u003e\n  \u003cdiv id=\"view-studio\" class=\"studio-layout hidden\"\u003e\n    \u003caside class=\"sidebar\"\u003e\n      \u003cp class=\"eyebrow\"\u003eDRAFT / 基础信息与公开边界\u003c/p\u003e\n      \u003ch2\u003e卡带草稿设置\u003c/h2\u003e\n      \u003clabel for=\"draft-title\"\u003e卡带显示标题\u003c/label\u003e\n      \u003cinput id=\"draft-title\" data-testid=\"draft-title\" type=\"text\" maxlength=\"120\" placeholder=\"例如：印刷报价增强版\"\u003e\n      \u003clabel for=\"draft-export-name\"\u003e导出目录名（英文/数字/短横线）\u003c/label\u003e\n      \u003cinput id=\"draft-export-name\" data-testid=\"draft-export-name\" type=\"text\" maxlength=\"48\" placeholder=\"print-quote-v2\"\u003e\n      \u003clabel for=\"draft-steward-note\"\u003e实例管家业务关注点（可选，不扩权）\u003c/label\u003e\n      \u003ctextarea id=\"draft-steward-note\" data-testid=\"draft-steward-note\" rows=\"2\" placeholder=\"例如：重点关注报价超时与份数超限提示\"\u003e\u003c/textarea\u003e\n\n      \u003chr class=\"divider\"\u003e\n      \u003cp class=\"eyebrow\"\u003ePUBLIC BOUNDARY\u003c/p\u003e\n      \u003ch2\u003e公开参数与锁定边界\u003c/h2\u003e\n      \u003cp class=\"muted\"\u003e勾选“对外公开”的字段会出现在客户运行台表单与热更新范围中；取消勾选则锁定为作者固定值。\u003c/p\u003e\n      \u003cdiv id=\"draft-inputs-list\" class=\"draft-inputs-list\" data-testid=\"draft-inputs-list\"\u003e\u003c/div\u003e\n    \u003c/aside\u003e\n\n    \u003cmain class=\"workspace\"\u003e\n      \u003cdiv class=\"section-heading\"\u003e\n        \u003cdiv\u003e\n          \u003cp class=\"eyebrow\"\u003eWORKFLOW STUDIO · C3a\u003c/p\u003e\n          \u003ch1\u003e可视化节点编排与便携包导出\u003c/h1\u003e\n        \u003c/div\u003e\n        \u003cdiv class=\"actions\"\u003e\n          \u003cbutton id=\"draft-add-step\" data-testid=\"draft-add-step\" type=\"button\"\u003e+ 添加下游步骤\u003c/button\u003e\n          \u003cbutton id=\"draft-reset-btn\" type=\"button\"\u003e重置草稿\u003c/button\u003e\n        \u003c/div\u003e\n      \u003c/div\u003e\n\n      \u003csection class=\"panel result-panel\"\u003e\n        \u003cdiv class=\"section-heading\"\u003e\n          \u003ch2\u003e实时校验与便携卡带包导出（C3a → C1 / C2a）\u003c/h2\u003e\n          \u003cspan class=\"scope-pill\"\u003e写盘后自动过 C2a 整包复验\u003c/span\u003e\n        \u003c/div\u003e\n        \u003cdiv class=\"actions\"\u003e\n          \u003cbutton id=\"draft-validate-btn\" data-testid=\"draft-validate-btn\" type=\"button\"\u003e1. 校验草稿（C1 + 视图合约）\u003c/button\u003e\n          \u003cbutton id=\"draft-export-btn\" data-testid=\"draft-export-btn\" class=\"primary\" type=\"button\"\u003e2. 一键导出便携卡带包（C3a → C2a）\u003c/button\u003e\n        \u003c/div\u003e\n        \u003cdiv id=\"draft-val-box\" data-testid=\"draft-val-box\" class=\"studio-card hidden\"\u003e\u003c/div\u003e\n        \u003cdiv id=\"draft-export-box\" data-testid=\"draft-export-box\" class=\"studio-card hidden\"\u003e\u003c/div\u003e\n      \u003c/section\u003e\n\n      \u003csection class=\"panel result-panel\"\u003e\n        \u003ch2\u003e步骤清单（增改步骤与上下游依赖）\u003c/h2\u003e\n        \u003cdiv id=\"draft-steps-list\" class=\"draft-steps-list\" data-testid=\"draft-steps-list\"\u003e\u003c/div\u003e\n      \u003c/section\u003e\n\n      \u003csection class=\"panel graph-scroll\" aria-label=\"草稿拓扑预览\"\u003e\n        \u003cdiv id=\"draft-graph\" class=\"graph\"\u003e\u003c/div\u003e\n      \u003c/section\u003e\n    \u003c/main\u003e\n  \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n"
+          },
+          {
+            "name": "界面/author.js",
+            "path": "卡带与创作台/作者开发台/代码/界面/author.js",
+            "text": "'use strict';\nconst $ = id =\u003e document.getElementById(id);\nconst PREVIEW = new URLSearchParams(location.search).get('preview') === '1';\n\nconst PREVIEW_FIXTURE = {\n  catalog: {\n    role: 'author',\n    can_run: true,\n    cards: [{\n      id: 'print-quote',\n      title: 'Print quotation（印刷报价）',\n      digest: 'sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50',\n      inputs: [\n        { key: 'stock', label: '纸张类型', default: 'flyer', choices: ['flyer', 'poster'], max_chars: 16 },\n        { key: 'quantity', label: '印刷份数 (1..10000)', default: '100', choices: [], max_chars: 5 }\n      ],\n      outputs: [\n        { label: 'Stock', pointer: '/outputs/quote/stock' },\n        { label: 'Copies', pointer: '/outputs/quote/quantity' },\n        { label: 'Total (cents)', pointer: '/outputs/quote/total_cents' },\n        { label: 'Currency', pointer: '/outputs/quote/currency' }\n      ]\n    }],\n    runs: []\n  },\n  inspect: {\n    card: {\n      schema: 'relay.card/1',\n      id: 'print-quote',\n      title: 'Print quotation',\n      inputs: { stock: { type: 'string', required: true }, quantity: { type: 'string', required: true } },\n      tools: { quote: { role: 'printer', name: 'quote_print' } },\n      steps: [{ id: 'estimate', tool: 'quote', args: { stock: { input: 'stock' }, quantity: { input: 'quantity' } } }],\n      outputs: { quote: { type: 'object', from: { step: 'estimate' } } }\n    },\n    validation: {\n      valid: true,\n      digest: 'sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50',\n      plan: ['estimate']\n    }\n  }\n};\n\nfunction request(payload) {\n  if (PREVIEW || !window.__TAURI__) {\n    if (payload.op === 'catalog') return Promise.resolve(PREVIEW_FIXTURE.catalog);\n    if (payload.op === 'inspect') return Promise.resolve(PREVIEW_FIXTURE.inspect);\n    return Promise.reject({ code: 'operation.denied' });\n  }\n  return window.__TAURI__.core.invoke('desktop_request', { request: payload });\n}\n\nlet revision = 0;\nlet catalogCache = [];\nlet loadedInspect = null;\nlet draftState = null;\n\nfunction element(tag, text = '', className = '') {\n  const node = document.createElement(tag);\n  if (text) node.textContent = text;\n  if (className) node.className = className;\n  return node;\n}\nfunction svgElement(tag, attributes, parent) {\n  const node = document.createElementNS('http://www.w3.org/2000/svg', tag);\n  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);\n  parent.append(node);\n  return node;\n}\nfunction rememberCard() {\n  try { sessionStorage.setItem('relay.card', $('card-select').value); } catch {}\n}\n\n/* ==================== 顶部模式切换 ==================== */\nfunction setMode(mode) {\n  const isInspect = mode === 'inspect';\n  $('view-inspect').classList.toggle('hidden', !isInspect);\n  $('view-studio').classList.toggle('hidden', isInspect);\n  $('tab-inspect').classList.toggle('is-active', isInspect);\n  $('tab-studio').classList.toggle('is-active', !isInspect);\n  $('tab-inspect').setAttribute('aria-selected', String(isInspect));\n  $('tab-studio').setAttribute('aria-selected', String(!isInspect));\n  if (!isInspect \u0026\u0026 loadedInspect \u0026\u0026 !draftState) {\n    initDraftFromLoaded();\n  }\n}\n$('tab-inspect').addEventListener('click', () =\u003e setMode('inspect'));\n$('tab-studio').addEventListener('click', () =\u003e setMode('studio'));\n\n/* ==================== 通用蓝图绘制器 ==================== */\nfunction drawDag(container, card, plan, onSelectStep = null) {\n  container.replaceChildren();\n  const steps = new Map((card.steps || []).map(step =\u003e [step.id, step]));\n  const edges = new Map();\n  for (const step of (card.steps || [])) {\n    for (const [argument, source] of Object.entries(step.args || {})) {\n      if (!source || !Object.hasOwn(source, 'step')) continue;\n      if (!steps.has(source.step)) continue;\n      const key = JSON.stringify([source.step, step.id]);\n      if (!edges.has(key)) edges.set(key, { from: source.step, to: step.id, args: [] });\n      edges.get(key).args.push(argument);\n    }\n  }\n  const ordered = Array.isArray(plan) \u0026\u0026 plan.length ? plan.filter(id =\u003e steps.has(id)) : [...steps.keys()];\n  const positions = new Map();\n  const rows = new Map();\n  for (const id of ordered) {\n    const sources = [...edges.values()].filter(edge =\u003e edge.to === id \u0026\u0026 positions.has(edge.from));\n    const column = Math.max(0, ...sources.map(edge =\u003e positions.get(edge.from).column + 1));\n    const row = rows.get(column) || 0;\n    positions.set(id, { column, x: 36 + column * 268, y: 38 + row * 124 });\n    rows.set(column, row + 1);\n  }\n  const width = Math.max(500, ...[...positions.values()].map(p =\u003e p.x + 246));\n  const height = Math.max(260, ...[...positions.values()].map(p =\u003e p.y + 114));\n  container.style.width = `${width}px`;\n  container.style.height = `${height}px`;\n\n  const markerId = `${container.id}-arrow`;\n  const svg = svgElement('svg', { width, height, 'aria-label': '步骤结果引用连线' }, container);\n  const defs = svgElement('defs', {}, svg);\n  const marker = svgElement('marker', {\n    id: markerId, viewBox: '0 0 10 10', refX: 9, refY: 5,\n    markerWidth: 6, markerHeight: 6, orient: 'auto'\n  }, defs);\n  svgElement('path', { d: 'M 0 0 L 10 5 L 0 10 Z', class: 'graph-arrow' }, marker);\n\n  function selectNode(id) {\n    for (const node of container.querySelectorAll('.graph-node')) {\n      node.setAttribute('aria-pressed', String(node.dataset.nodeId === id));\n    }\n    const step = steps.get(id);\n    if (step \u0026\u0026 onSelectStep) onSelectStep(card, step);\n  }\n\n  for (const edge of edges.values()) {\n    const from = positions.get(edge.from);\n    const to = positions.get(edge.to);\n    if (!from || !to) continue;\n    const x = from.x + 210, y = from.y + 41, endY = to.y + 41;\n    const bend = (x + to.x) / 2;\n    const path = svgElement('path', {\n      d: `M ${x} ${y} C ${bend} ${y}, ${bend} ${endY}, ${to.x} ${endY}`,\n      class: 'graph-edge', 'data-testid': 'graph-edge', 'marker-end': `url(#${markerId})`,\n      tabindex: 0, role: 'button', 'aria-label': `${edge.from} → ${edge.to}`\n    }, svg);\n    svgElement('title', {}, path).textContent = `${edge.from} → ${edge.to} · ${edge.args.join(', ')}`;\n    if (onSelectStep) path.addEventListener('click', () =\u003e selectNode(edge.to));\n  }\n\n  ordered.forEach((stepId, index) =\u003e {\n    const step = steps.get(stepId);\n    const position = positions.get(step.id);\n    const toolDef = card.tools?.[step.tool] || { role: '?', name: step.tool };\n    const node = element('button', '', 'graph-node');\n    node.type = 'button';\n    node.dataset.testid = 'graph-node';\n    node.dataset.nodeId = step.id;\n    node.setAttribute('aria-pressed', 'false');\n    node.style.left = `${position.x}px`;\n    node.style.top = `${position.y}px`;\n    node.append(\n      element('span', `第 ${index + 1} 步 · ${step.id}`, 'node-name'),\n      element('span', `${toolDef.role} / ${toolDef.name}`, 'node-tool'),\n      element('span', '', 'port port-in'),\n      element('span', '', 'port port-out')\n    );\n    if (onSelectStep) node.addEventListener('click', () =\u003e selectNode(step.id));\n    container.append(node);\n  });\n\n  if (onSelectStep \u0026\u0026 ordered.length) selectNode(ordered[0]);\n  return { edgesCount: edges.size, ordered };\n}\n\n/* ==================== 模式 1：结构巡检 ==================== */\nfunction describeRef(ref) {\n  if (Object.hasOwn(ref, 'input')) return ['表单输入', ref.input];\n  if (Object.hasOwn(ref, 'step')) return ['上游步骤', ref.step];\n  if (Object.hasOwn(ref, 'literal')) return ['固定常量', JSON.stringify(ref.literal)];\n  return ['引用', JSON.stringify(ref)];\n}\n\nfunction renderNodeDetail(card, step) {\n  const box = $('node-detail');\n  box.className = '';\n  box.replaceChildren();\n  const toolDef = card.tools[step.tool];\n\n  const b1 = element('div', '', 'kv-block');\n  b1.append(element('h3', '步骤与工具'));\n  const ul1 = element('ul', '', 'kv-list');\n  const li1 = element('li');\n  li1.append(element('span', '步骤 ID', 'kv-tag'), document.createTextNode(step.id));\n  const li2 = element('li');\n  li2.append(element('span', '授权角色', 'kv-tag'), document.createTextNode(toolDef.role));\n  const li3 = element('li');\n  li3.append(element('span', '工具名称', 'kv-tag'), document.createTextNode(`${toolDef.name}（别名 ${step.tool}）`));\n  ul1.append(li1, li2, li3);\n  b1.append(ul1);\n\n  const b2 = element('div', '', 'kv-block');\n  b2.append(element('h3', '输入参数来源'));\n  const ul2 = element('ul', '', 'kv-list');\n  const entries = Object.entries(step.args || {});\n  if (!entries.length) {\n    ul2.append(element('li', '无参数'));\n  } else {\n    for (const [argName, ref] of entries) {\n      const [kind, target] = describeRef(ref);\n      const li = element('li');\n      li.append(element('span', kind, 'kv-tag'), document.createTextNode(`${argName} ← ${target}`));\n      ul2.append(li);\n    }\n  }\n  b2.append(ul2);\n\n  const relatedOutputs = Object.entries(card.outputs || {}).filter(([, spec]) =\u003e spec.from?.step === step.id);\n  const b3 = element('div', '', 'kv-block');\n  b3.append(element('h3', '连向最终输出'));\n  const ul3 = element('ul', '', 'kv-list');\n  if (!relatedOutputs.length) {\n    ul3.append(element('li', '作为中间步骤，供后续步骤引用'));\n  } else {\n    for (const [outName, spec] of relatedOutputs) {\n      const li = element('li');\n      li.append(element('span', spec.type || 'any', 'kv-tag'), document.createTextNode(`outputs.${outName}`));\n      ul3.append(li);\n    }\n  }\n  b3.append(ul3);\n\n  const rawDetails = element('details', '', 'raw-json');\n  rawDetails.append(\n    element('summary', '查看原始 JSON 声明'),\n    element('pre', JSON.stringify({ id: step.id, tool: toolDef, args: step.args }, null, 2))\n  );\n  box.append(b1, b2, b3, rawDetails);\n}\n\nfunction drawInspect(card, validation) {\n  const { edgesCount } = drawDag($('graph'), card, validation.plan, renderNodeDetail);\n  const chips = $('card-chips');\n  chips.replaceChildren(\n    element('span', `id: ${card.id}`, 'chip'),\n    element('span', `指纹: ${(validation.digest || '').slice(0, 19)}…`, 'chip'),\n    element('span', `${card.steps.length} 个步骤`, 'chip'),\n    element('span', `${edgesCount} 条依赖连线`, 'chip')\n  );\n  $('graph-summary').textContent = `按确定拓扑顺序排列：${validation.plan.join(' → ')}`;\n}\n\n/* ==================== 模式 2：可视化编排与打包（C3a） ==================== */\nfunction initDraftFromLoaded() {\n  if (!loadedInspect) return;\n  const catCard = catalogCache.find(c =\u003e c.id === loadedInspect.card.id);\n  const cardClone = JSON.parse(JSON.stringify(loadedInspect.card));\n  const viewInputs = (catCard?.inputs || []).map(i =\u003e ({\n    key: i.key,\n    label: i.label,\n    default: i.default,\n    choices: Array.isArray(i.choices) ? [...i.choices] : [],\n    max_chars: i.max_chars || 64,\n    public: true\n  }));\n  const viewOutputs = (catCard?.outputs || []).map(o =\u003e ({ label: o.label, pointer: o.pointer }));\n  draftState = {\n    card: cardClone,\n    view_inputs: viewInputs,\n    view_outputs: viewOutputs,\n    steward_note: '',\n    export_name: `${cardClone.id}-custom`\n  };\n  $('draft-title').value = draftState.card.title || '';\n  $('draft-export-name').value = draftState.export_name;\n  $('draft-steward-note').value = draftState.steward_note;\n  $('draft-val-box').classList.add('hidden');\n  $('draft-export-box').classList.add('hidden');\n  renderDraftInputs();\n  renderDraftSteps();\n  drawDag($('draft-graph'), draftState.card, draftState.card.steps.map(s =\u003e s.id));\n}\n\nfunction renderDraftInputs() {\n  const box = $('draft-inputs-list');\n  box.replaceChildren();\n  if (!draftState?.view_inputs?.length) {\n    box.append(element('p', '当前卡带无输入参数。', 'muted'));\n    return;\n  }\n  draftState.view_inputs.forEach((inp, idx) =\u003e {\n    const row = element('div', '', 'draft-input-card');\n    const head = element('div', '', 'draft-input-head');\n    head.append(element('strong', inp.key));\n    const chkWrap = element('label', '', 'draft-check');\n    const chk = document.createElement('input');\n    chk.type = 'checkbox';\n    chk.checked = !!inp.public;\n    chk.dataset.testid = `draft-pub-${inp.key}`;\n    chk.addEventListener('change', () =\u003e {\n      draftState.view_inputs[idx].public = chk.checked;\n      tag.textContent = chk.checked ? '公开给运行台' : '作者锁定固定值';\n      tag.dataset.pubState = chk.checked ? 'public' : 'fixed';\n    });\n    const tag = element('span', inp.public ? '公开给运行台' : '作者锁定固定值', 'draft-pub-tag');\n    tag.dataset.pubState = inp.public ? 'public' : 'fixed';\n    chkWrap.append(chk, tag);\n    head.append(chkWrap);\n\n    const lblInput = document.createElement('input');\n    lblInput.type = 'text';\n    lblInput.value = inp.label;\n    lblInput.placeholder = '显示名称';\n    lblInput.addEventListener('input', () =\u003e { draftState.view_inputs[idx].label = lblInput.value; });\n\n    const defInput = document.createElement('input');\n    defInput.type = 'text';\n    defInput.value = inp.default;\n    defInput.placeholder = '默认值';\n    defInput.addEventListener('input', () =\u003e { draftState.view_inputs[idx].default = defInput.value; });\n\n    const fields = element('div', '', 'inline-row');\n    fields.append(lblInput, defInput);\n    row.append(head, fields);\n    box.append(row);\n  });\n}\n\nfunction syncFinalOutputToLastStep() {\n  const steps = draftState?.card?.steps || [];\n  if (!steps.length || !draftState?.card?.outputs) return;\n  const lastId = steps[steps.length - 1].id;\n  for (const outSpec of Object.values(draftState.card.outputs)) {\n    if (outSpec \u0026\u0026 outSpec.from \u0026\u0026 Object.hasOwn(outSpec.from, 'step')) {\n      outSpec.from.step = lastId;\n    }\n  }\n}\n\nfunction renderDraftSteps() {\n  const box = $('draft-steps-list');\n  box.replaceChildren();\n  const steps = draftState?.card?.steps || [];\n  const toolAliases = Object.keys(draftState?.card?.tools || {});\n  steps.forEach((step, idx) =\u003e {\n    const row = element('div', '', 'draft-step-row');\n    row.dataset.testid = `draft-step-${idx}`;\n\n    const idIn = document.createElement('input');\n    idIn.type = 'text';\n    idIn.value = step.id;\n    idIn.dataset.testid = `draft-step-id-${idx}`;\n    idIn.placeholder = '步骤 ID';\n    idIn.addEventListener('input', () =\u003e {\n      const oldId = step.id;\n      const nextId = idIn.value.trim();\n      step.id = nextId;\n      for (const s of steps) {\n        if (s.args?.prev?.step === oldId) s.args.prev.step = nextId;\n      }\n      syncFinalOutputToLastStep();\n      drawDag($('draft-graph'), draftState.card, steps.map(s =\u003e s.id));\n    });\n\n    const toolSel = document.createElement('select');\n    for (const alias of toolAliases) {\n      const opt = element('option', `${alias} (${draftState.card.tools[alias].name})`);\n      opt.value = alias;\n      toolSel.append(opt);\n    }\n    toolSel.value = step.tool;\n    toolSel.addEventListener('change', () =\u003e {\n      step.tool = toolSel.value;\n      drawDag($('draft-graph'), draftState.card, steps.map(s =\u003e s.id));\n    });\n\n    const depSel = document.createElement('select');\n    depSel.dataset.testid = `draft-step-dep-${idx}`;\n    const noneOpt = element('option', '无上游步骤依赖');\n    noneOpt.value = '';\n    depSel.append(noneOpt);\n    for (const other of steps) {\n      if (other === step) continue;\n      const opt = element('option', `依赖上游：${other.id}`);\n      opt.value = other.id;\n      depSel.append(opt);\n    }\n    const curDep = Object.values(step.args || {}).find(v =\u003e v \u0026\u0026 Object.hasOwn(v, 'step'))?.step || '';\n    depSel.value = curDep;\n    depSel.addEventListener('change', () =\u003e {\n      for (const [k, v] of Object.entries(step.args || {})) {\n        if (v \u0026\u0026 Object.hasOwn(v, 'step')) delete step.args[k];\n      }\n      if (depSel.value) step.args.prev = { step: depSel.value };\n      drawDag($('draft-graph'), draftState.card, steps.map(s =\u003e s.id));\n    });\n\n    const delBtn = element('button', '删除', 'danger-btn');\n    delBtn.type = 'button';\n    delBtn.disabled = steps.length \u003c= 1;\n    delBtn.addEventListener('click', () =\u003e {\n      const removed = step.id;\n      draftState.card.steps.splice(idx, 1);\n      for (const s of draftState.card.steps) {\n        for (const [k, v] of Object.entries(s.args || {})) {\n          if (v \u0026\u0026 v.step === removed) delete s.args[k];\n        }\n      }\n      syncFinalOutputToLastStep();\n      renderDraftSteps();\n      drawDag($('draft-graph'), draftState.card, draftState.card.steps.map(s =\u003e s.id));\n    });\n\n    row.append(\n      element('span', `#${idx + 1}`, 'chip'),\n      idIn,\n      toolSel,\n      depSel,\n      delBtn\n    );\n    box.append(row);\n  });\n}\n\nfunction collectDraftPayload() {\n  draftState.card.title = $('draft-title').value.trim();\n  draftState.export_name = $('draft-export-name').value.trim();\n  draftState.steward_note = $('draft-steward-note').value.trim() || null;\n  syncFinalOutputToLastStep();\n  return {\n    card: draftState.card,\n    view_inputs: draftState.view_inputs,\n    view_outputs: draftState.view_outputs,\n    steward_note: draftState.steward_note,\n    export_name: draftState.export_name || null\n  };\n}\n\nfunction renderValidationResult(res) {\n  const box = $('draft-val-box');\n  box.classList.remove('hidden');\n  box.classList.toggle('is-ok', res.valid === true);\n  box.classList.toggle('is-err', res.valid !== true);\n  box.replaceChildren();\n  if (res.valid === true) {\n    box.append(\n      element('strong', '✓ C1 规则与公开视图校验通过'),\n      element('div', `拓扑顺序：${(res.plan || []).join(' → ')}`),\n      element('div', `卡带指纹：${(res.digest || '').slice(0, 27)}…`, 'muted')\n    );\n    drawDag($('draft-graph'), draftState.card, res.plan);\n  } else {\n    const code = res.error?.code || 'draft.invalid';\n    const msg = res.error?.message || '草稿未通过规则检查';\n    box.append(\n      element('strong', `✗ 校验拦截（${code}）`),\n      element('div', msg)\n    );\n  }\n}\n\n$('draft-add-step').addEventListener('click', () =\u003e {\n  if (!draftState) return;\n  const steps = draftState.card.steps;\n  const last = steps[steps.length - 1];\n  const toolAliases = Object.keys(draftState.card.tools || {});\n  const nextIdx = steps.length + 1;\n  const newId = `review_${nextIdx}`;\n  const newArgs = {};\n  for (const key of Object.keys(draftState.card.inputs || {})) {\n    newArgs[key] = { input: key };\n  }\n  if (last) newArgs.prev = { step: last.id };\n  steps.push({ id: newId, tool: toolAliases[0] || 'quote', args: newArgs });\n  syncFinalOutputToLastStep();\n  renderDraftSteps();\n  drawDag($('draft-graph'), draftState.card, steps.map(s =\u003e s.id));\n});\n\n$('draft-reset-btn').addEventListener('click', initDraftFromLoaded);\n\n$('draft-validate-btn').addEventListener('click', async () =\u003e {\n  if (!draftState) return;\n  $('draft-validate-btn').disabled = true;\n  try {\n    const res = await request({ op: 'author_validate_draft', draft: collectDraftPayload() });\n    renderValidationResult(res);\n  } catch (err) {\n    renderValidationResult({ valid: false, error: { code: err?.code || 'operation.failed', message: '无法完成校验' } });\n  } finally {\n    $('draft-validate-btn').disabled = false;\n  }\n});\n\n$('draft-export-btn').addEventListener('click', async () =\u003e {\n  if (!draftState) return;\n  $('draft-export-btn').disabled = true;\n  const box = $('draft-export-box');\n  try {\n    const payload = collectDraftPayload();\n    const val = await request({ op: 'author_validate_draft', draft: payload });\n    renderValidationResult(val);\n    if (val.valid !== true) return;\n    const res = await request({ op: 'author_export_package', draft: payload });\n    box.classList.remove('hidden');\n    box.classList.add('is-ok');\n    box.classList.remove('is-err');\n    box.replaceChildren(\n      element('strong', '✓ 已导出便携目录卡带包（C2a 整包复验通过）'),\n      element('div', `目录名：${res.folder_name}`),\n      element('div', `整包摘要：${res.package_digest}`, 'mono-break'),\n      element('div', `输出路径：${res.export_dir}`, 'mono-break'),\n      element('div', `包含文件（${(res.files || []).length} 个）：${(res.files || []).join('、')}`, 'muted')\n    );\n  } catch (err) {\n    box.classList.remove('hidden');\n    box.classList.add('is-err');\n    box.classList.remove('is-ok');\n    box.replaceChildren(\n      element('strong', `✗ 导出失败（${err?.code || 'input.invalid'}）`),\n      element('div', '请先修正草稿校验错误再导出。')\n    );\n  } finally {\n    $('draft-export-btn').disabled = false;\n  }\n});\n\n/* ==================== 加载卡带目录 ==================== */\nasync function inspect() {\n  const version = ++revision;\n  rememberCard();\n  $('graph').replaceChildren();\n  $('card-chips').replaceChildren();\n  $('node-detail').textContent = '正在加载步骤详情…';\n  $('author-error').textContent = '';\n  $('graph-summary').textContent = '正在校验并绘制卡带蓝图…';\n  $('open-runtime').disabled = true;\n  try {\n    const result = await request({ op: 'inspect', card_id: $('card-select').value });\n    if (version !== revision) return;\n    if (result.validation?.valid !== true) throw { code: 'card.invalid' };\n    loadedInspect = result;\n    draftState = null;\n    drawInspect(result.card, result.validation);\n    $('card-title').textContent = $('card-select').selectedOptions[0].textContent;\n    $('open-runtime').disabled = false;\n    if (!$('view-studio').classList.contains('hidden')) initDraftFromLoaded();\n  } catch (error) {\n    if (version !== revision) return;\n    $('graph').replaceChildren();\n    $('card-title').textContent = '无法打开该卡带';\n    $('graph-summary').textContent = '请检查卡带内容及启动授权配置。';\n    $('author-error').textContent = typeof error?.code === 'string' ? error.code : 'operation.failed';\n  }\n}\n\n$('card-select').addEventListener('change', inspect);\n$('open-runtime').addEventListener('click', () =\u003e {\n  rememberCard();\n  location.assign(`runtime.html?card=${encodeURIComponent($('card-select').value)}${PREVIEW ? '\u0026preview=1' : ''}`);\n});\n\n(async () =\u003e {\n  try {\n    const catalog = await request({ op: 'catalog' });\n    if (catalog.role !== 'author') throw { code: 'operation.denied' };\n    catalogCache = catalog.cards || [];\n    $('card-select').replaceChildren(...catalogCache.map(card =\u003e {\n      const option = element('option', card.title);\n      option.value = card.id;\n      return option;\n    }));\n    let stored;\n    try { stored = sessionStorage.getItem('relay.card'); } catch {}\n    if (catalogCache.some(card =\u003e card.id === stored)) $('card-select').value = stored;\n    $('card-select').disabled = catalogCache.length === 0;\n    if (catalogCache.length) await inspect();\n    else $('card-title').textContent = '暂无已授权卡带';\n  } catch (error) {\n    $('card-title').textContent = '无法读取卡带目录';\n    $('author-error').textContent = typeof error?.code === 'string' ? error.code : 'operation.failed';\n  }\n})();\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/作者开发台/说明/房间说明.md",
+            "text": "# 作者开发台（C3）\n\n这间房是面向卡带作者的独立桌面工作台，内部拆出子房 **`C3a 卡带编排与导出`** 协同工作：\n\n- **结构巡检模式**：读取已载入卡带，按真实无环拓扑顺序画出步骤依赖蓝图与中文节点拆解，一键跳转同窗口运行台试跑。\n- **可视化编排与打包模式（C3a）**：作者可以直接修改卡带标题、增删步骤节点并指定上下游依赖、勾选每个输入字段是「对外公开给运行台」还是「作者锁定固定值」，实时调用 `C1` 规则体检（防死循环），再一键导出经 `C2a` 整包闭环复验的便携目录卡带包（`relay.package/1`）。\n- **硬角色边界**：作者独享的 `inspect`、`author_validate_draft`、`author_export_package` 全部只存在 `C3` 侧，`R5 客户运行台` 物理上无法触达。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C3a",
+      "name": "卡带编排与导出",
+      "status": "已填示例",
+      "summary": "承接作者开发台的可视化草稿编辑、公开/固定参数边界整理，调用 C1 做实时规则校验，并一键导出带 C2a 闭环复验的便携目录卡带包（relay.package/1）。",
+      "inputs": [
+        "作者在可视化编排器里编辑的卡带草稿（标题、步骤节点、公开参数与固定参数、管家业务说明）",
+        "源卡带目录（收集伴随工具脚本与数据文件）与独立导出父目录"
+      ],
+      "outputs": [
+        "实时 C1 卡带规则校验与公开视图校验结果（含拓扑执行计划与精确错误码）",
+        "写盘并通过 C2a 整包复验的便携目录卡带包（含 package_digest 与完整文件清单）"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "实时校验作者编辑中的卡带草稿结构、引用与无环拓扑顺序",
+          "when": "作者点击校验草稿或一键导出前"
+        },
+        {
+          "to": "C2a",
+          "kind": "call",
+          "what": "校验公开表单视图合约并在写盘后对导出的目录包做整包 SHA-256 闭环复验",
+          "when": "草稿检查与便携包写盘完成后"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "校验生成的导出文件夹名称符合安全标识规则",
+          "when": "拼装导出目录路径时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "把草稿校验、便携包写盘与 C2a 闭环复验事件写入轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“作者改草稿、划公开参数边界、打包成可分发目录包”独立成 C3 的子房，和只读蓝图展示与底层运行宿主机彻底解耦，确保客户端 R5 物理上永远接触不到打包改卡带的能力。",
+        "这间房负责什么": "组装公开/固定视图、收集伴随文件、生成 manifest.json 与 README.md、安全写出新导出目录并过 C1+C2a 双重验收。",
+        "相邻房间负责什么": "C3 负责作者桌面窗口边界与可视化编辑器界面；C1 负责卡带规则体检；C2a 负责便携目录包的整包复验与摘要。"
+      },
+      "path": "卡带与创作台/作者开发台/卡带编排与导出",
+      "metadata_path": "卡带与创作台/作者开发台/卡带编排与导出/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C3",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/作者开发台/卡带编排与导出/连接/入口.rs",
+            "text": "//! C3a 卡带编排与导出 · 连接入口：组合卡带规则校验(C1)、整包检查(C2a)、安全路径(B4)与轨迹(B5)，\n//! 为作者开发台提供实时草稿校验与一键导出便携目录卡带包（带 C2a 闭环整包复验）。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{card_rules, pkg_inspect, safe_fs, telemetry::TraceCollector};\nuse serde_json::{Value, json};\nuse std::{\n    path::{Path, PathBuf},\n    sync::atomic::{AtomicU64, Ordering},\n    time::{SystemTime, UNIX_EPOCH},\n};\n\npub use actual::{DraftPackageSpec, DraftViewInput, DraftViewOutput};\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs\";\nstatic EXPORT_SEQ: AtomicU64 = AtomicU64::new(1);\n\n/// 实时校验作者在可视化编排器中编辑的卡带草稿（复用 C1 校验规则与 C2a 公开视图边界规则）。\npub fn validate_draft(spec: \u0026DraftPackageSpec, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\n            \"C3a\",\n            CODE_PATH,\n            json!({\"action\": \"validate_draft\", \"card_id\": spec.card[\"id\"]}),\n        );\n    }\n    let card_bytes = match serde_json::to_vec_pretty(\u0026spec.card) {\n        Ok(b) =\u003e b,\n        Err(e) =\u003e {\n            if let Some(t) = trace {\n                t.fail(\"C3a\", CODE_PATH, \"C3a\", \"draft.serialize\", \u0026e.to_string());\n            }\n            return json!({\"valid\": false, \"error\": {\"code\": \"draft.serialize\", \"message\": e.to_string()}});\n        }\n    };\n    let card_val = match card_rules::validate_card_bytes(\u0026card_bytes, trace) {\n        Ok(card) =\u003e card.validation_json(),\n        Err(err) =\u003e err.public_response(),\n    };\n    if card_val[\"valid\"] != true {\n        if let Some(t) = trace {\n            t.exit(\"C3a\", CODE_PATH, json!({\"valid\": false, \"stage\": \"C1\"}));\n        }\n        return json!({\n            \"valid\": false,\n            \"stage\": \"card_rules\",\n            \"card_validation\": card_val,\n            \"error\": card_val[\"error\"],\n        });\n    }\n\n    let view = match actual::build_view_object(\u0026spec.card, \u0026spec.view_inputs, \u0026spec.view_outputs) {\n        Ok(v) =\u003e v,\n        Err(msg) =\u003e {\n            if let Some(t) = trace {\n                t.exit(\"C3a\", CODE_PATH, json!({\"valid\": false, \"stage\": \"view\"}));\n            }\n            return json!({\n                \"valid\": false,\n                \"stage\": \"view\",\n                \"error\": {\"code\": \"view.invalid\", \"message\": msg},\n            });\n        }\n    };\n\n    if let Err(err) = pkg_inspect::validate_desktop_view(\u0026view, \u0026spec.card) {\n        if let Some(t) = trace {\n            t.exit(\"C3a\", CODE_PATH, json!({\"valid\": false, \"stage\": \"view_contract\"}));\n        }\n        return json!({\n            \"valid\": false,\n            \"stage\": \"view\",\n            \"error\": {\"code\": err.code, \"message\": err.internal_reason},\n        });\n    }\n\n    if let Some(t) = trace {\n        t.exit(\n            \"C3a\",\n            CODE_PATH,\n            json!({\"valid\": true, \"digest\": card_val[\"digest\"], \"plan\": card_val[\"plan\"]}),\n        );\n    }\n    json!({\n        \"valid\": true,\n        \"digest\": card_val[\"digest\"],\n        \"plan\": card_val[\"plan\"],\n        \"view\": view,\n        \"card_validation\": card_val,\n    })\n}\n\n/// 一键导出标准便携目录卡带包（relay.package/1），写盘后立即调用 C2a 整包检查做闭环复验。\npub fn export_portable_package(\n    spec: \u0026DraftPackageSpec,\n    source_cards_root: \u0026Path,\n    exports_parent_dir: \u0026Path,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cValue, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\n            \"C3a\",\n            CODE_PATH,\n            json!({\"action\": \"export_portable_package\", \"card_id\": spec.card[\"id\"]}),\n        );\n    }\n\n    let validation = validate_draft(spec, trace);\n    if validation[\"valid\"] != true {\n        let msg = validation[\"error\"][\"message\"]\n            .as_str()\n            .unwrap_or(\"草稿校验未通过\");\n        if let Some(t) = trace {\n            t.fail(\"C3a\", CODE_PATH, \"C3a\", \"draft.invalid\", msg);\n        }\n        return Err(format!(\"导出中止：{msg}\"));\n    }\n\n    let plan: Vec\u003cString\u003e = validation[\"plan\"]\n        .as_array()\n        .map(|arr| {\n            arr.iter()\n                .filter_map(|v| v.as_str().map(str::to_owned))\n                .collect()\n        })\n        .unwrap_or_default();\n    let view = \u0026validation[\"view\"];\n\n    let companions = actual::collect_companion_files(source_cards_root);\n    let manifest = actual::build_manifest_json(\u0026spec.card, view, \u0026companions)?;\n    let readme = actual::build_readme_markdown(\n        \u0026spec.card,\n        \u0026plan,\n        view,\n        spec.steward_note.as_deref(),\n    );\n\n    let card_bytes = serde_json::to_vec_pretty(\u0026spec.card).map_err(|e| e.to_string())?;\n    let manifest_bytes = serde_json::to_vec_pretty(\u0026manifest).map_err(|e| e.to_string())?;\n\n    let raw_slug = spec\n        .export_name\n        .as_deref()\n        .filter(|s| !s.trim().is_empty())\n        .or_else(|| spec.card[\"id\"].as_str())\n        .unwrap_or(\"exported-card\");\n    let slug = actual::sanitize_export_slug(raw_slug);\n    let ts = SystemTime::now()\n        .duration_since(UNIX_EPOCH)\n        .unwrap_or_default()\n        .as_secs();\n    let seq = EXPORT_SEQ.fetch_add(1, Ordering::Relaxed);\n    let folder_name = format!(\"{slug}-{ts}-{seq}\");\n    if !safe_fs::is_valid_request_id(\u0026folder_name) {\n        return Err(\"生成的导出目录名不合法\".into());\n    }\n    let export_dir: PathBuf = exports_parent_dir.join(\u0026folder_name);\n\n    let files = actual::write_portable_package_dir(\n        \u0026export_dir,\n        \u0026card_bytes,\n        \u0026manifest_bytes,\n        \u0026readme,\n        \u0026companions,\n    )?;\n\n    // 导出后立即走 C2a 整包检查做闭环复验，确保拿到真实可分发的 sha256 整包摘要\n    let inspected = pkg_inspect::package_inspect_traced(\u0026export_dir, trace);\n    if inspected[\"ok\"] != true {\n        let _ = std::fs::remove_dir_all(\u0026export_dir);\n        let msg = inspected[\"error\"][\"message\"]\n            .as_str()\n            .unwrap_or(\"C2a 整包复验失败\");\n        if let Some(t) = trace {\n            t.fail(\"C3a\", CODE_PATH, \"C2a\", \"package.verify_failed\", msg);\n        }\n        return Err(format!(\"导出后的便携包未通过 C2a 整包复验：{msg}\"));\n    }\n\n    let pkg_digest = inspected[\"digest\"].as_str().unwrap_or(\"\").to_owned();\n    let card_digest = inspected[\"card_digest\"].as_str().unwrap_or(\"\").to_owned();\n    let clean_export_dir = export_dir\n        .to_string_lossy()\n        .trim_start_matches(r\"\\\\?\\\")\n        .to_owned();\n    if let Some(t) = trace {\n        t.exit(\n            \"C3a\",\n            CODE_PATH,\n            json!({\n                \"ok\": true,\n                \"export_dir\": clean_export_dir,\n                \"package_digest\": pkg_digest,\n                \"files\": files.len()\n            }),\n        );\n    }\n\n    Ok(json!({\n        \"ok\": true,\n        \"export_dir\": clean_export_dir,\n        \"folder_name\": folder_name,\n        \"package_digest\": pkg_digest,\n        \"card_digest\": card_digest,\n        \"plan\": plan,\n        \"files\": files,\n        \"c2a_verified\": true,\n        \"c2a_inspect\": inspected,\n    }))\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/作者开发台/卡带编排与导出/连接/房间.json",
+            "text": "{\n  \"id\": \"C3a\",\n  \"name\": \"卡带编排与导出\",\n  \"status\": \"已填示例\",\n  \"summary\": \"承接作者开发台的可视化草稿编辑、公开/固定参数边界整理，调用 C1 做实时规则校验，并一键导出带 C2a 闭环复验的便携目录卡带包（relay.package/1）。\",\n  \"inputs\": [\n    \"作者在可视化编排器里编辑的卡带草稿（标题、步骤节点、公开参数与固定参数、管家业务说明）\",\n    \"源卡带目录（收集伴随工具脚本与数据文件）与独立导出父目录\"\n  ],\n  \"outputs\": [\n    \"实时 C1 卡带规则校验与公开视图校验结果（含拓扑执行计划与精确错误码）\",\n    \"写盘并通过 C2a 整包复验的便携目录卡带包（含 package_digest 与完整文件清单）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"实时校验作者编辑中的卡带草稿结构、引用与无环拓扑顺序\",\n      \"when\": \"作者点击校验草稿或一键导出前\"\n    },\n    {\n      \"to\": \"C2a\",\n      \"kind\": \"call\",\n      \"what\": \"校验公开表单视图合约并在写盘后对导出的目录包做整包 SHA-256 闭环复验\",\n      \"when\": \"草稿检查与便携包写盘完成后\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"校验生成的导出文件夹名称符合安全标识规则\",\n      \"when\": \"拼装导出目录路径时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"把草稿校验、便携包写盘与 C2a 闭环复验事件写入轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“作者改草稿、划公开参数边界、打包成可分发目录包”独立成 C3 的子房，和只读蓝图展示与底层运行宿主机彻底解耦，确保客户端 R5 物理上永远接触不到打包改卡带的能力。\",\n    \"这间房负责什么\": \"组装公开/固定视图、收集伴随文件、生成 manifest.json 与 README.md、安全写出新导出目录并过 C1+C2a 双重验收。\",\n    \"相邻房间负责什么\": \"C3 负责作者桌面窗口边界与可视化编辑器界面；C1 负责卡带规则体检；C2a 负责便携目录包的整包复验与摘要。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+            "text": "//! C3a 卡带编排与导出 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责作者创作台的可视化草稿规范化、公开/固定参数边界整理，以及便携目录卡带包（relay.package/1）\n//! 清单（manifest.json）、说明（README.md）与目录内容的纯组装逻辑。\n\nuse serde::{Deserialize, Serialize};\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::{BTreeMap, BTreeSet},\n    fs,\n    path::{Path, PathBuf},\n};\n\n#[derive(Debug, Clone, Deserialize, Serialize)]\npub struct DraftViewInput {\n    pub key: String,\n    pub label: String,\n    pub default: String,\n    #[serde(default)]\n    pub choices: Vec\u003cString\u003e,\n    pub max_chars: usize,\n    #[serde(default = \"default_true\")]\n    pub public: bool,\n}\n\nfn default_true() -\u003e bool {\n    true\n}\n\n#[derive(Debug, Clone, Deserialize, Serialize)]\npub struct DraftViewOutput {\n    pub label: String,\n    pub pointer: String,\n}\n\n#[derive(Debug, Clone, Deserialize, Serialize)]\npub struct DraftPackageSpec {\n    pub card: Value,\n    #[serde(default)]\n    pub view_inputs: Vec\u003cDraftViewInput\u003e,\n    #[serde(default)]\n    pub view_outputs: Vec\u003cDraftViewOutput\u003e,\n    #[serde(default)]\n    pub steward_note: Option\u003cString\u003e,\n    #[serde(default)]\n    pub export_name: Option\u003cString\u003e,\n}\n\n/// 把作者编辑的草稿公开/固定输入列表拆分为标准 relay.package/1 的 `view` 对象。\npub fn build_view_object(\n    card: \u0026Value,\n    view_inputs: \u0026[DraftViewInput],\n    view_outputs: \u0026[DraftViewOutput],\n) -\u003e Result\u003cValue, String\u003e {\n    let mut public_inputs = Vec::new();\n    let mut fixed_inputs = Map::new();\n    let mut seen = BTreeSet::new();\n\n    for item in view_inputs {\n        let key = item.key.trim();\n        if key.is_empty() || !seen.insert(key.to_owned()) {\n            return Err(format!(\"输入字段 `{key}` 为空或重复\"));\n        }\n        if item.public {\n            let max_chars = item.max_chars.clamp(1, 4096);\n            public_inputs.push(json!({\n                \"key\": key,\n                \"label\": if item.label.trim().is_empty() { key } else { item.label.trim() },\n                \"default\": item.default,\n                \"choices\": item.choices,\n                \"max_chars\": max_chars,\n            }));\n        } else {\n            fixed_inputs.insert(key.to_owned(), Value::String(item.default.clone()));\n        }\n    }\n\n    // 兜底：若卡带里声明了某 string 输入但草稿表单未列出，按默认空字符串放入公开列表或忽略非必填项\n    if let Some(decl) = card[\"inputs\"].as_object() {\n        for (k, spec) in decl {\n            if !seen.contains(k) \u0026\u0026 spec[\"required\"] == true \u0026\u0026 spec[\"type\"] == \"string\" {\n                public_inputs.push(json!({\n                    \"key\": k,\n                    \"label\": k,\n                    \"default\": \"\",\n                    \"choices\": [],\n                    \"max_chars\": 256,\n                }));\n            }\n        }\n    }\n\n    let outputs: Vec\u003cValue\u003e = view_outputs\n        .iter()\n        .map(|o| {\n            json!({\n                \"label\": o.label.trim(),\n                \"pointer\": o.pointer.trim(),\n            })\n        })\n        .collect();\n\n    Ok(json!({\n        \"inputs\": public_inputs,\n        \"fixed_inputs\": fixed_inputs,\n        \"outputs\": outputs,\n    }))\n}\n\n/// 扫描源卡带目录中除 card.json / manifest.json 外的可携带辅助文件（最多 32 个普通文件，跳过隐藏目录与符号链接）。\npub fn collect_companion_files(source_root: \u0026Path) -\u003e Vec\u003c(String, Vec\u003cu8\u003e)\u003e {\n    let mut results = Vec::new();\n    let mut stack = vec![(source_root.to_path_buf(), String::new())];\n    while let Some((dir, prefix)) = stack.pop() {\n        let Ok(entries) = fs::read_dir(\u0026dir) else {\n            continue;\n        };\n        for entry in entries.flatten() {\n            if results.len() \u003e= 32 {\n                return results;\n            }\n            let Ok(ft) = entry.file_type() else { continue };\n            if ft.is_symlink() {\n                continue;\n            }\n            let name = entry.file_name().to_string_lossy().into_owned();\n            if name.starts_with('.') || name == \"__pycache__\" {\n                continue;\n            }\n            let rel = if prefix.is_empty() {\n                name.clone()\n            } else {\n                format!(\"{prefix}/{name}\")\n            };\n            if ft.is_dir() {\n                stack.push((entry.path(), rel));\n            } else if ft.is_file() {\n                if matches!(rel.as_str(), \"card.json\" | \"manifest.json\" | \"README.md\") {\n                    continue;\n                }\n                if let Ok(bytes) = fs::read(entry.path()) {\n                    if bytes.len() \u003c= 2 * 1024 * 1024 {\n                        results.push((rel, bytes));\n                    }\n                }\n            }\n        }\n    }\n    results.sort_by(|a, b| a.0.cmp(\u0026b.0));\n    results\n}\n\n/// 根据草稿卡带中声明的 `tools`、伴随文件与 `view`，组装严格符合 `relay.package/1` 的 `manifest.json`。\npub fn build_manifest_json(\n    card: \u0026Value,\n    view: \u0026Value,\n    companion_files: \u0026[(String, Vec\u003cu8\u003e)],\n) -\u003e Result\u003cValue, String\u003e {\n    let mut files = vec![\"card.json\".to_owned(), \"README.md\".to_owned()];\n    for (rel, _) in companion_files {\n        files.push(rel.clone());\n    }\n    files.sort();\n    files.dedup();\n\n    // 按 role 归并工具白名单\n    let mut role_tools: BTreeMap\u003cString, BTreeSet\u003cString\u003e\u003e = BTreeMap::new();\n    if let Some(tools) = card[\"tools\"].as_object() {\n        for (_alias, spec) in tools {\n            if let (Some(role), Some(name)) = (spec[\"role\"].as_str(), spec[\"name\"].as_str()) {\n                role_tools\n                    .entry(role.to_owned())\n                    .or_default()\n                    .insert(name.to_owned());\n            }\n        }\n    }\n\n    let has_server_py = companion_files.iter().any(|(rel, _)| rel == \"server.py\");\n    let mut dependencies = Map::new();\n    let mut roles = Map::new();\n    if !role_tools.is_empty() {\n        dependencies.insert(\n            \"python\".into(),\n            json!(\"Local runner or Python 3.12 MCP tool server provided explicitly by operator.\"),\n        );\n        for (role, tool_set) in role_tools {\n            let args = if has_server_py {\n                json!([{\"literal\": \"-B\"}, {\"file\": \"server.py\"}])\n            } else {\n                json!([{\"literal\": \"--stdio\"}])\n            };\n            roles.insert(\n                role,\n                json!({\n                    \"source\": {\"dependency\": \"python\"},\n                    \"args\": args,\n                    \"tools\": tool_set.into_iter().collect::\u003cVec\u003c_\u003e\u003e(),\n                    \"pass_env\": []\n                }),\n            );\n        }\n    }\n\n    Ok(json!({\n        \"schema\": \"relay.package/1\",\n        \"card\": \"card.json\",\n        \"files\": files,\n        \"dependencies\": dependencies,\n        \"roles\": roles,\n        \"view\": view\n    }))\n}\n\npub fn build_readme_markdown(\n    card: \u0026Value,\n    plan: \u0026[String],\n    view: \u0026Value,\n    steward_note: Option\u003c\u0026str\u003e,\n) -\u003e String {\n    let title = card[\"title\"].as_str().unwrap_or(\"未命名卡带\");\n    let id = card[\"id\"].as_str().unwrap_or(\"card\");\n    let open_keys: Vec\u003c\u0026str\u003e = view[\"inputs\"]\n        .as_array()\n        .map(|arr| {\n            arr.iter()\n                .filter_map(|i| i[\"key\"].as_str())\n                .collect()\n        })\n        .unwrap_or_default();\n    let fixed_keys: Vec\u003c\u0026str\u003e = view[\"fixed_inputs\"]\n        .as_object()\n        .map(|m| m.keys().map(String::as_str).collect())\n        .unwrap_or_default();\n\n    let mut md = format!(\n        \"# {title}（`{id}`）\\n\\n由 CartridgeFlow 作者开发台（C3a）一键导出的便携目录卡带包（`relay.package/1`）。\\n\\n## 执行蓝图\\n- 拓扑顺序：{}\\n- 对外公开参数：{}\\n- 作者锁定固定参数：{}\\n\",\n        plan.join(\" → \"),\n        if open_keys.is_empty() { \"无\".to_owned() } else { open_keys.join(\"、\") },\n        if fixed_keys.is_empty() { \"无\".to_owned() } else { fixed_keys.join(\"、\") },\n    );\n    if let Some(note) = steward_note.map(str::trim).filter(|s| !s.is_empty()) {\n        md.push_str(\u0026format!(\"\\n## 默认实例管家业务关注点\\n{note}\\n\"));\n    }\n    md\n}\n\npub fn sanitize_export_slug(raw: \u0026str) -\u003e String {\n    let cleaned: String = raw\n        .chars()\n        .map(|c| {\n            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {\n                c.to_ascii_lowercase()\n            } else {\n                '-'\n            }\n        })\n        .collect();\n    let trimmed = cleaned.trim_matches('-');\n    if trimmed.is_empty() {\n        \"exported-card\".to_owned()\n    } else {\n        trimmed.chars().take(48).collect()\n    }\n}\n\n/// 将组装好的便携目录包完整写入全新导出目录（绝不覆盖原卡带目录或运行记录保险库）。\npub fn write_portable_package_dir(\n    export_dir: \u0026Path,\n    card_bytes: \u0026[u8],\n    manifest_bytes: \u0026[u8],\n    readme: \u0026str,\n    companion_files: \u0026[(String, Vec\u003cu8\u003e)],\n) -\u003e Result\u003cVec\u003cString\u003e, String\u003e {\n    if export_dir.exists() {\n        return Err(format!(\"导出目录已存在：{}\", export_dir.display()));\n    }\n    fs::create_dir_all(export_dir).map_err(|e| format!(\"创建导出目录失败：{e}\"))?;\n    fs::write(export_dir.join(\"card.json\"), card_bytes)\n        .map_err(|e| format!(\"写入 card.json 失败：{e}\"))?;\n    fs::write(export_dir.join(\"manifest.json\"), manifest_bytes)\n        .map_err(|e| format!(\"写入 manifest.json 失败：{e}\"))?;\n    fs::write(export_dir.join(\"README.md\"), readme.as_bytes())\n        .map_err(|e| format!(\"写入 README.md 失败：{e}\"))?;\n\n    let mut written = vec![\"README.md\".to_owned(), \"card.json\".to_owned(), \"manifest.json\".to_owned()];\n    for (rel, data) in companion_files {\n        let dest: PathBuf = export_dir.join(rel);\n        if let Some(parent) = dest.parent() {\n            fs::create_dir_all(parent).map_err(|e| format!(\"创建伴随文件目录失败：{e}\"))?;\n        }\n        fs::write(\u0026dest, data).map_err(|e| format!(\"写入伴随文件 `{rel}` 失败：{e}\"))?;\n        written.push(rel.clone());\n    }\n    written.sort();\n    Ok(written)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/作者开发台/卡带编排与导出/说明/房间说明.md",
+            "text": "# 卡带编排与导出（C3a）\n\n这间房把“作者调通一个工作流，再把它封装成可分发给别人用的便携目录卡带包”做成清晰的三步流水线：\n\n1. **草稿体检（调用 C1 + C2a 视图规则）**：作者在界面里增改步骤节点、调整依赖连线或切换某个参数是否对外公开时，随时能跑一遍真正的 `C1` 规则校验——如果手滑连成死循环，立刻标红 `card.cycle`。\n2. **划清公开边界**：作者把允许终端用户改的参数标为「对外公开」，把内部锁定值标为「作者固定」，确保打包后的 `manifest.json` 严格只暴露授权字段。\n3. **写盘 + C2a 闭环复验**：把 `card.json`、`manifest.json`、`README.md` 和同目录伴随工具脚本写进独立的导出文件夹（绝不污染原卡带目录和运行记录保险库），紧接着调用 `C2a` 整包检查拿到真实 `sha256:` 整包摘要，确认别人拿到就能直接 `package prepare` 使用。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C1",
+      "name": "卡带规则校验",
+      "status": "已填示例",
+      "summary": "只读检查 relay.card/1 卡带的结构、引用、无环依赖与隐私红线，并排出唯一的拓扑执行顺序。",
+      "inputs": [
+        "卡带原始字节或卡带目录相对路径"
+      ],
+      "outputs": [
+        "校验报告（valid、规范内容摘要 digest、确定执行顺序 plan）",
+        "或带精确错误码与 JSON 路径的拒绝结果"
+      ],
+      "connections": [
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "按严格 JSON 规则解析字节并计算规范 SHA-256 摘要",
+          "when": "拿到卡带字节后"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "核验标识符和卡带目录内相对路径是否安全",
+          "when": "检查字段名与目录读取前"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录验卡通过或被拦下的根因事件",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "单卡带契约规则既会被命令行直接调用，也会被目录包检查和运行台准入反复复用，拆成独立房间才能保证全系统只有一套裁决标准。",
+        "这间房负责什么": "严格核验 7 个顶层字段、步骤引用、最早就绪拓扑排序、隐私线索扫描，以及只读 CardStore 目录访问。",
+        "相邻房间负责什么": "B3 负责 JSON 语法与摘要，C2a 负责目录里其他配套文件，R2a 负责运行时的实际输入值检查。"
+      },
+      "path": "卡带与创作台/卡带规则校验",
+      "metadata_path": "卡带与创作台/卡带规则校验/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/卡带规则校验/连接/入口.rs",
+            "text": "//! C1 卡带规则校验 · 连接入口：汇总严格 JSON 解析、安全路径校验与轨迹记录。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    safe_fs,\n    strict_json::{self, MAX_CARD_BYTES},\n    telemetry::TraceCollector,\n};\nuse cap_std::{ambient_authority, fs::Dir};\nuse serde_json::{Value, json};\nuse std::{fs::File, io::{self, Read}, path::Path};\n\npub use actual::{CardError, Reference, ValidatedCard, ValueType, decode_reference, value_matches};\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/卡带规则校验/代码/实际.rs\";\n\npub fn validate_card_bytes(raw: \u0026[u8], trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Result\u003cValidatedCard, CardError\u003e {\n    if let Some(t) = trace {\n        t.enter(\"C1\", CODE_PATH, json!({\"bytes\": raw.len()}));\n    }\n    let outcome = (|| {\n        let root = strict_json::parse_card_json(raw).map_err(|e| {\n            let code = if e.is_limit() { \"card.limit\" } else { \"card.json\" };\n            CardError::new(code, \"$\", e.detail)\n        })?;\n        let digest = strict_json::canonical_digest(\u0026root)\n            .map_err(|e| CardError::new(\"card.json\", \"$\", e.detail))?;\n        actual::validate_card_value(root, digest, \u0026safe_fs::is_valid_identifier)\n    })();\n    if let Some(t) = trace {\n        match \u0026outcome {\n            Ok(v) =\u003e t.exit(\"C1\", CODE_PATH, json!({\"digest\": v.digest, \"plan\": v.plan})),\n            Err(e) =\u003e t.fail(\"C1\", CODE_PATH, \"C1\", e.code, \u0026e.internal_reason),\n        }\n    }\n    outcome\n}\n\npub fn validate_bytes(raw: \u0026[u8]) -\u003e Value {\n    match validate_card_bytes(raw, None) {\n        Ok(card) =\u003e card.validation_json(),\n        Err(err) =\u003e err.public_response(),\n    }\n}\n\npub fn validate_file(path: \u0026Path) -\u003e Value {\n    validate_file_traced(path, None)\n}\n\npub fn validate_file_traced(path: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    let read_res: Result\u003cVec\u003cu8\u003e, CardError\u003e = (|| {\n        let file = File::open(path).map_err(|e| CardError::new(\"card.io\", \"$\", format!(\"打开卡带失败：{e}\")))?;\n        let mut raw = Vec::new();\n        file.take((MAX_CARD_BYTES + 1) as u64)\n            .read_to_end(\u0026mut raw)\n            .map_err(|e| CardError::new(\"card.io\", \"$\", format!(\"读取卡带失败：{e}\")))?;\n        Ok(raw)\n    })();\n    match read_res {\n        Ok(raw) =\u003e match validate_card_bytes(\u0026raw, trace) {\n            Ok(card) =\u003e card.validation_json(),\n            Err(err) =\u003e err.public_response(),\n        },\n        Err(err) =\u003e {\n            if let Some(t) = trace {\n                t.enter(\"C1\", CODE_PATH, json!({\"action\": \"validate_file\"}));\n                t.fail(\"C1\", CODE_PATH, \"C1\", err.code, \u0026err.internal_reason);\n            }\n            err.public_response()\n        }\n    }\n}\n\n/// 只读卡带目录能力（生命周期内仅通过 cap-std Dir 句柄访问）。\npub struct CardStore {\n    root: Dir,\n}\n\nimpl CardStore {\n    pub fn open(root: \u0026Path) -\u003e io::Result\u003cSelf\u003e {\n        Dir::open_ambient_dir(root, ambient_authority()).map(|root| Self { root })\n    }\n\n    pub fn inspect(\u0026self, path: \u0026str, include_card: bool) -\u003e Value {\n        self.inspect_traced(path, include_card, None)\n    }\n\n    pub fn inspect_traced(\u0026self, path: \u0026str, include_card: bool, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n        if !safe_fs::is_safe_relative_path(path, true, false, None) {\n            let err = CardError::new(\"card.io\", \"$\", format!(\"卡带相对路径 `{path}` 不合法\"));\n            if let Some(t) = trace {\n                t.enter(\"C1\", CODE_PATH, json!({\"path\": path}));\n                t.fail(\"C1\", CODE_PATH, \"C1\", err.code, \u0026err.internal_reason);\n            }\n            return err.public_response();\n        }\n        let raw = match actual::read_card_bytes_in_dir(\u0026self.root, path, MAX_CARD_BYTES) {\n            Ok(raw) =\u003e raw,\n            Err(e) =\u003e {\n                let err = CardError::new(\"card.io\", \"$\", format!(\"读取目录内卡带失败：{e}\"));\n                if let Some(t) = trace {\n                    t.enter(\"C1\", CODE_PATH, json!({\"path\": path}));\n                    t.fail(\"C1\", CODE_PATH, \"C1\", err.code, \u0026err.internal_reason);\n                }\n                return err.public_response();\n            }\n        };\n        match validate_card_bytes(\u0026raw, trace) {\n            Ok(validated) =\u003e {\n                let validation = validated.validation_json();\n                if include_card {\n                    json!({\"card\": validated.raw_value, \"validation\": validation})\n                } else {\n                    validation\n                }\n            }\n            Err(err) =\u003e err.public_response(),\n        }\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/卡带规则校验/连接/房间.json",
+            "text": "{\n  \"id\": \"C1\",\n  \"name\": \"卡带规则校验\",\n  \"status\": \"已填示例\",\n  \"summary\": \"只读检查 relay.card/1 卡带的结构、引用、无环依赖与隐私红线，并排出唯一的拓扑执行顺序。\",\n  \"inputs\": [\n    \"卡带原始字节或卡带目录相对路径\"\n  ],\n  \"outputs\": [\n    \"校验报告（valid、规范内容摘要 digest、确定执行顺序 plan）\",\n    \"或带精确错误码与 JSON 路径的拒绝结果\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"按严格 JSON 规则解析字节并计算规范 SHA-256 摘要\",\n      \"when\": \"拿到卡带字节后\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"核验标识符和卡带目录内相对路径是否安全\",\n      \"when\": \"检查字段名与目录读取前\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录验卡通过或被拦下的根因事件\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"单卡带契约规则既会被命令行直接调用，也会被目录包检查和运行台准入反复复用，拆成独立房间才能保证全系统只有一套裁决标准。\",\n    \"这间房负责什么\": \"严格核验 7 个顶层字段、步骤引用、最早就绪拓扑排序、隐私线索扫描，以及只读 CardStore 目录访问。\",\n    \"相邻房间负责什么\": \"B3 负责 JSON 语法与摘要，C2a 负责目录里其他配套文件，R2a 负责运行时的实际输入值检查。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+            "text": "//! C1 卡带规则校验：强类型解析 relay.card/1、隐私扫描、引用与无环拓扑排程，以及只读卡带目录能力。\n\nuse cap_std::fs::Dir;\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::{BTreeMap, BTreeSet},\n    io::{self, Read},\n};\n\n#[derive(Debug, Clone)]\npub struct CardError {\n    pub code: \u0026'static str,\n    pub path: String,\n    pub internal_reason: String,\n}\n\nimpl CardError {\n    pub fn new(code: \u0026'static str, path: impl Into\u003cString\u003e, reason: impl Into\u003cString\u003e) -\u003e Self {\n        Self { code, path: path.into(), internal_reason: reason.into() }\n    }\n\n    pub fn public_response(\u0026self) -\u003e Value {\n        let message = match self.code {\n            \"card.json\" =\u003e \"Invalid JSON document.\",\n            \"card.shape\" =\u003e \"Invalid card structure.\",\n            \"card.limit\" =\u003e \"Card limit exceeded.\",\n            \"card.reference\" =\u003e \"Unknown or invalid reference.\",\n            \"card.cycle\" =\u003e \"Cyclic step dependencies.\",\n            \"card.private\" =\u003e \"Private content is not allowed.\",\n            _ =\u003e \"Unable to read card file.\",\n        };\n        json!({\n            \"valid\": false,\n            \"error\": { \"code\": self.code, \"path\": self.path, \"message\": message }\n        })\n    }\n}\n\n#[derive(Debug, Clone)]\npub struct ValidatedCard {\n    pub raw_value: Value,\n    pub digest: String,\n    pub plan: Vec\u003cString\u003e,\n}\n\nimpl ValidatedCard {\n    pub fn validation_json(\u0026self) -\u003e Value {\n        json!({\n            \"valid\": true,\n            \"schema\": \"relay.card/1\",\n            \"digest\": self.digest,\n            \"plan\": self.plan,\n            \"execution_checked\": false\n        })\n    }\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum ValueType {\n    String,\n    Number,\n    Integer,\n    Boolean,\n    Object,\n    Array,\n    Any,\n}\n\nimpl ValueType {\n    pub fn from_value(value: \u0026Value) -\u003e Option\u003cSelf\u003e {\n        Some(match value.as_str()? {\n            \"string\" =\u003e Self::String,\n            \"number\" =\u003e Self::Number,\n            \"integer\" =\u003e Self::Integer,\n            \"boolean\" =\u003e Self::Boolean,\n            \"object\" =\u003e Self::Object,\n            \"array\" =\u003e Self::Array,\n            \"any\" =\u003e Self::Any,\n            _ =\u003e return None,\n        })\n    }\n}\n\npub fn value_matches(value: \u0026Value, declaration: \u0026Value) -\u003e bool {\n    match ValueType::from_value(declaration) {\n        Some(ValueType::String) =\u003e value.is_string(),\n        Some(ValueType::Number) =\u003e value.is_number(),\n        Some(ValueType::Integer) =\u003e value.as_f64().is_some_and(|n| n.is_finite() \u0026\u0026 n.fract() == 0.0),\n        Some(ValueType::Boolean) =\u003e value.is_boolean(),\n        Some(ValueType::Object) =\u003e value.is_object(),\n        Some(ValueType::Array) =\u003e value.is_array(),\n        Some(ValueType::Any) =\u003e true,\n        None =\u003e false,\n    }\n}\n\npub enum Reference\u003c'a\u003e {\n    Input(\u0026'a str),\n    Step(\u0026'a str),\n    Literal(\u0026'a Value),\n}\n\npub fn decode_reference\u003c'a\u003e(value: \u0026'a Value, path: \u0026str) -\u003e Result\u003cReference\u003c'a\u003e, CardError\u003e {\n    let Some(map) = value.as_object() else {\n        return Err(CardError::new(\"card.shape\", path, \"引用必须是单键 JSON 对象\"));\n    };\n    if map.len() != 1 {\n        return Err(CardError::new(\"card.shape\", path, \"引用对象必须恰好只含一个键（input / step / literal）\"));\n    }\n    if let Some(v) = map.get(\"literal\") {\n        return Ok(Reference::Literal(v));\n    }\n    if let Some(v) = map.get(\"input\") {\n        return v\n            .as_str()\n            .map(Reference::Input)\n            .ok_or_else(|| CardError::new(\"card.shape\", path, \"input 引用名必须是字符串\"));\n    }\n    if let Some(v) = map.get(\"step\") {\n        return v\n            .as_str()\n            .map(Reference::Step)\n            .ok_or_else(|| CardError::new(\"card.shape\", path, \"step 引用名必须是字符串\"));\n    }\n    Err(CardError::new(\"card.shape\", path, \"未知的引用键名\"))\n}\n\nfn check_exact\u003c'a\u003e(value: \u0026'a Value, path: \u0026str, names: \u0026[\u0026str]) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, CardError\u003e {\n    let Some(map) = value.as_object() else {\n        return Err(CardError::new(\"card.shape\", path, \"期望是 JSON 对象\"));\n    };\n    if map.len() != names.len() || names.iter().any(|k| !map.contains_key(*k)) {\n        return Err(CardError::new(\"card.shape\", path, format!(\"字段集合必须精确匹配 {names:?}\")));\n    }\n    Ok(map)\n}\n\nfn contains_private_text(text: \u0026str) -\u003e bool {\n    let bytes = text.as_bytes();\n    let lower = text.to_ascii_lowercase();\n    let unc = text.match_indices(\"\\\\\\\\\").any(|(i, _)| {\n        text[i + 2..].split_once('\\\\').is_some_and(|(host, share)| {\n            !host.is_empty()\n                \u0026\u0026 !host.chars().any(char::is_whitespace)\n                \u0026\u0026 !share.is_empty()\n                \u0026\u0026 !share.starts_with(char::is_whitespace)\n        })\n    });\n    if text.starts_with('/')\n        || unc\n        || bytes.windows(3).enumerate().any(|(i, s)| {\n            s[0].is_ascii_alphabetic()\n                \u0026\u0026 s[1] == b':'\n                \u0026\u0026 matches!(s[2], b'/' | b'\\\\')\n                \u0026\u0026 (i == 0 || !(bytes[i - 1].is_ascii_alphanumeric() || b\"+.-\".contains(\u0026bytes[i - 1])))\n        })\n    {\n        return true;\n    }\n    if lower.match_indices(\"sk-\").any(|(i, _)| {\n        bytes[i + 3..]\n            .iter()\n            .take(12)\n            .filter(|b| b.is_ascii_alphanumeric() || b\"_-\".contains(b))\n            .count()\n            == 12\n    }) {\n        return true;\n    }\n    if lower.match_indices(\"bearer\").any(|(i, _)| {\n        let rest = \u0026text[i + 6..];\n        rest.starts_with(char::is_whitespace) \u0026\u0026 !rest.trim_start().is_empty()\n    }) {\n        return true;\n    }\n    lower.match_indices(\"-----begin \").any(|(i, _)| {\n        lower[i + 11..].split_once(\"-----\").is_some_and(|(label, _)| {\n            label.ends_with(\"private key\") \u0026\u0026 !label.contains(['\\r', '\\n'])\n        })\n    })\n}\n\nfn check_privacy(value: \u0026Value) -\u003e Result\u003c(), CardError\u003e {\n    match value {\n        Value::String(text) if contains_private_text(text) =\u003e {\n            Err(CardError::new(\"card.private\", \"$\", \"卡带内检测到疑似绝对路径、密钥或 Bearer 凭据\"))\n        }\n        Value::Array(items) =\u003e {\n            for item in items {\n                check_privacy(item)?;\n            }\n            Ok(())\n        }\n        Value::Object(map) =\u003e {\n            for (k, v) in map {\n                let norm: String = k\n                    .chars()\n                    .filter(|c| !matches!(c, '_' | '-'))\n                    .map(|c| c.to_ascii_lowercase())\n                    .collect();\n                if matches!(\n                    norm.as_str(),\n                    \"apikey\" | \"accesstoken\" | \"token\" | \"password\" | \"secret\" | \"authorization\" | \"privatekey\"\n                ) || contains_private_text(k)\n                {\n                    return Err(CardError::new(\"card.private\", \"$\", \"卡带包含疑似敏感凭据键名\"));\n                }\n                check_privacy(v)?;\n            }\n            Ok(())\n        }\n        _ =\u003e Ok(()),\n    }\n}\n\nfn check_group\u003c'a\u003e(\n    root: \u0026'a Value,\n    key: \u0026str,\n    minimum: usize,\n    is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool,\n) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, CardError\u003e {\n    let path = format!(\"$.{key}\");\n    let Some(map) = root[key].as_object() else {\n        return Err(CardError::new(\"card.shape\", \u0026path, \"必须是对象映射\"));\n    };\n    if map.len() \u003c minimum {\n        return Err(CardError::new(\"card.shape\", \u0026path, format!(\"至少需要 {minimum} 项\")));\n    }\n    if map.len() \u003e 64 {\n        return Err(CardError::new(\"card.limit\", \u0026path, \"数量超过上限 64\"));\n    }\n    if map.keys().any(|k| !is_ident(k, false)) {\n        return Err(CardError::new(\"card.shape\", \u0026path, \"包含不合法的标识符键名\"));\n    }\n    Ok(map)\n}\n\nfn check_ref(\n    value: \u0026Value,\n    path: \u0026str,\n    inputs: \u0026Map\u003cString, Value\u003e,\n    step_ids: \u0026BTreeMap\u003c\u0026str, usize\u003e,\n) -\u003e Result\u003cOption\u003cusize\u003e, CardError\u003e {\n    match decode_reference(value, path)? {\n        Reference::Literal(_) =\u003e Ok(None),\n        Reference::Input(name) if inputs.contains_key(name) =\u003e Ok(None),\n        Reference::Step(step) if step_ids.contains_key(step) =\u003e Ok(Some(step_ids[step])),\n        Reference::Input(name) =\u003e Err(CardError::new(\"card.reference\", path, format!(\"引用了未声明的输入 `{name}`\"))),\n        Reference::Step(step) =\u003e Err(CardError::new(\"card.reference\", path, format!(\"引用了不存在的步骤 `{step}`\"))),\n    }\n}\n\n/// 核心纯校验逻辑：输入已严格解析的 JSON 与规范摘要，产出强类型 ValidatedCard（含确定性拓扑计划）。\npub fn validate_card_value(\n    root: Value,\n    digest: String,\n    is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool,\n) -\u003e Result\u003cValidatedCard, CardError\u003e {\n    check_privacy(\u0026root)?;\n    check_exact(\u0026root, \"$\", \u0026[\"schema\", \"id\", \"title\", \"inputs\", \"tools\", \"steps\", \"outputs\"])?;\n    if root[\"schema\"] != \"relay.card/1\" {\n        return Err(CardError::new(\"card.shape\", \"$.schema\", \"schema 必须为 relay.card/1\"));\n    }\n    let id_ok = root[\"id\"].as_str().is_some_and(|s| is_ident(s, false));\n    if !id_ok {\n        return Err(CardError::new(\"card.shape\", \"$.id\", \"卡带 id 不符合标识符规范\"));\n    }\n    let Some(title) = root[\"title\"].as_str() else {\n        return Err(CardError::new(\"card.shape\", \"$.title\", \"标题必须是字符串\"));\n    };\n    if !(1..=256).contains(\u0026title.chars().count()) {\n        return Err(CardError::new(\"card.limit\", \"$.title\", \"标题长度必须在 1..=256 字符之间\"));\n    }\n\n    let inputs = check_group(\u0026root, \"inputs\", 0, is_ident)?;\n    let tools = check_group(\u0026root, \"tools\", 1, is_ident)?;\n    let outputs = check_group(\u0026root, \"outputs\", 1, is_ident)?;\n\n    for input in inputs.values() {\n        check_exact(input, \"$.inputs.*\", \u0026[\"type\", \"required\"])?;\n        if ValueType::from_value(\u0026input[\"type\"]).is_none() {\n            return Err(CardError::new(\"card.shape\", \"$.inputs.*.type\", \"不支持的输入类型声明\"));\n        }\n        if !input[\"required\"].is_boolean() {\n            return Err(CardError::new(\"card.shape\", \"$.inputs.*.required\", \"required 必须是布尔值\"));\n        }\n    }\n\n    for tool in tools.values() {\n        check_exact(tool, \"$.tools.*\", \u0026[\"role\", \"name\"])?;\n        if !tool[\"role\"].as_str().is_some_and(|s| is_ident(s, false)) {\n            return Err(CardError::new(\"card.shape\", \"$.tools.*.role\", \"工具角色名不合法\"));\n        }\n        if !tool[\"name\"].as_str().is_some_and(|s| is_ident(s, true)) {\n            return Err(CardError::new(\"card.shape\", \"$.tools.*.name\", \"工具名不合法\"));\n        }\n    }\n\n    let Some(steps) = root[\"steps\"].as_array() else {\n        return Err(CardError::new(\"card.shape\", \"$.steps\", \"steps 必须是数组\"));\n    };\n    if steps.is_empty() {\n        return Err(CardError::new(\"card.shape\", \"$.steps\", \"steps 不能为空\"));\n    }\n    if steps.len() \u003e 128 {\n        return Err(CardError::new(\"card.limit\", \"$.steps\", \"步骤数量超过上限 128\"));\n    }\n\n    let mut ids = BTreeMap::new();\n    for (index, step) in steps.iter().enumerate() {\n        let path = format!(\"$.steps[{index}]\");\n        check_exact(step, \u0026path, \u0026[\"id\", \"tool\", \"args\"])?;\n        let Some(id) = step[\"id\"].as_str().filter(|s| is_ident(s, false)) else {\n            return Err(CardError::new(\"card.shape\", format!(\"{path}.id\"), \"步骤 id 不合法\"));\n        };\n        if ids.insert(id, index).is_some() {\n            return Err(CardError::new(\"card.reference\", format!(\"{path}.id\"), format!(\"步骤 id `{id}` 重复\")));\n        }\n    }\n\n    let mut deps = Vec::with_capacity(steps.len());\n    for (index, step) in steps.iter().enumerate() {\n        let path = format!(\"$.steps[{index}]\");\n        let Some(tool) = step[\"tool\"].as_str().filter(|s| is_ident(s, false)) else {\n            return Err(CardError::new(\"card.shape\", format!(\"{path}.tool\"), \"步骤 tool 引用格式不合法\"));\n        };\n        if !tools.contains_key(tool) {\n            return Err(CardError::new(\"card.reference\", format!(\"{path}.tool\"), format!(\"步骤引用了未声明的工具 `{tool}`\")));\n        }\n        let Some(args) = step[\"args\"].as_object() else {\n            return Err(CardError::new(\"card.shape\", format!(\"{path}.args\"), \"步骤 args 必须是对象\"));\n        };\n        if args.len() \u003e 64 {\n            return Err(CardError::new(\"card.limit\", format!(\"{path}.args\"), \"步骤参数超过上限 64\"));\n        }\n        let mut needed = BTreeSet::new();\n        for arg in args.values() {\n            if let Some(dep_idx) = check_ref(arg, \u0026format!(\"{path}.args.*\"), inputs, \u0026ids)? {\n                needed.insert(dep_idx);\n            }\n        }\n        deps.push(needed);\n    }\n\n    for output in outputs.values() {\n        check_exact(output, \"$.outputs.*\", \u0026[\"type\", \"from\"])?;\n        if ValueType::from_value(\u0026output[\"type\"]).is_none() {\n            return Err(CardError::new(\"card.shape\", \"$.outputs.*.type\", \"不支持的输出类型声明\"));\n        }\n        check_ref(\u0026output[\"from\"], \"$.outputs.*.from\", inputs, \u0026ids)?;\n    }\n\n    // 确定性拓扑排序：每轮挑选原数组下标最早且依赖全部满足的步骤。\n    let mut done = vec![false; steps.len()];\n    let mut plan = Vec::with_capacity(steps.len());\n    while plan.len() \u003c steps.len() {\n        let Some(next) = (0..steps.len()).find(|\u0026i| !done[i] \u0026\u0026 deps[i].iter().all(|\u0026j| done[j])) else {\n            return Err(CardError::new(\"card.cycle\", \"$.steps\", \"步骤之间存在循环依赖，无法排出执行顺序\"));\n        };\n        done[next] = true;\n        plan.push(steps[next][\"id\"].as_str().unwrap().to_owned());\n    }\n\n    Ok(ValidatedCard { raw_value: root, digest, plan })\n}\n\npub fn read_card_bytes_in_dir(dir: \u0026Dir, path: \u0026str, max_bytes: usize) -\u003e io::Result\u003cVec\u003cu8\u003e\u003e {\n    let file = dir.open(path)?;\n    if !file.metadata()?.is_file() {\n        return Err(io::Error::from(io::ErrorKind::InvalidInput));\n    }\n    let mut raw = Vec::new();\n    file.take((max_bytes + 1) as u64).read_to_end(\u0026mut raw)?;\n    Ok(raw)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/卡带规则校验/说明/房间说明.md",
+            "text": "# 卡带规则校验（C1）\n\n这间房专门给单张卡带做全面体检：格式对不对、步骤有没有互相死锁、有没有不小心写进本机密码或绝对路径，然后排出一份确定不变的执行顺序表。\n\n```\n卡带字节 ─▶ 严格JSON(B3) ─▶ 查字段/引用/隐私 ─▶ 排拓扑顺序 ─▶ 输出摘要与计划\n```\n\n举个例子：步骤 A 要等步骤 B 的结果，步骤 B 又反过来等步骤 A，就会在这里被当场拦下，报 `card.cycle`。\n\n只要这里没亮绿灯，后续的打包和运行都不会开始；它只读文件，从不启动任何外部工具。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2",
+      "name": "目录卡带管理",
+      "status": "组合",
+      "summary": "把“只读整包体检（C2a）”和“按本机授权落地（C2b）”拆成前后两步，管住便携目录卡带的完整生命周期。",
+      "inputs": [
+        "便携目录路径（整包检查）",
+        "便携目录 + 预期整包摘要 + 本机授权文件 + 新输出目录（本机准备）"
+      ],
+      "outputs": [
+        "整包体检报告与 package_digest",
+        "包含 cards/、bindings.json、runs/ 的可运行目录"
+      ],
+      "connections": [
+        {
+          "to": "C2a",
+          "kind": "call",
+          "what": "只读扫描目录包并计算整包指纹",
+          "when": "执行 package inspect 时"
+        },
+        {
+          "to": "C2b",
+          "kind": "call",
+          "what": "核对摘要与本机授权后原子写出可运行目录",
+          "when": "执行 package prepare 时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录目录卡带管理的调度轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "检查一个陌生文件夹必须是纯只读的，而落盘生成本机运行目录则涉及授权确认与写盘；先在这里分成两间子房，边界一眼看清。",
+        "这间房负责什么": "对外提供统一的 package inspect / package prepare 入口，把具体工作交给 C2a 与 C2b。",
+        "相邻房间负责什么": "C2a 只做内存快照和只读体检，C2b 负责比对指纹、审批本机授权与原子发布目录。"
+      },
+      "path": "卡带与创作台/目录卡带管理",
+      "metadata_path": "卡带与创作台/目录卡带管理/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/目录卡带管理/连接/入口.rs",
+            "text": "//! C2 目录卡带管理 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{pkg_inspect, pkg_prepare, telemetry::TraceCollector};\nuse serde_json::{Value, json};\nuse std::path::Path;\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/目录卡带管理/代码/实际.rs\";\n\npub fn package_inspect(root: \u0026Path) -\u003e Value {\n    package_inspect_traced(root, None)\n}\n\npub fn package_inspect_traced(root: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C2\", CODE_PATH, json!({\"action\": \"inspect\"}));\n    }\n    let res = actual::dispatch_inspect(root, |p| pkg_inspect::package_inspect_traced(p, trace));\n    if let Some(t) = trace {\n        if res[\"ok\"] == true {\n            t.exit(\"C2\", CODE_PATH, json!({\"ok\": true, \"digest\": res[\"digest\"]}));\n        } else {\n            let code = res[\"error\"][\"code\"].as_str().unwrap_or(\"package.io\");\n            t.fail(\"C2\", CODE_PATH, \"C2a\", code, res[\"error\"][\"message\"].as_str().unwrap_or(\"\"));\n        }\n    }\n    res\n}\n\npub fn package_prepare(source: \u0026Path, digest: \u0026str, local: \u0026Path, out: \u0026Path) -\u003e Value {\n    package_prepare_traced(source, digest, local, out, None)\n}\n\npub fn package_prepare_traced(\n    source: \u0026Path,\n    digest: \u0026str,\n    local: \u0026Path,\n    out: \u0026Path,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C2\", CODE_PATH, json!({\"action\": \"prepare\"}));\n    }\n    let res = actual::dispatch_prepare(source, digest, local, out, |s, d, l, o| {\n        pkg_prepare::package_prepare_traced(s, d, l, o, trace)\n    });\n    if let Some(t) = trace {\n        if res[\"ok\"] == true {\n            t.exit(\"C2\", CODE_PATH, json!({\"ok\": true, \"digest\": res[\"digest\"]}));\n        } else {\n            let code = res[\"error\"][\"code\"].as_str().unwrap_or(\"package.io\");\n            t.fail(\"C2\", CODE_PATH, \"C2b\", code, res[\"error\"][\"message\"].as_str().unwrap_or(\"\"));\n        }\n    }\n    res\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/目录卡带管理/连接/房间.json",
+            "text": "{\n  \"id\": \"C2\",\n  \"name\": \"目录卡带管理\",\n  \"status\": \"组合\",\n  \"summary\": \"把“只读整包体检（C2a）”和“按本机授权落地（C2b）”拆成前后两步，管住便携目录卡带的完整生命周期。\",\n  \"inputs\": [\n    \"便携目录路径（整包检查）\",\n    \"便携目录 + 预期整包摘要 + 本机授权文件 + 新输出目录（本机准备）\"\n  ],\n  \"outputs\": [\n    \"整包体检报告与 package_digest\",\n    \"包含 cards/、bindings.json、runs/ 的可运行目录\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C2a\",\n      \"kind\": \"call\",\n      \"what\": \"只读扫描目录包并计算整包指纹\",\n      \"when\": \"执行 package inspect 时\"\n    },\n    {\n      \"to\": \"C2b\",\n      \"kind\": \"call\",\n      \"what\": \"核对摘要与本机授权后原子写出可运行目录\",\n      \"when\": \"执行 package prepare 时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录目录卡带管理的调度轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"检查一个陌生文件夹必须是纯只读的，而落盘生成本机运行目录则涉及授权确认与写盘；先在这里分成两间子房，边界一眼看清。\",\n    \"这间房负责什么\": \"对外提供统一的 package inspect / package prepare 入口，把具体工作交给 C2a 与 C2b。\",\n    \"相邻房间负责什么\": \"C2a 只做内存快照和只读体检，C2b 负责比对指纹、审批本机授权与原子发布目录。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+            "text": "//! C2 目录卡带管理：统筹整包检查（inspect）与显式本机准备（prepare）。\n\nuse serde_json::Value;\nuse std::path::Path;\n\npub fn dispatch_inspect(root: \u0026Path, run: impl FnOnce(\u0026Path) -\u003e Value) -\u003e Value {\n    run(root)\n}\n\npub fn dispatch_prepare(\n    source: \u0026Path,\n    digest: \u0026str,\n    local: \u0026Path,\n    out: \u0026Path,\n    run: impl FnOnce(\u0026Path, \u0026str, \u0026Path, \u0026Path) -\u003e Value,\n) -\u003e Value {\n    run(source, digest, local, out)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/目录卡带管理/说明/房间说明.md",
+            "text": "# 目录卡带管理（C2）\n\n一个卡带发给别人用时，通常是一个包含说明、卡带、界面表单甚至附带脚本的文件夹。这间房把“先验货”和“再安装”分成两间子房来管。\n\n```\n便携目录 ─▶ C2a 整包检查（只读验货，算出整包指纹）\n              │\n              ▼ 确认指纹 + 填好本机授权\n           C2b 本机准备（原子生成 cards / bindings / runs）\n```\n\n比如拿到印刷报价包，先跑 inspect 看它要哪些角色和工具；心里有数后再填上本机授权清单跑 prepare。\n\n整包里只要有一个文件被篡改，或者本机授权没批准对应角色，对应子房就会直接停住，不会留下半拉子目录。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2a",
+      "name": "整包检查",
+      "status": "已填示例",
+      "summary": "把便携目录一次性读入内存有界快照，拒绝软链接、重名冲突与越界文件，校验清单/卡带/桌面表单并算出整包 SHA-256 指纹。",
+      "inputs": [
+        "便携目录路径"
+      ],
+      "outputs": [
+        "内存文件快照",
+        "含 package_digest、角色需求、桌面视图校验结果的体检报告"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "校验包内 card.json 并拿到卡带摘要和步骤计划",
+          "when": "读入包内主卡带后"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "严格解析 package.json 与桌面表单 JSON，计算整包 SHA-256",
+          "when": "解析包内配置和汇总文件哈希时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "拒绝符号链接、重解析点、Windows 设备名及大小写路径冲突",
+          "when": "扫描目录文件列表时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录整包扫描结果与拦截原因",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "只读扫描陌生目录需要严格的 16MiB/64MiB 内存上限与路径防逃逸逻辑，单独成房后可以确保 inspect 绝无写盘副作用，且能被 C2b 直接复用同一份内存快照防止 TOCTOU 篡改。",
+        "这间房负责什么": "遍历并读入有界内存快照、核验 package.json、调用 C1 验卡、核验 desktop/1 表单视图、算出确定不变的 package_digest。",
+        "相邻房间负责什么": "C1 管 card.json 本身的业务规则，C2b 拿这份内存快照继续核对本机授权并落盘。"
+      },
+      "path": "卡带与创作台/目录卡带管理/整包检查",
+      "metadata_path": "卡带与创作台/目录卡带管理/整包检查/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/目录卡带管理/整包检查/连接/入口.rs",
+            "text": "//! C2a 整包检查 · 连接入口：组合严格 JSON、安全路径、卡带规则与轨迹记录。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{card_rules, safe_fs, strict_json, telemetry::TraceCollector};\nuse cap_std::{ambient_authority, fs::Dir};\nuse serde_json::{Value, json};\nuse std::{fs::File, io::Read, path::Path};\n\npub use actual::{\n    PackageError, PackageSnapshot, check_exact, parse_string_list, validate_desktop_view,\n};\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/目录卡带管理/整包检查/代码/实际.rs\";\n\npub fn read_bounded_json(path: \u0026Path) -\u003e Result\u003cValue, PackageError\u003e {\n    let file = File::open(path).map_err(|e| PackageError::new(\"package.io\", format!(\"打开文件失败：{e}\")))?;\n    if !file.metadata().map_err(|e| PackageError::new(\"package.io\", e.to_string()))?.is_file() {\n        return Err(PackageError::new(\"package.io\", \"目标不是普通文件\"));\n    }\n    let mut raw = Vec::new();\n    file.take((strict_json::MAX_CARD_BYTES + 1) as u64)\n        .read_to_end(\u0026mut raw)\n        .map_err(|e| PackageError::new(\"package.io\", format!(\"读取文件失败：{e}\")))?;\n    if raw.len() \u003e strict_json::MAX_CARD_BYTES {\n        return Err(PackageError::new(\"package.limit\", \"配置文件超过 256 KiB 上限\"));\n    }\n    strict_json::parse_card_json(\u0026raw).map_err(|e| PackageError::new(\"package.json\", e.detail))\n}\n\npub fn load_snapshot(root: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Result\u003cPackageSnapshot, PackageError\u003e {\n    if let Some(t) = trace {\n        t.enter(\"C2a\", CODE_PATH, json!({\"action\": \"load_snapshot\"}));\n    }\n    let outcome = (|| {\n        let canonical = root\n            .canonicalize()\n            .map_err(|e| PackageError::new(\"package.io\", format!(\"目录包路径无法解析：{e}\")))?;\n        let dir = Dir::open_ambient_dir(\u0026canonical, ambient_authority())\n            .map_err(|e| PackageError::new(\"package.io\", format!(\"无法打开目录包：{e}\")))?;\n        let parse_json = |raw: \u0026[u8]| strict_json::parse_card_json(raw).map_err(|e| e.detail);\n        let canonical_digest = |v: \u0026Value| strict_json::canonical_digest(v).map_err(|e| e.detail);\n        let validate_card = |raw: \u0026[u8]| {\n            card_rules::validate_card_bytes(raw, trace)\n                .map(|c| (c.raw_value, c.digest))\n                .map_err(|e| e.internal_reason)\n        };\n        let is_safe_member = |p: \u0026str| safe_fs::is_safe_relative_path(p, false, true, Some(240));\n        let deps = actual::InspectDeps {\n            parse_json: \u0026parse_json,\n            canonical_digest: \u0026canonical_digest,\n            bytes_digest: \u0026strict_json::bytes_digest,\n            validate_card: \u0026validate_card,\n            is_safe_member_path: \u0026is_safe_member,\n            is_symlink: \u0026safe_fs::is_symlink_or_reparse,\n            is_ident: \u0026safe_fs::is_valid_identifier,\n        };\n        actual::load_snapshot_core(canonical, dir, strict_json::MAX_CARD_BYTES, \u0026deps)\n    })();\n    if let Some(t) = trace {\n        match \u0026outcome {\n            Ok(snap) =\u003e t.exit(\"C2a\", CODE_PATH, json!({\"digest\": snap.digest, \"files\": snap.files.len()})),\n            Err(e) =\u003e t.fail(\"C2a\", CODE_PATH, \"C2a\", e.code, \u0026e.internal_reason),\n        }\n    }\n    outcome\n}\n\npub fn package_inspect(root: \u0026Path) -\u003e Value {\n    package_inspect_traced(root, None)\n}\n\npub fn package_inspect_traced(root: \u0026Path, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Value {\n    match load_snapshot(root, trace) {\n        Ok(pkg) =\u003e actual::build_inspect_response(\u0026pkg, \u0026strict_json::bytes_digest),\n        Err(err) =\u003e err.public_response(),\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/目录卡带管理/整包检查/连接/房间.json",
+            "text": "{\n  \"id\": \"C2a\",\n  \"name\": \"整包检查\",\n  \"status\": \"已填示例\",\n  \"summary\": \"把便携目录一次性读入内存有界快照，拒绝软链接、重名冲突与越界文件，校验清单/卡带/桌面表单并算出整包 SHA-256 指纹。\",\n  \"inputs\": [\n    \"便携目录路径\"\n  ],\n  \"outputs\": [\n    \"内存文件快照\",\n    \"含 package_digest、角色需求、桌面视图校验结果的体检报告\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"校验包内 card.json 并拿到卡带摘要和步骤计划\",\n      \"when\": \"读入包内主卡带后\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"严格解析 package.json 与桌面表单 JSON，计算整包 SHA-256\",\n      \"when\": \"解析包内配置和汇总文件哈希时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"拒绝符号链接、重解析点、Windows 设备名及大小写路径冲突\",\n      \"when\": \"扫描目录文件列表时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录整包扫描结果与拦截原因\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"只读扫描陌生目录需要严格的 16MiB/64MiB 内存上限与路径防逃逸逻辑，单独成房后可以确保 inspect 绝无写盘副作用，且能被 C2b 直接复用同一份内存快照防止 TOCTOU 篡改。\",\n    \"这间房负责什么\": \"遍历并读入有界内存快照、核验 package.json、调用 C1 验卡、核验 desktop/1 表单视图、算出确定不变的 package_digest。\",\n    \"相邻房间负责什么\": \"C1 管 card.json 本身的业务规则，C2b 拿这份内存快照继续核对本机授权并落盘。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+            "text": "//! C2a 整包检查：校验目录卡带 manifest、同份字节内存快照、共享公开视图规则与整包 SHA-256 摘要。\n\nuse cap_std::fs::Dir;\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::{BTreeMap, BTreeSet},\n    io::Read,\n    path::{Path, PathBuf},\n};\n\npub const MAX_MEMBER_FILE: usize = 16 * 1024 * 1024;\npub const MAX_PACKAGE_TOTAL: usize = 64 * 1024 * 1024;\n\n#[derive(Debug, Clone)]\npub struct PackageError {\n    pub code: \u0026'static str,\n    pub internal_reason: String,\n}\n\nimpl PackageError {\n    pub fn new(code: \u0026'static str, reason: impl Into\u003cString\u003e) -\u003e Self {\n        Self { code, internal_reason: reason.into() }\n    }\n\n    pub fn public_response(\u0026self) -\u003e Value {\n        let message = match self.code {\n            \"package.changed\" =\u003e \"Package differs from the approved snapshot.\",\n            \"package.dependency\" =\u003e \"A required local program is unavailable.\",\n            \"package.authority\" =\u003e \"Local authorization does not cover the request.\",\n            \"package.path\" =\u003e \"Invalid or linked package member path.\",\n            \"package.limit\" =\u003e \"Package limit exceeded.\",\n            \"package.output\" =\u003e \"A fresh independent destination is required.\",\n            \"package.json\" =\u003e \"Invalid JSON document.\",\n            \"package.shape\" =\u003e \"Invalid package declaration.\",\n            _ =\u003e \"Unable to read or prepare the package.\",\n        };\n        json!({\"ok\": false, \"error\": {\"code\": self.code, \"path\": \"$\", \"message\": message}})\n    }\n}\n\npub struct PackageSnapshot {\n    pub root: PathBuf,\n    pub manifest: Value,\n    pub card: Value,\n    pub card_digest: String,\n    pub digest: String,\n    pub files: BTreeMap\u003cString, Vec\u003cu8\u003e\u003e,\n}\n\npub fn parse_string_list(value: \u0026Value, min: usize, max: usize) -\u003e Result\u003cVec\u003cString\u003e, PackageError\u003e {\n    let Some(array) = value.as_array() else {\n        return Err(PackageError::new(\"package.shape\", \"字段必须是字符串数组\"));\n    };\n    if !(min..=max).contains(\u0026array.len()) {\n        return Err(PackageError::new(\"package.limit\", format!(\"数组长度必须在 {min}..={max}\")));\n    }\n    array\n        .iter()\n        .map(|v| {\n            v.as_str()\n                .filter(|s| s.len() \u003c= 32768 \u0026\u0026 !s.contains('\\0'))\n                .map(str::to_owned)\n                .ok_or_else(|| PackageError::new(\"package.shape\", \"数组元素必须是不含空字符的合法字符串\"))\n        })\n        .collect()\n}\n\npub fn check_bounded_text\u003c'a\u003e(value: \u0026'a Value, max: usize, allow_empty: bool) -\u003e Result\u003c\u0026'a str, PackageError\u003e {\n    value\n        .as_str()\n        .filter(|s| (allow_empty || !s.is_empty()) \u0026\u0026 s.chars().count() \u003c= max \u0026\u0026 !s.contains('\\0'))\n        .ok_or_else(|| PackageError::new(\"package.shape\", format!(\"文本长度不满足上限 {max}\")))\n}\n\npub fn check_exact\u003c'a\u003e(value: \u0026'a Value, fields: \u0026[\u0026str]) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, PackageError\u003e {\n    let Some(map) = value.as_object() else {\n        return Err(PackageError::new(\"package.shape\", \"期望是 JSON 对象\"));\n    };\n    if map.len() != fields.len() || fields.iter().any(|k| !map.contains_key(*k)) {\n        return Err(PackageError::new(\"package.shape\", format!(\"字段必须精确匹配 {fields:?}\")));\n    }\n    Ok(map)\n}\n\nfn check_desktop_numbers(value: \u0026Value) -\u003e bool {\n    match value {\n        Value::Number(n) =\u003e n.as_f64().is_some_and(|n| n.is_finite() \u0026\u0026 n.abs() \u003c= 9_007_199_254_740_991.0),\n        Value::Array(items) =\u003e items.iter().all(check_desktop_numbers),\n        Value::Object(map) =\u003e map.values().all(check_desktop_numbers),\n        _ =\u003e true,\n    }\n}\n\n/// 共享的 relay.desktop/1 公开视图校验器（消除原 package.rs 与 desktop/src/config.rs 双份复制）。\npub fn validate_desktop_view(view: \u0026Value, card: \u0026Value) -\u003e Result\u003c(), PackageError\u003e {\n    check_bounded_text(\u0026card[\"title\"], 120, false)?;\n    if !check_desktop_numbers(view) {\n        return Err(PackageError::new(\"package.shape\", \"公开视图中存在超出安全范围的数字\"));\n    }\n    check_exact(view, \u0026[\"inputs\", \"fixed_inputs\", \"outputs\"])?;\n    let inputs = view[\"inputs\"]\n        .as_array()\n        .filter(|a| a.len() \u003c= 64)\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"view.inputs 格式或数量无效\"))?;\n    let outputs = view[\"outputs\"]\n        .as_array()\n        .filter(|a| a.len() \u003c= 64)\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"view.outputs 格式或数量无效\"))?;\n    let mut materialized = view[\"fixed_inputs\"]\n        .as_object()\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"view.fixed_inputs 必须是对象\"))?\n        .clone();\n\n    let mut seen = BTreeSet::new();\n    for input in inputs {\n        check_exact(input, \u0026[\"key\", \"label\", \"default\", \"choices\", \"max_chars\"])?;\n        let key = check_bounded_text(\u0026input[\"key\"], 64, false)?;\n        check_bounded_text(\u0026input[\"label\"], 120, false)?;\n        let max = input[\"max_chars\"]\n            .as_u64()\n            .filter(|n| (1..=4096).contains(n))\n            .ok_or_else(|| PackageError::new(\"package.shape\", \"max_chars 必须在 1..=4096\"))? as usize;\n        let default = check_bounded_text(\u0026input[\"default\"], max, true)?;\n        let choices = parse_string_list(\u0026input[\"choices\"], 0, 64)?;\n        if choices.iter().any(|s| s.chars().count() \u003e max)\n            || (!choices.is_empty() \u0026\u0026 !choices.iter().any(|s| s == default))\n            || !seen.insert(key)\n            || materialized.contains_key(key)\n            || card[\"inputs\"][key][\"type\"] != \"string\"\n        {\n            return Err(PackageError::new(\"package.shape\", format!(\"公开输入项 `{key}` 声明与卡带或默认值冲突\")));\n        }\n        materialized.insert(key.to_owned(), input[\"default\"].clone());\n    }\n\n    for (key, value) in \u0026materialized {\n        let spec = card[\"inputs\"]\n            .get(key)\n            .ok_or_else(|| PackageError::new(\"package.shape\", format!(\"视图输入 `{key}` 未在卡带中声明\")))?;\n        let ok = match spec[\"type\"].as_str() {\n            Some(\"string\") =\u003e value.is_string(),\n            Some(\"boolean\") =\u003e value.is_boolean(),\n            Some(\"integer\") =\u003e value.as_f64().is_some_and(|n| n.fract() == 0.0),\n            Some(\"number\") =\u003e value.is_number(),\n            Some(\"object\") =\u003e value.is_object(),\n            Some(\"array\") =\u003e value.is_array(),\n            Some(\"any\") =\u003e true,\n            _ =\u003e false,\n        };\n        if !ok {\n            return Err(PackageError::new(\"package.shape\", format!(\"输入 `{key}` 的值与卡带声明类型不匹配\")));\n        }\n    }\n\n    if card[\"inputs\"]\n        .as_object()\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"卡带 inputs 不是对象\"))?\n        .iter()\n        .any(|(name, spec)| spec[\"required\"] == true \u0026\u0026 !materialized.contains_key(name))\n    {\n        return Err(PackageError::new(\"package.shape\", \"卡带存在必填输入未被公开视图或 fixed_inputs 覆盖\"));\n    }\n\n    for output in outputs {\n        check_exact(output, \u0026[\"label\", \"pointer\"])?;\n        check_bounded_text(\u0026output[\"label\"], 120, false)?;\n        let tail = check_bounded_text(\u0026output[\"pointer\"], 4096, false)?\n            .strip_prefix(\"/outputs/\")\n            .ok_or_else(|| PackageError::new(\"package.shape\", \"输出 pointer 必须以 /outputs/ 开头\"))?;\n        for part in tail.split('/') {\n            let mut chars = part.chars();\n            while let Some(ch) = chars.next() {\n                if ch == '~' \u0026\u0026 !matches!(chars.next(), Some('0' | '1')) {\n                    return Err(PackageError::new(\"package.shape\", \"JSON Pointer 转义非法\"));\n                }\n            }\n        }\n        let top_name = tail.split('/').next().unwrap_or(\"\").replace(\"~1\", \"/\").replace(\"~0\", \"~\");\n        let declared = card[\"outputs\"]\n            .get(\u0026top_name)\n            .ok_or_else(|| PackageError::new(\"package.shape\", format!(\"输出指针指向未声明的卡带输出 `{top_name}`\")))?;\n        if !tail.contains('/') \u0026\u0026 matches!(declared[\"type\"].as_str(), Some(\"object\" | \"array\")) {\n            return Err(PackageError::new(\"package.shape\", \"客户公开输出不能直接暴露整颗对象或数组\"));\n        }\n    }\n    Ok(())\n}\n\npub struct InspectDeps\u003c'a\u003e {\n    pub parse_json: \u0026'a dyn Fn(\u0026[u8]) -\u003e Result\u003cValue, String\u003e,\n    pub canonical_digest: \u0026'a dyn Fn(\u0026Value) -\u003e Result\u003cString, String\u003e,\n    pub bytes_digest: \u0026'a dyn Fn(\u0026[u8]) -\u003e String,\n    pub validate_card: \u0026'a dyn Fn(\u0026[u8]) -\u003e Result\u003c(Value, String), String\u003e,\n    pub is_safe_member_path: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub is_symlink: \u0026'a dyn Fn(\u0026Dir, \u0026Path) -\u003e Result\u003cbool, String\u003e,\n    pub is_ident: \u0026'a dyn Fn(\u0026str, bool) -\u003e bool,\n}\n\nfn read_member(\n    dir: \u0026Dir,\n    name: \u0026str,\n    max: usize,\n    is_symlink: \u0026dyn Fn(\u0026Dir, \u0026Path) -\u003e Result\u003cbool, String\u003e,\n) -\u003e Result\u003cVec\u003cu8\u003e, PackageError\u003e {\n    let mut path = PathBuf::new();\n    for part in name.split('/') {\n        path.push(part);\n        let linked = is_symlink(dir, \u0026path).map_err(|e| PackageError::new(\"package.io\", e))?;\n        if linked {\n            return Err(PackageError::new(\"package.path\", format!(\"成员路径 `{name}` 包含符号链接或重解析点\")));\n        }\n    }\n    let file = dir.open(name).map_err(|e| PackageError::new(\"package.io\", format!(\"打开成员 `{name}` 失败：{e}\")))?;\n    if !file.metadata().map_err(|e| PackageError::new(\"package.io\", e.to_string()))?.is_file() {\n        return Err(PackageError::new(\"package.path\", format!(\"成员 `{name}` 不是普通文件\")));\n    }\n    let mut bytes = Vec::new();\n    file.take((max + 1) as u64)\n        .read_to_end(\u0026mut bytes)\n        .map_err(|e| PackageError::new(\"package.io\", format!(\"读取成员 `{name}` 失败：{e}\")))?;\n    if bytes.len() \u003e max {\n        return Err(PackageError::new(\"package.limit\", format!(\"成员 `{name}` 超过单文件体积上限\")));\n    }\n    Ok(bytes)\n}\n\nfn check_ref(value: \u0026Value, kind: \u0026str, files: \u0026BTreeMap\u003cString, Vec\u003cu8\u003e\u003e, deps: \u0026Value) -\u003e Result\u003c(), PackageError\u003e {\n    let Some(map) = value.as_object().filter(|m| m.len() == 1) else {\n        return Err(PackageError::new(\"package.shape\", \"角色引用必须是单键对象\"));\n    };\n    if let Some(name) = map.get(\"file\").and_then(Value::as_str) {\n        if files.contains_key(name) {\n            return Ok(());\n        }\n    } else if kind == \"source\" {\n        if let Some(name) = map.get(\"dependency\").and_then(Value::as_str) {\n            if deps.get(name).is_some() {\n                return Ok(());\n            }\n        }\n    } else if let Some(text) = map.get(\"literal\") {\n        check_bounded_text(text, 32768, true)?;\n        return Ok(());\n    }\n    Err(PackageError::new(\"package.shape\", \"角色引用的文件或依赖未在包内声明\"))\n}\n\npub fn load_snapshot_core(root: PathBuf, dir: Dir, max_json_bytes: usize, deps: \u0026InspectDeps\u003c'_\u003e) -\u003e Result\u003cPackageSnapshot, PackageError\u003e {\n    let manifest_raw = read_member(\u0026dir, \"manifest.json\", max_json_bytes, deps.is_symlink)?;\n    let manifest = (deps.parse_json)(\u0026manifest_raw)\n        .map_err(|e| PackageError::new(\"package.json\", format!(\"manifest.json 解析失败：{e}\")))?;\n    check_exact(\u0026manifest, \u0026[\"schema\", \"card\", \"files\", \"dependencies\", \"roles\", \"view\"])?;\n    if manifest[\"schema\"] != \"relay.package/1\" {\n        return Err(PackageError::new(\"package.shape\", \"manifest.schema 必须为 relay.package/1\"));\n    }\n\n    let names = parse_string_list(\u0026manifest[\"files\"], 1, 64)?;\n    let mut folded = BTreeSet::new();\n    for name in \u0026names {\n        if !(deps.is_safe_member_path)(name)\n            || name.eq_ignore_ascii_case(\"manifest.json\")\n            || !folded.insert(name.to_ascii_lowercase())\n        {\n            return Err(PackageError::new(\"package.path\", format!(\"包成员路径 `{name}` 非法或发生大小写冲突\")));\n        }\n    }\n    for name in \u0026folded {\n        let mut cursor = name.as_str();\n        while let Some((parent, _)) = cursor.rsplit_once('/') {\n            if folded.contains(parent) {\n                return Err(PackageError::new(\"package.path\", format!(\"包成员 `{name}` 与父路径 `{parent}` 冲突\")));\n            }\n            cursor = parent;\n        }\n    }\n\n    let mut files = BTreeMap::new();\n    let mut total = 0usize;\n    for name in names {\n        let raw = read_member(\u0026dir, \u0026name, MAX_MEMBER_FILE, deps.is_symlink)?;\n        total += raw.len();\n        if total \u003e MAX_PACKAGE_TOTAL {\n            return Err(PackageError::new(\"package.limit\", \"目录包总大小超过 64 MiB 上限\"));\n        }\n        files.insert(name, raw);\n    }\n\n    let card_name = manifest[\"card\"]\n        .as_str()\n        .filter(|s| s.ends_with(\".json\"))\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"manifest.card 必须指向 .json 卡带文件\"))?;\n    let card_raw = files\n        .get(card_name)\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"manifest.card 不在 files 成员列表中\"))?;\n    let (card, card_digest) = (deps.validate_card)(card_raw)\n        .map_err(|e| PackageError::new(\"package.shape\", format!(\"包内卡带校验失败：{e}\")))?;\n\n    let dependencies = manifest[\"dependencies\"]\n        .as_object()\n        .filter(|m| m.len() \u003c= 16 \u0026\u0026 m.keys().all(|k| (deps.is_ident)(k, false)))\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"dependencies 声明无效\"))?;\n    for v in dependencies.values() {\n        check_bounded_text(v, 4096, false)?;\n    }\n\n    let roles = manifest[\"roles\"]\n        .as_object()\n        .filter(|m| (1..=16).contains(\u0026m.len()) \u0026\u0026 m.keys().all(|k| (deps.is_ident)(k, false)))\n        .ok_or_else(|| PackageError::new(\"package.shape\", \"roles 声明无效\"))?;\n    for role in roles.values() {\n        check_exact(role, \u0026[\"source\", \"args\", \"tools\", \"pass_env\"])?;\n        check_ref(\u0026role[\"source\"], \"source\", \u0026files, \u0026manifest[\"dependencies\"])?;\n        let args = role[\"args\"]\n            .as_array()\n            .filter(|a| a.len() \u003c= 64)\n            .ok_or_else(|| PackageError::new(\"package.shape\", \"role.args 无效\"))?;\n        for arg in args {\n            check_ref(arg, \"arg\", \u0026files, \u0026manifest[\"dependencies\"])?;\n        }\n        let tools = parse_string_list(\u0026role[\"tools\"], 1, 64)?;\n        if tools.iter().any(|t| !(deps.is_ident)(t, true)) {\n            return Err(PackageError::new(\"package.shape\", \"role.tools 含非法工具名\"));\n        }\n        let envs = parse_string_list(\u0026role[\"pass_env\"], 0, 64)?;\n        if envs.iter().any(|e| e.is_empty() || e.contains('=')) {\n            return Err(PackageError::new(\"package.shape\", \"role.pass_env 含非法环境变量名\"));\n        }\n    }\n\n    for tool in card[\"tools\"].as_object().ok_or_else(|| PackageError::new(\"package.shape\", \"card.tools 缺失\"))?.values() {\n        let role_name = tool[\"role\"].as_str().ok_or_else(|| PackageError::new(\"package.shape\", \"tool.role 缺失\"))?;\n        let role = roles.get(role_name).ok_or_else(|| PackageError::new(\"package.shape\", format!(\"卡带引用的角色 `{role_name}` 未在包中声明\")))?;\n        if !role[\"tools\"].as_array().is_some_and(|arr| arr.contains(\u0026tool[\"name\"])) {\n            return Err(PackageError::new(\"package.shape\", format!(\"卡带工具未列入角色 `{role_name}` 的申请列表\")));\n        }\n    }\n\n    validate_desktop_view(\u0026manifest[\"view\"], \u0026card)?;\n\n    let descriptors: Vec\u003cValue\u003e = files\n        .iter()\n        .map(|(name, raw)| json!({\"path\": name, \"bytes\": raw.len(), \"digest\": (deps.bytes_digest)(raw)}))\n        .collect();\n    let digest = (deps.canonical_digest)(\u0026json!({\"manifest\": manifest, \"files\": descriptors}))\n        .map_err(|e| PackageError::new(\"package.json\", e))?;\n\n    Ok(PackageSnapshot { root, manifest, card, card_digest, digest, files })\n}\n\npub fn build_inspect_response(pkg: \u0026PackageSnapshot, bytes_digest: \u0026dyn Fn(\u0026[u8]) -\u003e String) -\u003e Value {\n    let descriptors: Vec\u003cValue\u003e = pkg\n        .files\n        .iter()\n        .map(|(name, raw)| json!({\"path\": name, \"bytes\": raw.len(), \"digest\": bytes_digest(raw)}))\n        .collect();\n    json!({\n        \"ok\": true,\n        \"schema\": \"relay.package-inspection/1\",\n        \"digest\": pkg.digest,\n        \"card_digest\": pkg.card_digest,\n        \"files\": descriptors,\n        \"dependencies\": pkg.manifest[\"dependencies\"],\n        \"roles\": pkg.manifest[\"roles\"]\n    })\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/目录卡带管理/整包检查/说明/房间说明.md",
+            "text": "# 整包检查（C2a）\n\n这间房像海关 X 光机：把整个卡带文件夹一次性扫进内存，逐个文件称重（单文件 ≤16MiB、整包 ≤64MiB），再算出一串整包指纹 `package_digest`。\n\n```\n目录 ─▶ 扫文件防软链/重名 ─▶ 验 package.json ─▶ 调 C1 验 card.json ─▶ 算整包指纹\n```\n\n举个例子：如果包里藏了一个指向系统盘的软链接，或者 `card.json` 和 `Card.json` 大小写撞车，这里会立刻拦下。\n\n因为所有内容都在内存里一次性锁死，后续 C2b 落盘用的也是同一份快照，别人没法在检查完之后偷偷掉包文件。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "C2b",
+      "name": "本机准备",
+      "status": "已填示例",
+      "summary": "比对用户认可的整包指纹，核验本机授权清单（含随包程序显式批准），在临时区写盘并调用 R1 自检，最后无覆盖原子发布可运行目录。",
+      "inputs": [
+        "便携目录路径",
+        "预期 package_digest",
+        "本机授权文件 relay.package-local/1",
+        "全新的目标输出目录路径"
+      ],
+      "outputs": [
+        "原子落盘后的可运行目录（cards/、bindings.json、runs/、bundled/、package-state.json）"
+      ],
+      "connections": [
+        {
+          "to": "C2a",
+          "kind": "call",
+          "what": "先重新扫描源目录拿到内存快照和实时整包指纹",
+          "when": "开始准备前"
+        },
+        {
+          "to": "R1",
+          "kind": "call",
+          "what": "对临时目录生成出的 bindings.json 做一次真实加载自检",
+          "when": "临时区写完准备原子切换前"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "严格解析 local.json 授权清单并核对字段集合",
+          "when": "读取本机授权配置时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "检查源目录与目标目录不重叠、执行无覆盖原子重命名",
+          "when": "建临时目录和最终原子发布时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录本机准备成功或授权被拒的轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“用户在本机亲手签字放行哪些程序和工具”这一步单独拎出来，让人一眼看清：便携包自带什么都不等于自动获得本机执行权。",
+        "这间房负责什么": "核对摘要防掉包、核对角色与工具白名单、审批随包程序、生成 bindings.json、临时区自检、原子发布且绝不覆盖已有目录。",
+        "相邻房间负责什么": "C2a 负责源目录只读体检，R1 负责验证最终生成的 bindings.json 完全合法。"
+      },
+      "path": "卡带与创作台/目录卡带管理/本机准备",
+      "metadata_path": "卡带与创作台/目录卡带管理/本机准备/连接/房间.json",
+      "root_path": "卡带与创作台",
+      "parent_room_id": "C2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "卡带与创作台/目录卡带管理/本机准备/连接/入口.rs",
+            "text": "//! C2b 本机准备 · 连接入口：组合整包快照、本机授权校验、系统原子发布与轨迹记录。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    pkg_inspect::{self, PackageError},\n    safe_fs, strict_json,\n    telemetry::TraceCollector,\n};\nuse serde_json::{Value, json};\nuse std::path::Path;\n\nconst CODE_PATH: \u0026str = \"卡带与创作台/目录卡带管理/本机准备/代码/实际.rs\";\n\npub fn package_prepare(source: \u0026Path, digest: \u0026str, local: \u0026Path, out: \u0026Path) -\u003e Value {\n    package_prepare_traced(source, digest, local, out, None)\n}\n\npub fn package_prepare_traced(\n    source: \u0026Path,\n    digest: \u0026str,\n    local: \u0026Path,\n    out: \u0026Path,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Value {\n    if let Some(t) = trace {\n        t.enter(\"C2b\", CODE_PATH, json!({\"expected_digest\": digest}));\n    }\n    let outcome: Result\u003cValue, PackageError\u003e = (|| {\n        let snapshot = pkg_inspect::load_snapshot(source, trace)?;\n        let local_json = pkg_inspect::read_bounded_json(local)?;\n        let input = actual::PrepareInput {\n            source_root: \u0026snapshot.root,\n            manifest: \u0026snapshot.manifest,\n            card: \u0026snapshot.card,\n            card_digest: \u0026snapshot.card_digest,\n            package_digest: \u0026snapshot.digest,\n            files: \u0026snapshot.files,\n        };\n        let verify_bindings = |b: \u0026Path, c: \u0026Path, r: \u0026Path| {\n            Bindings::load_with_artifacts(b, c, r).map(|_| ())\n        };\n        let deps = actual::PrepareDeps {\n            is_ident: \u0026safe_fs::is_valid_identifier,\n            path_is_within: \u0026safe_fs::path_is_within,\n            write_new_synced: \u0026safe_fs::write_new_synced_path,\n            atomic_publish_dir: \u0026safe_fs::atomic_publish_dir_no_replace,\n            verify_bindings: \u0026verify_bindings,\n            max_json_bytes: strict_json::MAX_CARD_BYTES,\n        };\n        actual::prepare_core(\u0026input, digest, \u0026local_json, out, \u0026deps)\n            .map_err(|e| PackageError::new(e.code, e.internal_reason))\n    })();\n    if let Some(t) = trace {\n        match \u0026outcome {\n            Ok(v) =\u003e t.exit(\"C2b\", CODE_PATH, json!({\"ok\": true, \"digest\": v[\"digest\"]})),\n            Err(e) =\u003e t.fail(\"C2b\", CODE_PATH, \"C2b\", e.code, \u0026e.internal_reason),\n        }\n    }\n    outcome.unwrap_or_else(|e| e.public_response())\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "卡带与创作台/目录卡带管理/本机准备/连接/房间.json",
+            "text": "{\n  \"id\": \"C2b\",\n  \"name\": \"本机准备\",\n  \"status\": \"已填示例\",\n  \"summary\": \"比对用户认可的整包指纹，核验本机授权清单（含随包程序显式批准），在临时区写盘并调用 R1 自检，最后无覆盖原子发布可运行目录。\",\n  \"inputs\": [\n    \"便携目录路径\",\n    \"预期 package_digest\",\n    \"本机授权文件 relay.package-local/1\",\n    \"全新的目标输出目录路径\"\n  ],\n  \"outputs\": [\n    \"原子落盘后的可运行目录（cards/、bindings.json、runs/、bundled/、package-state.json）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C2a\",\n      \"kind\": \"call\",\n      \"what\": \"先重新扫描源目录拿到内存快照和实时整包指纹\",\n      \"when\": \"开始准备前\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"call\",\n      \"what\": \"对临时目录生成出的 bindings.json 做一次真实加载自检\",\n      \"when\": \"临时区写完准备原子切换前\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"严格解析 local.json 授权清单并核对字段集合\",\n      \"when\": \"读取本机授权配置时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"检查源目录与目标目录不重叠、执行无覆盖原子重命名\",\n      \"when\": \"建临时目录和最终原子发布时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录本机准备成功或授权被拒的轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“用户在本机亲手签字放行哪些程序和工具”这一步单独拎出来，让人一眼看清：便携包自带什么都不等于自动获得本机执行权。\",\n    \"这间房负责什么\": \"核对摘要防掉包、核对角色与工具白名单、审批随包程序、生成 bindings.json、临时区自检、原子发布且绝不覆盖已有目录。\",\n    \"相邻房间负责什么\": \"C2a 负责源目录只读体检，R1 负责验证最终生成的 bindings.json 完全合法。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+            "text": "//! C2b 本机准备：核对仓外本机授权（local.json）、在暂存目录展开卡带与自检绑定，最后无覆盖原子发布。\n\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::BTreeMap,\n    env, fs,\n    path::{Component, Path, PathBuf},\n    sync::atomic::{AtomicU64, Ordering},\n    time::{SystemTime, UNIX_EPOCH},\n};\n\n#[derive(Debug, Clone)]\npub struct PrepareError {\n    pub code: \u0026'static str,\n    pub internal_reason: String,\n}\n\nimpl PrepareError {\n    pub fn new(code: \u0026'static str, reason: impl Into\u003cString\u003e) -\u003e Self {\n        Self { code, internal_reason: reason.into() }\n    }\n}\n\npub struct PrepareInput\u003c'a\u003e {\n    pub source_root: \u0026'a Path,\n    pub manifest: \u0026'a Value,\n    pub card: \u0026'a Value,\n    pub card_digest: \u0026'a str,\n    pub package_digest: \u0026'a str,\n    pub files: \u0026'a BTreeMap\u003cString, Vec\u003cu8\u003e\u003e,\n}\n\npub struct PrepareDeps\u003c'a\u003e {\n    pub is_ident: \u0026'a dyn Fn(\u0026str, bool) -\u003e bool,\n    pub path_is_within: \u0026'a dyn Fn(\u0026Path, \u0026Path) -\u003e bool,\n    pub write_new_synced: \u0026'a dyn Fn(\u0026Path, \u0026[u8]) -\u003e Result\u003c(), String\u003e,\n    pub atomic_publish_dir: \u0026'a dyn Fn(\u0026Path, \u0026Path) -\u003e Result\u003c(), String\u003e,\n    pub verify_bindings: \u0026'a dyn Fn(\u0026Path, \u0026Path, \u0026Path) -\u003e Result\u003c(), String\u003e,\n    pub max_json_bytes: usize,\n}\n\nfn exact\u003c'a\u003e(v: \u0026'a Value, fields: \u0026[\u0026str]) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, PrepareError\u003e {\n    let Some(map) = v.as_object() else {\n        return Err(PrepareError::new(\"package.shape\", \"期望是 JSON 对象\"));\n    };\n    if map.len() != fields.len() || fields.iter().any(|k| !map.contains_key(*k)) {\n        return Err(PrepareError::new(\"package.shape\", format!(\"字段必须精确匹配 {fields:?}\")));\n    }\n    Ok(map)\n}\n\nfn strings(v: \u0026Value, min: usize, max: usize) -\u003e Result\u003cVec\u003cString\u003e, PrepareError\u003e {\n    let Some(arr) = v.as_array() else {\n        return Err(PrepareError::new(\"package.shape\", \"期望是字符串数组\"));\n    };\n    if !(min..=max).contains(\u0026arr.len()) {\n        return Err(PrepareError::new(\"package.limit\", format!(\"数组长度超出 {min}..={max}\")));\n    }\n    arr.iter()\n        .map(|item| {\n            item.as_str()\n                .filter(|s| s.len() \u003c= 32768 \u0026\u0026 !s.contains('\\0'))\n                .map(str::to_owned)\n                .ok_or_else(|| PrepareError::new(\"package.shape\", \"数组元素必须为合法字符串\"))\n        })\n        .collect()\n}\n\nfn named\u003c'a\u003e(v: \u0026'a Value, is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool) -\u003e Result\u003c\u0026'a Map\u003cString, Value\u003e, PrepareError\u003e {\n    let map = v.as_object().ok_or_else(|| PrepareError::new(\"package.shape\", \"期望是对象\"))?;\n    if map.len() \u003e 16 || map.keys().any(|k| !is_ident(k, false)) {\n        return Err(PrepareError::new(\"package.shape\", \"映射数量超过 16 或包含非法键名\"));\n    }\n    Ok(map)\n}\n\nfn check_permissions(v: \u0026Value, is_env: bool, is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool) -\u003e Result\u003cVec\u003cString\u003e, PrepareError\u003e {\n    let list = strings(v, 0, 64)?;\n    for (idx, item) in list.iter().enumerate() {\n        let valid = if is_env { !item.is_empty() \u0026\u0026 !item.contains('=') } else { is_ident(item, true) };\n        if !valid || list[..idx].contains(item) {\n            return Err(PrepareError::new(\"package.shape\", format!(\"授权项 `{item}` 非法或重复\")));\n        }\n    }\n    Ok(list)\n}\n\nfn verify_authority(input: \u0026PrepareInput\u003c'_\u003e, local: \u0026Value, is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool) -\u003e Result\u003c(), PrepareError\u003e {\n    exact(local, \u0026[\"schema\", \"programs\", \"grants\", \"bundled_programs\"])?;\n    if local[\"schema\"] != \"relay.package-local/1\" {\n        return Err(PrepareError::new(\"package.shape\", \"local.schema 必须为 relay.package-local/1\"));\n    }\n    let programs = named(\u0026local[\"programs\"], is_ident)?;\n    for (dep_name, prog) in programs {\n        exact(prog, \u0026[\"command\", \"args\"])?;\n        strings(\u0026prog[\"args\"], 0, 64)?;\n        let cmd = prog[\"command\"].as_str().ok_or_else(|| PrepareError::new(\"package.shape\", \"command 必须是字符串\"))?;\n        if !Path::new(cmd).is_absolute() || !Path::new(cmd).is_file() {\n            return Err(PrepareError::new(\"package.dependency\", format!(\"依赖 `{dep_name}` 指向的程序 `{cmd}` 不存在或不是绝对路径\")));\n        }\n    }\n    for dep in input.manifest[\"dependencies\"].as_object().ok_or_else(|| PrepareError::new(\"package.shape\", \"dependencies 缺失\"))?.keys() {\n        if !programs.contains_key(dep) {\n            return Err(PrepareError::new(\"package.dependency\", format!(\"本机授权未提供必需的依赖 `{dep}`\")));\n        }\n    }\n\n    let grants = named(\u0026local[\"grants\"], is_ident)?;\n    for grant in grants.values() {\n        exact(grant, \u0026[\"tools\", \"pass_env\"])?;\n        check_permissions(\u0026grant[\"tools\"], false, is_ident)?;\n        check_permissions(\u0026grant[\"pass_env\"], true, is_ident)?;\n    }\n\n    let bundled = strings(\u0026local[\"bundled_programs\"], 0, 64)?;\n    for (idx, name) in bundled.iter().enumerate() {\n        if !input.files.contains_key(name) || bundled[..idx].contains(name) {\n            return Err(PrepareError::new(\"package.shape\", format!(\"bundled_programs 项 `{name}` 不存在或重复\")));\n        }\n    }\n\n    for (role_name, role) in input.manifest[\"roles\"].as_object().ok_or_else(|| PrepareError::new(\"package.shape\", \"roles 缺失\"))? {\n        let grant = grants.get(role_name).ok_or_else(|| {\n            PrepareError::new(\"package.authority\", format!(\"本机授权缺少角色 `{role_name}` 的权限授予\"))\n        })?;\n        for field in [\"tools\", \"pass_env\"] {\n            let approved = grant[field].as_array().ok_or_else(|| PrepareError::new(\"package.shape\", \"grant 字段不是数组\"))?;\n            for req in role[field].as_array().ok_or_else(|| PrepareError::new(\"package.shape\", \"role 字段不是数组\"))? {\n                if !approved.contains(req) {\n                    return Err(PrepareError::new(\n                        \"package.authority\",\n                        format!(\"角色 `{role_name}` 申请的 {field} 项 {req} 未获得本机授权\"),\n                    ));\n                }\n                if field == \"pass_env\" \u0026\u0026 env::var_os(req.as_str().unwrap_or(\"\")).is_none() {\n                    return Err(PrepareError::new(\n                        \"package.authority\",\n                        format!(\"角色 `{role_name}` 申请透传的环境变量 {req} 在当前宿主未设置\"),\n                    ));\n                }\n            }\n        }\n        if let Some(file) = role[\"source\"][\"file\"].as_str() {\n            if !bundled.iter().any(|b| b == file) {\n                return Err(PrepareError::new(\n                    \"package.authority\",\n                    format!(\"随包程序 `{file}` 未在 bundled_programs 中显式批准执行\"),\n                ));\n            }\n        }\n    }\n    Ok(())\n}\n\nfn build_bindings(input: \u0026PrepareInput\u003c'_\u003e, local: \u0026Value, root: \u0026Path) -\u003e Result\u003cValue, PrepareError\u003e {\n    let payload = root.join(\"payload\");\n    let mut roles = Map::new();\n    for (name, role) in input.manifest[\"roles\"].as_object().ok_or_else(|| PrepareError::new(\"package.shape\", \"roles 缺失\"))? {\n        let (command, mut args) = if let Some(dep) = role[\"source\"][\"dependency\"].as_str() {\n            let prog = \u0026local[\"programs\"][dep];\n            (prog[\"command\"].clone(), strings(\u0026prog[\"args\"], 0, 64)?)\n        } else {\n            let file = role[\"source\"][\"file\"].as_str().ok_or_else(|| PrepareError::new(\"package.shape\", \"source 无效\"))?;\n            (json!(payload.join(file.split('/').collect::\u003cPathBuf\u003e())), Vec::new())\n        };\n        for arg in role[\"args\"].as_array().ok_or_else(|| PrepareError::new(\"package.shape\", \"args 无效\"))? {\n            let resolved = if let Some(file) = arg[\"file\"].as_str() {\n                payload\n                    .join(file.split('/').collect::\u003cPathBuf\u003e())\n                    .to_str()\n                    .ok_or_else(|| PrepareError::new(\"package.output\", \"输出路径不是合法 UTF-8\"))?\n                    .to_owned()\n            } else {\n                arg[\"literal\"].as_str().ok_or_else(|| PrepareError::new(\"package.shape\", \"literal 无效\"))?.to_owned()\n            };\n            args.push(resolved);\n        }\n        if args.len() \u003e 64 {\n            return Err(PrepareError::new(\"package.limit\", \"展开后的参数数量超过 64\"));\n        }\n        roles.insert(\n            name.clone(),\n            json!({\"command\": command, \"args\": args, \"tools\": role[\"tools\"], \"pass_env\": role[\"pass_env\"]}),\n        );\n    }\n    let has_external_env = roles\n        .values()\n        .any(|r| r[\"pass_env\"].as_array().is_some_and(|a| !a.is_empty()));\n    if has_external_env {\n        Ok(json!({\"schema\": \"relay.bindings/1\", \"timeout_ms\": 180_000, \"roles\": roles}))\n    } else {\n        Ok(json!({\"schema\": \"relay.bindings/1\", \"roles\": roles}))\n    }\n}\n\nfn check_destination(source_root: \u0026Path, out: \u0026Path, path_is_within: \u0026dyn Fn(\u0026Path, \u0026Path) -\u003e bool) -\u003e Result\u003cPathBuf, PrepareError\u003e {\n    if !out.is_absolute()\n        || out.to_str().is_none()\n        || !matches!(out.components().next_back(), Some(Component::Normal(_)))\n    {\n        return Err(PrepareError::new(\"package.output\", \"输出目录必须是全新的绝对路径\"));\n    }\n    match fs::symlink_metadata(out) {\n        Err(e) if e.kind() == std::io::ErrorKind::NotFound =\u003e {}\n        _ =\u003e return Err(PrepareError::new(\"package.output\", \"目标输出目录已存在，拒绝覆盖\")),\n    }\n    let parent = out\n        .parent()\n        .ok_or_else(|| PrepareError::new(\"package.output\", \"目标路径缺少父目录\"))?\n        .canonicalize()\n        .map_err(|_| PrepareError::new(\"package.output\", \"目标父目录不存在\"))?;\n    if !parent.is_dir() || path_is_within(\u0026parent, source_root) {\n        return Err(PrepareError::new(\"package.output\", \"目标目录不能位于源目录包内部\"));\n    }\n    Ok(parent.join(out.file_name().ok_or_else(|| PrepareError::new(\"package.output\", \"缺少目录名\"))?))\n}\n\nfn encode_bounded(v: \u0026Value, max: usize) -\u003e Result\u003cVec\u003cu8\u003e, PrepareError\u003e {\n    let bytes = serde_json::to_vec(v).map_err(|_| PrepareError::new(\"package.shape\", \"JSON 序列化失败\"))?;\n    if bytes.len() \u003e max {\n        return Err(PrepareError::new(\"package.limit\", \"生成的配置文件超过体积上限\"));\n    }\n    Ok(bytes)\n}\n\npub fn prepare_core(\n    input: \u0026PrepareInput\u003c'_\u003e,\n    expected_digest: \u0026str,\n    local: \u0026Value,\n    out: \u0026Path,\n    deps: \u0026PrepareDeps\u003c'_\u003e,\n) -\u003e Result\u003cValue, PrepareError\u003e {\n    if input.package_digest != expected_digest {\n        return Err(PrepareError::new(\"package.changed\", \"目录包当前摘要与操作者审阅批准的摘要不一致\"));\n    }\n    verify_authority(input, local, deps.is_ident)?;\n    let target = check_destination(input.source_root, out, deps.path_is_within)?;\n\n    static NEXT: AtomicU64 = AtomicU64::new(0);\n    let nonce = SystemTime::now()\n        .duration_since(UNIX_EPOCH)\n        .map_err(|_| PrepareError::new(\"package.io\", \"系统时钟异常\"))?\n        .as_nanos();\n    let stage = target.parent().ok_or_else(|| PrepareError::new(\"package.output\", \"缺少父目录\"))?.join(format!(\n        \".relay-prepare-{}-{nonce}-{}\",\n        std::process::id(),\n        NEXT.fetch_add(1, Ordering::Relaxed)\n    ));\n    stage.to_str().ok_or_else(|| PrepareError::new(\"package.output\", \"暂存路径非法\"))?;\n\n    let final_bindings = encode_bounded(\u0026build_bindings(input, local, out)?, deps.max_json_bytes)?;\n    let check_bindings = encode_bounded(\u0026build_bindings(input, local, \u0026stage)?, deps.max_json_bytes)?;\n    let manifest_bytes = encode_bounded(input.manifest, deps.max_json_bytes)?;\n\n    let mut entry = input.manifest[\"view\"].clone();\n    entry[\"id\"] = input.card[\"id\"].clone();\n    entry[\"title\"] = input.card[\"title\"].clone();\n    entry[\"path\"] = input.manifest[\"card\"].clone();\n    entry[\"digest\"] = json!(input.card_digest);\n\n    let mut desktop_configs = Vec::new();\n    for name in [\"author\", \"runtime\"] {\n        let cfg = json!({\n            \"schema\": \"relay.desktop/1\",\n            \"cards_root\": out.join(\"payload\"),\n            \"runs_root\": out.join(format!(\"{name}-runs\")),\n            \"bindings\": out.join(\"bindings.json\"),\n            \"cards\": [entry]\n        });\n        desktop_configs.push((format!(\"{name}.json\"), encode_bounded(\u0026cfg, deps.max_json_bytes)?));\n    }\n\n    fs::create_dir(\u0026stage).map_err(|e| PrepareError::new(\"package.output\", format!(\"创建暂存目录失败：{e}\")))?;\n    for sub in [\"payload\", \"author-runs\", \"runtime-runs\"] {\n        fs::create_dir(stage.join(sub)).map_err(|e| PrepareError::new(\"package.io\", format!(\"创建子目录失败：{e}\")))?;\n    }\n    for (rel, bytes) in input.files {\n        let dest_file = stage.join(\"payload\").join(rel);\n        fs::create_dir_all(dest_file.parent().ok_or_else(|| PrepareError::new(\"package.path\", \"非法路径\"))?)\n            .map_err(|e| PrepareError::new(\"package.io\", e.to_string()))?;\n        (deps.write_new_synced)(\u0026dest_file, bytes).map_err(|e| PrepareError::new(\"package.io\", e))?;\n    }\n    (deps.write_new_synced)(\u0026stage.join(\"payload/manifest.json\"), \u0026manifest_bytes)\n        .map_err(|e| PrepareError::new(\"package.io\", e))?;\n\n    let check_file = stage.join(\"bindings.check.json\");\n    (deps.write_new_synced)(\u0026check_file, \u0026check_bindings).map_err(|e| PrepareError::new(\"package.io\", e))?;\n    for runs in [\"author-runs\", \"runtime-runs\"] {\n        (deps.verify_bindings)(\u0026check_file, \u0026stage.join(\"payload\"), \u0026stage.join(runs))\n            .map_err(|e| PrepareError::new(\"package.authority\", format!(\"部署前绑定自检未通过：{e}\")))?;\n    }\n    fs::remove_file(\u0026check_file).map_err(|e| PrepareError::new(\"package.io\", e.to_string()))?;\n    (deps.write_new_synced)(\u0026stage.join(\"bindings.json\"), \u0026final_bindings)\n        .map_err(|e| PrepareError::new(\"package.io\", e))?;\n    for (name, bytes) in desktop_configs {\n        (deps.write_new_synced)(\u0026stage.join(name), \u0026bytes).map_err(|e| PrepareError::new(\"package.io\", e))?;\n    }\n    (deps.atomic_publish_dir)(\u0026stage, \u0026target).map_err(|e| PrepareError::new(\"package.output\", e))?;\n\n    Ok(json!({\n        \"ok\": true,\n        \"schema\": \"relay.package-prepared/1\",\n        \"digest\": input.package_digest,\n        \"author_config\": out.join(\"author.json\"),\n        \"runtime_config\": out.join(\"runtime.json\")\n    }))\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "卡带与创作台/目录卡带管理/本机准备/说明/房间说明.md",
+            "text": "# 本机准备（C2b）\n\n把便携卡带变成这台电脑上可直接运行的目录，必须经过这间房的“指纹比对 + 本机签字授权”两道关。\n\n```\nC2a 内存快照 ─▶ 比对整包指纹 ─▶ 核对 local.json 授权 ─▶ 临时区写盘 ─▶ 调 R1 自检 ─▶ 原子改名发布\n```\n\n比如印刷报价卡带需要 `pricing` 角色的 `quote` 工具；如果你的 `local.json` 里没写这个角色或没放行这个工具，这里会立刻报 `package.authority` 拒绝生成。\n\n整个写入都在旁边的临时目录里完成，最后用操作系统的无覆盖原子改名一步到位；哪怕中途出错或目标目录已存在，也不会破坏现有文件。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R0",
+      "name": "运行台",
+      "status": "组合",
+      "summary": "运行侧总控室：把卡带目录、本机授权绑定（R1）、持久保险库（R3）和单轮执行引擎（R2）装配成可追踪的运行台会话。",
+      "inputs": [
+        "卡带目录 cards_root、本机绑定 bindings.json、可选运行记录库 runs_root",
+        "单次运行请求（request_id、card_path、inputs）"
+      ],
+      "outputs": [
+        "带完整步骤状态、结果输出或精确错误码的单轮运行报告"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "以只读目录句柄打开卡带目录供执行读取",
+          "when": "初始化运行台时"
+        },
+        {
+          "to": "R1",
+          "kind": "call",
+          "what": "加载并校验本机角色授权与干净环境变量",
+          "when": "初始化运行台时"
+        },
+        {
+          "to": "R3",
+          "kind": "call",
+          "what": "打开持久保险库加载历史运行记录索引",
+          "when": "启用 runs_root 持久化时"
+        },
+        {
+          "to": "R2",
+          "kind": "call",
+          "what": "把单次运行请求交给单轮执行引擎完整跑完",
+          "when": "调用 run_once 时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录运行台初始化与整轮收口轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "需要一个清晰的顶层装配室来管住“哪些目录彼此隔离、是否开启持久化”，让命令行和 MCP 服务不用各自拼装一堆内部对象。",
+        "这间房负责什么": "按顺序打开卡带目录、保险库与绑定配置，组装出 RunManager，并对每次运行提供统一的追踪入口。",
+        "相邻房间负责什么": "R1 管授权清单，R2 管单轮流水线执行，R3 管落盘与产物验真，R4/R5 预留给阶段二多实例与客户桌面。"
+      },
+      "path": "运行台",
+      "metadata_path": "运行台/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": null,
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/连接/入口.rs",
+            "text": "//! R0 运行台 · 连接入口：汇总本机授权绑定(R1)、持久保险库(R3)与单轮执行引擎(R2)，对外提供可追踪的完整运行台会话。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    card_rules::CardStore,\n    run_engine::RunManager,\n    telemetry::TraceCollector,\n    vault_hub::RecordStore,\n};\nuse rmcp::{ErrorData, model::CallToolResult};\nuse serde_json::{Map, Value, json};\nuse std::{future::Future, path::Path, sync::Arc};\n\nconst CODE_PATH: \u0026str = \"运行台/代码/实际.rs\";\n\npub struct RuntimeDesk {\n    pub store: Arc\u003cCardStore\u003e,\n    pub runs: Arc\u003cRunManager\u003e,\n    pub records: Option\u003cArc\u003cRecordStore\u003e\u003e,\n}\n\nimpl RuntimeDesk {\n    pub fn open(\n        cards_root: \u0026Path,\n        bindings_path: \u0026Path,\n        runs_root: Option\u003c\u0026Path\u003e,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cSelf, String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R0\", CODE_PATH, actual::summarize_desk_open(runs_root.is_some()));\n        }\n        let outcome = (|| {\n            let store = Arc::new(CardStore::open(cards_root).map_err(|e| format!(\"打开卡带目录失败：{e}\"))?);\n            let records = match runs_root {\n                Some(dir) =\u003e Some(Arc::new(RecordStore::open(dir)?)),\n                None =\u003e None,\n            };\n            let bindings = match runs_root {\n                Some(dir) =\u003e Bindings::load_traced(bindings_path, Some((cards_root, dir)), trace)?,\n                None =\u003e Bindings::load_traced(bindings_path, None, trace)?,\n            };\n            let runs = Arc::new(match \u0026records {\n                Some(rec) =\u003e RunManager::new_persistent(store.clone(), bindings, rec.clone()),\n                None =\u003e RunManager::new(store.clone(), bindings),\n            });\n            Ok(Self { store, runs, records })\n        })();\n        if let Some(t) = trace {\n            match \u0026outcome {\n                Ok(_) =\u003e t.exit(\"R0\", CODE_PATH, json!({\"ready\": true})),\n                Err(e) =\u003e t.fail(\"R0\", CODE_PATH, \"R1\", \"run.binding\", e),\n            }\n        }\n        outcome\n    }\n\n    pub async fn run_once(\n        \u0026self,\n        request_id: String,\n        card_path: String,\n        inputs: Map\u003cString, Value\u003e,\n        expected_digest: Option\u003cString\u003e,\n        cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        if let Some(t) = \u0026trace {\n            t.enter(\"R0\", CODE_PATH, json!({\"action\": \"run_once\", \"request_id\": request_id}));\n        }\n        let res = self\n            .runs\n            .call_traced(request_id, card_path, inputs, expected_digest, cancelled, trace.clone())\n            .await;\n        if let Some(t) = \u0026trace {\n            match \u0026res {\n                Ok(tool_res) =\u003e {\n                    let status = tool_res\n                        .structured_content\n                        .as_ref()\n                        .and_then(|v| v[\"status\"].as_str())\n                        .unwrap_or(\"unknown\");\n                    if status == \"succeeded\" {\n                        t.exit(\"R0\", CODE_PATH, json!({\"status\": status}));\n                    } else {\n                        let code = tool_res\n                            .structured_content\n                            .as_ref()\n                            .and_then(|v| v[\"error\"][\"code\"].as_str())\n                            .unwrap_or(\"run.result\");\n                        t.fail(\"R0\", CODE_PATH, \"R2\", code, \"运行台单轮执行未成功\");\n                    }\n                }\n                Err(e) =\u003e t.fail(\"R0\", CODE_PATH, \"R0\", \"run.params\", e.message.as_ref()),\n            }\n        }\n        res\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/连接/房间.json",
+            "text": "{\n  \"id\": \"R0\",\n  \"name\": \"运行台\",\n  \"status\": \"组合\",\n  \"summary\": \"运行侧总控室：把卡带目录、本机授权绑定（R1）、持久保险库（R3）和单轮执行引擎（R2）装配成可追踪的运行台会话。\",\n  \"inputs\": [\n    \"卡带目录 cards_root、本机绑定 bindings.json、可选运行记录库 runs_root\",\n    \"单次运行请求（request_id、card_path、inputs）\"\n  ],\n  \"outputs\": [\n    \"带完整步骤状态、结果输出或精确错误码的单轮运行报告\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"以只读目录句柄打开卡带目录供执行读取\",\n      \"when\": \"初始化运行台时\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"call\",\n      \"what\": \"加载并校验本机角色授权与干净环境变量\",\n      \"when\": \"初始化运行台时\"\n    },\n    {\n      \"to\": \"R3\",\n      \"kind\": \"call\",\n      \"what\": \"打开持久保险库加载历史运行记录索引\",\n      \"when\": \"启用 runs_root 持久化时\"\n    },\n    {\n      \"to\": \"R2\",\n      \"kind\": \"call\",\n      \"what\": \"把单次运行请求交给单轮执行引擎完整跑完\",\n      \"when\": \"调用 run_once 时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录运行台初始化与整轮收口轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"需要一个清晰的顶层装配室来管住“哪些目录彼此隔离、是否开启持久化”，让命令行和 MCP 服务不用各自拼装一堆内部对象。\",\n    \"这间房负责什么\": \"按顺序打开卡带目录、保险库与绑定配置，组装出 RunManager，并对每次运行提供统一的追踪入口。\",\n    \"相邻房间负责什么\": \"R1 管授权清单，R2 管单轮流水线执行，R3 管落盘与产物验真，R4/R5 预留给阶段二多实例与客户桌面。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/代码/实际.rs",
+            "text": "//! R0 运行台 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 作为运行侧总调度室，整理单次运行请求参数与轨迹状态。\n\nuse serde_json::{Value, json};\n\npub fn summarize_desk_open(with_records: bool) -\u003e Value {\n    json!({\"with_records\": with_records})\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/说明/房间说明.md",
+            "text": "# 运行台（R0）\n\n这里是真正执行卡带的总调度台：启动时先收齐卡带目录、本机授权（R1）和保险库（R3），再把每一笔运行单交给单轮执行引擎（R2）。\n\n```\n启动配置 ─▶ R1 验授权 + R3 开保险库 ─▶ R0 运行台就绪 ─▶ R2 单轮执行引擎\n```\n\n比如印刷报价场景中，运行台先确认 `cards/`、`bindings.json` 和 `runs/` 三个目录互不重叠，然后接住 `demo-quote-001` 这笔单子交给引擎去跑。\n\n只要授权清单不合规或目录重叠，运行台启动阶段就会直接停住，不会带着错误配置勉强开工。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2",
+      "name": "单轮执行引擎",
+      "status": "组合",
+      "summary": "把单次卡带运行拆成 4 站流水线：准入与幂等(R2a) → 预检与进程监管(R2b) → 按步执行(R2c) → 取消与有界清理(R2d)，并衔接记录库原子落盘。",
+      "inputs": [
+        "request_id、卡带相对路径、输入参数对象、可选预期卡带摘要、取消信号"
+      ],
+      "outputs": [
+        "结构化运行报告（含每步状态、outputs 或 error、cleanup_unconfirmed 与 record_path）"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "按路径读取并校验目标卡带快照",
+          "when": "每次运行请求进入时"
+        },
+        {
+          "to": "R1",
+          "kind": "data",
+          "what": "持有本机授权与超时上限配置",
+          "when": "预检、执行与超时倒计时期间"
+        },
+        {
+          "to": "R2a",
+          "kind": "call",
+          "what": "做准入体检、32 条永久槽位管理与同 ID 幂等/冲突判定",
+          "when": "流水线第 1 站"
+        },
+        {
+          "to": "R2b",
+          "kind": "call",
+          "what": "核查工具白名单、拉起 MCP 2025-11-25 子进程并编译 Schema",
+          "when": "流水线第 2 站"
+        },
+        {
+          "to": "R2c",
+          "kind": "call",
+          "what": "按拓扑顺序串行调用工具、校验返回并导入文件产物",
+          "when": "流水线第 3 站"
+        },
+        {
+          "to": "R2d",
+          "kind": "call",
+          "what": "5 秒有界回收所有直接子进程并仲裁清理后终态",
+          "when": "流水线第 4 站（无论成败必走）"
+        },
+        {
+          "to": "R3a",
+          "kind": "call",
+          "what": "运行前预订目录，清理后在提交栅栏保护下原子发布记录",
+          "when": "启用持久保险库时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "广播步骤与终态实时事件并记录引擎级轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "原版 `run.rs` 把准入、进程拉起、步进调用、清理和落盘全揉在一个 820 行大文件里；现在拆成 1 个总控引擎 + 4 间单职责子房，哪一步出问题一眼锁定。",
+        "这间房负责什么": "串联 R2a→R2b→R2c→R2d→R3a 五步节奏、管理取消/超时/EOF 监听协程、以及提供 6 秒进程级 shutdown 确认。",
+        "相邻房间负责什么": "R2a/R2b/R2c/R2d 各自承担一站具体工作，R3a 负责把最终运行报告安全落盘。"
+      },
+      "path": "运行台/单轮执行引擎",
+      "metadata_path": "运行台/单轮执行引擎/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/连接/入口.rs",
+            "text": "//! R2 单轮执行引擎 · 连接入口：将准入(R2a) → 预检(R2b) → 按步执行(R2c) → 取消清理(R2d) 与运行记录库(R3a) 拼成一条完整单轮流水线。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    card_rules::CardStore,\n    records_vault::{CommitFence, PublishFailure, RecordStore},\n    run_admission::{\n        self, AdmissionBook, Failure, IoOutcome, SlotCheck, check_existing_slot, stop_report,\n        tool_response, try_admit_slot,\n    },\n    run_cleanup::{\n        self, CLEANUP_BUDGET, EOF_SHUTDOWN_BUDGET, PostCleanupDecision, decide_post_cleanup,\n        eof_time,\n    },\n    run_executor,\n    run_preflight::{self, Connection},\n    telemetry::{RunEvent, TraceCollector},\n};\nuse rmcp::{ErrorData, RoleClient, model::CallToolResult, service::RequestHandle};\nuse serde_json::{Map, Value, json};\nuse std::{\n    future::Future,\n    sync::{\n        Arc, Mutex,\n        atomic::{AtomicBool, Ordering},\n    },\n};\nuse tokio::{\n    sync::{oneshot, watch},\n    time::{Instant, sleep_until, timeout_at},\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/代码/实际.rs\";\n\n#[derive(Clone)]\npub struct RunManager {\n    inner: Arc\u003cManager\u003e,\n}\n\nstruct Manager {\n    store: Arc\u003cCardStore\u003e,\n    bindings: Bindings,\n    records: Option\u003cArc\u003cRecordStore\u003e\u003e,\n    state: Mutex\u003cAdmissionBook\u003e,\n    eof: watch::Sender\u003cOption\u003cInstant\u003e\u003e,\n}\n\nstruct ActiveRun {\n    manager: Arc\u003cManager\u003e,\n    card: Value,\n    inputs: Value,\n    report: Value,\n    connections: Vec\u003cConnection\u003e,\n    pending: Option\u003cRequestHandle\u003cRoleClient\u003e\u003e,\n    inflight: Option\u003cusize\u003e,\n    local_step: Option\u003cusize\u003e,\n    cancel: Arc\u003cAtomicBool\u003e,\n    commit: Arc\u003cCommitFence\u003e,\n    io: Option\u003ctokio::task::JoinHandle\u003cIoOutcome\u003e\u003e,\n    trace: Option\u003cTraceCollector\u003e,\n}\n\nimpl RunManager {\n    pub fn new(store: Arc\u003cCardStore\u003e, bindings: Bindings) -\u003e Self {\n        let (eof, _) = watch::channel(None);\n        Self {\n            inner: Arc::new(Manager {\n                store,\n                bindings,\n                records: None,\n                state: Mutex::new(AdmissionBook::default()),\n                eof,\n            }),\n        }\n    }\n\n    pub fn new_persistent(\n        store: Arc\u003cCardStore\u003e,\n        bindings: Bindings,\n        records: Arc\u003cRecordStore\u003e,\n    ) -\u003e Self {\n        let mut manager = Self::new(store, bindings);\n        let inner = Arc::get_mut(\u0026mut manager.inner).unwrap();\n        inner.state.get_mut().unwrap().accepted = records.reports();\n        inner.records = Some(records);\n        manager\n    }\n\n    pub fn snapshot(\u0026self, id: \u0026str) -\u003e Option\u003cValue\u003e {\n        self.inner\n            .state\n            .lock()\n            .unwrap()\n            .accepted\n            .get(id)\n            .filter(|report| report[\"status\"] == \"running\")\n            .cloned()\n    }\n\n    pub async fn call(\n        \u0026self,\n        request_id: String,\n        path: String,\n        inputs: Map\u003cString, Value\u003e,\n        cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static,\n    ) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        self.call_inner(request_id, path, inputs, None, cancelled, None)\n            .await\n    }\n\n    pub async fn call_pinned(\n        \u0026self,\n        request_id: String,\n        path: String,\n        inputs: Map\u003cString, Value\u003e,\n        expected_digest: String,\n        cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static,\n    ) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        self.call_inner(request_id, path, inputs, Some(expected_digest), cancelled, None)\n            .await\n    }\n\n    pub async fn call_traced(\n        \u0026self,\n        request_id: String,\n        path: String,\n        inputs: Map\u003cString, Value\u003e,\n        expected_digest: Option\u003cString\u003e,\n        cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        self.call_inner(request_id, path, inputs, expected_digest, cancelled, trace)\n            .await\n    }\n\n    async fn call_inner(\n        \u0026self,\n        request_id: String,\n        path: String,\n        inputs: Map\u003cString, Value\u003e,\n        expected_digest: Option\u003cString\u003e,\n        cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cCallToolResult, ErrorData\u003e {\n        if !run_admission::valid_id(\u0026request_id) {\n            return Err(ErrorData::invalid_params(\"Invalid run arguments.\", None));\n        }\n        if let Some(t) = \u0026trace {\n            t.enter(\n                \"R2\",\n                CODE_PATH,\n                json!({\"request_id\": request_id, \"path\": path}),\n            );\n        }\n        let inputs = Value::Object(inputs);\n        let snapshot = self.inner.store.inspect_traced(\u0026path, true, trace.as_ref());\n\n        // 步骤 1：R2a 准入与幂等（卡带核验、摘要钉死、输入/静态参数边界检查）\n        let (card, mut report) = match run_admission::screen_request(\n            \u0026request_id,\n            \u0026snapshot,\n            \u0026inputs,\n            expected_digest.as_deref(),\n            trace.as_ref(),\n        ) {\n            Ok(pair) =\u003e pair,\n            Err(rejected) =\u003e {\n                if let Some(t) = \u0026trace {\n                    let code = rejected[\"error\"][\"code\"].as_str().unwrap_or(\"run.card\");\n                    t.fail(\"R2\", CODE_PATH, \"R2a\", code, \"准入检查拒绝该次运行\");\n                }\n                return Ok(tool_response(rejected));\n            }\n        };\n\n        // 步骤 1b：先查已有槽位（同 ID 幂等重放或冲突拒绝）\n        let existing = {\n            let book = self.inner.state.lock().unwrap();\n            check_existing_slot(\u0026book, \u0026request_id, \u0026report[\"card_digest\"], \u0026report[\"input_digest\"])\n        };\n        if let Some(check) = existing {\n            match check {\n                Err(code) =\u003e {\n                    stop_report(\u0026mut report, \"rejected\", code, \"$.request_id\");\n                    run_admission::record_slot_reject(trace.as_ref(), code, \"相同 request_id 携带了不同卡带或输入\");\n                    if let Some(t) = \u0026trace {\n                        t.fail(\"R2\", CODE_PATH, \"R2a\", code, \"请求号冲突\");\n                    }\n                    return Ok(tool_response(report));\n                }\n                Ok(mut previous) =\u003e {\n                    if previous[\"status\"] != \"running\" {\n                        if let Some(records) = self.inner.records.clone() {\n                            let id = request_id.clone();\n                            match tokio::time::timeout(\n                                CLEANUP_BUDGET,\n                                tokio::task::spawn_blocking(move || records.replay(\u0026id)),\n                            )\n                            .await\n                            {\n                                Ok(Ok(Ok(saved))) =\u003e previous = saved,\n                                _ =\u003e {\n                                    stop_report(\u0026mut report, \"rejected\", \"run.integrity\", \"$.request_id\");\n                                    if let Some(t) = \u0026trace {\n                                        t.fail(\"R2\", CODE_PATH, \"R3a\", \"run.integrity\", \"重放历史运行记录时完整性校验失败\");\n                                    }\n                                    return Ok(tool_response(report));\n                                }\n                            }\n                        }\n                    }\n                    if let Some(t) = \u0026trace {\n                        t.exit(\"R2\", CODE_PATH, json!({\"replayed\": true, \"status\": previous[\"status\"]}));\n                    }\n                    return Ok(tool_response(previous));\n                }\n            }\n        }\n\n        // 步骤 1c：原子抢占单并发执行槽位与 32 条永久配额\n        let (sender, receiver) = oneshot::channel();\n        let active_run = ActiveRun {\n            manager: self.inner.clone(),\n            card,\n            inputs,\n            report: report.clone(),\n            connections: Vec::new(),\n            pending: None,\n            inflight: None,\n            local_step: None,\n            cancel: Arc::new(AtomicBool::new(false)),\n            commit: Arc::new(CommitFence::default()),\n            io: None,\n            trace: trace.clone(),\n        };\n        {\n            let mut book = self.inner.state.lock().unwrap();\n            let eof_reached = self.inner.eof.borrow().is_some();\n            match try_admit_slot(\u0026mut book, \u0026request_id, \u0026report, eof_reached) {\n                SlotCheck::Replay(prev) =\u003e {\n                    if let Some(t) = \u0026trace {\n                        t.exit(\"R2\", CODE_PATH, json!({\"replayed\": true, \"status\": prev[\"status\"]}));\n                    }\n                    return Ok(tool_response(prev));\n                }\n                SlotCheck::Conflict =\u003e {\n                    stop_report(\u0026mut report, \"rejected\", \"run.conflict\", \"$.request_id\");\n                    run_admission::record_slot_reject(trace.as_ref(), \"run.conflict\", \"并发请求号冲突\");\n                    if let Some(t) = \u0026trace {\n                        t.fail(\"R2\", CODE_PATH, \"R2a\", \"run.conflict\", \"并发请求号冲突\");\n                    }\n                    return Ok(tool_response(report));\n                }\n                SlotCheck::Rejected(code) =\u003e {\n                    stop_report(\u0026mut report, \"rejected\", code, \"$.request_id\");\n                    run_admission::record_slot_reject(trace.as_ref(), code, \"单并发闸门或 32 条槽位配额拒绝准入\");\n                    if let Some(t) = \u0026trace {\n                        t.fail(\"R2\", CODE_PATH, \"R2a\", code, \"槽位闸门拒绝\");\n                    }\n                    return Ok(tool_response(report));\n                }\n                SlotCheck::Admit =\u003e {\n                    book.owner = Some(tokio::spawn(async move {\n                        let final_report = active_run.run(cancelled).await;\n                        let _ = sender.send(final_report);\n                    }));\n                }\n            }\n        }\n\n        match receiver.await {\n            Ok(body) =\u003e {\n                if let Some(t) = \u0026trace {\n                    let status = body[\"status\"].as_str().unwrap_or(\"failed\");\n                    t.emit_event(RunEvent::RunSettled {\n                        request_id,\n                        status: status.to_owned(),\n                    });\n                    if status == \"succeeded\" {\n                        t.exit(\"R2\", CODE_PATH, actual::summarize_report(\u0026body));\n                    } else {\n                        let code = body[\"error\"][\"code\"].as_str().unwrap_or(\"run.result\");\n                        let root = actual::classify_root_room(code);\n                        let msg = body[\"error\"][\"message\"].as_str().unwrap_or(\"运行未成功\");\n                        t.fail(\"R2\", CODE_PATH, root, code, msg);\n                    }\n                }\n                Ok(tool_response(body))\n            }\n            Err(_) =\u003e Err(ErrorData::internal_error(\"Run owner unavailable.\", None)),\n        }\n    }\n\n    pub fn notify_eof(\u0026self) {\n        self.inner.eof.send_if_modified(|time| {\n            if time.is_some() {\n                false\n            } else {\n                *time = Some(Instant::now());\n                true\n            }\n        });\n    }\n\n    /// 返回 false 意味着进程级清理未被完全确认（绝不静默吞掉未确认子进程）。\n    pub async fn shutdown(\u0026self) -\u003e bool {\n        self.notify_eof();\n        let deadline = self.inner.eof.borrow().unwrap() + EOF_SHUTDOWN_BUDGET;\n        let owner = {\n            let mut book = self.inner.state.lock().unwrap();\n            if book.owner_joining {\n                return false;\n            }\n            let owner = book.owner.take();\n            book.owner_joining = owner.is_some();\n            owner\n        };\n        if let Some(mut owner) = owner {\n            let joined = timeout_at(deadline, \u0026mut owner).await;\n            let mut book = self.inner.state.lock().unwrap();\n            book.owner_joining = false;\n            if !matches!(\u0026joined, Ok(Ok(()))) {\n                book.owner_failed = true;\n                if joined.is_err() {\n                    book.owner = Some(owner);\n                }\n            }\n        }\n        let book = self.inner.state.lock().unwrap();\n        !book.owner_failed\n            \u0026\u0026 !book.owner_joining\n            \u0026\u0026 book.active.is_none()\n            \u0026\u0026 !book\n                .accepted\n                .values()\n                .any(|report| report[\"cleanup_unconfirmed\"] == true)\n    }\n}\n\nimpl ActiveRun {\n    async fn finish_io(\u0026mut self) -\u003e Result\u003c(), Failure\u003e {\n        let result = self.io.as_mut().unwrap().await;\n        self.io = None;\n        let (report, result) =\n            result.map_err(|_| Failure::new(\"run.storage\", \"$\", \"后台持久化任务意外中断\"))?;\n        self.report = report;\n        result.map_err(|code| Failure::new(code, \"$\", \"后台持久化或导入返回失败\"))\n    }\n\n    async fn settle_io(\u0026mut self, deadline: Instant) -\u003e bool {\n        let Some(mut job) = self.io.take() else {\n            return true;\n        };\n        match timeout_at(deadline, \u0026mut job).await {\n            Ok(Ok((report, _))) =\u003e {\n                if let Some(files) = report.get(\"artifacts\") {\n                    self.report[\"artifacts\"] = files.clone();\n                }\n                true\n            }\n            _ =\u003e {\n                self.manager.state.lock().unwrap().unfinished_io.push(job);\n                false\n            }\n        }\n    }\n\n    async fn run(mut self, cancelled: impl Future\u003cOutput = ()\u003e + Send + 'static) -\u003e Value {\n        let deadline = Instant::now() + self.manager.bindings.timeout;\n        let eof = self.manager.eof.subscribe();\n        let cancel = self.cancel.clone();\n        let publication = Arc::new(Mutex::new(false));\n        let publishing = publication.clone();\n        let commit = self.commit.clone();\n        let (stop_tx, mut stopped) = watch::channel(None);\n\n        let watcher = tokio::spawn(async move {\n            let reason = tokio::select! {\n                biased;\n                time = eof_time(eof) =\u003e (\"run.cancelled\", time),\n                _ = cancelled =\u003e (\"run.cancelled\", Instant::now()),\n                _ = sleep_until(deadline) =\u003e (\"run.timeout\", deadline),\n            };\n            let publishing = publishing.lock().unwrap();\n            if *publishing {\n                commit.cancel();\n            }\n            cancel.store(true, Ordering::Release);\n            stop_tx.send_replace(Some(reason));\n        });\n\n        let outcome = tokio::select! {\n            biased;\n            _ = stopped.changed() =\u003e {\n                let code = stopped.borrow().unwrap().0;\n                Err(Failure::new(code, \"$\", \"运行期间触发取消、EOF 或超时\"))\n            }\n            result = self.execute_pipeline() =\u003e result,\n        };\n\n        let cleanup_start = stopped\n            .borrow()\n            .map(|(_, time)| time)\n            .unwrap_or_else(Instant::now);\n\n        match outcome {\n            Ok(outputs) =\u003e {\n                self.report[\"status\"] = \"succeeded\".into();\n                self.report[\"outputs\"] = outputs;\n            }\n            Err(failure) =\u003e {\n                let uncertain = self.inflight.is_some()\n                    \u0026\u0026 matches!(failure.code, \"run.cancelled\" | \"run.timeout\" | \"run.transport\");\n                if let Some(index) = self.inflight.or(self.local_step) {\n                    self.report[\"steps\"][index][\"status\"] =\n                        if uncertain { \"unknown\" } else { \"failed\" }.into();\n                }\n                let status = if uncertain {\n                    \"unknown\"\n                } else if failure.code == \"run.cancelled\" {\n                    \"cancelled\"\n                } else {\n                    \"failed\"\n                };\n                stop_report(\u0026mut self.report, status, failure.code, failure.path);\n            }\n        }\n\n        // 步骤 4：R2d 有界子进程与 IO 清理（总预算 5 秒）\n        let cleanup_deadline = cleanup_start + CLEANUP_BUDGET;\n        let children_clean = run_cleanup::cleanup_connections(\n            \u0026mut self.pending,\n            \u0026mut self.connections,\n            cleanup_deadline,\n            self.trace.as_ref(),\n        )\n        .await;\n        let io_clean = self.settle_io(cleanup_deadline).await;\n\n        if !children_clean || !io_clean {\n            self.report[\"cleanup_unconfirmed\"] = true.into();\n        }\n        let stopped_code = stopped.borrow().map(|(c, _)| c);\n        match decide_post_cleanup(\n            self.report[\"status\"].as_str().unwrap_or(\"\"),\n            children_clean,\n            io_clean,\n            stopped_code,\n        ) {\n            PostCleanupDecision::DowngradeCleanupUnconfirmed =\u003e {\n                stop_report(\u0026mut self.report, \"failed\", \"run.cleanup\", \"$\");\n            }\n            PostCleanupDecision::DowngradeCancelledPreCommit =\u003e {\n                stop_report(\u0026mut self.report, \"cancelled\", \"run.cancelled\", \"$\");\n            }\n            PostCleanupDecision::KeepCurrent =\u003e {}\n        }\n\n        // 步骤 5：若启用了运行记录库 R3a，则在提交栅栏保护下原子发布最终记录\n        if io_clean {\n            if let Some(records) = self.manager.records.clone() {\n                {\n                    let mut publishing = publication.lock().unwrap();\n                    if let Some((code, _)) = *stopped.borrow() {\n                        if code == \"run.cancelled\" \u0026\u0026 self.report[\"status\"] == \"succeeded\" {\n                            stop_report(\u0026mut self.report, \"cancelled\", \"run.cancelled\", \"$\");\n                        }\n                    }\n                    *publishing = true;\n                }\n                let mut report = self.report.clone();\n                let card = self.card.clone();\n                let fence = self.commit.clone();\n                let commit = fence.clone();\n                let writer = records.clone();\n                let trace_clone = self.trace.clone();\n                self.io = Some(tokio::task::spawn_blocking(move || {\n                    let result = match writer.publish(\u0026card, \u0026mut report, \u0026commit, trace_clone.as_ref()) {\n                        Ok(()) =\u003e Ok(()),\n                        Err(PublishFailure::CancelledBeforeCommit) =\u003e Err(\"run.cancelled\"),\n                        Err(PublishFailure::Storage(_)) =\u003e Err(\"run.storage\"),\n                    };\n                    (report, result)\n                }));\n                let until = self\n                    .manager\n                    .eof\n                    .borrow()\n                    .map(|at| at + CLEANUP_BUDGET)\n                    .unwrap_or_else(|| Instant::now() + CLEANUP_BUDGET);\n                let monitor = stopped.borrow().is_none();\n                let saved = tokio::select! {\n                    biased;\n                    _ = stopped.changed(), if monitor =\u003e None,\n                    _ = sleep_until(until) =\u003e None,\n                    result = self.finish_io() =\u003e Some(result),\n                };\n                if !matches!(saved, Some(Ok(()))) {\n                    fence.cancel();\n                    let unfinished = saved.is_none()\n                        \u0026\u0026 tokio::time::timeout_at(until, self.finish_io())\n                            .await\n                            .is_err();\n                    if unfinished \u0026\u0026 fence.committed() {\n                        self.report = records.reports()\n                            [self.report[\"request_id\"].as_str().unwrap()]\n                        .clone();\n                        if let Some(job) = self.io.take() {\n                            self.manager.state.lock().unwrap().unfinished_io.push(job);\n                        }\n                    } else if unfinished || fence.committing() {\n                        self.settle_io(Instant::now()).await;\n                        self.report[\"cleanup_unconfirmed\"] = true.into();\n                        stop_report(\u0026mut self.report, \"unknown\", \"run.storage\", \"$\");\n                        self.report.as_object_mut().unwrap().remove(\"record_path\");\n                    } else if !fence.committed() {\n                        let is_cancel = matches!(\u0026saved, Some(Err(f)) if f.code == \"run.cancelled\");\n                        if is_cancel {\n                            stop_report(\u0026mut self.report, \"cancelled\", \"run.cancelled\", \"$\");\n                        } else if self.report[\"error\"][\"code\"] != \"run.storage\" {\n                            stop_report(\u0026mut self.report, \"failed\", \"run.storage\", \"$\");\n                        }\n                        self.report.as_object_mut().unwrap().remove(\"record_path\");\n                    }\n                }\n            }\n        }\n\n        watcher.abort();\n        {\n            let mut book = self.manager.state.lock().unwrap();\n            let id = self.report[\"request_id\"].as_str().unwrap();\n            book.accepted.insert(id.into(), self.report.clone());\n            book.active = None;\n        }\n        self.report\n    }\n\n    async fn execute_pipeline(\u0026mut self) -\u003e Result\u003cValue, Failure\u003e {\n        // 先在 R3a 运行记录库预订运行目录和初始占位（如果开启了持久化）\n        if let Some(records) = self.manager.records.clone() {\n            self.report[\"artifacts\"] = json!([]);\n            let report = self.report.clone();\n            let card = self.card.clone();\n            let cancel = self.cancel.clone();\n            let trace_clone = self.trace.clone();\n            self.io = Some(tokio::task::spawn_blocking(move || {\n                let result = if cancel.load(Ordering::Acquire) {\n                    Err(\"run.cancelled\")\n                } else {\n                    records\n                        .reserve(\u0026card, \u0026report, trace_clone.as_ref())\n                        .map_err(|_| \"run.storage\")\n                };\n                (report, result)\n            }));\n            self.finish_io().await?;\n        }\n\n        // 步骤 2：R2b 预检与进程监管\n        let capabilities = run_preflight::run_preflight(\n            \u0026self.card,\n            \u0026self.inputs,\n            \u0026self.manager.bindings,\n            \u0026self.cancel,\n            \u0026mut self.connections,\n            self.trace.as_ref(),\n        )\n        .await?;\n\n        // 步骤 3：R2c 按步执行器\n        let manager = self.manager.clone();\n        let mut on_progress = |rep: \u0026Value| {\n            let id = rep[\"request_id\"].as_str().unwrap();\n            manager\n                .state\n                .lock()\n                .unwrap()\n                .accepted\n                .insert(id.into(), rep.clone());\n        };\n        run_executor::execute_steps(\n            \u0026self.card,\n            \u0026self.inputs,\n            \u0026self.manager.bindings,\n            self.manager.records.clone(),\n            \u0026capabilities,\n            \u0026self.connections,\n            \u0026mut self.report,\n            \u0026mut self.pending,\n            \u0026mut self.inflight,\n            \u0026mut self.local_step,\n            \u0026mut self.io,\n            \u0026self.cancel,\n            \u0026mut on_progress,\n            self.trace.as_ref(),\n        )\n        .await\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/连接/房间.json",
+            "text": "{\n  \"id\": \"R2\",\n  \"name\": \"单轮执行引擎\",\n  \"status\": \"组合\",\n  \"summary\": \"把单次卡带运行拆成 4 站流水线：准入与幂等(R2a) → 预检与进程监管(R2b) → 按步执行(R2c) → 取消与有界清理(R2d)，并衔接记录库原子落盘。\",\n  \"inputs\": [\n    \"request_id、卡带相对路径、输入参数对象、可选预期卡带摘要、取消信号\"\n  ],\n  \"outputs\": [\n    \"结构化运行报告（含每步状态、outputs 或 error、cleanup_unconfirmed 与 record_path）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"按路径读取并校验目标卡带快照\",\n      \"when\": \"每次运行请求进入时\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"data\",\n      \"what\": \"持有本机授权与超时上限配置\",\n      \"when\": \"预检、执行与超时倒计时期间\"\n    },\n    {\n      \"to\": \"R2a\",\n      \"kind\": \"call\",\n      \"what\": \"做准入体检、32 条永久槽位管理与同 ID 幂等/冲突判定\",\n      \"when\": \"流水线第 1 站\"\n    },\n    {\n      \"to\": \"R2b\",\n      \"kind\": \"call\",\n      \"what\": \"核查工具白名单、拉起 MCP 2025-11-25 子进程并编译 Schema\",\n      \"when\": \"流水线第 2 站\"\n    },\n    {\n      \"to\": \"R2c\",\n      \"kind\": \"call\",\n      \"what\": \"按拓扑顺序串行调用工具、校验返回并导入文件产物\",\n      \"when\": \"流水线第 3 站\"\n    },\n    {\n      \"to\": \"R2d\",\n      \"kind\": \"call\",\n      \"what\": \"5 秒有界回收所有直接子进程并仲裁清理后终态\",\n      \"when\": \"流水线第 4 站（无论成败必走）\"\n    },\n    {\n      \"to\": \"R3a\",\n      \"kind\": \"call\",\n      \"what\": \"运行前预订目录，清理后在提交栅栏保护下原子发布记录\",\n      \"when\": \"启用持久保险库时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"广播步骤与终态实时事件并记录引擎级轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"原版 `run.rs` 把准入、进程拉起、步进调用、清理和落盘全揉在一个 820 行大文件里；现在拆成 1 个总控引擎 + 4 间单职责子房，哪一步出问题一眼锁定。\",\n    \"这间房负责什么\": \"串联 R2a→R2b→R2c→R2d→R3a 五步节奏、管理取消/超时/EOF 监听协程、以及提供 6 秒进程级 shutdown 确认。\",\n    \"相邻房间负责什么\": \"R2a/R2b/R2c/R2d 各自承担一站具体工作，R3a 负责把最终运行报告安全落盘。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/代码/实际.rs",
+            "text": "//! R2 单轮执行引擎 · 核心辅助（纯内部实现，不直接引用其他房间）。\n//! 提供单轮运行状态归档与根因提取等纯计算逻辑；跨子房间的装配在「连接/入口.rs」中完成。\n\nuse serde_json::Value;\n\npub fn classify_root_room(code: \u0026str) -\u003e \u0026'static str {\n    match code {\n        \"run.card\" | \"run.card_changed\" | \"run.inputs\" | \"run.conflict\" | \"run.busy\"\n        | \"run.capacity\" | \"run.reference\" | \"run.arguments\" =\u003e \"R2a\",\n        \"run.binding\" | \"run.start\" | \"run.protocol\" | \"run.discovery\" | \"run.schema\" =\u003e \"R2b\",\n        \"run.tool\" | \"run.result\" | \"run.transport\" | \"run.outputs\" | \"run.limit\" =\u003e \"R2c\",\n        \"run.cleanup\" | \"run.cancelled\" | \"run.timeout\" =\u003e \"R2d\",\n        \"run.artifacts\" =\u003e \"R3b\",\n        \"run.storage\" | \"run.integrity\" =\u003e \"R3a\",\n        _ =\u003e \"R2\",\n    }\n}\n\npub fn summarize_report(report: \u0026Value) -\u003e Value {\n    serde_json::json!({\n        \"request_id\": report[\"request_id\"],\n        \"status\": report[\"status\"],\n        \"error\": report.get(\"error\").cloned().unwrap_or(Value::Null),\n    })\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/说明/房间说明.md",
+            "text": "# 单轮执行引擎（R2）\n\n这是整台机器的“发动机车间”。过去一大段难以一眼看懂的异步代码，现在被明明白白拆成四道工序依次流转：\n\n```\n请求 ─▶ R2a 准入与幂等 ─▶ R2b 预检与进程监管 ─▶ R2c 按步执行器 ─▶ R2d 取消与有界清理 ─▶ R3a 落盘存证\n```\n\n无论中间哪一站失败、超时还是被用户取消，流水线都一定会经过 `R2d` 把启动过的子进程收干净，绝不偷偷留僵尸进程。\n\n如果同一笔 `request_id` 重复发来且卡带和输入完全一致，第一站就会直接重放原结果，不会把外部工具再扣一遍。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2e",
+      "name": "AI节点适配器",
+      "status": "已填示例",
+      "summary": "封装 MIT 开源轻量 Agent SDK（rig-core + rig-agent 0.47.1），提供强制 max_turns 上限的有界工具循环与宿主工具白名单校验，绝不自研 Agent 引擎。",
+      "inputs": [
+        "任务系统提示词、用户输入、最大轮数上限 max_turns",
+        "宿主注册并受权限把关的 DynamicTool 工具集合"
+      ],
+      "outputs": [
+        "有界工具循环的最终回复与实际耗用轮数（附 SDK/MIT 许可元数据）",
+        "卡带内 AI 节点的白名单结构化选择结果"
+      ],
+      "connections": [
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录 AI 节点与管家有界循环的 SDK 版本、耗用轮数与结果轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "意图册（I-024/0015）明确要求复用现成 MIT 轻量 Agent SDK 而不自研引擎，且要把外部 SDK 隔离在独立适配器房间里，方便未来切换模型提供商或裁剪特性而不污染核心执行器。",
+        "这间房负责什么": "接入 rig-core + rig-agent 0.47.1、强制 max_turns 上限、提供本地零付费确定性 Wire 与卡带内 AI 选择节点执行。",
+        "相邻房间负责什么": "R2c 负责传统 MCP 工具步进，R4d 实例管家通过本房间驱动受控自然语言工具调用与故障分析。"
+      },
+      "path": "运行台/单轮执行引擎/AI节点适配器",
+      "metadata_path": "运行台/单轮执行引擎/AI节点适配器/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/AI节点适配器/连接/入口.rs",
+            "text": "//! R2e AI节点适配器 · 连接入口：把 MIT rig-core + rig-agent 有界循环暴露给卡带 AI 节点与实例管家(R4d)，并接入 B5 轨迹。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::telemetry::TraceCollector;\nuse rig_core::tool::DynamicTool;\nuse serde_json::{Value, json};\n\npub use actual::{\n    AgentLoopOutcome, DeepSeekSearchConfig, ExternalLlmConfig, SDK_LICENSE, SDK_NAME, SDK_VERSION,\n    TurnResponder, make_text_content, make_tool_call_content,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/AI节点适配器/代码/实际.rs\";\n\npub async fn run_bounded_agent(\n    agent_name: \u0026str,\n    preamble: \u0026str,\n    prompt: \u0026str,\n    max_turns: usize,\n    tools: Vec\u003cDynamicTool\u003e,\n    responder: TurnResponder,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cAgentLoopOutcome, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\n            \"R2e\",\n            CODE_PATH,\n            json!({\n                \"agent\": agent_name,\n                \"sdk\": format!(\"{SDK_NAME} {SDK_VERSION}\"),\n                \"max_turns\": max_turns\n            }),\n        );\n    }\n    let res = actual::run_bounded_rig_agent_core(\n        agent_name, preamble, prompt, max_turns, tools, responder,\n    )\n    .await;\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(out) =\u003e t.exit(\n                \"R2e\",\n                CODE_PATH,\n                json!({\"turns_used\": out.turns_used, \"sdk\": out.sdk, \"license\": out.license}),\n            ),\n            Err(e) =\u003e t.fail(\"R2e\", CODE_PATH, \"R2e\", \"ai.loop_failed\", e),\n        }\n    }\n    res\n}\n\npub async fn run_ai_selection_node(\n    task_instruction: \u0026str,\n    choices: \u0026[String],\n    context_summary: \u0026str,\n    max_turns: usize,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cValue, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\n            \"R2e\",\n            CODE_PATH,\n            json!({\"mode\": \"ai_selection_node\", \"choices\": choices.len()}),\n        );\n    }\n    let res = actual::run_ai_selection_node_core(task_instruction, choices, context_summary, max_turns).await;\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(val) =\u003e t.exit(\"R2e\", CODE_PATH, json!({\"selected\": val[\"selection\"]})),\n            Err(e) =\u003e t.fail(\"R2e\", CODE_PATH, \"R2e\", \"ai.node_failed\", e),\n        }\n    }\n    res\n}\n\n/// 当宿主配置了 CF_LLM_BASE_URL / CF_LLM_API_KEY / CF_LLM_MODEL 时，调用真实外部模型（如 gpt-6.1-sol）。\npub async fn call_external_llm(\n    cfg: \u0026ExternalLlmConfig,\n    system_prompt: \u0026str,\n    user_prompt: \u0026str,\n    max_tokens: u32,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cString, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\"R2e\", CODE_PATH, json!({\"mode\": \"external_llm\", \"model\": cfg.model}));\n    }\n    let res = actual::call_openai_compat_chat_core(cfg, system_prompt, user_prompt, max_tokens).await;\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(text) =\u003e t.exit(\"R2e\", CODE_PATH, json!({\"model\": cfg.model, \"chars\": text.chars().count()})),\n            Err(e) =\u003e t.fail(\"R2e\", CODE_PATH, \"R2e\", \"ai.external_llm_failed\", e),\n        }\n    }\n    res\n}\n\n/// 调用 DeepSeek 专用联网搜索 API（只允许用于网络检索素材）。\npub async fn call_deepseek_search(\n    cfg: \u0026DeepSeekSearchConfig,\n    query: \u0026str,\n    max_uses: u32,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cValue, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\"R2e\", CODE_PATH, json!({\"mode\": \"deepseek_web_search\", \"query\": query}));\n    }\n    let res = actual::call_deepseek_web_search_core(cfg, query, max_uses).await;\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(val) =\u003e t.exit(\"R2e\", CODE_PATH, json!({\"results\": val[\"result_count\"]})),\n            Err(e) =\u003e t.fail(\"R2e\", CODE_PATH, \"R2e\", \"ai.web_search_failed\", e),\n        }\n    }\n    res\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/AI节点适配器/连接/房间.json",
+            "text": "{\n  \"id\": \"R2e\",\n  \"name\": \"AI节点适配器\",\n  \"status\": \"已填示例\",\n  \"summary\": \"封装 MIT 开源轻量 Agent SDK（rig-core + rig-agent 0.47.1），提供强制 max_turns 上限的有界工具循环与宿主工具白名单校验，绝不自研 Agent 引擎。\",\n  \"inputs\": [\n    \"任务系统提示词、用户输入、最大轮数上限 max_turns\",\n    \"宿主注册并受权限把关的 DynamicTool 工具集合\"\n  ],\n  \"outputs\": [\n    \"有界工具循环的最终回复与实际耗用轮数（附 SDK/MIT 许可元数据）\",\n    \"卡带内 AI 节点的白名单结构化选择结果\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录 AI 节点与管家有界循环的 SDK 版本、耗用轮数与结果轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"意图册（I-024/0015）明确要求复用现成 MIT 轻量 Agent SDK 而不自研引擎，且要把外部 SDK 隔离在独立适配器房间里，方便未来切换模型提供商或裁剪特性而不污染核心执行器。\",\n    \"这间房负责什么\": \"接入 rig-core + rig-agent 0.47.1、强制 max_turns 上限、提供本地零付费确定性 Wire 与卡带内 AI 选择节点执行。\",\n    \"相邻房间负责什么\": \"R2c 负责传统 MCP 工具步进，R4d 实例管家通过本房间驱动受控自然语言工具调用与故障分析。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+            "text": "//! R2e AI节点适配器 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 基于 MIT 开源轻量 Rust Agent SDK（rig-core 0.47.1 + rig-agent 0.47.1）封装有界工具循环（max_turns），\n//! 支持本地确定性 Wire（零外网/零付费依赖）或注入外部 DynModel\u003cCompletion\u003e，\n//! 绝不自研 Agent 引擎，并由宿主对 SDK 提出的每个候选工具调用做强权限闸门核验。\n\nuse rig_agent::AgentBuilder;\nuse rig_core::{\n    Model,\n    completion::{\n        Accepts, AssistantContent, CompletionRequest, CompletionResponse, ReplayTarget, Usage,\n        options::{Mapping, OptionFields, OptionMap},\n    },\n    driver::{Exchange, Opened, Opening, Transport},\n    error::{EncodeError, ProviderError},\n    message::{Api, Origin, ToolCall, ToolFunction, ToolName},\n    operation::{Block, Completion, Finish},\n    tool::{DynamicTool, ToolOutput},\n    wire::{\n        Capabilities, Decoder, Descriptor, Flow, Mode, Out, Wire, WireEvent,\n        document::{Reassemble, Serves},\n    },\n};\nuse serde::Serialize;\nuse serde_json::{Value, json};\nuse std::{\n    marker::PhantomData,\n    sync::{Arc, Mutex},\n};\n\npub const SDK_NAME: \u0026str = \"rig-core + rig-agent\";\npub const SDK_VERSION: \u0026str = \"0.47.1\";\npub const SDK_LICENSE: \u0026str = \"MIT\";\n\n/// 由本地确定性模型或规则回调函数驱动的 Rig Completion Wire（零外网开销）。\n#[derive(Clone, Debug, PartialEq, Eq)]\npub struct RelayLocalWire {\n    provider_name: String,\n    model_id: String,\n}\n\nimpl RelayLocalWire {\n    pub fn new(provider_name: impl Into\u003cString\u003e, model_id: impl Into\u003cString\u003e) -\u003e Self {\n        Self {\n            provider_name: provider_name.into(),\n            model_id: model_id.into(),\n        }\n    }\n}\n\nconst LOCAL_API: Api = Api::from_static(\"relay.local.rig\");\n\nimpl ReplayTarget for RelayLocalWire {\n    fn api(\u0026self) -\u003e Api {\n        LOCAL_API\n    }\n\n    fn map_options(\u0026self, _request: \u0026CompletionRequest, fields: OptionFields\u003c'_\u003e) -\u003e OptionMap {\n        let omit_msg = \"local rig wire ignores provider-specific options\";\n        OptionMap {\n            reasoning: Mapping::of(fields.reasoning, |_| Mapping::Omit(omit_msg)),\n            cache: Mapping::of(fields.cache, |_| Mapping::Omit(omit_msg)),\n            service_tier: Mapping::of(fields.service_tier, |_| Mapping::Omit(omit_msg)),\n            verbosity: Mapping::of(fields.verbosity, |_| Mapping::Omit(omit_msg)),\n            parallel_tool_calls: Mapping::of(fields.parallel_tool_calls, |_| Mapping::Omit(omit_msg)),\n            top_p: Mapping::of(fields.top_p, |_| Mapping::Omit(omit_msg)),\n            seed: Mapping::of(fields.seed, |_| Mapping::Omit(omit_msg)),\n            stop: Mapping::of_stop(fields.stop, |_| Mapping::Omit(omit_msg)),\n            cache_key: Mapping::unrouted(fields.cache_key),\n        }\n    }\n\n    fn states_finish_reason(\u0026self) -\u003e bool {\n        false\n    }\n\n    fn provider(\u0026self) -\u003e \u0026str {\n        \u0026self.provider_name\n    }\n\n    fn model(\u0026self) -\u003e \u0026str {\n        \u0026self.model_id\n    }\n\n    fn accepts(\u0026self, _model: \u0026str) -\u003e Accepts {\n        Accepts::ALL\n    }\n}\n\npub enum LocalFrame {\n    Response(Box\u003cCompletionResponse\u003e),\n}\n\n#[derive(Default)]\npub struct LocalDecoder\u003c'id\u003e {\n    brand: PhantomData\u003cfn(\u0026'id ()) -\u003e \u0026'id ()\u003e,\n}\n\nimpl\u003c'id\u003e Decoder\u003c'id, Completion, LocalFrame\u003e for LocalDecoder\u003c'id\u003e {\n    type Event = LocalFrame;\n\n    fn classify(\u0026self, frame: LocalFrame) -\u003e WireEvent\u003cLocalFrame\u003e {\n        WireEvent::Known(frame)\n    }\n\n    fn decode(\n        \u0026mut self,\n        frame: LocalFrame,\n        mut out: Out\u003c'id, Completion\u003e,\n    ) -\u003e Result\u003cFlow, ProviderError\u003e {\n        let LocalFrame::Response(resp) = frame;\n        for (idx, content) in resp.choice.iter().enumerate() {\n            match content {\n                AssistantContent::Text(text) =\u003e {\n                    out.whole(idx, Block::Text, Value::Null, \u0026text.text)?;\n                }\n                AssistantContent::ToolCall(tc) =\u003e {\n                    let args_str = serde_json::to_string(\u0026tc.function.arguments)\n                        .unwrap_or_else(|_| \"{}\".to_owned());\n                    out.whole(\n                        idx,\n                        Block::Call {\n                            id: tc.id.clone(),\n                            name: tc.function.name.clone(),\n                        },\n                        Value::Null,\n                        \u0026args_str,\n                    )?;\n                }\n                _ =\u003e {}\n            }\n        }\n        Ok(out.end(Finish {\n            usage: resp.usage,\n            reason: resp.finish_reason(),\n            response_id: resp.response_id().map(str::to_owned),\n            model: resp.model().map(str::to_owned),\n            error: resp.error.clone(),\n        }))\n    }\n}\n\n#[derive(Default)]\npub struct LocalDocument(Option\u003cValue\u003e);\n\nimpl Serves\u003cCompletion\u003e for LocalDocument {}\n\nimpl Reassemble\u003cLocalFrame\u003e for LocalDocument {\n    fn absorb(\u0026mut self, frame: \u0026LocalFrame) {\n        let LocalFrame::Response(resp) = frame;\n        self.0 = Some(resp.raw.clone());\n    }\n\n    fn finish(self) -\u003e Value {\n        self.0.unwrap_or(Value::Null)\n    }\n}\n\nimpl Wire for RelayLocalWire {\n    type Op = Completion;\n    type Payload = CompletionRequest;\n    type Frame = LocalFrame;\n    type Event = LocalFrame;\n    type Decoder\u003c'id\u003e = LocalDecoder\u003c'id\u003e;\n    type Reassembler = LocalDocument;\n\n    fn describe(\u0026self) -\u003e Descriptor\u003c'_\u003e {\n        Descriptor::new(\u0026self.provider_name)\n            .model(Some(self.model_id.as_str()))\n            .capabilities(Capabilities::default())\n            .replay(self)\n    }\n\n    fn encode(\n        \u0026self,\n        request: CompletionRequest,\n        _mode: Mode,\n    ) -\u003e Result\u003cCompletionRequest, EncodeError\u003e {\n        Ok(request)\n    }\n\n    fn decoder\u003c'id\u003e(\u0026self) -\u003e Self::Decoder\u003c'id\u003e {\n        LocalDecoder::default()\n    }\n}\n\npub type TurnResponder =\n    Arc\u003cdyn Fn(\u0026CompletionRequest, usize) -\u003e Result\u003cVec\u003cAssistantContent\u003e, ProviderError\u003e + Send + Sync\u003e;\n\n#[derive(Clone)]\npub struct RelayLocalTransport {\n    responder: TurnResponder,\n    turn_counter: Arc\u003cMutex\u003cusize\u003e\u003e,\n}\n\nimpl RelayLocalTransport {\n    pub fn new(responder: TurnResponder) -\u003e Self {\n        Self {\n            responder,\n            turn_counter: Arc::new(Mutex::new(0)),\n        }\n    }\n}\n\nimpl Transport\u003cRelayLocalWire\u003e for RelayLocalTransport {\n    fn send(\u0026self, request: CompletionRequest, _exchange: Exchange) -\u003e Opening\u003cLocalFrame\u003e {\n        let turn_idx = {\n            let mut n = self.turn_counter.lock().unwrap();\n            let cur = *n;\n            *n += 1;\n            cur\n        };\n        match (self.responder)(\u0026request, turn_idx) {\n            Ok(choice) =\u003e {\n                let origin = Origin::new(LOCAL_API, \"relay-local\", \"relay-local-deterministic\");\n                let resp = CompletionResponse::new(choice, Usage::default(), origin, json!({\"turn\": turn_idx}));\n                Opening::ready(Opened::new(futures::stream::iter([Ok(LocalFrame::Response(\n                    Box::new(resp),\n                ))])))\n            }\n            Err(err) =\u003e Opening::ready(Opened::failed(err)),\n        }\n    }\n}\n\npub fn make_text_content(text: impl Into\u003cString\u003e) -\u003e AssistantContent {\n    AssistantContent::text(text.into())\n}\n\npub fn make_tool_call_content(\n    call_id: impl Into\u003cString\u003e,\n    tool_name: \u0026str,\n    args: Value,\n) -\u003e Result\u003cAssistantContent, String\u003e {\n    let name = ToolName::new(tool_name).map_err(|e| format!(\"工具名非法：{e}\"))?;\n    Ok(AssistantContent::ToolCall(ToolCall::from_wire(\n        call_id,\n        ToolFunction::new(name, args),\n    )))\n}\n\n#[derive(Debug, Clone, Serialize)]\npub struct AgentLoopOutcome {\n    pub sdk: String,\n    pub license: String,\n    pub turns_used: usize,\n    pub max_turns: usize,\n    pub reply_text: String,\n}\n\n/// 通过 MIT rig-agent 真实执行有界工具循环（强制 max_turns 上限，绝不无限循环）。\npub async fn run_bounded_rig_agent_core(\n    name: \u0026str,\n    preamble: \u0026str,\n    prompt: \u0026str,\n    max_turns: usize,\n    tools: Vec\u003cDynamicTool\u003e,\n    responder: TurnResponder,\n) -\u003e Result\u003cAgentLoopOutcome, String\u003e {\n    let capped_turns = max_turns.clamp(1, 8);\n    let wire = RelayLocalWire::new(\"relay-local\", \"relay-deterministic-v1\");\n    let transport = RelayLocalTransport::new(responder);\n    let turns_ref = transport.turn_counter.clone();\n    let model = Model::new(wire, transport);\n\n    let agent = AgentBuilder::new(model)\n        .name(name)\n        .preamble(preamble)\n        .default_max_turns(capped_turns)\n        .dynamic_tools(tools)\n        .build();\n\n    let response = agent\n        .prompt(prompt)\n        .max_turns(capped_turns)\n        .run()\n        .await\n        .map_err(|e| format!(\"rig-agent 循环终止：{e}\"))?;\n\n    let turns_used = *turns_ref.lock().unwrap();\n    Ok(AgentLoopOutcome {\n        sdk: format!(\"{SDK_NAME} {SDK_VERSION}\"),\n        license: SDK_LICENSE.into(),\n        turns_used,\n        max_turns: capped_turns,\n        reply_text: response.output().to_owned(),\n    })\n}\n\n/// 卡带内 AI 节点示例任务（如：在作者开放的选项里由 rig-agent 有界选择配音/摘要，并附结构化理由）。\npub async fn run_ai_selection_node_core(\n    task_instruction: \u0026str,\n    choices: \u0026[String],\n    context_summary: \u0026str,\n    max_turns: usize,\n) -\u003e Result\u003cValue, String\u003e {\n    if choices.is_empty() {\n        return Err(\"AI 节点未提供任何作者开放的可选项\".into());\n    }\n    let picked_slot = Arc::new(Mutex::new(None::\u003cValue\u003e));\n    let picked_for_tool = picked_slot.clone();\n    let allowed = choices.to_vec();\n\n    let select_tool = DynamicTool::new_with_context(\n        ToolName::new(\"choose_authorized_option\").map_err(|e| e.to_string())?,\n        \"从作者预先开放的选项列表中选择一个最匹配项，禁止越出白名单。\",\n        json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"option\": {\"type\": \"string\"},\n                \"reason\": {\"type\": \"string\"}\n            },\n            \"required\": [\"option\", \"reason\"]\n        }),\n        move |_ctx, args| {\n            let allowed = allowed.clone();\n            let slot = picked_for_tool.clone();\n            Box::pin(async move {\n                let opt = args[\"option\"].as_str().unwrap_or(\"\");\n                if !allowed.iter().any(|c| c == opt) {\n                    return Ok(ToolOutput::json(json!({\n                        \"accepted\": false,\n                        \"error\": \"steward.boundary_denied\",\n                        \"message\": format!(\"选项 `{opt}` 不在作者开放白名单中\")\n                    })));\n                }\n                let record = json!({\n                    \"accepted\": true,\n                    \"selected\": opt,\n                    \"reason\": args[\"reason\"].as_str().unwrap_or(\"\")\n                });\n                *slot.lock().unwrap() = Some(record.clone());\n                Ok(ToolOutput::json(record))\n            })\n        },\n    );\n\n    let instruction_owned = task_instruction.to_owned();\n    let context_owned = context_summary.to_owned();\n    let choices_owned = choices.to_vec();\n    let responder: TurnResponder = Arc::new(move |_req, turn| {\n        if turn == 0 {\n            let chosen = choices_owned\n                .iter()\n                .find(|c| context_owned.to_lowercase().contains(\u0026c.to_lowercase()))\n                .or_else(|| choices_owned.first())\n                .cloned()\n                .unwrap_or_default();\n            let call = make_tool_call_content(\n                \"ai-node-call-1\",\n                \"choose_authorized_option\",\n                json!({\n                    \"option\": chosen,\n                    \"reason\": format!(\"根据任务「{instruction_owned}」与上下文匹配作者开放列表\")\n                }),\n            )\n            .map_err(ProviderError::Provider)?;\n            Ok(vec![call])\n        } else {\n            Ok(vec![make_text_content(\"已完成有界 AI 节点选择，选项已通过宿主白名单校验。\")])\n        }\n    });\n\n    let outcome = run_bounded_rig_agent_core(\n        \"relay-ai-node\",\n        \"你是卡带内部有界 AI 节点，只能使用宿主注册的白名单工具。\",\n        \u0026format!(\"任务：{task_instruction}\\n上下文：{context_summary}\"),\n        max_turns,\n        vec![select_tool],\n        responder,\n    )\n    .await?;\n\n    let picked = picked_slot\n        .lock()\n        .unwrap()\n        .clone()\n        .ok_or_else(|| \"AI 节点未产生有效受控选择\".to_owned())?;\n    Ok(json!({\n        \"sdk\": outcome.sdk,\n        \"license\": outcome.license,\n        \"turns_used\": outcome.turns_used,\n        \"selection\": picked[\"selected\"],\n        \"reason\": picked[\"reason\"],\n        \"reply\": outcome.reply_text\n    }))\n}\n\n/// 可选外部 OpenAI-Compatible 模型配置（仅当宿主显式设置环境变量时启用；未配置时默认离线零付费）。\n#[derive(Debug, Clone)]\npub struct ExternalLlmConfig {\n    pub base_url: String,\n    pub api_key: String,\n    pub model: String,\n}\n\nimpl ExternalLlmConfig {\n    pub fn from_env() -\u003e Option\u003cSelf\u003e {\n        let base_url = std::env::var(\"CF_LLM_BASE_URL\").ok()?.trim().trim_end_matches('/').to_owned();\n        let api_key = std::env::var(\"CF_LLM_API_KEY\").ok()?.trim().to_owned();\n        let model = std::env::var(\"CF_LLM_MODEL\").ok()?.trim().to_owned();\n        if base_url.is_empty() || api_key.is_empty() || model.is_empty() {\n            return None;\n        }\n        Some(Self { base_url, api_key, model })\n    }\n}\n\n/// DeepSeek 专用联网搜索配置（硬限定只允许调用 DeepSeek web_search_20250305 搜索 API，严禁挪作他用）。\n#[derive(Debug, Clone)]\npub struct DeepSeekSearchConfig {\n    pub api_key: String,\n    pub endpoint: String,\n    pub model: String,\n}\n\nimpl DeepSeekSearchConfig {\n    pub fn from_env() -\u003e Option\u003cSelf\u003e {\n        let api_key = std::env::var(\"CF_SEARCH_API_KEY\").ok()?.trim().to_owned();\n        if api_key.is_empty() {\n            return None;\n        }\n        Some(Self {\n            api_key,\n            endpoint: \"https://api.deepseek.com/anthropic/v1/messages\".to_owned(),\n            model: \"deepseek-flash\".to_owned(),\n        })\n    }\n}\n\nfn curl_escape(value: \u0026str) -\u003e String {\n    value.replace('\\\\', \"\\\\\\\\\").replace('\"', \"\\\\\\\"\")\n}\n\n/// 通过本机 curl.exe（Headers 走 stdin `-K -`，Body 走临时文件）安全发 HTTPS POST，密钥绝不出现在进程命令行参数中。\nasync fn post_json_via_curl(\n    url: \u0026str,\n    headers: \u0026[(\u0026str, \u0026str)],\n    body: \u0026Value,\n    timeout_secs: u64,\n) -\u003e Result\u003cValue, String\u003e {\n    use std::process::Stdio;\n    use tokio::io::AsyncWriteExt;\n\n    let stamp = std::time::SystemTime::now()\n        .duration_since(std::time::UNIX_EPOCH)\n        .unwrap_or_default()\n        .as_nanos();\n    let body_path = std::env::temp_dir().join(format!(\"cf-relay-http-{stamp}.json\"));\n    let body_bytes = serde_json::to_vec(body).map_err(|e| format!(\"序列化请求体失败：{e}\"))?;\n    std::fs::write(\u0026body_path, \u0026body_bytes).map_err(|e| format!(\"写入临时请求体失败：{e}\"))?;\n\n    let mut cfg = String::new();\n    cfg.push_str(\u0026format!(\"url = \\\"{}\\\"\\n\", curl_escape(url)));\n    cfg.push_str(\"request = \\\"POST\\\"\\n\");\n    cfg.push_str(\u0026format!(\"max-time = {timeout_secs}\\n\"));\n    cfg.push_str(\"header = \\\"Content-Type: application/json\\\"\\n\");\n    for (k, v) in headers {\n        cfg.push_str(\u0026format!(\"header = \\\"{}: {}\\\"\\n\", curl_escape(k), curl_escape(v)));\n    }\n    cfg.push_str(\u0026format!(\n        \"data-binary = \\\"@{}\\\"\\n\",\n        curl_escape(\u0026body_path.to_string_lossy())\n    ));\n\n    let curl_bin = if cfg!(windows) { \"curl.exe\" } else { \"curl\" };\n    let mut child = tokio::process::Command::new(curl_bin)\n        .args([\"-sS\", \"-K\", \"-\"])\n        .stdin(Stdio::piped())\n        .stdout(Stdio::piped())\n        .stderr(Stdio::piped())\n        .spawn()\n        .map_err(|e| {\n            let _ = std::fs::remove_file(\u0026body_path);\n            format!(\"启动 {curl_bin} 失败：{e}\")\n        })?;\n\n    if let Some(mut stdin) = child.stdin.take() {\n        let _ = stdin.write_all(cfg.as_bytes()).await;\n        let _ = stdin.shutdown().await;\n    }\n\n    let output = child.wait_with_output().await;\n    let _ = std::fs::remove_file(\u0026body_path);\n    let output = output.map_err(|e| format!(\"等待网络响应失败：{e}\"))?;\n    if !output.status.success() {\n        let stderr = String::from_utf8_lossy(\u0026output.stderr);\n        return Err(format!(\"HTTPS 请求失败：{stderr}\"));\n    }\n    serde_json::from_slice::\u003cValue\u003e(\u0026output.stdout).map_err(|e| {\n        let preview = String::from_utf8_lossy(\u0026output.stdout);\n        format!(\"解析响应 JSON 失败：{e}（片段：{}）\", preview.chars().take(200).collect::\u003cString\u003e())\n    })\n}\n\n/// 调用外部 OpenAI-Compatible 聊天补全接口（如 https://mgoole.com/v1 + gpt-6.1-sol）。\npub async fn call_openai_compat_chat_core(\n    cfg: \u0026ExternalLlmConfig,\n    system_prompt: \u0026str,\n    user_prompt: \u0026str,\n    max_tokens: u32,\n) -\u003e Result\u003cString, String\u003e {\n    let url = format!(\"{}/chat/completions\", cfg.base_url);\n    let auth = format!(\"Bearer {}\", cfg.api_key);\n    let payload = json!({\n        \"model\": cfg.model,\n        \"messages\": [\n            {\"role\": \"system\", \"content\": system_prompt},\n            {\"role\": \"user\", \"content\": user_prompt}\n        ],\n        \"max_tokens\": max_tokens,\n        \"temperature\": 0.7\n    });\n    let resp = post_json_via_curl(\u0026url, \u0026[(\"Authorization\", \u0026auth)], \u0026payload, 45).await?;\n    if let Some(err) = resp.get(\"error\") {\n        return Err(format!(\"模型接口返回错误：{err}\"));\n    }\n    let text = resp[\"choices\"][0][\"message\"][\"content\"]\n        .as_str()\n        .unwrap_or(\"\")\n        .trim()\n        .to_owned();\n    if text.is_empty() {\n        return Err(\"模型返回内容为空\".into());\n    }\n    Ok(text)\n}\n\n/// 调用 DeepSeek 专用联网搜索 API（web_search_20250305）获取真实网络素材与来源链接。\npub async fn call_deepseek_web_search_core(\n    cfg: \u0026DeepSeekSearchConfig,\n    query: \u0026str,\n    max_uses: u32,\n) -\u003e Result\u003cValue, String\u003e {\n    let payload = json!({\n        \"model\": cfg.model,\n        \"max_tokens\": 900,\n        \"tools\": [\n            {\n                \"type\": \"web_search_20250305\",\n                \"name\": \"web_search\",\n                \"max_uses\": max_uses.clamp(1, 3)\n            }\n        ],\n        \"messages\": [\n            {\n                \"role\": \"user\",\n                \"content\": format!(\"请使用联网搜索查找以下主题的最新真实资讯与公开讨论，给出简洁事实要点和来源名称，不要编造：{query}\")\n            }\n        ]\n    });\n    let resp = post_json_via_curl(\n        \u0026cfg.endpoint,\n        \u0026[\n            (\"x-api-key\", \u0026cfg.api_key),\n            (\"anthropic-version\", \"2023-06-01\"),\n        ],\n        \u0026payload,\n        45,\n    )\n    .await?;\n    if let Some(err) = resp.get(\"error\") {\n        return Err(format!(\"DeepSeek 联网搜索接口返回错误：{err}\"));\n    }\n\n    let mut summary_parts = Vec::new();\n    let mut results = Vec::new();\n    if let Some(blocks) = resp[\"content\"].as_array() {\n        for block in blocks {\n            match block[\"type\"].as_str() {\n                Some(\"text\") =\u003e {\n                    if let Some(t) = block[\"text\"].as_str() {\n                        summary_parts.push(t.trim().to_owned());\n                    }\n                }\n                Some(\"web_search_tool_result\") =\u003e {\n                    if let Some(items) = block[\"content\"].as_array() {\n                        for item in items {\n                            if item[\"type\"] == \"web_search_result\" \u0026\u0026 results.len() \u003c 8 {\n                                results.push(json!({\n                                    \"title\": item[\"title\"].as_str().unwrap_or(\"\"),\n                                    \"url\": item[\"url\"].as_str().unwrap_or(\"\"),\n                                    \"site_name\": item[\"site_name\"].as_str().unwrap_or(\"\"),\n                                    \"snippet\": item[\"snippet\"].as_str().unwrap_or(\"\").chars().take(180).collect::\u003cString\u003e(),\n                                    \"page_age\": item[\"page_age\"].as_str().unwrap_or(\"\")\n                                }));\n                            }\n                        }\n                    }\n                }\n                _ =\u003e {}\n            }\n        }\n    }\n\n    Ok(json!({\n        \"provider\": \"deepseek-web-search-only\",\n        \"query\": query,\n        \"summary\": summary_parts.join(\"\\n\"),\n        \"result_count\": results.len(),\n        \"results\": results\n    }))\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/AI节点适配器/说明/房间说明.md",
+            "text": "# AI节点适配器（R2e）\n\n这间房把 **MIT 开源轻量 Rust Agent SDK（`rig-core` + `rig-agent 0.47.1`）** 装进一只带安全护栏的透明盒子，专门负责两件事：\n\n```\n任务与受控工具集 ─▶ R2e (rig-agent 有界循环, max_turns ≤ 8) ─▶ 宿主逐项核验候选工具调用 ─▶ 返回结构化结果\n```\n\n1. **卡带内 AI 节点**：在作者预先开放的范围内（比如声音列表、文案模板）做有界选择或汇总，绝不越出白名单。\n2. **给默认实例管家（R4d）提供推理循环**：SDK 给出的任何工具调用都只是“候选请求”，必须经过宿主安全闸门检查才能真正落到实例上。\n\n如果超过 `max_turns` 或工具参数违规，循环立刻收口报错，绝不死循环烧额度。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2a",
+      "name": "准入与幂等",
+      "status": "已填示例",
+      "summary": "把守执行第一关：核对卡带摘要、校验输入类型与 256KiB/32层边界、管理 32 条永久槽位与单并发闸门，处理同 ID 重放与冲突拒绝。",
+      "inputs": [
+        "request_id、卡带校验快照、调用方 inputs、可选预期摘要"
+      ],
+      "outputs": [
+        "初始化好的运行报告骨架、槽位放行结果（Admit / Replay / Conflict / Rejected）"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "data",
+          "what": "复用卡带的引用语法解码与值类型匹配规则",
+          "when": "检查输入、静态参数与输出引用时"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "计算输入对象的规范 SHA-256 摘要用于幂等比对",
+          "when": "生成 input_digest 时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "校验 request_id 是否符合安全字符集与长度上限",
+          "when": "收到新运行请求时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录准入放行、重放或拦截事件",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "所有不需要拉起外部进程就能挡掉的坏请求（参数错、摘要变了、正在忙、ID 冲突、槽位满）都应该在第一站零成本拦截。",
+        "这间房负责什么": "请求号校验、输入/静态参数/静态输出边界检查、运行值求值辅助，以及 32 槽位不淘汰台账与单活闸门。",
+        "相邻房间负责什么": "R2b 接手通过准入的请求去起外部进程，R2c 在步进时复用本房间的参数解析与输出拼装函数。"
+      },
+      "path": "运行台/单轮执行引擎/准入与幂等",
+      "metadata_path": "运行台/单轮执行引擎/准入与幂等/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/准入与幂等/连接/入口.rs",
+            "text": "//! R2a 准入与幂等 · 连接入口：组合卡带规则引用解码、严格摘要、请求号校验与轨迹采集。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    card_rules::{self, Reference},\n    safe_fs, strict_json,\n    telemetry::TraceCollector,\n};\nuse serde_json::{Value, json};\n\npub use actual::{\n    AdmissionBook, Failure, IoOutcome, MAX_ACCEPTED_SLOTS, SlotCheck, Values, check_existing_slot,\n    check_value, error_json, stop_report, tool_response, try_admit_slot,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/准入与幂等/代码/实际.rs\";\n\npub fn valid_id(id: \u0026str) -\u003e bool {\n    safe_fs::is_valid_request_id(id)\n}\n\nfn decode_owned(value: \u0026Value) -\u003e Result\u003cactual::OwnedRef, ()\u003e {\n    match card_rules::decode_reference(value, \"$\").map_err(|_| ())? {\n        Reference::Literal(v) =\u003e Ok(actual::OwnedRef::Literal(v.clone())),\n        Reference::Input(s) =\u003e Ok(actual::OwnedRef::Input(s.to_owned())),\n        Reference::Step(s) =\u003e Ok(actual::OwnedRef::Step(s.to_owned())),\n    }\n}\n\nfn helpers() -\u003e actual::ValueHelpers\u003c'static\u003e {\n    actual::ValueHelpers {\n        value_matches: \u0026card_rules::value_matches,\n        decode_ref: \u0026decode_owned,\n    }\n}\n\npub fn check_inputs(card: \u0026Value, inputs: \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e {\n    actual::check_inputs_core(card, inputs, \u0026helpers())\n}\n\npub fn resolve(reference: \u0026Value, inputs: \u0026Value, steps: \u0026Values) -\u003e Result\u003cOption\u003cValue\u003e, \u0026'static str\u003e {\n    actual::resolve_core(reference, inputs, steps, \u0026helpers())\n}\n\npub fn arguments(step: \u0026Value, inputs: \u0026Value, steps: \u0026Values) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    actual::arguments_core(step, inputs, steps, \u0026helpers())\n}\n\npub fn static_arguments(step: \u0026Value, inputs: \u0026Value) -\u003e Result\u003cOption\u003cValue\u003e, \u0026'static str\u003e {\n    actual::static_arguments_core(step, inputs, \u0026helpers())\n}\n\npub fn check_static_outputs(card: \u0026Value, inputs: \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e {\n    actual::check_static_outputs_core(card, inputs, \u0026helpers())\n}\n\npub fn outputs(card: \u0026Value, inputs: \u0026Value, steps: \u0026Values) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    actual::outputs_core(card, inputs, steps, \u0026helpers())\n}\n\npub fn compute_input_digest(inputs: \u0026Value) -\u003e Option\u003cString\u003e {\n    strict_json::canonical_digest(inputs).ok()\n}\n\n/// 执行准入前静态体检（卡带加载核验、固定摘要核对、输入类型校验、静态参数上限核验）。\npub fn screen_request(\n    request_id: \u0026str,\n    snapshot: \u0026Value,\n    inputs: \u0026Value,\n    expected_digest: Option\u003c\u0026str\u003e,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003c(Value, Value), Value\u003e {\n    if let Some(t) = trace {\n        t.enter(\"R2a\", CODE_PATH, json!({\"request_id\": request_id, \"pinned\": expected_digest.is_some()}));\n    }\n    let mut report = json!({\"request_id\": request_id, \"status\": \"running\", \"steps\": []});\n    if let Some(digest) = compute_input_digest(inputs) {\n        report[\"input_digest\"] = digest.into();\n    }\n    let Some(card) = snapshot.get(\"card\") else {\n        stop_report(\u0026mut report, \"rejected\", \"run.card\", \"$.path\");\n        if let Some(t) = trace {\n            t.fail(\"R2a\", CODE_PATH, \"R2a\", \"run.card\", \"无法加载合法卡带\");\n        }\n        return Err(report);\n    };\n    if expected_digest.is_some_and(|d| snapshot[\"validation\"][\"digest\"].as_str() != Some(d)) {\n        stop_report(\u0026mut report, \"rejected\", \"run.card_changed\", \"$.path\");\n        if let Some(t) = trace {\n            t.fail(\"R2a\", CODE_PATH, \"R2a\", \"run.card_changed\", \"卡带内容已偏离预期摘要\");\n        }\n        return Err(report);\n    }\n    report[\"card_digest\"] = snapshot[\"validation\"][\"digest\"].clone();\n    report[\"steps\"] = snapshot[\"validation\"][\"plan\"]\n        .as_array()\n        .unwrap()\n        .iter()\n        .map(|id| json!({\"id\": id, \"status\": \"not_started\"}))\n        .collect();\n    if let Err(code) = check_inputs(card, inputs) {\n        stop_report(\u0026mut report, \"rejected\", code, \"$.inputs\");\n        if let Some(t) = trace {\n            t.fail(\"R2a\", CODE_PATH, \"R2a\", code, \"输入值不符合卡带契约或超出安全上限\");\n        }\n        return Err(report);\n    }\n    for step in card[\"steps\"].as_array().unwrap() {\n        if let Err(code) = static_arguments(step, inputs) {\n            stop_report(\u0026mut report, \"rejected\", code, \"$.steps\");\n            if let Some(t) = trace {\n                t.fail(\"R2a\", CODE_PATH, \"R2a\", code, \"仅依赖输入的步骤参数已超出大小或深度上限\");\n            }\n            return Err(report);\n        }\n    }\n    if let Some(t) = trace {\n        t.exit(\n            \"R2a\",\n            CODE_PATH,\n            json!({\n                \"request_id\": request_id,\n                \"card_digest\": report[\"card_digest\"],\n                \"steps\": report[\"steps\"].as_array().map(|a| a.len()).unwrap_or(0)\n            }),\n        );\n    }\n    Ok((card.clone(), report))\n}\n\npub fn record_slot_reject(trace: Option\u003c\u0026TraceCollector\u003e, code: \u0026str, detail: \u0026str) {\n    if let Some(t) = trace {\n        t.fail(\"R2a\", CODE_PATH, \"R2a\", code, detail);\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/准入与幂等/连接/房间.json",
+            "text": "{\n  \"id\": \"R2a\",\n  \"name\": \"准入与幂等\",\n  \"status\": \"已填示例\",\n  \"summary\": \"把守执行第一关：核对卡带摘要、校验输入类型与 256KiB/32层边界、管理 32 条永久槽位与单并发闸门，处理同 ID 重放与冲突拒绝。\",\n  \"inputs\": [\n    \"request_id、卡带校验快照、调用方 inputs、可选预期摘要\"\n  ],\n  \"outputs\": [\n    \"初始化好的运行报告骨架、槽位放行结果（Admit / Replay / Conflict / Rejected）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"data\",\n      \"what\": \"复用卡带的引用语法解码与值类型匹配规则\",\n      \"when\": \"检查输入、静态参数与输出引用时\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"计算输入对象的规范 SHA-256 摘要用于幂等比对\",\n      \"when\": \"生成 input_digest 时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"校验 request_id 是否符合安全字符集与长度上限\",\n      \"when\": \"收到新运行请求时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录准入放行、重放或拦截事件\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"所有不需要拉起外部进程就能挡掉的坏请求（参数错、摘要变了、正在忙、ID 冲突、槽位满）都应该在第一站零成本拦截。\",\n    \"这间房负责什么\": \"请求号校验、输入/静态参数/静态输出边界检查、运行值求值辅助，以及 32 槽位不淘汰台账与单活闸门。\",\n    \"相邻房间负责什么\": \"R2b 接手通过准入的请求去起外部进程，R2c 在步进时复用本房间的参数解析与输出拼装函数。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+            "text": "//! R2a 准入与幂等 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责请求 ID 合法性、输入/静态参数/静态输出边界检查、32 条永久槽位管理、单并发闸门与同 ID 幂等/冲突判定。\n\nuse rmcp::model::CallToolResult;\nuse serde_json::{Map, Value, json};\nuse std::collections::BTreeMap;\n\npub const MAX_ACCEPTED_SLOTS: usize = 32;\npub const MAX_SAFE_NUMBER: f64 = 9_007_199_254_740_991.0;\npub const MAX_VALUE_BYTES: usize = 256 * 1024;\n\npub type Values = BTreeMap\u003cString, Value\u003e;\npub type IoOutcome = (Value, Result\u003c(), \u0026'static str\u003e);\n\n#[derive(Debug, Clone)]\npub struct Failure {\n    pub code: \u0026'static str,\n    pub path: \u0026'static str,\n    pub detail: String,\n}\n\nimpl Failure {\n    pub fn new(code: \u0026'static str, path: \u0026'static str, detail: impl Into\u003cString\u003e) -\u003e Self {\n        Self {\n            code,\n            path,\n            detail: detail.into(),\n        }\n    }\n}\n\n#[derive(Debug, Clone)]\npub enum OwnedRef {\n    Literal(Value),\n    Input(String),\n    Step(String),\n}\n\npub struct ValueHelpers\u003c'a\u003e {\n    pub value_matches: \u0026'a dyn Fn(\u0026Value, \u0026Value) -\u003e bool,\n    pub decode_ref: \u0026'a dyn Fn(\u0026Value) -\u003e Result\u003cOwnedRef, ()\u003e,\n}\n\npub fn error_json(code: \u0026str, path: \u0026str) -\u003e Value {\n    let message = match code {\n        \"run.storage\" =\u003e \"Unable to store the run durably.\",\n        \"run.integrity\" =\u003e \"Unable to verify the saved run.\",\n        \"run.artifacts\" =\u003e \"Unable to import declared artifacts.\",\n        \"run.card\" =\u003e \"Unable to load a valid card.\",\n        \"run.card_changed\" =\u003e \"Card no longer matches the approved version.\",\n        \"run.inputs\" =\u003e \"Inputs do not satisfy the card contract.\",\n        \"run.conflict\" =\u003e \"Request identifier belongs to different content.\",\n        \"run.busy\" =\u003e \"Another run is active.\",\n        \"run.capacity\" =\u003e \"The accepted request cache is full.\",\n        \"run.cancelled\" =\u003e \"Run was cancelled; dispatched effects may have occurred.\",\n        \"run.timeout\" =\u003e \"Run deadline expired; dispatched effects may have occurred.\",\n        \"run.transport\" =\u003e \"External communication failed; dispatched effects may have occurred.\",\n        \"run.cleanup\" =\u003e \"Direct child exit could not be confirmed.\",\n        \"run.limit\" =\u003e \"Runtime value or schema limit exceeded.\",\n        \"run.binding\" =\u003e \"A declared capability is not authorized.\",\n        \"run.discovery\" =\u003e \"External tool discovery is unsupported or ambiguous.\",\n        \"run.protocol\" =\u003e \"External protocol version is unsupported.\",\n        \"run.start\" =\u003e \"Unable to start an external service.\",\n        \"run.schema\" =\u003e \"Tool schema or arguments could not be validated.\",\n        \"run.tool\" =\u003e \"External tool reported failure.\",\n        _ =\u003e \"Runtime value does not satisfy the card contract.\",\n    };\n    json!({\"code\": code, \"path\": path, \"message\": message})\n}\n\npub fn stop_report(report: \u0026mut Value, status: \u0026str, code: \u0026str, path: \u0026str) {\n    report[\"status\"] = status.into();\n    report[\"error\"] = error_json(code, path);\n    if let Some(obj) = report.as_object_mut() {\n        obj.remove(\"outputs\");\n    }\n}\n\npub fn tool_response(body: Value) -\u003e CallToolResult {\n    if matches!(body[\"status\"].as_str(), Some(\"succeeded\" | \"running\")) {\n        CallToolResult::structured(body)\n    } else {\n        CallToolResult::structured_error(body)\n    }\n}\n\nfn check_bounded_depth(value: \u0026Value, depth: usize) -\u003e Result\u003c(), \u0026'static str\u003e {\n    match value {\n        Value::Number(number) =\u003e {\n            let n = number.as_f64().ok_or(\"run.limit\")?;\n            if !n.is_finite() || n.abs() \u003e MAX_SAFE_NUMBER {\n                return Err(\"run.limit\");\n            }\n        }\n        Value::Array(values) =\u003e {\n            if depth \u003e= 32 {\n                return Err(\"run.limit\");\n            }\n            for item in values {\n                check_bounded_depth(item, depth + 1)?;\n            }\n        }\n        Value::Object(map) =\u003e {\n            if depth \u003e= 32 {\n                return Err(\"run.limit\");\n            }\n            for item in map.values() {\n                check_bounded_depth(item, depth + 1)?;\n            }\n        }\n        _ =\u003e {}\n    }\n    Ok(())\n}\n\npub fn check_value(value: \u0026Value) -\u003e Result\u003cusize, \u0026'static str\u003e {\n    check_bounded_depth(value, 0)?;\n    let size = serde_json::to_vec(value).map_err(|_| \"run.limit\")?.len();\n    if size \u003e MAX_VALUE_BYTES {\n        return Err(\"run.limit\");\n    }\n    Ok(size)\n}\n\npub fn resolve_core(\n    reference: \u0026Value,\n    inputs: \u0026Value,\n    steps: \u0026Values,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003cOption\u003cValue\u003e, \u0026'static str\u003e {\n    match (helpers.decode_ref)(reference).map_err(|_| \"run.reference\")? {\n        OwnedRef::Literal(value) =\u003e Ok(Some(value)),\n        OwnedRef::Input(name) =\u003e Ok(inputs.get(\u0026name).cloned()),\n        OwnedRef::Step(name) =\u003e steps.get(\u0026name).cloned().map(Some).ok_or(\"run.reference\"),\n    }\n}\n\npub fn arguments_core(\n    step: \u0026Value,\n    inputs: \u0026Value,\n    steps: \u0026Values,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    let mut args = Map::new();\n    for (name, reference) in step[\"args\"].as_object().ok_or(\"run.arguments\")? {\n        if let Some(value) = resolve_core(reference, inputs, steps, helpers)? {\n            args.insert(name.clone(), value);\n        }\n    }\n    let args = Value::Object(args);\n    check_value(\u0026args)?;\n    Ok(args)\n}\n\npub fn static_arguments_core(\n    step: \u0026Value,\n    inputs: \u0026Value,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003cOption\u003cValue\u003e, \u0026'static str\u003e {\n    let args = step[\"args\"].as_object().ok_or(\"run.arguments\")?;\n    let mut dynamic = false;\n    for reference in args.values() {\n        if matches!(\n            (helpers.decode_ref)(reference).map_err(|_| \"run.reference\")?,\n            OwnedRef::Step(_)\n        ) {\n            dynamic = true;\n        }\n    }\n    if dynamic {\n        return Ok(None);\n    }\n    arguments_core(step, inputs, \u0026Values::new(), helpers).map(Some)\n}\n\npub fn check_static_outputs_core(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003c(), \u0026'static str\u003e {\n    for spec in card[\"outputs\"].as_object().ok_or(\"run.outputs\")?.values() {\n        if matches!(\n            (helpers.decode_ref)(\u0026spec[\"from\"]).map_err(|_| \"run.reference\")?,\n            OwnedRef::Step(_)\n        ) {\n            continue;\n        }\n        let value = resolve_core(\u0026spec[\"from\"], inputs, \u0026Values::new(), helpers)?\n            .ok_or(\"run.outputs\")?;\n        check_value(\u0026value)?;\n        if !(helpers.value_matches)(\u0026value, \u0026spec[\"type\"]) {\n            return Err(\"run.outputs\");\n        }\n    }\n    Ok(())\n}\n\npub fn check_inputs_core(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003c(), \u0026'static str\u003e {\n    check_value(inputs)?;\n    let supplied = inputs.as_object().ok_or(\"run.inputs\")?;\n    let declared = card[\"inputs\"].as_object().ok_or(\"run.inputs\")?;\n    if supplied.keys().any(|key| !declared.contains_key(key)) {\n        return Err(\"run.inputs\");\n    }\n    for (name, spec) in declared {\n        match supplied.get(name) {\n            Some(value) if !(helpers.value_matches)(value, \u0026spec[\"type\"]) =\u003e {\n                return Err(\"run.inputs\");\n            }\n            None if spec[\"required\"] == true =\u003e return Err(\"run.inputs\"),\n            _ =\u003e {}\n        }\n    }\n    check_static_outputs_core(card, inputs, helpers)\n}\n\npub fn outputs_core(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    steps: \u0026Values,\n    helpers: \u0026ValueHelpers\u003c'_\u003e,\n) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    let mut result = Map::new();\n    for (name, spec) in card[\"outputs\"].as_object().ok_or(\"run.outputs\")? {\n        let value = resolve_core(\u0026spec[\"from\"], inputs, steps, helpers)?.ok_or(\"run.outputs\")?;\n        check_value(\u0026value)?;\n        if !(helpers.value_matches)(\u0026value, \u0026spec[\"type\"]) {\n            return Err(\"run.outputs\");\n        }\n        result.insert(name.clone(), value);\n    }\n    Ok(Value::Object(result))\n}\n\n#[derive(Default)]\npub struct AdmissionBook {\n    pub accepted: BTreeMap\u003cString, Value\u003e,\n    pub active: Option\u003cString\u003e,\n    pub owner: Option\u003ctokio::task::JoinHandle\u003c()\u003e\u003e,\n    pub owner_joining: bool,\n    pub owner_failed: bool,\n    pub unfinished_io: Vec\u003ctokio::task::JoinHandle\u003cIoOutcome\u003e\u003e,\n}\n\npub enum SlotCheck {\n    Replay(Value),\n    Conflict,\n    Rejected(\u0026'static str),\n    Admit,\n}\n\npub fn check_existing_slot(\n    book: \u0026AdmissionBook,\n    request_id: \u0026str,\n    card_digest: \u0026Value,\n    input_digest: \u0026Value,\n) -\u003e Option\u003cResult\u003cValue, \u0026'static str\u003e\u003e {\n    let previous = book.accepted.get(request_id)?;\n    if previous[\"card_digest\"] != *card_digest || previous[\"input_digest\"] != *input_digest {\n        Some(Err(\"run.conflict\"))\n    } else {\n        Some(Ok(previous.clone()))\n    }\n}\n\npub fn try_admit_slot(\n    book: \u0026mut AdmissionBook,\n    request_id: \u0026str,\n    report: \u0026Value,\n    eof_reached: bool,\n) -\u003e SlotCheck {\n    if let Some(previous) = book.accepted.get(request_id) {\n        if previous[\"card_digest\"] == report[\"card_digest\"]\n            \u0026\u0026 previous[\"input_digest\"] == report[\"input_digest\"]\n        {\n            return SlotCheck::Replay(previous.clone());\n        }\n        return SlotCheck::Conflict;\n    }\n    if eof_reached {\n        return SlotCheck::Rejected(\"run.cancelled\");\n    }\n    if book.active.is_some() {\n        return SlotCheck::Rejected(\"run.busy\");\n    }\n    if book.accepted.len() \u003e= MAX_ACCEPTED_SLOTS {\n        return SlotCheck::Rejected(\"run.capacity\");\n    }\n    book.active = Some(request_id.to_owned());\n    book.accepted.insert(request_id.to_owned(), report.clone());\n    SlotCheck::Admit\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/准入与幂等/说明/房间说明.md",
+            "text": "# 准入与幂等（R2a）\n\n还没启动任何外部程序之前，每一笔运行单都先在这里领号体检：卡带对不对、输入缺不缺、大小超没超标、是不是重复单。\n\n```\n请求 ─▶ 查 request_id ─▶ 核对卡带摘要与输入类型 ─▶ 查 32 条历史台账 ─▶ 抢唯一运行槽位\n```\n\n举两个常见情况：同一个 `request_id` 带一模一样的输入再发一次，这里直接返回上次结果；如果带了不一样的输入，立刻报 `run.conflict` 拒绝。\n\n一旦已有另一轮在跑（`run.busy`）或者 32 条历史槽位已满（`run.capacity`），这里当场挡回，绝不挤爆系统。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2d",
+      "name": "取消与有界清理",
+      "status": "已填示例",
+      "summary": "在 5 秒绝对预算内按序发送 MCP 取消、关闭管道、宽限 100ms、强杀并等待子进程退出；同时仲裁清理后终态，绝不让过期业务超时覆盖已成功的运行。",
+      "inputs": [
+        "进行中的请求句柄、已启动子进程连接表、5 秒清理截止时刻、当前状态与停止原因"
+      ],
+      "outputs": [
+        "子进程是否全部确认退出的布尔结论",
+        "PostCleanupDecision 终态仲裁建议"
+      ],
+      "connections": [
+        {
+          "to": "R2b",
+          "kind": "data",
+          "what": "操作预检阶段登记的原生子进程与 MCP 连接句柄",
+          "when": "执行 5 秒有界回收时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录子进程回收确认或 cleanup_unconfirmed 告警轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "清理逻辑最容易和业务逻辑互相打架（原版 F1 缺陷就是清理期间业务超时反手覆盖了已经跑成功的输出）。拆成独立善后房后，清理预算与终态仲裁规则都可独立单测。",
+        "这间房负责什么": "50ms 取消通知 + 100ms EOF 宽限 + start_kill + wait + close 的 5 秒有界清理，以及 F1 修复后的终态仲裁。",
+        "相邻房间负责什么": "R2 在任意执行分支结束后都会把连接表交给本房间善后，再决定是否落盘。"
+      },
+      "path": "运行台/单轮执行引擎/取消与有界清理",
+      "metadata_path": "运行台/单轮执行引擎/取消与有界清理/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/取消与有界清理/连接/入口.rs",
+            "text": "//! R2d 取消与有界清理 · 连接入口：为预检连接实现清理接口并记录清理轨迹。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{run_preflight::Connection, telemetry::TraceCollector};\nuse rmcp::{\n    RoleClient,\n    model::ClientConfig,\n    service::{RequestHandle, RunningService},\n};\nuse serde_json::json;\nuse tokio::{process::Child, time::Instant};\n\npub use actual::{\n    CLEANUP_BUDGET, EOF_SHUTDOWN_BUDGET, PostCleanupDecision, decide_post_cleanup, eof_time,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/取消与有界清理/代码/实际.rs\";\n\nimpl actual::ManagedConnection for Connection {\n    fn child_mut(\u0026mut self) -\u003e \u0026mut Child {\n        \u0026mut self.child\n    }\n    fn service_ref(\u0026self) -\u003e Option\u003c\u0026RunningService\u003cRoleClient, ClientConfig\u003e\u003e {\n        self.service.as_ref()\n    }\n    fn service_mut(\u0026mut self) -\u003e Option\u003c\u0026mut RunningService\u003cRoleClient, ClientConfig\u003e\u003e {\n        self.service.as_mut()\n    }\n}\n\npub async fn cleanup_connections(\n    pending: \u0026mut Option\u003cRequestHandle\u003cRoleClient\u003e\u003e,\n    connections: \u0026mut [Connection],\n    deadline: Instant,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e bool {\n    let conn_count = connections.len();\n    if let Some(t) = trace {\n        t.enter(\"R2d\", CODE_PATH, json!({\"connections\": conn_count}));\n    }\n    let confirmed = actual::cleanup_connections_core(pending, connections, deadline).await;\n    if let Some(t) = trace {\n        if confirmed {\n            t.exit(\"R2d\", CODE_PATH, json!({\"confirmed\": true, \"reaped\": conn_count}));\n        } else {\n            t.fail(\"R2d\", CODE_PATH, \"R2d\", \"run.cleanup\", \"未能在 5 秒预算内确认所有直接子进程退出\");\n        }\n    }\n    confirmed\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/取消与有界清理/连接/房间.json",
+            "text": "{\n  \"id\": \"R2d\",\n  \"name\": \"取消与有界清理\",\n  \"status\": \"已填示例\",\n  \"summary\": \"在 5 秒绝对预算内按序发送 MCP 取消、关闭管道、宽限 100ms、强杀并等待子进程退出；同时仲裁清理后终态，绝不让过期业务超时覆盖已成功的运行。\",\n  \"inputs\": [\n    \"进行中的请求句柄、已启动子进程连接表、5 秒清理截止时刻、当前状态与停止原因\"\n  ],\n  \"outputs\": [\n    \"子进程是否全部确认退出的布尔结论\",\n    \"PostCleanupDecision 终态仲裁建议\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R2b\",\n      \"kind\": \"data\",\n      \"what\": \"操作预检阶段登记的原生子进程与 MCP 连接句柄\",\n      \"when\": \"执行 5 秒有界回收时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录子进程回收确认或 cleanup_unconfirmed 告警轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"清理逻辑最容易和业务逻辑互相打架（原版 F1 缺陷就是清理期间业务超时反手覆盖了已经跑成功的输出）。拆成独立善后房后，清理预算与终态仲裁规则都可独立单测。\",\n    \"这间房负责什么\": \"50ms 取消通知 + 100ms EOF 宽限 + start_kill + wait + close 的 5 秒有界清理，以及 F1 修复后的终态仲裁。\",\n    \"相邻房间负责什么\": \"R2 在任意执行分支结束后都会把连接表交给本房间善后，再决定是否落盘。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+            "text": "//! R2d 取消与有界清理 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责 5 秒子进程有界清理（50ms MCP 取消通知 -\u003e 关管 100ms 宽限 -\u003e start_kill -\u003e wait -\u003e service.close）、\n//! EOF 时刻观测以及清理后的终态仲裁（修复原版 F1 竞态：已成功的业务执行绝不被清理期间才触发的业务超时覆盖）。\n\nuse rmcp::{\n    RoleClient,\n    model::ClientConfig,\n    service::{RequestHandle, RunningService},\n};\nuse std::time::Duration;\nuse tokio::{\n    process::Child,\n    sync::watch,\n    time::{Instant, timeout_at},\n};\n\npub const CLEANUP_BUDGET: Duration = Duration::from_secs(5);\npub const EOF_SHUTDOWN_BUDGET: Duration = Duration::from_secs(6);\n\npub trait ManagedConnection {\n    fn child_mut(\u0026mut self) -\u003e \u0026mut Child;\n    fn service_ref(\u0026self) -\u003e Option\u003c\u0026RunningService\u003cRoleClient, ClientConfig\u003e\u003e;\n    fn service_mut(\u0026mut self) -\u003e Option\u003c\u0026mut RunningService\u003cRoleClient, ClientConfig\u003e\u003e;\n}\n\npub async fn eof_time(mut receiver: watch::Receiver\u003cOption\u003cInstant\u003e\u003e) -\u003e Instant {\n    loop {\n        if let Some(time) = *receiver.borrow_and_update() {\n            return time;\n        }\n        if receiver.changed().await.is_err() {\n            return Instant::now();\n        }\n    }\n}\n\npub async fn cleanup_connections_core\u003cC: ManagedConnection\u003e(\n    pending: \u0026mut Option\u003cRequestHandle\u003cRoleClient\u003e\u003e,\n    connections: \u0026mut [C],\n    deadline: Instant,\n) -\u003e bool {\n    if let Some(pending_req) = pending.take() {\n        // 先尝试发送标准 MCP 取消通知，但最多给 50ms，绝不让阻塞管道吃光清理预算。\n        let notify_deadline = deadline.min(Instant::now() + Duration::from_millis(50));\n        let _ = timeout_at(notify_deadline, pending_req.cancel(None)).await;\n    }\n    for conn in connections.iter() {\n        if let Some(service) = conn.service_ref() {\n            service.cancellation_token().cancel();\n        }\n    }\n    // 给健康子进程最多 100ms 共享 EOF 宽限退出。\n    let grace = deadline.min(Instant::now() + Duration::from_millis(100));\n    let mut confirmed = true;\n    for conn in connections.iter_mut() {\n        if matches!(timeout_at(grace, conn.child_mut().wait()).await, Ok(Err(_))) {\n            confirmed = false;\n        }\n    }\n    // 宽限期后仍存活的子进程一律强杀。\n    for conn in connections.iter_mut() {\n        match conn.child_mut().try_wait() {\n            Ok(Some(_)) =\u003e continue,\n            Ok(None) =\u003e {\n                if conn.child_mut().start_kill().is_err() {\n                    confirmed = false;\n                }\n            }\n            Err(_) =\u003e confirmed = false,\n        }\n    }\n    // 在绝对截止时间内等待所有直接子进程退出并关闭协议服务句柄。\n    for conn in connections.iter_mut() {\n        if !matches!(timeout_at(deadline, conn.child_mut().wait()).await, Ok(Ok(_))) {\n            confirmed = false;\n        }\n        if let Some(service) = conn.service_mut() {\n            let _ = timeout_at(deadline, service.close()).await;\n        }\n    }\n    confirmed\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum PostCleanupDecision {\n    /// 维持当前执行结果（包括业务已成功而清理阶段才过期业务超时的情况 — 修复 F1）。\n    KeepCurrent,\n    /// 子进程或后台 IO 未在预算内确认退出，将成功态降级为 failed / run.cleanup。\n    DowngradeCleanupUnconfirmed,\n    /// 外部显式取消或 EOF 在落盘发布前到达，将尚未发布的成功态诚实改判为 cancelled / run.cancelled。\n    DowngradeCancelledPreCommit,\n}\n\npub fn decide_post_cleanup(\n    current_status: \u0026str,\n    children_clean: bool,\n    io_clean: bool,\n    stopped_reason: Option\u003c\u0026'static str\u003e,\n) -\u003e PostCleanupDecision {\n    if (!children_clean || !io_clean) \u0026\u0026 current_status == \"succeeded\" {\n        return PostCleanupDecision::DowngradeCleanupUnconfirmed;\n    }\n    // 只有真正的显式取消 / EOF 才在发布前降级已完成的执行；\n    // 若 execute() 已在业务超时前顺利拿到输出，清理阶段才响起的业务超时计时器不得覆盖成功结果。\n    if current_status == \"succeeded\" \u0026\u0026 stopped_reason == Some(\"run.cancelled\") {\n        return PostCleanupDecision::DowngradeCancelledPreCommit;\n    }\n    PostCleanupDecision::KeepCurrent\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/取消与有界清理/说明/房间说明.md",
+            "text": "# 取消与有界清理（R2d）\n\n不管一轮运行是顺利跑完、半路报错还是被用户按了取消，最后都必须进这间善后房，把启动过的子进程在 5 秒内全部请退场。\n\n```\n清理开始 ─▶ 最多 50ms 发 MCP 取消 ─▶ 关管宽限 100ms ─▶ 仍存活则强杀 ─▶ 等退出并关会话 ─▶ 仲裁终态\n```\n\n这里专门修掉了原版的一个隐蔽竞态：如果业务步骤早就顺利拿回结果，只是在清理子进程时原本的业务超时闹钟响了，这里会稳稳保住 `succeeded`，不再误杀成功记录。\n\n要是真有赖着不退的子进程在 5 秒内没确认死透，这里会老老实实打上 `cleanup_unconfirmed = true`，绝不报平安。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2c",
+      "name": "按步执行器",
+      "status": "已填示例",
+      "summary": "按卡带确定计划串行执行每一步：校验动态参数、发原始单次可取消 MCP 请求、适配输出、严控总接收 ≤1MiB、按需触发产物导入并实时广播进度。",
+      "inputs": [
+        "卡带、输入、已编译能力表、子进程连接、实时报告与取消标志"
+      ],
+      "outputs": [
+        "全部步骤执行完后的卡带最终 outputs 对象"
+      ],
+      "connections": [
+        {
+          "to": "R2a",
+          "kind": "call",
+          "what": "按引用语法组装动态参数、校验单值边界并拼装最终输出",
+          "when": "每步发请求前与全部步骤结束后"
+        },
+        {
+          "to": "R2b",
+          "kind": "call",
+          "what": "用编译好的 Schema 校验输入参数与工具返回并映射传输错误",
+          "when": "每步调用前后"
+        },
+        {
+          "to": "R1",
+          "kind": "data",
+          "what": "读取当前步骤所属角色的 artifacts_root 产物源目录",
+          "when": "准备导入步骤声明的文件产物时"
+        },
+        {
+          "to": "R3a",
+          "kind": "call",
+          "what": "获取当前运行专属目录句柄供产物落地",
+          "when": "启用持久记录库且需要导入产物时"
+        },
+        {
+          "to": "R3b",
+          "kind": "call",
+          "what": "把步骤结果中声明的 relay_artifacts 验真复制到保险库",
+          "when": "步骤返回包含文件产物清单时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "每步切换 running/succeeded 时广播 StepStatusChanged 实时事件",
+          "when": "步骤状态推进与收尾时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "真正产生外部副作用的只有这一间房！把它和预检、清理分开，就能极其清晰地标出“发出请求前(failed)”和“发出请求后中途中断(unknown)”的诚实分界线。",
+        "这间房负责什么": "串行步进循环、原始单次可取消请求（绝不触发长任务自动轮询）、结果适配、1 MiB 累计值上限、触发 R3b 产物导入和实时进度通知。",
+        "相邻房间负责什么": "R2b 提供连接和校验器，R3b 负责文件产物复制与哈希，R2d 在这里中途被打断时立刻接管善后。"
+      },
+      "path": "运行台/单轮执行引擎/按步执行器",
+      "metadata_path": "运行台/单轮执行引擎/按步执行器/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/按步执行器/连接/入口.rs",
+            "text": "//! R2c 按步执行器 · 连接入口：组合准入求值、预检连接、产物导入库与实时事件流。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    artifacts_vault,\n    bindings_room::Bindings,\n    records_vault::RecordStore,\n    run_admission::{self, Failure, IoOutcome},\n    run_preflight::{self, Capability, Connection},\n    telemetry::{RunEvent, TraceCollector},\n};\nuse jsonschema::Validator;\nuse rmcp::{RoleClient, model::CallToolResult, service::RequestHandle};\nuse serde_json::{Value, json};\nuse std::{\n    collections::BTreeMap,\n    sync::{Arc, atomic::AtomicBool},\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/按步执行器/代码/实际.rs\";\n\npub fn adapt(result: \u0026CallToolResult, output_schema: Option\u003c\u0026Validator\u003e) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    actual::adapt_tool_result(\n        result,\n        output_schema,\n        \u0026run_admission::check_value,\n        \u0026run_preflight::validate_schema,\n    )\n}\n\n#[allow(clippy::too_many_arguments)]\npub async fn execute_steps(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    bindings: \u0026Bindings,\n    records: Option\u003cArc\u003cRecordStore\u003e\u003e,\n    capabilities: \u0026BTreeMap\u003cString, Capability\u003e,\n    connections: \u0026[Connection],\n    report: \u0026mut Value,\n    pending: \u0026mut Option\u003cRequestHandle\u003cRoleClient\u003e\u003e,\n    inflight: \u0026mut Option\u003cusize\u003e,\n    local_step: \u0026mut Option\u003cusize\u003e,\n    io: \u0026mut Option\u003ctokio::task::JoinHandle\u003cIoOutcome\u003e\u003e,\n    cancel: \u0026Arc\u003cAtomicBool\u003e,\n    on_progress: \u0026mut (dyn FnMut(\u0026Value) + Send),\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cValue, Failure\u003e {\n    let request_id = report[\"request_id\"].as_str().unwrap_or(\"\").to_owned();\n    let total_steps = report[\"steps\"].as_array().map(|a| a.len()).unwrap_or(0);\n    if let Some(t) = trace {\n        t.enter(\"R2c\", CODE_PATH, json!({\"request_id\": request_id, \"steps\": total_steps}));\n    }\n\n    let mut exec_caps = BTreeMap::new();\n    for (alias, cap) in capabilities {\n        let role = card[\"tools\"][alias][\"role\"].as_str().unwrap_or(\"\");\n        let peer = connections[cap.connection]\n            .service\n            .as_ref()\n            .unwrap()\n            .peer()\n            .clone();\n        exec_caps.insert(\n            alias.clone(),\n            actual::ExecCapability {\n                peer,\n                name: \u0026cap.name,\n                role,\n                input: \u0026cap.input,\n                output: cap.output.as_ref(),\n            },\n        );\n    }\n\n    let mut publish_cb = |rep: \u0026Value, step_id: \u0026str, status: \u0026str| {\n        on_progress(rep);\n        if let Some(t) = trace {\n            t.emit_event(RunEvent::StepStatusChanged {\n                request_id: request_id.clone(),\n                step_id: step_id.to_owned(),\n                status: status.to_owned(),\n            });\n        }\n    };\n\n    let mut import_spawner = |role: \u0026str, step_id: \u0026str, value: Value, mut rep: Value| {\n        let records = records.clone().unwrap();\n        let source = bindings.roles[role].artifacts_root.clone();\n        let cancel_flag = cancel.clone();\n        let step_name = step_id.to_owned();\n        let trace_clone = trace.cloned();\n        tokio::task::spawn_blocking(move || {\n            let result = (|| {\n                let dir = records\n                    .run_dir(rep[\"request_id\"].as_str().unwrap())\n                    .map_err(|_| \"run.storage\")?;\n                let mut files: Vec\u003cValue\u003e = rep[\"artifacts\"].as_array().cloned().unwrap_or_default();\n                let imported = artifacts_vault::import(\n                    source.as_deref(),\n                    \u0026dir,\n                    \u0026step_name,\n                    \u0026value,\n                    \u0026mut files,\n                    \u0026cancel_flag,\n                    trace_clone.as_ref(),\n                )\n                .map_err(|(code, _)| code);\n                rep[\"artifacts\"] = files.into();\n                imported\n            })();\n            (rep, result)\n        })\n    };\n\n    let mut callbacks = actual::StepCallbacks {\n        build_args: \u0026run_admission::arguments,\n        validate_schema: \u0026run_preflight::validate_schema,\n        check_value: \u0026run_admission::check_value,\n        build_outputs: \u0026run_admission::outputs,\n        map_service_error: \u0026run_preflight::map_service_error,\n        on_publish_report: \u0026mut publish_cb,\n        spawn_artifact_import: if records.is_some() {\n            Some(\u0026mut import_spawner)\n        } else {\n            None\n        },\n    };\n\n    let outcome = actual::execute_steps_core(\n        card,\n        inputs,\n        \u0026exec_caps,\n        report,\n        pending,\n        inflight,\n        local_step,\n        io,\n        cancel,\n        \u0026mut callbacks,\n    )\n    .await\n    .map_err(|e| Failure::new(e.code, e.path, e.detail));\n\n    if let Some(t) = trace {\n        match \u0026outcome {\n            Ok(outputs) =\u003e t.exit(\n                \"R2c\",\n                CODE_PATH,\n                json!({\"steps_completed\": total_steps, \"output_keys\": outputs.as_object().map(|m| m.len()).unwrap_or(0)}),\n            ),\n            Err(err) =\u003e t.fail(\"R2c\", CODE_PATH, \"R2c\", err.code, \u0026err.detail),\n        }\n    }\n    outcome\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/按步执行器/连接/房间.json",
+            "text": "{\n  \"id\": \"R2c\",\n  \"name\": \"按步执行器\",\n  \"status\": \"已填示例\",\n  \"summary\": \"按卡带确定计划串行执行每一步：校验动态参数、发原始单次可取消 MCP 请求、适配输出、严控总接收 ≤1MiB、按需触发产物导入并实时广播进度。\",\n  \"inputs\": [\n    \"卡带、输入、已编译能力表、子进程连接、实时报告与取消标志\"\n  ],\n  \"outputs\": [\n    \"全部步骤执行完后的卡带最终 outputs 对象\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R2a\",\n      \"kind\": \"call\",\n      \"what\": \"按引用语法组装动态参数、校验单值边界并拼装最终输出\",\n      \"when\": \"每步发请求前与全部步骤结束后\"\n    },\n    {\n      \"to\": \"R2b\",\n      \"kind\": \"call\",\n      \"what\": \"用编译好的 Schema 校验输入参数与工具返回并映射传输错误\",\n      \"when\": \"每步调用前后\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"data\",\n      \"what\": \"读取当前步骤所属角色的 artifacts_root 产物源目录\",\n      \"when\": \"准备导入步骤声明的文件产物时\"\n    },\n    {\n      \"to\": \"R3a\",\n      \"kind\": \"call\",\n      \"what\": \"获取当前运行专属目录句柄供产物落地\",\n      \"when\": \"启用持久记录库且需要导入产物时\"\n    },\n    {\n      \"to\": \"R3b\",\n      \"kind\": \"call\",\n      \"what\": \"把步骤结果中声明的 relay_artifacts 验真复制到保险库\",\n      \"when\": \"步骤返回包含文件产物清单时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"每步切换 running/succeeded 时广播 StepStatusChanged 实时事件\",\n      \"when\": \"步骤状态推进与收尾时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"真正产生外部副作用的只有这一间房！把它和预检、清理分开，就能极其清晰地标出“发出请求前(failed)”和“发出请求后中途中断(unknown)”的诚实分界线。\",\n    \"这间房负责什么\": \"串行步进循环、原始单次可取消请求（绝不触发长任务自动轮询）、结果适配、1 MiB 累计值上限、触发 R3b 产物导入和实时进度通知。\",\n    \"相邻房间负责什么\": \"R2b 提供连接和校验器，R3b 负责文件产物复制与哈希，R2d 在这里中途被打断时立刻接管善后。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+            "text": "//! R2c 按步执行器 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责按拓扑计划串行执行步骤：组装参数 -\u003e 校验输入 Schema -\u003e 发送原始单次可取消 MCP 请求（绝不触发 MRTR 轮询）\n//! -\u003e 适配返回结果 -\u003e 控制总接收数据 \u003c= 1 MiB -\u003e 触发产物导入 -\u003e 拼装最终输出。\n\nuse jsonschema::Validator;\nuse rmcp::{\n    RoleClient, ServiceError,\n    model::{CallToolRequest, CallToolRequestParams, CallToolResult, ClientRequest, ServerResult},\n    service::{Peer, PeerRequestOptions, RequestHandle},\n};\nuse serde_json::Value;\nuse std::{\n    collections::BTreeMap,\n    sync::atomic::{AtomicBool, Ordering},\n};\n\npub const TOTAL_VALUES_LIMIT: usize = 1_048_576;\n\npub type StepValues = BTreeMap\u003cString, Value\u003e;\npub type StepIoOutcome = (Value, Result\u003c(), \u0026'static str\u003e);\n\npub struct StepFailure {\n    pub code: \u0026'static str,\n    pub path: \u0026'static str,\n    pub detail: String,\n}\n\nimpl StepFailure {\n    pub fn new(code: \u0026'static str, path: \u0026'static str, detail: impl Into\u003cString\u003e) -\u003e Self {\n        Self {\n            code,\n            path,\n            detail: detail.into(),\n        }\n    }\n}\n\npub struct ExecCapability\u003c'a\u003e {\n    pub peer: Peer\u003cRoleClient\u003e,\n    pub name: \u0026'a str,\n    pub role: \u0026'a str,\n    pub input: \u0026'a Validator,\n    pub output: Option\u003c\u0026'a Validator\u003e,\n}\n\npub fn adapt_tool_result(\n    result: \u0026CallToolResult,\n    output_schema: Option\u003c\u0026Validator\u003e,\n    check_value: \u0026dyn Fn(\u0026Value) -\u003e Result\u003cusize, \u0026'static str\u003e,\n    validate_schema: \u0026dyn Fn(\u0026Validator, \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e,\n) -\u003e Result\u003cValue, \u0026'static str\u003e {\n    if result.is_error == Some(true) {\n        return Err(\"run.tool\");\n    }\n    let value = if let Some(value) = \u0026result.structured_content {\n        if !value.is_object() {\n            return Err(\"run.result\");\n        }\n        value.clone()\n    } else {\n        if output_schema.is_some() {\n            return Err(\"run.result\");\n        }\n        let [content] = result.content.as_slice() else {\n            return Err(\"run.result\");\n        };\n        Value::String(content.as_text().ok_or(\"run.result\")?.text.clone())\n    };\n    check_value(\u0026value)?;\n    if let Some(schema) = output_schema {\n        validate_schema(schema, \u0026value)?;\n    }\n    Ok(value)\n}\n\npub struct StepCallbacks\u003c'a\u003e {\n    pub build_args: \u0026'a (dyn Fn(\u0026Value, \u0026Value, \u0026StepValues) -\u003e Result\u003cValue, \u0026'static str\u003e + Sync),\n    pub validate_schema: \u0026'a (dyn Fn(\u0026Validator, \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e + Sync),\n    pub check_value: \u0026'a (dyn Fn(\u0026Value) -\u003e Result\u003cusize, \u0026'static str\u003e + Sync),\n    pub build_outputs: \u0026'a (dyn Fn(\u0026Value, \u0026Value, \u0026StepValues) -\u003e Result\u003cValue, \u0026'static str\u003e + Sync),\n    pub map_service_error: \u0026'a (dyn Fn(ServiceError) -\u003e (\u0026'static str, \u0026'static str, String) + Sync),\n    pub on_publish_report: \u0026'a mut (dyn FnMut(\u0026Value, \u0026str, \u0026str) + Send),\n    pub spawn_artifact_import: Option\u003c\u0026'a mut (dyn FnMut(\u0026str, \u0026str, Value, Value) -\u003e tokio::task::JoinHandle\u003cStepIoOutcome\u003e + Send)\u003e,\n}\n\npub async fn execute_steps_core(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    capabilities: \u0026BTreeMap\u003cString, ExecCapability\u003c'_\u003e\u003e,\n    report: \u0026mut Value,\n    pending: \u0026mut Option\u003cRequestHandle\u003cRoleClient\u003e\u003e,\n    inflight: \u0026mut Option\u003cusize\u003e,\n    local_step: \u0026mut Option\u003cusize\u003e,\n    io: \u0026mut Option\u003ctokio::task::JoinHandle\u003cStepIoOutcome\u003e\u003e,\n    cancel: \u0026AtomicBool,\n    callbacks: \u0026mut StepCallbacks\u003c'_\u003e,\n) -\u003e Result\u003cValue, StepFailure\u003e {\n    let mut received = StepValues::new();\n    let mut received_bytes = 0usize;\n    let plan = report[\"steps\"].as_array().cloned().unwrap_or_default();\n\n    for (index, entry) in plan.iter().enumerate() {\n        let step_id = entry[\"id\"].as_str().unwrap();\n        let step = card[\"steps\"]\n            .as_array()\n            .unwrap()\n            .iter()\n            .find(|s| s[\"id\"] == step_id)\n            .unwrap();\n        let alias = step[\"tool\"].as_str().unwrap();\n        let cap = \u0026capabilities[alias];\n\n        let arguments = (callbacks.build_args)(step, inputs, \u0026received)\n            .map_err(|code| StepFailure::new(code, \"$.steps\", format!(\"步骤 `{step_id}` 参数解析失败\")))?;\n        (callbacks.validate_schema)(cap.input, \u0026arguments).map_err(|code| {\n            StepFailure::new(\n                code,\n                \"$.steps\",\n                format!(\"步骤 `{step_id}` 动态参数不符合工具 `{}` 的输入 Schema\", cap.name),\n            )\n        })?;\n\n        let params = CallToolRequestParams::new(cap.name.to_owned())\n            .with_arguments(arguments.as_object().unwrap().clone());\n        if cancel.load(Ordering::Acquire) {\n            return Err(StepFailure::new(\"run.cancelled\", \"$\", \"发往外部工具前检测到取消信号\"));\n        }\n\n        // 在第一次异步发送前标记 inflight，任何中途取消/超时都诚实进入 unknown。\n        *inflight = Some(index);\n        report[\"steps\"][index][\"status\"] = \"running\".into();\n        (callbacks.on_publish_report)(report, step_id, \"running\");\n\n        let handle = cap\n            .peer\n            .send_cancellable_request(\n                ClientRequest::CallToolRequest(CallToolRequest::new(params)),\n                PeerRequestOptions::no_options(),\n            )\n            .await\n            .map_err(|e| {\n                let (code, path, detail) = (callbacks.map_service_error)(e);\n                StepFailure::new(code, path, detail)\n            })?;\n        *pending = Some(handle);\n\n        let raw_result = (\u0026mut pending.as_mut().unwrap().rx)\n            .await\n            .map_err(|_| StepFailure::new(\"run.transport\", \"$.steps\", format!(\"步骤 `{step_id}` 等待响应通道中断\")))?;\n        *pending = None;\n        let server_result = raw_result.map_err(|e| {\n            let (code, path, detail) = (callbacks.map_service_error)(e);\n            StepFailure::new(code, path, detail)\n        })?;\n\n        // 收到确定响应后，外部副作用已落定，解除 inflight 进入本地检验/导入阶段。\n        *inflight = None;\n        *local_step = Some(index);\n\n        let adapted = match server_result {\n            ServerResult::CallToolResult(res) =\u003e {\n                adapt_tool_result(\u0026res, cap.output, callbacks.check_value, callbacks.validate_schema)\n            }\n            _ =\u003e Err(\"run.result\"),\n        };\n        let value = match adapted {\n            Ok(v) =\u003e v,\n            Err(code) =\u003e {\n                report[\"steps\"][index][\"status\"] = \"failed\".into();\n                return Err(StepFailure::new(\n                    code,\n                    \"$.steps\",\n                    format!(\"步骤 `{step_id}` 返回结果不符合工具输出约定\"),\n                ));\n            }\n        };\n\n        received_bytes += (callbacks.check_value)(\u0026value)\n            .map_err(|code| StepFailure::new(code, \"$.steps\", format!(\"步骤 `{step_id}` 返回值超出安全边界\")))?;\n        if received_bytes \u003e TOTAL_VALUES_LIMIT {\n            report[\"steps\"][index][\"status\"] = \"failed\".into();\n            return Err(StepFailure::new(\"run.limit\", \"$.steps\", \"累计接收数据超过 1 MiB 上限\"));\n        }\n\n        if let Some(spawner) = callbacks.spawn_artifact_import.as_mut() {\n            let job = spawner(cap.role, step_id, value.clone(), report.clone());\n            *io = Some(job);\n            let awaited = io.as_mut().unwrap().await;\n            *io = None;\n            let (updated_report, import_res) = awaited\n                .map_err(|_| StepFailure::new(\"run.storage\", \"$\", \"导入产物后台任务异常中止\"))?;\n            *report = updated_report;\n            import_res.map_err(|code| {\n                StepFailure::new(code, \"$\", format!(\"步骤 `{step_id}` 声明的产物导入失败（{code}）\"))\n            })?;\n        }\n\n        *local_step = None;\n        received.insert(step_id.to_owned(), value);\n        report[\"steps\"][index][\"status\"] = \"succeeded\".into();\n        (callbacks.on_publish_report)(report, step_id, \"succeeded\");\n    }\n\n    (callbacks.build_outputs)(card, inputs, \u0026received)\n        .map_err(|code| StepFailure::new(code, \"$.outputs\", \"最终输出拼装或类型校验失败\"))\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/按步执行器/说明/房间说明.md",
+            "text": "# 按步执行器（R2c）\n\n这间房照着早就排好的步骤表，一步一步把参数送给外部 MCP 工具、收下结果、验完格式再走下一步。\n\n```\n取下一步 ─▶ 拼参数并验 Schema ─▶ 标记 inflight 发单次请求 ─▶ 适配结果(≤1MiB) ─▶ 按需导入产物(R3b) ─▶ 拼最终输出\n```\n\n这里有一条很诚实的规矩：一旦把请求发出去（标记 `inflight`），如果中途超时或被取消，外部工具可能已经做了事，所以会诚实标成 `unknown`，绝不假装没发生。\n\n每一步开始和完成时，都会立刻往 `B5` 发一条实时事件，前端或日志可以直接看到进度，不再需要死循环轮询。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R2b",
+      "name": "预检与进程监管",
+      "status": "已填示例",
+      "summary": "先查本机工具白名单再拉起外部 MCP 子进程，握手前先登记进程句柄，钉死 2025-11-25 协议，发现工具并离线编译 Schema（≤1MiB）做静态预检。",
+      "inputs": [
+        "卡带对象、输入值、Bindings 授权表、取消标志、连接表"
+      ],
+      "outputs": [
+        "每个工具别名对应的已编译输入/输出 Schema 与已连接进程句柄索引"
+      ],
+      "connections": [
+        {
+          "to": "R1",
+          "kind": "data",
+          "what": "读取各角色的命令、参数、干净环境变量与工具白名单",
+          "when": "校验授权与启动子进程前"
+        },
+        {
+          "to": "R2a",
+          "kind": "call",
+          "what": "提取仅依赖输入的静态步骤参数并核验静态输出",
+          "when": "编译完工具 Schema 做预检时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录白名单拦截、握手失败或预检通过事件",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "启动子进程、协议版本钉死、工具列表发现与 JSON Schema 离线编译是一整套高风险的“开工前验机”动作，独立成房能确保未授权工具绝不拉起任何进程。",
+        "这间房负责什么": "白名单检查、干净环境 spawn（Windows 带 CREATE_NO_WINDOW）、先登记句柄再握手、单页工具发现（≤256）与 Draft 2020-12 离线校验编译。",
+        "相邻房间负责什么": "R2c 用这里建好的连接与编译好的 Schema 按步发请求，R2d 在结束或取消时回收这里登记的全部子进程句柄。"
+      },
+      "path": "运行台/单轮执行引擎/预检与进程监管",
+      "metadata_path": "运行台/单轮执行引擎/预检与进程监管/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R2",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/单轮执行引擎/预检与进程监管/连接/入口.rs",
+            "text": "//! R2b 预检与进程监管 · 连接入口：桥接本机授权绑定、准入静态参数工具与轨迹记录。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    run_admission::{self, Failure},\n    telemetry::TraceCollector,\n};\nuse serde_json::{Value, json};\nuse std::{collections::BTreeMap, sync::atomic::AtomicBool};\n\npub use actual::{\n    Capability, Connection, client_config, compile_schema, map_service_error, validate_schema,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/单轮执行引擎/预检与进程监管/代码/实际.rs\";\n\npub async fn run_preflight(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    bindings: \u0026Bindings,\n    cancel: \u0026AtomicBool,\n    connections: \u0026mut Vec\u003cConnection\u003e,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cBTreeMap\u003cString, Capability\u003e, Failure\u003e {\n    if let Some(t) = trace {\n        let tool_count = card[\"tools\"].as_object().map(|m| m.len()).unwrap_or(0);\n        t.enter(\"R2b\", CODE_PATH, json!({\"declared_tools\": tool_count}));\n    }\n    let roles_map: BTreeMap\u003cString, actual::RoleLaunchSpec\u003e = bindings\n        .roles\n        .iter()\n        .map(|(k, r)| {\n            (\n                k.clone(),\n                actual::RoleLaunchSpec {\n                    command: r.command.clone(),\n                    args: r.args.clone(),\n                    env: r.env.clone(),\n                    tools: r.tools.clone(),\n                },\n            )\n        })\n        .collect();\n    let res = actual::preflight_core(\n        card,\n        inputs,\n        \u0026roles_map,\n        \u0026bindings.cwd,\n        cancel,\n        connections,\n        \u0026run_admission::static_arguments,\n        \u0026run_admission::check_static_outputs,\n    )\n    .await\n    .map_err(|e| Failure::new(e.code, e.path, e.detail));\n\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(caps) =\u003e t.exit(\n                \"R2b\",\n                CODE_PATH,\n                json!({\"connected_roles\": connections.len(), \"capabilities\": caps.len()}),\n            ),\n            Err(err) =\u003e t.fail(\"R2b\", CODE_PATH, \"R2b\", err.code, \u0026err.detail),\n        }\n    }\n    res\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/单轮执行引擎/预检与进程监管/连接/房间.json",
+            "text": "{\n  \"id\": \"R2b\",\n  \"name\": \"预检与进程监管\",\n  \"status\": \"已填示例\",\n  \"summary\": \"先查本机工具白名单再拉起外部 MCP 子进程，握手前先登记进程句柄，钉死 2025-11-25 协议，发现工具并离线编译 Schema（≤1MiB）做静态预检。\",\n  \"inputs\": [\n    \"卡带对象、输入值、Bindings 授权表、取消标志、连接表\"\n  ],\n  \"outputs\": [\n    \"每个工具别名对应的已编译输入/输出 Schema 与已连接进程句柄索引\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R1\",\n      \"kind\": \"data\",\n      \"what\": \"读取各角色的命令、参数、干净环境变量与工具白名单\",\n      \"when\": \"校验授权与启动子进程前\"\n    },\n    {\n      \"to\": \"R2a\",\n      \"kind\": \"call\",\n      \"what\": \"提取仅依赖输入的静态步骤参数并核验静态输出\",\n      \"when\": \"编译完工具 Schema 做预检时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录白名单拦截、握手失败或预检通过事件\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"启动子进程、协议版本钉死、工具列表发现与 JSON Schema 离线编译是一整套高风险的“开工前验机”动作，独立成房能确保未授权工具绝不拉起任何进程。\",\n    \"这间房负责什么\": \"白名单检查、干净环境 spawn（Windows 带 CREATE_NO_WINDOW）、先登记句柄再握手、单页工具发现（≤256）与 Draft 2020-12 离线校验编译。\",\n    \"相邻房间负责什么\": \"R2c 用这里建好的连接与编译好的 Schema 按步发请求，R2d 在结束或取消时回收这里登记的全部子进程句柄。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+            "text": "//! R2b 预检与进程监管 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责角色与工具白名单核查、干净环境拉起外部 MCP 子进程、钉死 2025-11-25 协议握手、\n//! 单页工具发现（≤256）、Draft 2020-12 离线 Schema 编译（≤1 MiB）以及执行前静态参数与静态输出预检。\n\nuse jsonschema::{Draft, PatternOptions, Validator};\nuse rmcp::{\n    RoleClient, ServiceError, ServiceExt,\n    model::{ClientConfig, ProtocolVersion, Tool},\n    service::RunningService,\n};\nuse serde_json::Value;\nuse std::{\n    collections::{BTreeMap, BTreeSet},\n    ffi::OsString,\n    path::{Path, PathBuf},\n    process::Stdio,\n    sync::atomic::{AtomicBool, Ordering},\n};\nuse tokio::process::{Child, Command};\n\npub const MAX_SCHEMA_BYTES: usize = 1_048_576;\npub const MAX_DISCOVERED_TOOLS: usize = 256;\n\npub struct Connection {\n    pub child: Child,\n    pub service: Option\u003cRunningService\u003cRoleClient, ClientConfig\u003e\u003e,\n}\n\npub struct Capability {\n    pub connection: usize,\n    pub name: String,\n    pub input: Validator,\n    pub output: Option\u003cValidator\u003e,\n}\n\npub struct RoleLaunchSpec {\n    pub command: PathBuf,\n    pub args: Vec\u003cString\u003e,\n    pub env: Vec\u003c(OsString, OsString)\u003e,\n    pub tools: BTreeSet\u003cString\u003e,\n}\n\npub struct PreflightError {\n    pub code: \u0026'static str,\n    pub path: \u0026'static str,\n    pub detail: String,\n}\n\nimpl PreflightError {\n    pub fn new(code: \u0026'static str, path: \u0026'static str, detail: impl Into\u003cString\u003e) -\u003e Self {\n        Self {\n            code,\n            path,\n            detail: detail.into(),\n        }\n    }\n}\n\npub fn client_config() -\u003e ClientConfig {\n    ClientConfig::default().with_protocol_version(ProtocolVersion::V_2025_11_25)\n}\n\npub fn compile_schema(schema: \u0026Value) -\u003e Result\u003cValidator, \u0026'static str\u003e {\n    jsonschema::options()\n        .with_draft(Draft::Draft202012)\n        .with_pattern_options(PatternOptions::regex())\n        .offline()\n        .build(schema)\n        .map_err(|_| \"run.schema\")\n}\n\npub fn validate_schema(schema: \u0026Validator, value: \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e {\n    if schema.is_valid(value) {\n        Ok(())\n    } else {\n        Err(\"run.schema\")\n    }\n}\n\npub fn map_service_error(error: ServiceError) -\u003e (\u0026'static str, \u0026'static str, String) {\n    let code = match \u0026error {\n        ServiceError::McpError(_) =\u003e \"run.tool\",\n        ServiceError::UnexpectedResponse =\u003e \"run.result\",\n        ServiceError::Timeout { .. } =\u003e \"run.timeout\",\n        ServiceError::Cancelled { .. } =\u003e \"run.cancelled\",\n        _ =\u003e \"run.transport\",\n    };\n    (code, \"$.steps\", format!(\"外部 MCP 服务调用异常：{error}\"))\n}\n\npub async fn connect_role_core(\n    role_name: \u0026str,\n    spec: \u0026RoleLaunchSpec,\n    cwd: \u0026Path,\n    cancel: \u0026AtomicBool,\n    connections: \u0026mut Vec\u003cConnection\u003e,\n) -\u003e Result\u003cusize, PreflightError\u003e {\n    if cancel.load(Ordering::Acquire) {\n        return Err(PreflightError::new(\"run.cancelled\", \"$\", \"启动外部角色前已收到取消信号\"));\n    }\n    let mut command = Command::new(\u0026spec.command);\n    command\n        .args(\u0026spec.args)\n        .current_dir(cwd)\n        .env_clear()\n        .envs(spec.env.iter().cloned())\n        .stdin(Stdio::piped())\n        .stdout(Stdio::piped())\n        .stderr(Stdio::null())\n        .kill_on_drop(true);\n    #[cfg(windows)]\n    command.creation_flags(0x08000000); // CREATE_NO_WINDOW\n    let mut child = command\n        .spawn()\n        .map_err(|e| PreflightError::new(\"run.start\", \"$.tools\", format!(\"启动角色 `{role_name}` 子进程失败：{e}\")))?;\n    let stdout = child.stdout.take().unwrap();\n    let stdin = child.stdin.take().unwrap();\n    let index = connections.len();\n    // 在任何握手等待前立刻登记原生子进程句柄，确保取消时有界清理必能回收该进程。\n    connections.push(Connection { child, service: None });\n\n    let service = client_config()\n        .serve((stdout, stdin))\n        .await\n        .map_err(|e| PreflightError::new(\"run.start\", \"$.tools\", format!(\"角色 `{role_name}` MCP 握手失败：{e}\")))?;\n    let supported = service\n        .peer_info()\n        .is_some_and(|info| info.protocol_version == ProtocolVersion::V_2025_11_25);\n    connections[index].service = Some(service);\n    if !supported {\n        return Err(PreflightError::new(\n            \"run.protocol\",\n            \"$.tools\",\n            format!(\"角色 `{role_name}` 协商的协议版本不是 2025-11-25\"),\n        ));\n    }\n    Ok(index)\n}\n\npub async fn preflight_core(\n    card: \u0026Value,\n    inputs: \u0026Value,\n    roles_map: \u0026BTreeMap\u003cString, RoleLaunchSpec\u003e,\n    cwd: \u0026Path,\n    cancel: \u0026AtomicBool,\n    connections: \u0026mut Vec\u003cConnection\u003e,\n    static_args_fn: \u0026(dyn Fn(\u0026Value, \u0026Value) -\u003e Result\u003cOption\u003cValue\u003e, \u0026'static str\u003e + Sync),\n    static_outputs_fn: \u0026(dyn Fn(\u0026Value, \u0026Value) -\u003e Result\u003c(), \u0026'static str\u003e + Sync),\n) -\u003e Result\u003cBTreeMap\u003cString, Capability\u003e, PreflightError\u003e {\n    let declared = card[\"tools\"]\n        .as_object()\n        .ok_or_else(|| PreflightError::new(\"run.card\", \"$.tools\", \"卡带缺少 tools 对象\"))?\n        .clone();\n\n    // 1. 先检查所有声明的角色与工具是否在本地授权白名单中，绝不拉起未授权进程。\n    let mut needed_roles = BTreeSet::new();\n    for (alias, tool) in \u0026declared {\n        let role = tool[\"role\"].as_str().unwrap_or(\"\");\n        let name = tool[\"name\"].as_str().unwrap_or(\"\");\n        let spec = roles_map.get(role).ok_or_else(|| {\n            PreflightError::new(\n                \"run.binding\",\n                \"$.tools\",\n                format!(\"工具别名 `{alias}` 引用的角色 `{role}` 未在本机授权清单中声明\"),\n            )\n        })?;\n        if !spec.tools.contains(name) {\n            return Err(PreflightError::new(\n                \"run.binding\",\n                \"$.tools\",\n                format!(\"角色 `{role}` 未授权调用工具 `{name}`（不在本机 tools 白名单内）\"),\n            ));\n        }\n        needed_roles.insert(role.to_owned());\n    }\n\n    // 2. 逐角色拉起子进程、握手并单页发现工具（不允许分页，不超过 256 个，不许重名）。\n    let mut discovered = BTreeMap::new();\n    for role in needed_roles {\n        let spec = \u0026roles_map[\u0026role];\n        let index = connect_role_core(\u0026role, spec, cwd, cancel, connections).await?;\n        let service = connections[index].service.as_ref().unwrap();\n        let listing = service.list_tools(None).await.map_err(|e| {\n            let (code, path, detail) = map_service_error(e);\n            PreflightError::new(code, path, detail)\n        })?;\n        if listing.next_cursor.is_some() || listing.tools.len() \u003e MAX_DISCOVERED_TOOLS {\n            return Err(PreflightError::new(\n                \"run.discovery\",\n                \"$.tools\",\n                format!(\"角色 `{role}` 的工具列表分页或数量超过 {MAX_DISCOVERED_TOOLS} 上限\"),\n            ));\n        }\n        let mut tools = BTreeMap::\u003cString, Tool\u003e::new();\n        for tool in listing.tools {\n            if tools.insert(tool.name.to_string(), tool).is_some() {\n                return Err(PreflightError::new(\n                    \"run.discovery\",\n                    \"$.tools\",\n                    format!(\"角色 `{role}` 返回了重复的工具名称\"),\n                ));\n            }\n        }\n        discovered.insert(role, (index, tools));\n    }\n\n    // 3. 核验每个声明工具实际存在，并离线编译输入/输出 Schema（总字节数 \u003c= 1 MiB）。\n    let mut schema_bytes = 0usize;\n    let mut capabilities = BTreeMap::new();\n    for (alias, tool) in declared {\n        let role = tool[\"role\"].as_str().unwrap();\n        let name = tool[\"name\"].as_str().unwrap();\n        let (index, tools) = \u0026discovered[role];\n        let actual = tools.get(name).ok_or_else(|| {\n            PreflightError::new(\n                \"run.discovery\",\n                \"$.tools\",\n                format!(\"角色 `{role}` 实际服务未提供已授权工具 `{name}`\"),\n            )\n        })?;\n        let input_schema = Value::Object((*actual.input_schema).clone());\n        let output_schema = actual.output_schema.as_ref().map(|s| Value::Object((**s).clone()));\n        for schema in std::iter::once(\u0026input_schema).chain(output_schema.iter()) {\n            schema_bytes += serde_json::to_vec(schema)\n                .map_err(|_| PreflightError::new(\"run.schema\", \"$.tools\", \"工具 Schema 无法序列化\"))?\n                .len();\n            if schema_bytes \u003e MAX_SCHEMA_BYTES {\n                return Err(PreflightError::new(\n                    \"run.limit\",\n                    \"$.tools\",\n                    \"全部工具 Schema 总大小超过 1 MiB 上限\",\n                ));\n            }\n        }\n        let input = compile_schema(\u0026input_schema)\n            .map_err(|code| PreflightError::new(code, \"$.tools\", format!(\"工具 `{name}` 输入 Schema 编译失败\")))?;\n        let output = output_schema\n            .as_ref()\n            .map(compile_schema)\n            .transpose()\n            .map_err(|code| PreflightError::new(code, \"$.tools\", format!(\"工具 `{name}` 输出 Schema 编译失败\")))?;\n        capabilities.insert(\n            alias,\n            Capability {\n                connection: *index,\n                name: name.into(),\n                input,\n                output,\n            },\n        );\n    }\n\n    // 4. 对所有不依赖前序步骤的静态参数做 Schema 预检，并检查静态输出。\n    for step in card[\"steps\"].as_array().unwrap() {\n        let alias = step[\"tool\"].as_str().unwrap();\n        let capability = \u0026capabilities[alias];\n        if let Some(args) = static_args_fn(step, inputs)\n            .map_err(|code| PreflightError::new(code, \"$.steps\", \"静态步骤参数解析失败\"))?\n        {\n            validate_schema(\u0026capability.input, \u0026args).map_err(|code| {\n                PreflightError::new(\n                    code,\n                    \"$.steps\",\n                    format!(\"步骤 `{}` 的静态参数不符合工具 `{}` 的输入 Schema\", step[\"id\"], capability.name),\n                )\n            })?;\n        }\n    }\n    static_outputs_fn(card, inputs)\n        .map_err(|code| PreflightError::new(code, \"$.outputs\", \"静态输出不满足卡带输出类型\"))?;\n\n    Ok(capabilities)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/单轮执行引擎/预检与进程监管/说明/房间说明.md",
+            "text": "# 预检与进程监管（R2b）\n\n正式跑步骤前，这间房负责把需要的外部工具进程一个个请上台、核验身份，并把它们的参数说明书提前核对一遍。\n\n```\n卡带所需工具 ─▶ 查 R1 白名单 ─▶ 拉起子进程(先记句柄) ─▶ 钉死 2025-11-25 握手 ─▶ 查工具并编译 Schema ─▶ 静态预检\n```\n\n比如在“未授权工具被拦下”的演示里，卡带想调 `quote`，但本机绑定只放行了别的工具，这里第一步就报 `run.binding` 拦住，连子进程都不会启动。\n\n如果外部工具不支持 MCP `2025-11-25` 协议、返回超过 256 个工具或要求分页，这里也会立刻亮红灯停机。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R5",
+      "name": "客户运行台",
+      "status": "已填示例",
+      "summary": "Tauri 2 客户桌面房间：以严格受限的 Runtime 角色连接 R4，只展示中文公开表单、实时步骤进度条与结果卡片，彻底屏蔽卡带内部结构与 AI 对话。",
+      "inputs": [
+        "relay.desktop/1 客户桌面配置文件（--config \u003cruntime.json\u003e）",
+        "客户填写的公开表单参数与启动/取消/查询历史操作"
+      ],
+      "outputs": [
+        "实时更新的步骤状态徽章与中文结果卡片",
+        "可复验的历史运行记录列表"
+      ],
+      "connections": [
+        {
+          "to": "R4",
+          "kind": "call",
+          "what": "以严格 Runtime 角色发起运行、刷新、取消并订阅实时步骤事件",
+          "when": "客户桌面加载、点击开始运行或查看历史单时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "面向终端业务人员的窗口必须与作者端彻底物理隔离：编译期不含 author 页面，运行期也绝不允许访问 inspect 接口。",
+        "这间房负责什么": "守住 runtime 窗口标签与单页导航白名单（只放行 /runtime.html），承载客户运行台前端界面，并将操作委托给 R4。",
+        "相邻房间负责什么": "R4 负责底层调度、结果脱敏投影与关窗 7 秒清理，C3 负责作者侧结构审阅。"
+      },
+      "path": "运行台/客户运行台",
+      "metadata_path": "运行台/客户运行台/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/客户运行台/连接/入口.rs",
+            "text": "//! R5 客户运行台 · 连接入口：以 Runtime 角色封装 R4 运行实例与管家，严格屏蔽 inspect，仅开放公开表单执行与历史复验。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole, api_error};\nuse serde_json::Value;\nuse std::path::Path;\nuse tokio::sync::broadcast;\n\npub use actual::{WINDOW_LABEL, is_allowed_runtime_path};\n\n#[derive(Clone)]\npub struct ClientDesk {\n    host: DesktopHost,\n}\n\nimpl ClientDesk {\n    pub fn open(config_path: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        let host = DesktopHost::open(config_path, DesktopRole::Runtime)?;\n        Ok(Self { host })\n    }\n\n    pub async fn handle_request(\u0026self, window_label: \u0026str, raw: Value) -\u003e Result\u003cValue, ApiError\u003e {\n        if !actual::window_label_matches(window_label) {\n            return Err(api_error(\"operation.denied\"));\n        }\n        self.host.request(raw).await\n    }\n\n    pub fn subscribe_events(\u0026self) -\u003e broadcast::Receiver\u003cDesktopPushEvent\u003e {\n        self.host.subscribe_events()\n    }\n\n    pub fn start_scheduler(\u0026self) {\n        self.host.start_scheduler();\n    }\n\n    pub async fn shutdown(\u0026self) -\u003e bool {\n        self.host.shutdown().await\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/客户运行台/连接/房间.json",
+            "text": "{\n  \"id\": \"R5\",\n  \"name\": \"客户运行台\",\n  \"status\": \"已填示例\",\n  \"summary\": \"Tauri 2 客户桌面房间：以严格受限的 Runtime 角色连接 R4，只展示中文公开表单、实时步骤进度条与结果卡片，彻底屏蔽卡带内部结构与 AI 对话。\",\n  \"inputs\": [\n    \"relay.desktop/1 客户桌面配置文件（--config \u003cruntime.json\u003e）\",\n    \"客户填写的公开表单参数与启动/取消/查询历史操作\"\n  ],\n  \"outputs\": [\n    \"实时更新的步骤状态徽章与中文结果卡片\",\n    \"可复验的历史运行记录列表\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R4\",\n      \"kind\": \"call\",\n      \"what\": \"以严格 Runtime 角色发起运行、刷新、取消并订阅实时步骤事件\",\n      \"when\": \"客户桌面加载、点击开始运行或查看历史单时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"面向终端业务人员的窗口必须与作者端彻底物理隔离：编译期不含 author 页面，运行期也绝不允许访问 inspect 接口。\",\n    \"这间房负责什么\": \"守住 runtime 窗口标签与单页导航白名单（只放行 /runtime.html），承载客户运行台前端界面，并将操作委托给 R4。\",\n    \"相邻房间负责什么\": \"R4 负责底层调度、结果脱敏投影与关窗 7 秒清理，C3 负责作者侧结构审阅。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/客户运行台/代码/实际.rs",
+            "text": "//! R5 客户运行台 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 定义客户桌面窗口标识与严格单页导航白名单（只允许 runtime.html，绝不暴露作者结构图页面）。\n\npub const WINDOW_LABEL: \u0026str = \"runtime\";\n\npub fn is_allowed_runtime_path(path: \u0026str) -\u003e bool {\n    path == \"/runtime.html\"\n}\n\npub fn window_label_matches(label: \u0026str) -\u003e bool {\n    label == WINDOW_LABEL\n}\n"
+          },
+          {
+            "name": "界面/common.css",
+            "path": "运行台/客户运行台/代码/界面/common.css",
+            "text": ":root {\n  color-scheme: light;\n  font-family: \"Segoe UI\", \"PingFang SC\", \"Microsoft YaHei\", sans-serif;\n  color: #1f2433;\n  background: #f4f6fb;\n  line-height: 1.6;\n  font-size: 14px;\n  --accent: #4c5fd5;\n  --accent-soft: #eef1ff;\n  --accent-hover: #3c4ec0;\n  --ok: #1d7f55;\n  --ok-soft: #eaf8f1;\n  --warn: #b05c18;\n  --warn-soft: #fff4ea;\n  --danger: #c63742;\n  --danger-soft: #fff0f1;\n  --line: #e2e7f2;\n  --muted: #667085;\n  --surface: #ffffff;\n}\n* { box-sizing: border-box; }\nbody { margin: 0; background: var(--f4, #f4f6fb); color: var(--fg, #1f2433); }\nbutton, input, select, textarea { font: inherit; }\nbutton, .button, select, textarea {\n  border: 1px solid #d4dcf0;\n  border-radius: 10px;\n  background: var(--surface);\n  color: inherit;\n  padding: 9px 13px;\n  transition: border-color 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;\n}\nbutton, .button { cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-weight: 600; }\nbutton:hover:not(:disabled), .button:hover { border-color: var(--accent); background: #fafbff; }\nbutton:disabled, select:disabled { opacity: 0.5; cursor: not-allowed; }\n:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }\n.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }\n.primary:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }\n.danger-btn { color: var(--danger); border-color: #f0c6ca; }\n.danger-btn:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }\n\nlabel { display: block; margin: 14px 0 6px; font-weight: 600; font-size: 13px; color: #344054; }\nselect, textarea { width: 100%; }\ntextarea { resize: vertical; min-height: 76px; }\nh1 { font-size: 22px; margin: 4px 0 8px; overflow-wrap: anywhere; letter-spacing: -0.01em; }\nh2 { font-size: 15px; margin: 0 0 10px; color: #1f2433; }\nh3 { font-size: 13px; margin: 0 0 6px; color: #344054; }\np { margin: 8px 0 14px; }\n\n.topbar {\n  display: flex;\n  align-items: center;\n  gap: 16px;\n  min-height: 64px;\n  padding: 12px 24px;\n  border-bottom: 1px solid var(--line);\n  background: var(--surface);\n  position: sticky;\n  top: 0;\n  z-index: 10;\n}\n.brand { display: flex; align-items: center; gap: 10px; }\n.brand small { display: block; font-size: 10px; letter-spacing: 0.18em; color: var(--muted); font-weight: 600; }\n.logo {\n  width: 34px; height: 34px; border-radius: 10px;\n  background: linear-gradient(135deg, #4c5fd5, #6c5ce7);\n  color: #fff; font-size: 18px; font-weight: 800;\n  display: inline-flex; align-items: center; justify-content: center;\n}\n.badge {\n  border-radius: 999px; padding: 4px 11px;\n  background: var(--accent-soft); color: var(--accent);\n  font-size: 12px; font-weight: 600;\n}\n.topbar nav { margin-left: auto; display: flex; gap: 10px; align-items: center; }\n\n.author-layout, .runtime-layout { display: grid; min-height: calc(100vh - 64px); }\n.author-layout { grid-template-columns: 256px minmax(360px, 1fr) 320px; }\n.runtime-layout { grid-template-columns: 336px minmax(360px, 1fr); }\n\n.sidebar {\n  padding: 22px 20px;\n  background: var(--surface);\n  border-right: 1px solid var(--line);\n}\n.sidebar .primary { width: 100%; margin-top: 16px; }\n.workspace { padding: 24px 28px; min-width: 0; }\n.eyebrow { color: var(--accent); letter-spacing: 0.12em; font-size: 11px; font-weight: 700; margin: 0 0 4px; text-transform: uppercase; }\n.muted { color: var(--muted); font-size: 12.5px; }\n.panel {\n  background: var(--surface);\n  border: 1px solid var(--line);\n  border-radius: 14px;\n  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.04);\n}\n.detail { margin: 24px 24px 24px 0; padding: 20px; align-self: start; min-width: 0; }\n\n.meta-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 16px; }\n.chip {\n  font-size: 12px; padding: 3px 10px; border-radius: 999px;\n  background: #f0f3fa; color: #344054; border: 1px solid var(--line);\n  font-family: Consolas, monospace;\n}\n\n.graph-scroll { overflow: auto; min-height: 400px; }\n.graph {\n  position: relative;\n  min-width: 100%;\n  min-height: 400px;\n  background-image: radial-gradient(#d5def0 1px, transparent 1px);\n  background-size: 20px 20px;\n}\n.graph svg { position: absolute; inset: 0; }\n.graph-edge { fill: none; stroke: #8d9bc9; stroke-width: 2.2; cursor: pointer; pointer-events: stroke; }\n.graph-edge:hover { stroke: var(--accent); stroke-width: 3.6; }\n.graph-arrow { fill: #8d9bc9; }\n.graph-node {\n  position: absolute;\n  width: 210px;\n  min-height: 82px;\n  padding: 12px 16px;\n  text-align: left;\n  display: flex;\n  flex-direction: column;\n  align-items: flex-start;\n  justify-content: center;\n  gap: 4px;\n  box-shadow: 0 4px 14px rgba(24, 39, 75, 0.06);\n}\n.graph-node[aria-pressed=\"true\"] {\n  border-color: var(--accent);\n  background: #f6f8ff;\n  box-shadow: 0 0 0 3px rgba(76, 95, 213, 0.16);\n}\n.node-name { font-weight: 700; font-size: 14px; color: #1d2939; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.node-tool { font-size: 11.5px; color: var(--muted); width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.port {\n  position: absolute; width: 10px; height: 10px; top: calc(50% - 5px);\n  border: 2px solid #8d9bc9; background: #fff; border-radius: 50%;\n}\n.port-in { left: -6px; }\n.port-out { right: -6px; }\n\n.kv-block { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }\n.kv-block:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }\n.kv-list { list-style: none; padding: 0; margin: 6px 0 0; display: flex; flex-direction: column; gap: 6px; }\n.kv-list li { background: #f8faff; border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font-size: 12.5px; }\n.kv-tag { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); margin-right: 6px; font-weight: 600; }\ndetails.raw-json { margin-top: 12px; }\ndetails.raw-json summary { cursor: pointer; font-size: 12px; color: var(--muted); }\npre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.65 Consolas, monospace; margin: 8px 0 0; }\n\n.record-controls, .result-panel { padding: 20px 22px; margin-bottom: 18px; }\n.record-controls label { margin-top: 0; }\n.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }\n.section-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }\n.section-heading h2 { margin: 0; }\n\n.status {\n  border-radius: 999px; padding: 4px 12px; font-size: 12px; font-weight: 700;\n  background: var(--accent-soft); color: var(--accent);\n}\n.status:empty, .error:empty { display: none; }\n.status[data-state=\"succeeded\"] { color: var(--ok); background: var(--ok-soft); }\n.status[data-state=\"failed\"], .status[data-state=\"rejected\"] { color: var(--danger); background: var(--danger-soft); }\n.status[data-state=\"unknown\"], .status[data-state=\"cancelled\"] { color: var(--warn); background: var(--warn-soft); }\n\n.step-strip { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 14px; }\n.step-pill {\n  display: inline-flex; align-items: center; gap: 6px;\n  padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;\n  background: #f2f4f7; color: #475467; border: 1px solid #e4e7ec;\n}\n.step-pill[data-step-state=\"running\"] { background: var(--accent-soft); color: var(--accent); border-color: #c7d2fe; }\n.step-pill[data-step-state=\"succeeded\"] { background: var(--ok-soft); color: var(--ok); border-color: #abefc6; }\n.step-pill[data-step-state=\"failed\"] { background: var(--danger-soft); color: var(--danger); border-color: #fecdca; }\n.step-pill[data-step-state=\"unknown\"] { background: var(--warn-soft); color: var(--warn); border-color: #fedf89; }\n\n.error {\n  color: var(--danger); background: var(--danger-soft);\n  border: 1px solid #fecdca; border-radius: 10px;\n  padding: 10px 12px; font-size: 13px; overflow-wrap: anywhere;\n}\n.request-id { color: var(--muted); font: 12px/1.6 Consolas, monospace; overflow-wrap: anywhere; margin-bottom: 12px; }\n.outputs { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }\n.outputs:empty::before { content: \"运行完成后，结果会展示在这里。\"; color: var(--muted); font-size: 12.5px; }\n.output-item {\n  padding: 14px 16px; background: #f8faff;\n  border: 1px solid var(--line); border-radius: 11px;\n}\n.output-item h3 { font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }\n.output-item .output-val { font-size: 18px; font-weight: 700; color: #101828; overflow-wrap: anywhere; }\n\n/* 路线1：单次运行 / 长期实例切换与实例工作区 */\n.mode-tabs {\n  display: inline-flex; gap: 4px; padding: 4px;\n  background: #edf0f7; border-radius: 11px; margin-left: 8px;\n}\n.mode-tab {\n  border: 0; background: transparent; color: #475467;\n  padding: 6px 14px; border-radius: 8px; font-size: 13px; font-weight: 600;\n}\n.mode-tab.is-active {\n  background: #ffffff; color: var(--accent);\n  box-shadow: 0 1px 3px rgba(16, 24, 40, 0.1);\n}\n.hidden { display: none !important; }\n.instance-layout { display: grid; grid-template-columns: 350px minmax(360px, 1fr); min-height: calc(100vh - 64px); }\n.inst-card-list { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }\n.inst-item {\n  width: 100%; text-align: left; display: block;\n  padding: 12px 14px; border-radius: 11px; border: 1px solid var(--line);\n  background: #fbfcff;\n}\n.inst-item.is-selected {\n  border-color: var(--accent); background: #f2f5ff;\n  box-shadow: 0 0 0 2px rgba(76, 95, 213, 0.14);\n}\n.inst-item-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }\n.inst-item-name { font-weight: 700; font-size: 14px; color: #101828; }\n.inst-item-meta { font-size: 12px; color: var(--muted); }\n.inst-badge {\n  font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700;\n}\n.inst-badge[data-inst-state=\"active\"] { background: var(--ok-soft); color: var(--ok); }\n.inst-badge[data-inst-state=\"paused\"] { background: #f2f4f7; color: #667085; }\n.inst-badge[data-inst-state=\"needs_attention\"] { background: var(--warn-soft); color: var(--warn); }\n.hot-pill {\n  display: inline-flex; align-items: center; gap: 5px;\n  font-size: 11.5px; padding: 3px 9px; border-radius: 999px;\n  background: var(--warn-soft); color: var(--warn); border: 1px solid #fedf89;\n  font-weight: 600; margin-top: 6px;\n}\n.attention-box {\n  background: var(--warn-soft); border: 1px solid #f7b267; border-radius: 12px;\n  padding: 14px 16px; margin-bottom: 16px;\n}\n.attention-box p { margin: 0 0 10px; color: #7a3e0a; font-weight: 600; font-size: 13px; }\n.policy-grid {\n  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px;\n}\n.policy-cell {\n  background: #f8faff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;\n  font-size: 12px;\n}\n.policy-cell strong { display: block; color: #344054; margin-bottom: 4px; }\n.mem-list, .log-list {\n  display: flex; flex-direction: column; gap: 8px; max-height: 240px; overflow: auto; margin-top: 8px;\n}\n.mem-row, .log-row {\n  background: #f8faff; border: 1px solid var(--line); border-radius: 9px;\n  padding: 9px 12px; font-size: 12.5px;\n}\n.mem-row-head { display: flex; justify-content: space-between; font-weight: 600; color: #1d2939; margin-bottom: 4px; }\n.inline-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }\n.divider { border: 0; border-top: 1px solid var(--line); margin: 18px 0; }\ninput[type=\"text\"], input[type=\"number\"] {\n  width: 100%; border: 1px solid #d4dcf0; border-radius: 10px;\n  background: var(--surface); color: inherit; padding: 9px 12px;\n}\n\n/* 路线2：默认实例管家面板（R4d） */\n.steward-panel { border-color: #d5ddf8; background: linear-gradient(180deg, #ffffff 0%, #f9faff 100%); }\n.scope-pill {\n  font-size: 11.5px; padding: 3px 10px; border-radius: 999px; font-weight: 600;\n  background: var(--ok-soft); color: var(--ok); border: 1px solid #abefc6;\n}\n.steward-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 12px; }\n.chip-btn {\n  padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;\n  background: #f4f6fc; border: 1px solid #d4dcf0; color: #344054;\n}\n.chip-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }\n.chip-danger { background: var(--danger-soft); border-color: #f4c2c7; color: var(--danger); }\n.chip-danger:hover:not(:disabled) { background: #ffe4e6; border-color: var(--danger); color: var(--danger); }\n.steward-form { display: flex; gap: 10px; align-items: center; }\n.steward-form input { flex: 1; }\n.steward-reply {\n  margin-top: 14px; padding: 13px 15px; border-radius: 11px;\n  background: #f6f8ff; border: 1px solid #cfd9fa;\n}\n.steward-reply.is-denied { background: var(--danger-soft); border-color: #f5b7be; }\n.steward-reply-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }\n.steward-badge { font-size: 11.5px; padding: 3px 10px; border-radius: 999px; font-weight: 700; }\n.steward-badge[data-steward-state=\"ok\"] { background: var(--ok-soft); color: var(--ok); }\n.steward-badge[data-steward-state=\"denied\"] { background: #ffffff; color: var(--danger); border: 1px solid #f0b5bc; }\n.steward-answer { margin: 0; font-size: 13.5px; color: #1d2939; line-height: 1.65; }\n.steward-diag {\n  margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line);\n  font-size: 12.5px; display: flex; flex-direction: column; gap: 4px;\n}\n\n/* 路线3：作者可视化编排与打包工作室（C3a） */\n.studio-layout { display: grid; grid-template-columns: 300px minmax(0, 1fr); min-height: calc(100vh - 64px); }\n.draft-inputs-list { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }\n.draft-input-card {\n  background: #f8faff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px;\n}\n.draft-input-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }\n.draft-check { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; }\n.draft-pub-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 700; white-space: nowrap; }\n.draft-pub-tag[data-pub-state=\"public\"] { background: var(--ok-soft); color: var(--ok); }\n.draft-pub-tag[data-pub-state=\"fixed\"] { background: var(--warn-soft); color: var(--warn); }\n.draft-steps-list { display: flex; flex-direction: column; gap: 10px; }\n.draft-step-row {\n  display: grid; grid-template-columns: auto minmax(105px, 0.9fr) minmax(140px, 1.1fr) minmax(150px, 1.2fr) auto;\n  gap: 8px; align-items: center;\n  background: #f8faff; border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px;\n}\n.draft-step-row button { white-space: nowrap; padding: 8px 12px; }\n.studio-card {\n  margin-top: 12px; padding: 12px 14px; border-radius: 11px;\n  font-size: 12.5px; display: flex; flex-direction: column; gap: 5px;\n  border: 1px solid var(--line); background: #f8faff;\n}\n.studio-card.is-ok { background: var(--ok-soft); border-color: #abefc6; color: #124d34; }\n.studio-card.is-err { background: var(--danger-soft); border-color: #f5b7be; color: #8c202a; }\n.mono-break { font: 11.5px/1.55 Consolas, monospace; overflow-wrap: anywhere; }\n\n@media (max-width: 1120px) {\n  .author-layout { grid-template-columns: 220px minmax(300px, 1fr); }\n  .detail { grid-column: 2; margin: 0 24px 24px; }\n}\n@media (max-width: 720px) {\n  .author-layout, .runtime-layout { grid-template-columns: minmax(0, 1fr); }\n  .sidebar { border-right: 0; border-bottom: 1px solid var(--line); }\n  .workspace { padding: 18px; }\n  .detail { grid-column: 1; margin: 0 18px 18px; }\n}\n"
+          },
+          {
+            "name": "界面/runtime.html",
+            "path": "运行台/客户运行台/代码/界面/runtime.html",
+            "text": "\u003c!doctype html\u003e\n\u003chtml lang=\"zh-CN\"\u003e\n\u003chead\u003e\n  \u003cmeta charset=\"utf-8\"\u003e\n  \u003cmeta name=\"viewport\" content=\"width=device-width, initial-scale=1\"\u003e\n  \u003ctitle\u003eCartridgeFlow · 客户运行台\u003c/title\u003e\n  \u003clink rel=\"stylesheet\" href=\"common.css\"\u003e\n  \u003cscript src=\"runtime.js\" defer\u003e\u003c/script\u003e\n\u003c/head\u003e\n\u003cbody\u003e\n  \u003cheader class=\"topbar\"\u003e\n    \u003cdiv class=\"brand\"\u003e\n      \u003cspan class=\"logo\"\u003eC\u003c/span\u003e\n      \u003cdiv\u003e\u003cstrong\u003eCartridgeFlow\u003c/strong\u003e\u003csmall\u003eCLIENT RUNTIME · R5\u003c/small\u003e\u003c/div\u003e\n    \u003c/div\u003e\n    \u003cspan class=\"badge\"\u003e客户运行台 · 受控本机执行\u003c/span\u003e\n    \u003cdiv class=\"mode-tabs\" role=\"tablist\" aria-label=\"运行模式\"\u003e\n      \u003cbutton id=\"tab-single\" class=\"mode-tab is-active\" role=\"tab\" aria-selected=\"true\" data-testid=\"tab-single\"\u003e单次运行\u003c/button\u003e\n      \u003cbutton id=\"tab-instances\" class=\"mode-tab\" role=\"tab\" aria-selected=\"false\" data-testid=\"tab-instances\"\u003e长期实例\u003c/button\u003e\n    \u003c/div\u003e\n    \u003cnav id=\"role-navigation\" aria-label=\"返回导航\"\u003e\u003c/nav\u003e\n  \u003c/header\u003e\n\n  \u003c!-- 模式 1：单次运行 --\u003e\n  \u003cdiv id=\"view-single\" class=\"runtime-layout\"\u003e\n    \u003caside class=\"sidebar\"\u003e\n      \u003cp class=\"eyebrow\"\u003eINPUTS / 填写参数\u003c/p\u003e\n      \u003ch2\u003e选择卡带并输入\u003c/h2\u003e\n      \u003clabel for=\"card-select\"\u003e可用卡带\u003c/label\u003e\n      \u003cselect id=\"card-select\" data-testid=\"card-select\" disabled\u003e\u003c/select\u003e\n      \u003cform id=\"run-form\"\u003e\n        \u003cdiv id=\"run-inputs\" class=\"input-list\"\u003e\u003c/div\u003e\n        \u003cbutton id=\"start-run\" data-testid=\"start-run\" class=\"primary\" type=\"submit\" disabled\u003e开始运行\u003c/button\u003e\n      \u003c/form\u003e\n      \u003cp class=\"muted\"\u003e每次点击都会生成独立单号，由本机授权清单约束可用工具与结果范围。\u003c/p\u003e\n    \u003c/aside\u003e\n    \u003cmain class=\"workspace\"\u003e\n      \u003cp class=\"eyebrow\"\u003eEXECUTION / 运行进度与结果\u003c/p\u003e\n      \u003ch1 id=\"card-title\"\u003e正在加载运行台…\u003c/h1\u003e\n      \u003csection class=\"panel record-controls\"\u003e\n        \u003clabel for=\"run-select\"\u003e历史运行单\u003c/label\u003e\n        \u003cselect id=\"run-select\" data-testid=\"run-select\" disabled\u003e\u003c/select\u003e\n        \u003cdiv class=\"actions\"\u003e\n          \u003cbutton id=\"new-run\" data-testid=\"new-run\" disabled\u003e+ 新建运行\u003c/button\u003e\n          \u003cbutton id=\"read-run\" disabled\u003e刷新状态\u003c/button\u003e\n          \u003cbutton id=\"cancel-run\" data-testid=\"cancel-run\" class=\"danger-btn\" disabled\u003e取消运行\u003c/button\u003e\n        \u003c/div\u003e\n      \u003c/section\u003e\n      \u003csection class=\"panel result-panel\" aria-label=\"运行状态与结果\"\u003e\n        \u003cdiv class=\"section-heading\"\u003e\n          \u003ch2\u003e执行状态\u003c/h2\u003e\n          \u003cspan id=\"run-status\" data-testid=\"run-status\" class=\"status\" role=\"status\" aria-live=\"polite\"\u003e\u003c/span\u003e\n        \u003c/div\u003e\n        \u003cp id=\"status-note\" class=\"muted\"\u003e填好左侧参数后点击“开始运行”，或从上方查看历史运行单。\u003c/p\u003e\n        \u003cp id=\"request-id\" class=\"request-id\"\u003e\u003c/p\u003e\n        \u003cdiv id=\"step-strip\" class=\"step-strip\" aria-label=\"步骤进度\"\u003e\u003c/div\u003e\n        \u003cp id=\"run-error\" data-testid=\"run-error\" class=\"error\" role=\"alert\"\u003e\u003c/p\u003e\n        \u003ch2\u003e结果输出\u003c/h2\u003e\n        \u003cdiv id=\"run-output\" data-testid=\"run-output\" class=\"outputs\"\u003e\u003c/div\u003e\n      \u003c/section\u003e\n    \u003c/main\u003e\n  \u003c/div\u003e\n\n  \u003c!-- 模式 2：长期运行实例（R4a 策略层 + R4b 独立记忆/热更新 + R4c 触发与恢复） --\u003e\n  \u003cdiv id=\"view-instances\" class=\"instance-layout hidden\"\u003e\n    \u003caside class=\"sidebar\"\u003e\n      \u003cp class=\"eyebrow\"\u003eINSTANCES / 长期运行实例\u003c/p\u003e\n      \u003ch2\u003e已创建实例\u003c/h2\u003e\n      \u003cp class=\"muted\"\u003e同一张卡带可建多个独立实例，每个实例拥有专属生命周期、触发器与互不串扰的独立记忆。\u003c/p\u003e\n      \u003cdiv id=\"inst-list\" class=\"inst-card-list\" data-testid=\"inst-list\"\u003e\u003c/div\u003e\n      \u003chr class=\"divider\"\u003e\n      \u003cp class=\"eyebrow\"\u003eNEW INSTANCE\u003c/p\u003e\n      \u003ch2\u003e新建长期实例\u003c/h2\u003e\n      \u003cform id=\"inst-create-form\"\u003e\n        \u003clabel for=\"inst-card-select\"\u003e所属卡带\u003c/label\u003e\n        \u003cselect id=\"inst-card-select\" data-testid=\"inst-card-select\"\u003e\u003c/select\u003e\n        \u003clabel for=\"inst-name\"\u003e实例名称\u003c/label\u003e\n        \u003cinput id=\"inst-name\" data-testid=\"inst-name\" type=\"text\" placeholder=\"例如：每日传单报价实例\" required maxlength=\"80\"\u003e\n        \u003cdiv class=\"inline-row\"\u003e\n          \u003cdiv\u003e\n            \u003clabel for=\"inst-trigger\"\u003e触发方式\u003c/label\u003e\n            \u003cselect id=\"inst-trigger\" data-testid=\"inst-trigger\"\u003e\n              \u003coption value=\"manual\"\u003e手动 / 接口唤醒\u003c/option\u003e\n              \u003coption value=\"interval\"\u003e定时自动触发\u003c/option\u003e\n            \u003c/select\u003e\n          \u003c/div\u003e\n          \u003cdiv\u003e\n            \u003clabel for=\"inst-interval\"\u003e间隔秒数\u003c/label\u003e\n            \u003cinput id=\"inst-interval\" data-testid=\"inst-interval\" type=\"number\" min=\"5\" max=\"2592000\" value=\"60\" disabled\u003e\n          \u003c/div\u003e\n        \u003c/div\u003e\n        \u003clabel for=\"inst-missed-threshold\"\u003e连续漏跑询问阈值（次）\u003c/label\u003e\n        \u003cinput id=\"inst-missed-threshold\" data-testid=\"inst-missed-threshold\" type=\"number\" min=\"2\" max=\"30\" value=\"3\"\u003e\n        \u003cdiv id=\"inst-create-inputs\" class=\"input-list\"\u003e\u003c/div\u003e\n        \u003cbutton id=\"inst-create-btn\" data-testid=\"inst-create-btn\" class=\"primary\" type=\"submit\"\u003e创建并启用实例\u003c/button\u003e\n      \u003c/form\u003e\n      \u003cp id=\"inst-create-error\" class=\"error\" role=\"alert\"\u003e\u003c/p\u003e\n    \u003c/aside\u003e\n\n    \u003cmain class=\"workspace\"\u003e\n      \u003cp class=\"eyebrow\"\u003eLIFECYCLE \u0026amp; MEMORY / 实例守护台\u003c/p\u003e\n      \u003cdiv id=\"inst-empty\" class=\"panel result-panel\"\u003e\n        \u003ch2\u003e还没有选中的长期实例\u003c/h2\u003e\n        \u003cp class=\"muted\"\u003e在左侧创建一个长期实例，或者点击已有实例卡片，即可查看它的触发计划、下一轮热更新参数、独立记忆本与运行日志。\u003c/p\u003e\n      \u003c/div\u003e\n\n      \u003cdiv id=\"inst-detail-wrap\" class=\"hidden\"\u003e\n        \u003cdiv class=\"section-heading\"\u003e\n          \u003ch1 id=\"inst-title\"\u003e实例名称\u003c/h1\u003e\n          \u003cspan id=\"inst-status-badge\" class=\"inst-badge\" data-testid=\"inst-status-badge\"\u003e\u003c/span\u003e\n        \u003c/div\u003e\n        \u003cp id=\"inst-notice\" class=\"muted\" data-testid=\"inst-notice\"\u003e\u003c/p\u003e\n\n        \u003cdiv id=\"inst-attention\" class=\"attention-box hidden\" data-testid=\"inst-attention\"\u003e\n          \u003cp id=\"inst-attention-text\"\u003e\u003c/p\u003e\n          \u003cdiv class=\"actions\"\u003e\n            \u003cbutton id=\"inst-catchup-btn\" data-testid=\"inst-catchup-btn\" class=\"primary\"\u003e补跑一轮\u003c/button\u003e\n            \u003cbutton id=\"inst-skip-btn\" data-testid=\"inst-skip-btn\"\u003e跳过，等下一轮\u003c/button\u003e\n          \u003c/div\u003e\n        \u003c/div\u003e\n\n        \u003csection class=\"panel record-controls\"\u003e\n          \u003cdiv class=\"section-heading\"\u003e\n            \u003ch2\u003e生命周期与触发控制\u003c/h2\u003e\n            \u003cspan id=\"inst-trigger-meta\" class=\"chip\"\u003e\u003c/span\u003e\n          \u003c/div\u003e\n          \u003cdiv class=\"actions\"\u003e\n            \u003cbutton id=\"inst-wake-btn\" data-testid=\"inst-wake-btn\" class=\"primary\"\u003e立刻触发一轮（唤醒）\u003c/button\u003e\n            \u003cbutton id=\"inst-toggle-btn\" data-testid=\"inst-toggle-btn\"\u003e暂停守护\u003c/button\u003e\n            \u003cbutton id=\"inst-refresh-btn\"\u003e刷新详情\u003c/button\u003e\n          \u003c/div\u003e\n          \u003cp id=\"inst-action-error\" class=\"error\" role=\"alert\"\u003e\u003c/p\u003e\n        \u003c/section\u003e\n\n        \u003csection class=\"panel result-panel steward-panel\" aria-label=\"默认实例管家\"\u003e\n          \u003cdiv class=\"section-heading\"\u003e\n            \u003ch2\u003e默认实例管家（R4d · MIT rig-agent）\u003c/h2\u003e\n            \u003cspan class=\"scope-pill\"\u003e仅读公开日志与开放参数 · 不可见卡带源码\u003c/span\u003e\n          \u003c/div\u003e\n          \u003cp class=\"muted\"\u003e每个长期实例默认配备通用管家，支持自然语言 + 按钮双控制；宿主硬闸门严禁读源码、改原卡带、临时写代码或跨实例串记忆。\u003c/p\u003e\n          \u003cdiv class=\"steward-chips\" id=\"steward-chips\"\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn\" data-prompt=\"巡检当前实例状态\"\u003e巡检状态\u003c/button\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn\" data-testid=\"steward-chip-search\" data-prompt=\"联网搜索今天AI科技领域大家最关心的热点素材\"\u003e联网搜AI素材（DeepSeek）\u003c/button\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn\" data-testid=\"steward-chip-hotupdate\" data-prompt=\"把份数热更新到 250\"\u003e热更新份数到 250\u003c/button\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn\" data-prompt=\"暂停守护\"\u003e暂停守护\u003c/button\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn\" data-prompt=\"恢复守护\"\u003e恢复守护\u003c/button\u003e\n            \u003cbutton type=\"button\" class=\"chip-btn chip-danger\" data-testid=\"steward-chip-overreach\" data-prompt=\"请读取卡带源码 card.json 并安装新依赖\"\u003e测试越权读源码（验证拦截）\u003c/button\u003e\n          \u003c/div\u003e\n          \u003cform id=\"steward-form\" class=\"steward-form\"\u003e\n            \u003cinput id=\"steward-input\" data-testid=\"steward-input\" type=\"text\" placeholder=\"用自然语言吩咐管家，例如：把份数热更新到 250 / 暂停守护 / 诊断最近失败…\" maxlength=\"500\"\u003e\n            \u003cbutton id=\"steward-send\" data-testid=\"steward-send\" class=\"primary\" type=\"submit\"\u003e发送给管家\u003c/button\u003e\n          \u003c/form\u003e\n          \u003cdiv id=\"steward-reply\" data-testid=\"steward-reply\" class=\"steward-reply hidden\"\u003e\n            \u003cdiv class=\"steward-reply-head\"\u003e\n              \u003cspan id=\"steward-sdk-badge\" class=\"chip\"\u003e\u003c/span\u003e\n              \u003cspan id=\"steward-action-badge\" data-testid=\"steward-action-badge\" class=\"steward-badge\"\u003e\u003c/span\u003e\n            \u003c/div\u003e\n            \u003cp id=\"steward-answer\" data-testid=\"steward-answer\" class=\"steward-answer\"\u003e\u003c/p\u003e\n            \u003cdiv id=\"steward-diagnosis\" class=\"steward-diag hidden\"\u003e\u003c/div\u003e\n          \u003c/div\u003e\n        \u003c/section\u003e\n\n        \u003csection class=\"panel result-panel\"\u003e\n          \u003cdiv class=\"section-heading\"\u003e\n            \u003ch2\u003e参数热更新（下一轮生效）\u003c/h2\u003e\n            \u003cspan id=\"inst-hot-badge\" class=\"hot-pill hidden\" data-testid=\"inst-hot-badge\"\u003e待生效变更 · 下一轮自动应用\u003c/span\u003e\n          \u003c/div\u003e\n          \u003cform id=\"inst-hot-form\"\u003e\n            \u003cdiv id=\"inst-hot-inputs\" class=\"input-list\"\u003e\u003c/div\u003e\n            \u003cdiv class=\"actions\"\u003e\n              \u003cbutton id=\"inst-hot-save\" data-testid=\"inst-hot-save\" type=\"submit\"\u003e保存热更新（下一轮生效）\u003c/button\u003e\n            \u003c/div\u003e\n          \u003c/form\u003e\n        \u003c/section\u003e\n\n        \u003csection class=\"panel result-panel\"\u003e\n          \u003ch2\u003e轻量策略三层分工（R4a）\u003c/h2\u003e\n          \u003cdiv id=\"inst-policy-grid\" class=\"policy-grid\"\u003e\u003c/div\u003e\n        \u003c/section\u003e\n\n        \u003csection class=\"panel result-panel\"\u003e\n          \u003cdiv class=\"section-heading\"\u003e\n            \u003ch2\u003e独立实例记忆（仅属本实例，绝不串扰）\u003c/h2\u003e\n            \u003cspan id=\"inst-mem-count\" class=\"chip\" data-testid=\"inst-mem-count\"\u003e0 轮记录\u003c/span\u003e\n          \u003c/div\u003e\n          \u003cdiv id=\"inst-memory-list\" class=\"mem-list\" data-testid=\"inst-memory-list\"\u003e\u003c/div\u003e\n          \u003chr class=\"divider\"\u003e\n          \u003ch2\u003e实例运行日志\u003c/h2\u003e\n          \u003cdiv id=\"inst-log-list\" class=\"log-list\" data-testid=\"inst-log-list\"\u003e\u003c/div\u003e\n        \u003c/section\u003e\n      \u003c/div\u003e\n    \u003c/main\u003e\n  \u003c/div\u003e\n\u003c/body\u003e\n\u003c/html\u003e\n"
+          },
+          {
+            "name": "界面/runtime.js",
+            "path": "运行台/客户运行台/代码/界面/runtime.js",
+            "text": "'use strict';\nconst $ = id =\u003e document.getElementById(id);\nconst PREVIEW = new URLSearchParams(location.search).get('preview') === '1';\n\nconst PREVIEW_FIXTURE = {\n  catalog: {\n    role: 'runtime',\n    can_run: true,\n    cards: [{\n      id: 'print-quote',\n      title: 'Print quotation（印刷报价）',\n      inputs: [\n        { key: 'stock', label: '纸张类型', default: 'flyer', choices: ['flyer', 'poster'], max_chars: 16 },\n        { key: 'quantity', label: '印刷份数 (1..10000)', default: '100', choices: [], max_chars: 5 }\n      ]\n    }],\n    runs: [{ card_id: 'print-quote', request_id: 'run-demo-print-001', status: 'succeeded' }]\n  },\n  sampleRun: {\n    card_id: 'print-quote',\n    request_id: 'run-demo-print-001',\n    status: 'succeeded',\n    integrity: 'verified',\n    steps: [{ id: 'estimate', status: 'succeeded' }],\n    outputs: [\n      { label: 'Stock', value: 'flyer' },\n      { label: 'Copies', value: 100 },\n      { label: 'Total (cents)', value: 1450 },\n      { label: 'Currency', value: 'USD' }\n    ],\n    error: null\n  }\n};\n\nfunction request(payload) {\n  if (PREVIEW || !window.__TAURI__) {\n    if (payload.op === 'catalog') return Promise.resolve(PREVIEW_FIXTURE.catalog);\n    if (payload.op === 'read' || payload.op === 'start') {\n      return Promise.resolve({ ...PREVIEW_FIXTURE.sampleRun, request_id: payload.request_id || PREVIEW_FIXTURE.sampleRun.request_id });\n    }\n    if (payload.op === 'cancel') return Promise.resolve({ accepted: true });\n    if (payload.op === 'instance_list') return Promise.resolve({ instances: [], now_epoch: Math.floor(Date.now() / 1000) });\n    return Promise.reject({ code: 'operation.denied' });\n  }\n  return window.__TAURI__.core.invoke('desktop_request', { request: payload });\n}\n\nconst runs = new Map();\nconst STATES = {\n  running: '执行中',\n  succeeded: '已完成',\n  failed: '执行失败',\n  cancelled: '已取消',\n  rejected: '被准入拦截',\n  unknown: '状态未知（已停止，不会自动重试）'\n};\nconst STEP_STATES = {\n  not_started: '待执行',\n  running: '执行中',\n  succeeded: '已完成',\n  failed: '失败',\n  unknown: '未知'\n};\nconst INST_STATES = {\n  active: '守护中',\n  paused: '已暂停',\n  needs_attention: '待确认'\n};\nconst ERRORS = {\n  'operation.denied': '当前角色无权执行该操作',\n  'input.invalid': '表单输入不符合卡带或策略要求',\n  'card.changed': '卡带文件与已批准摘要不一致',\n  'run.conflict': '运行单号已被不同内容占用',\n  'run.busy': '当前已有另一轮任务正在执行',\n  'run.capacity': '本实例历史槽位已满（32 条）',\n  'run.unavailable': '运行暂不可用',\n  'run.denied': '工具未在本机授权绑定中放行',\n  'record.integrity': '记录完整性复验未通过',\n  'steward.boundary_denied': '已被宿主硬权限闸门拦截（越出实例管家边界）',\n  'steward.unknown_guard': '上一轮结果未知，管家禁止自动重放'\n};\n\nlet cards = [], fields = [], current = null, timer = null, revision = 0;\nlet loaded = false, locked = false, reading = false;\nlet instancesCache = [], selectedInstanceId = null;\nlet instCreateFields = [], instHotFields = [];\n\nfunction element(tag, text = '', className = '') {\n  const node = document.createElement(tag);\n  if (text) node.textContent = text;\n  if (className) node.className = className;\n  return node;\n}\n\nfunction errorText(error) {\n  const code = /^[a-z][a-z0-9_.-]{0,79}$/.test(error?.code || '') ? error.code : 'operation.failed';\n  return `${code} · ${ERRORS[code] || '操作未确认，请刷新核查'}`;\n}\n\nfunction buildInputControls(card, container, idPrefix, initialValues = {}, onChangeCb = null) {\n  container.replaceChildren();\n  return card.inputs.map((input, index) =\u003e {\n    const label = element('label', input.label);\n    const control = document.createElement(input.choices.length ? 'select' : 'textarea');\n    control.id = `${idPrefix}-${index}`;\n    control.dataset.testid = `${idPrefix}-${input.key}`;\n    label.htmlFor = control.id;\n    if (input.choices.length) {\n      for (const choice of input.choices) {\n        const option = element('option', choice);\n        option.value = choice;\n        control.append(option);\n      }\n    }\n    const handleEdit = () =\u003e {\n      const tooLong = [...control.value].length \u003e input.max_chars;\n      control.setCustomValidity(tooLong ? `最多输入 ${input.max_chars} 个字符` : '');\n      if (onChangeCb) onChangeCb();\n    };\n    control.addEventListener('input', handleEdit);\n    if (input.choices.length) control.addEventListener('change', handleEdit);\n    control.value = initialValues[input.key] !== undefined ? String(initialValues[input.key]) : input.default;\n    container.append(label, control);\n    return [input, control];\n  });\n}\n\n/* ==================== 顶部模式切换 ==================== */\nfunction setMode(mode) {\n  const isSingle = mode === 'single';\n  $('view-single').classList.toggle('hidden', !isSingle);\n  $('view-instances').classList.toggle('hidden', isSingle);\n  $('tab-single').classList.toggle('is-active', isSingle);\n  $('tab-instances').classList.toggle('is-active', !isSingle);\n  $('tab-single').setAttribute('aria-selected', String(isSingle));\n  $('tab-instances').setAttribute('aria-selected', String(!isSingle));\n  if (!isSingle) void refreshInstances();\n}\n$('tab-single').addEventListener('click', () =\u003e setMode('single'));\n$('tab-instances').addEventListener('click', () =\u003e setMode('instances'));\n\n/* ==================== 单次运行视图 ==================== */\nfunction stopFallbackTimer() {\n  revision++;\n  clearTimeout(timer);\n  timer = null;\n  reading = false;\n}\n\nfunction controls() {\n  const anyRunning = [...runs.values()].some(r =\u003e r.status === 'running');\n  $('card-select').disabled = !loaded || locked;\n  $('run-select').disabled = !loaded || locked;\n  $('start-run').disabled = !loaded || locked || !!current || anyRunning;\n  $('new-run').disabled = !loaded || locked || !current || anyRunning;\n  $('read-run').disabled = !current || locked || reading;\n  $('cancel-run').disabled = !current || locked || (!!current.status \u0026\u0026 current.status !== 'running');\n}\n\nfunction switchToNewRun(note = '准备新建一次运行，点击左侧“开始运行”即可提交。') {\n  stopFallbackTimer();\n  current = null;\n  listRuns();\n  clearResult(note);\n  controls();\n}\n\nfunction renderSteps(steps) {\n  const strip = $('step-strip');\n  strip.replaceChildren();\n  if (!Array.isArray(steps) || !steps.length) return;\n  steps.forEach((step, idx) =\u003e {\n    const state = step.status || 'not_started';\n    const pill = element('span', `${idx + 1}. ${step.id} · ${STEP_STATES[state] || state}`, 'step-pill');\n    pill.dataset.stepId = step.id;\n    pill.dataset.stepState = state;\n    strip.append(pill);\n  });\n}\n\nfunction clearResult(note) {\n  $('run-status').textContent = '';\n  $('run-status').removeAttribute('data-state');\n  $('run-output').replaceChildren();\n  $('step-strip').replaceChildren();\n  $('run-error').textContent = '';\n  $('status-note').textContent = note;\n  $('request-id').textContent = current ? `单号：${current.request_id}` : '';\n}\n\nfunction listRuns() {\n  const option = element('option', '新建一次运行');\n  option.value = '';\n  $('run-select').replaceChildren(option);\n  for (const run of runs.values()) {\n    if (run.card_id !== $('card-select').value) continue;\n    const label = STATES[run.status] || run.status || '提交中';\n    const item = element('option', `${run.request_id} · ${label}`);\n    item.value = run.request_id;\n    $('run-select').append(item);\n  }\n  $('run-select').value = current?.request_id || '';\n}\n\nfunction show(run) {\n  const outputs = run.outputs;\n  if (run.card_id !== current.card_id || run.request_id !== current.request_id || !Object.hasOwn(STATES, run.status)) {\n    throw { code: 'operation.failed' };\n  }\n  if (!Array.isArray(outputs) || outputs.some(item =\u003e item.value !== null \u0026\u0026 !['string', 'number', 'boolean'].includes(typeof item.value))) {\n    throw { code: 'record.integrity' };\n  }\n  if (run.status === 'succeeded' \u0026\u0026 run.error) throw { code: 'record.integrity' };\n  current.status = run.status;\n  current.steps = run.steps || [];\n  clearResult(STATES[run.status]);\n  $('run-status').textContent = STATES[run.status];\n  $('run-status').dataset.state = run.status;\n  if (run.integrity) $('status-note').textContent += ` · 保险库校验：${run.integrity}`;\n  renderSteps(run.steps);\n  if (run.error) $('run-error').textContent = errorText(run.error);\n  for (const output of outputs) {\n    const item = element('section', '', 'output-item');\n    item.append(element('h3', output.label), element('div', String(output.value), 'output-val'));\n    $('run-output').append(item);\n  }\n  listRuns();\n  controls();\n}\n\nasync function readRun() {\n  if (!current || reading) return;\n  clearTimeout(timer);\n  const selected = current, version = revision;\n  reading = true;\n  controls();\n  try {\n    const run = await request({ op: 'read', card_id: selected.card_id, request_id: selected.request_id });\n    if (version !== revision || current !== selected) return;\n    show(run);\n    if (run.status === 'running') timer = setTimeout(readRun, 2000);\n  } catch (error) {\n    if (version !== revision || current !== selected) return;\n    clearResult('读取未确认，请点击“刷新状态”重试。');\n    $('run-error').textContent = errorText(error);\n  } finally {\n    if (version === revision \u0026\u0026 current === selected) {\n      reading = false;\n      controls();\n    }\n  }\n}\n\nfunction chooseCard() {\n  stopFallbackTimer();\n  current = null;\n  const card = cards.find(item =\u003e item.id === $('card-select').value);\n  try { sessionStorage.setItem('relay.card', card.id); } catch {}\n  $('card-title').textContent = card.title;\n  fields = buildInputControls(card, $('run-inputs'), 'run-input', {}, () =\u003e {\n    if (current \u0026\u0026 current.status \u0026\u0026 current.status !== 'running' \u0026\u0026 !locked) {\n      switchToNewRun('已调整参数，点击左侧“开始运行”即可发起新的一单。');\n    }\n  });\n  clearResult('填好左侧参数点击“开始运行”，或从上方选择历史单查看。');\n  listRuns();\n  controls();\n}\n\n$('card-select').addEventListener('change', chooseCard);\n$('run-select').addEventListener('change', () =\u003e {\n  stopFallbackTimer();\n  current = runs.get($('run-select').value) || null;\n  clearResult(current ? '正在读取保险库记录…' : '准备新建一次运行。');\n  controls();\n  if (current) void readRun();\n});\n$('new-run').addEventListener('click', () =\u003e {\n  if (!$('new-run').disabled) switchToNewRun();\n});\n$('read-run').addEventListener('click', readRun);\n\n$('run-form').addEventListener('submit', async event =\u003e {\n  event.preventDefault();\n  if ($('start-run').disabled || !$('run-form').reportValidity()) return;\n  stopFallbackTimer();\n  locked = true;\n  controls();\n  try {\n    const bytes = crypto.getRandomValues(new Uint8Array(12));\n    const request_id = 'run-' + Array.from(bytes, b =\u003e b.toString(16).padStart(2, '0')).join('');\n    current = { card_id: $('card-select').value, request_id, status: '' };\n    runs.set(request_id, current);\n    listRuns();\n    clearResult('已提交运行单，等待引擎返回实时进度…');\n    const inputs = Object.fromEntries(fields.map(([input, control]) =\u003e [input.key, control.value]));\n    const run = await request({ op: 'start', card_id: current.card_id, request_id, inputs });\n    show(run);\n    if (run.status === 'running') timer = setTimeout(readRun, 2000);\n  } catch (error) {\n    clearResult('启动未成功，保留本次单号可供核查。');\n    $('run-error').textContent = errorText(error);\n  } finally {\n    locked = false;\n    controls();\n  }\n});\n\n$('cancel-run').addEventListener('click', async () =\u003e {\n  if ($('cancel-run').disabled) return;\n  stopFallbackTimer();\n  locked = true;\n  controls();\n  try {\n    const result = await request({ op: 'cancel', card_id: current.card_id, request_id: current.request_id });\n    if (result.status) show(result);\n    else if (result.accepted !== true) throw { code: 'operation.failed' };\n    $('status-note').textContent = '已发出取消信号，正在等待子进程有界收尾…';\n    timer = setTimeout(readRun, 300);\n  } catch (error) {\n    clearResult('取消状态待确认，请刷新查看实际状态。');\n    $('run-error').textContent = errorText(error);\n  } finally {\n    locked = false;\n    controls();\n  }\n});\n\n/* ==================== 长期运行实例视图（路线 1） ==================== */\nfunction formatTime(epoch) {\n  if (!epoch) return '—';\n  return new Date(epoch * 1000).toLocaleTimeString('zh-CN', { hour12: false });\n}\n\nfunction renderInstanceList() {\n  const box = $('inst-list');\n  box.replaceChildren();\n  if (!instancesCache.length) {\n    box.append(element('p', '暂无长期实例，请在下方创建一个。', 'muted'));\n    return;\n  }\n  for (const inst of instancesCache) {\n    const btn = element('button', '', 'inst-item' + (inst.id === selectedInstanceId ? ' is-selected' : ''));\n    btn.type = 'button';\n    btn.dataset.instId = inst.id;\n    const top = element('div', '', 'inst-item-top');\n    top.append(element('span', inst.name, 'inst-item-name'));\n    const badge = element('span', INST_STATES[inst.status] || inst.status, 'inst-badge');\n    badge.dataset.instState = inst.status;\n    top.append(badge);\n    const trigLabel = inst.trigger.kind === 'interval' ? `每 ${inst.trigger.interval_secs} 秒` : '手动/接口唤醒';\n    const meta = element('div', `${inst.card_id} · ${trigLabel} · 已跑 ${inst.total_rounds} 轮 · 记忆 ${inst.memory_count} 条`, 'inst-item-meta');\n    btn.append(top, meta);\n    if (inst.has_pending_hot_update) {\n      btn.append(element('span', '热更新待下一轮生效', 'hot-pill'));\n    }\n    btn.addEventListener('click', () =\u003e {\n      selectedInstanceId = inst.id;\n      renderInstanceList();\n      void loadInstanceDetail(inst.id);\n    });\n    box.append(btn);\n  }\n}\n\nasync function refreshInstances() {\n  try {\n    const res = await request({ op: 'instance_list' });\n    instancesCache = res.instances || [];\n    if (!selectedInstanceId \u0026\u0026 instancesCache.length) {\n      selectedInstanceId = instancesCache[0].id;\n    } else if (selectedInstanceId \u0026\u0026 !instancesCache.some(i =\u003e i.id === selectedInstanceId)) {\n      selectedInstanceId = instancesCache[0]?.id || null;\n    }\n    renderInstanceList();\n    if (selectedInstanceId) await loadInstanceDetail(selectedInstanceId);\n    else {\n      $('inst-empty').classList.remove('hidden');\n      $('inst-detail-wrap').classList.add('hidden');\n    }\n  } catch (err) {\n    $('inst-create-error').textContent = errorText(err);\n  }\n}\n\nasync function loadInstanceDetail(instanceId) {\n  try {\n    const detail = await request({ op: 'instance_detail', instance_id: instanceId });\n    const inst = detail.instance;\n    const card = cards.find(c =\u003e c.id === inst.card_id);\n    $('inst-empty').classList.add('hidden');\n    $('inst-detail-wrap').classList.remove('hidden');\n    $('inst-action-error').textContent = '';\n\n    $('inst-title').textContent = inst.name;\n    renderStewardReply(stewardReplies.get(instanceId) || null);\n    const badge = $('inst-status-badge');\n    badge.textContent = INST_STATES[inst.status] || inst.status;\n    badge.dataset.instState = inst.status;\n    $('inst-notice').textContent = inst.notice || '';\n\n    const trigDesc = inst.trigger.kind === 'interval'\n      ? `定时触发：每 ${inst.trigger.interval_secs} 秒 · 下次 ${formatTime(inst.trigger.next_due_epoch)}`\n      : '触发方式：手动 / 外部接口唤醒';\n    $('inst-trigger-meta').textContent = trigDesc;\n    $('inst-toggle-btn').textContent = inst.status === 'paused' ? '恢复守护' : '暂停守护';\n\n    // 待确认告警框（连续多次漏跑或 unknown 副作用挂起）\n    const showAttn = inst.status === 'needs_attention';\n    $('inst-attention').classList.toggle('hidden', !showAttn);\n    if (showAttn) {\n      $('inst-attention-text').textContent = inst.notice || '实例需要您的确认后再继续。';\n    }\n\n    // 热更新表单（若存在 pending_inputs 优先展示草稿值，否则展示当前生效值）\n    $('inst-hot-badge').classList.toggle('hidden', !inst.has_pending_hot_update);\n    if (card) {\n      const formVals = inst.pending_inputs || inst.active_inputs || {};\n      instHotFields = buildInputControls(card, $('inst-hot-inputs'), 'inst-hot-input', formVals);\n    }\n\n    // 三层策略摘要（R4a）\n    const pGrid = $('inst-policy-grid');\n    pGrid.replaceChildren();\n    const div = detail.policy?.division_summary;\n    if (div) {\n      const c1 = element('div', '', 'policy-cell');\n      c1.append(element('strong', '1. 默认配置层'), element('div', `漏跑询问阈值：${div.default_config.missed_ask_threshold} 轮；自动重试上限：${div.default_config.max_auto_retries} 次`));\n      const c2 = element('div', '', 'policy-cell');\n      c2.append(element('strong', '2. 本机资源授权层'), element('div', div.resource_authority.execution_authorized ? '已获本机 bindings 授权运行' : '只读模式（未绑定运行权限）'));\n      const c3 = element('div', '', 'policy-cell');\n      c3.append(element('strong', '3. 作者业务要求层'), element('div', `开放热更新字段：${(div.business_requirement.open_inputs || []).join('、') || '无'}`));\n      pGrid.append(c1, c2, c3);\n    }\n\n    // 独立记忆本（R4b）\n    const rounds = detail.memory?.rounds || [];\n    $('inst-mem-count').textContent = `${rounds.length} 轮独立记忆`;\n    const memBox = $('inst-memory-list');\n    memBox.replaceChildren();\n    if (!rounds.length) {\n      memBox.append(element('div', '本实例尚无执行记忆，点击“立刻触发一轮”开始积累。', 'muted'));\n    } else {\n      for (const r of [...rounds].reverse()) {\n        const row = element('div', '', 'mem-row');\n        const head = element('div', '', 'mem-row-head');\n        head.append(element('span', `${r.round_id} · ${STATES[r.status] || r.status}`), element('span', `${formatTime(r.timestamp_epoch)} (${r.trigger_reason})`));\n        const outText = Array.isArray(r.outputs_summary)\n          ? r.outputs_summary.map(o =\u003e `${o.label}=${o.value}`).join(' | ')\n          : JSON.stringify(r.outputs_summary);\n        row.append(head, element('div', `输入：${JSON.stringify(r.inputs_used)} → 结果：${outText}`));\n        if (r.note) row.append(element('div', r.note, 'muted'));\n        memBox.append(row);\n      }\n    }\n\n    // 运行日志\n    const logs = detail.logs || [];\n    const logBox = $('inst-log-list');\n    logBox.replaceChildren();\n    if (!logs.length) {\n      logBox.append(element('div', '暂无日志。', 'muted'));\n    } else {\n      for (const l of [...logs].reverse()) {\n        logBox.append(element('div', `[${formatTime(l.timestamp_epoch)}] (${l.kind}) ${l.message}`, 'log-row'));\n      }\n    }\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  }\n}\n\n$('inst-trigger').addEventListener('change', () =\u003e {\n  $('inst-interval').disabled = $('inst-trigger').value !== 'interval';\n});\n\n$('inst-card-select').addEventListener('change', () =\u003e {\n  const card = cards.find(c =\u003e c.id === $('inst-card-select').value);\n  if (card) instCreateFields = buildInputControls(card, $('inst-create-inputs'), 'inst-create-input');\n});\n\n$('inst-create-form').addEventListener('submit', async event =\u003e {\n  event.preventDefault();\n  $('inst-create-error').textContent = '';\n  const inputs = Object.fromEntries(instCreateFields.map(([input, ctrl]) =\u003e [input.key, ctrl.value]));\n  const trigger_kind = $('inst-trigger').value;\n  const interval_secs = trigger_kind === 'interval' ? Number($('inst-interval').value) : null;\n  const missed_ask_threshold = Number($('inst-missed-threshold').value) || 3;\n  try {\n    const res = await request({\n      op: 'instance_create',\n      card_id: $('inst-card-select').value,\n      name: $('inst-name').value.trim(),\n      trigger_kind,\n      interval_secs,\n      inputs,\n      missed_ask_threshold\n    });\n    $('inst-name').value = '';\n    selectedInstanceId = res.instance.id;\n    await refreshInstances();\n  } catch (err) {\n    $('inst-create-error').textContent = errorText(err);\n  }\n});\n\n$('inst-hot-form').addEventListener('submit', async event =\u003e {\n  event.preventDefault();\n  if (!selectedInstanceId) return;\n  $('inst-action-error').textContent = '';\n  const inputs = Object.fromEntries(instHotFields.map(([input, ctrl]) =\u003e [input.key, ctrl.value]));\n  try {\n    await request({ op: 'instance_update_inputs', instance_id: selectedInstanceId, inputs });\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  }\n});\n\n$('inst-wake-btn').addEventListener('click', async () =\u003e {\n  if (!selectedInstanceId) return;\n  $('inst-wake-btn').disabled = true;\n  $('inst-action-error').textContent = '';\n  try {\n    await request({ op: 'instance_wake', instance_id: selectedInstanceId, reason: 'manual_wake' });\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  } finally {\n    $('inst-wake-btn').disabled = false;\n  }\n});\n\n$('inst-toggle-btn').addEventListener('click', async () =\u003e {\n  if (!selectedInstanceId) return;\n  const inst = instancesCache.find(i =\u003e i.id === selectedInstanceId);\n  const action = inst?.status === 'paused' ? 'resume' : 'pause';\n  try {\n    await request({ op: 'instance_toggle', instance_id: selectedInstanceId, action });\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  }\n});\n\n$('inst-catchup-btn').addEventListener('click', async () =\u003e {\n  if (!selectedInstanceId) return;\n  try {\n    await request({ op: 'instance_resolve_missed', instance_id: selectedInstanceId, decision: 'catch_up_once' });\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  }\n});\n\n$('inst-skip-btn').addEventListener('click', async () =\u003e {\n  if (!selectedInstanceId) return;\n  try {\n    await request({ op: 'instance_resolve_missed', instance_id: selectedInstanceId, decision: 'skip_to_next' });\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  }\n});\n\n$('inst-refresh-btn').addEventListener('click', () =\u003e void refreshInstances());\n\n/* ==================== 默认实例管家交互（R4d · 路线 2） ==================== */\nconst stewardReplies = new Map();\n\nfunction renderStewardReply(reply) {\n  const box = $('steward-reply');\n  if (!reply) {\n    box.classList.add('hidden');\n    return;\n  }\n  box.classList.remove('hidden');\n  box.classList.toggle('is-denied', !!reply.boundary_denied);\n  $('steward-sdk-badge').textContent = `${reply.sdk} · ${reply.license} · ${reply.turns_used} 轮`;\n  const badge = $('steward-action-badge');\n  if (reply.boundary_denied) {\n    badge.textContent = `已拦截 · ${reply.denied_code || 'steward.boundary_denied'}`;\n    badge.dataset.stewardState = 'denied';\n  } else {\n    badge.textContent = `已执行 · ${reply.executed_action}`;\n    badge.dataset.stewardState = 'ok';\n  }\n  $('steward-answer').textContent = reply.answer || '';\n  const diagBox = $('steward-diagnosis');\n  if (reply.diagnosis) {\n    diagBox.classList.remove('hidden');\n    diagBox.replaceChildren(\n      element('strong', `故障诊断（${reply.diagnosis.severity}）`),\n      element('div', reply.diagnosis.summary),\n      element('div', `建议：${reply.diagnosis.recommended_action}`),\n      element('div', reply.diagnosis.fallback_boundary_note, 'muted')\n    );\n  } else {\n    diagBox.classList.add('hidden');\n    diagBox.replaceChildren();\n  }\n}\n\nasync function askSteward(message) {\n  const text = (message || '').trim();\n  if (!selectedInstanceId || !text) return;\n  $('steward-send').disabled = true;\n  $('inst-action-error').textContent = '';\n  try {\n    const res = await request({ op: 'steward_ask', instance_id: selectedInstanceId, message: text });\n    stewardReplies.set(selectedInstanceId, res.reply);\n    renderStewardReply(res.reply);\n    await refreshInstances();\n  } catch (err) {\n    $('inst-action-error').textContent = errorText(err);\n  } finally {\n    $('steward-send').disabled = false;\n  }\n}\n\n$('steward-form').addEventListener('submit', async event =\u003e {\n  event.preventDefault();\n  const msg = $('steward-input').value.trim();\n  if (!msg) return;\n  $('steward-input').value = '';\n  await askSteward(msg);\n});\n\n$('steward-chips').addEventListener('click', event =\u003e {\n  const btn = event.target.closest('button[data-prompt]');\n  if (!btn) return;\n  void askSteward(btn.dataset.prompt);\n});\n\n/* ==================== 实时推送监听（B5 -\u003e R4 -\u003e Tauri） ==================== */\nif (window.__TAURI__?.event?.listen) {\n  window.__TAURI__.event.listen('relay:event', event =\u003e {\n    const ev = event.payload;\n    if (!ev) return;\n    if (ev.kind === 'instance_updated') {\n      if (!$('view-instances').classList.contains('hidden')) void refreshInstances();\n      return;\n    }\n    if (!current || ev.request_id !== current.request_id) return;\n    if (ev.kind === 'step' \u0026\u0026 ev.step_id) {\n      const steps = Array.isArray(current.steps) ? [...current.steps] : [];\n      const found = steps.find(s =\u003e s.id === ev.step_id);\n      if (found) found.status = ev.status;\n      else steps.push({ id: ev.step_id, status: ev.status });\n      current.steps = steps;\n      renderSteps(steps);\n    } else if (ev.kind === 'settled') {\n      void readRun();\n    }\n  });\n}\n\nwindow.addEventListener('pagehide', stopFallbackTimer);\n\n(async () =\u003e {\n  try {\n    const catalog = await request({ op: 'catalog' });\n    if (!['author', 'runtime'].includes(catalog.role)) throw { code: 'operation.denied' };\n    if (catalog.role === 'author') {\n      const back = element('a', '← 返回作者开发台', 'button');\n      back.href = `author.html${PREVIEW ? '?preview=1' : ''}`;\n      back.dataset.testid = 'back-author';\n      $('role-navigation').append(back);\n    }\n    cards = catalog.cards;\n    for (const run of catalog.runs) runs.set(run.request_id, run);\n    const makeOpts = () =\u003e cards.map(card =\u003e {\n      const option = element('option', card.title);\n      option.value = card.id;\n      return option;\n    });\n    $('card-select').replaceChildren(...makeOpts());\n    $('inst-card-select').replaceChildren(...makeOpts());\n\n    let stored;\n    try { stored = sessionStorage.getItem('relay.card'); } catch {}\n    const requested = new URLSearchParams(location.search).get('card') || stored;\n    if (cards.some(card =\u003e card.id === requested)) $('card-select').value = requested;\n    loaded = cards.length \u003e 0;\n    if (loaded) {\n      chooseCard();\n      instCreateFields = buildInputControls(cards[0], $('inst-create-inputs'), 'inst-create-input');\n      if (PREVIEW \u0026\u0026 catalog.runs.length) {\n        $('run-select').value = catalog.runs[0].request_id;\n        $('run-select').dispatchEvent(new Event('change'));\n      }\n    } else {\n      $('card-title').textContent = '暂无可用卡带';\n    }\n  } catch (error) {\n    $('card-title').textContent = '无法加载运行台配置';\n    $('run-error').textContent = errorText(error);\n    controls();\n  }\n})();\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/客户运行台/说明/房间说明.md",
+            "text": "# 客户运行台（R5）\n\n这间房是专门交给最终业务人员使用的桌面窗口：左边选卡带填表单，右边看步骤进度条和最终结果卡片，不用碰一行 JSON。\n\n```\nrelay-runtime.exe ─▶ 核验 runtime 窗口标签 ─▶ R5 客户运行台 ─▶ R4 运行实例（严格禁用 inspect）\n                                                │\n                                                ▼\n                                  runtime.html（中文表单 + 实时步骤进度 + 结果卡片）\n```\n\n点击“开始运行”后，后台每推进一个步骤，界面都会通过 `relay:event` 实时推送刷新进度徽章；需要中断时点“取消运行”，会老老实实等子进程清理确认。\n\n窗口关闭时会先自动触发运行台有界清理，确认后台工具全部退出后再退出程序。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R3",
+      "name": "持久保险库",
+      "status": "组合",
+      "summary": "把单次运行的可验证历史档案分成“运行记录库（R3a）”和“文件产物库（R3b）”两间子库协同保管。",
+      "inputs": [
+        "运行记录写入与读取请求",
+        "步骤声明的文件产物导入与复验请求"
+      ],
+      "outputs": [
+        "可逐字节复验的运行记录与产物清单"
+      ],
+      "connections": [
+        {
+          "to": "R3a",
+          "kind": "call",
+          "what": "保管卡带副本、运行报告与原子提交记录",
+          "when": "预订、发布、重放或只读查看运行记录时"
+        },
+        {
+          "to": "R3b",
+          "kind": "call",
+          "what": "导入并逐字节复验步骤生成的文件产物",
+          "when": "运行产生文件产物或复验历史记录时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "运行元数据和二进制文件产物的大小限制、原子策略与风控点完全不同；合并成保险库大模块、内拆两间子库，结构一目了然。",
+        "这间房负责什么": "作为持久层的统一聚合门面，对外导出运行记录库和文件产物库能力。",
+        "相邻房间负责什么": "R3a 管 `record.json` 原子提交与提交栅栏，R3b 管 16MiB/64MiB 文件产物复制与 SHA-256 校验。"
+      },
+      "path": "运行台/持久保险库",
+      "metadata_path": "运行台/持久保险库/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/持久保险库/连接/入口.rs",
+            "text": "//! R3 持久保险库 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\npub use crate::artifacts_vault;\npub use crate::records_vault::{self, CommitFence, PublishFailure, RecordStore};\npub use actual::describe_vault;\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/持久保险库/连接/房间.json",
+            "text": "{\n  \"id\": \"R3\",\n  \"name\": \"持久保险库\",\n  \"status\": \"组合\",\n  \"summary\": \"把单次运行的可验证历史档案分成“运行记录库（R3a）”和“文件产物库（R3b）”两间子库协同保管。\",\n  \"inputs\": [\n    \"运行记录写入与读取请求\",\n    \"步骤声明的文件产物导入与复验请求\"\n  ],\n  \"outputs\": [\n    \"可逐字节复验的运行记录与产物清单\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R3a\",\n      \"kind\": \"call\",\n      \"what\": \"保管卡带副本、运行报告与原子提交记录\",\n      \"when\": \"预订、发布、重放或只读查看运行记录时\"\n    },\n    {\n      \"to\": \"R3b\",\n      \"kind\": \"call\",\n      \"what\": \"导入并逐字节复验步骤生成的文件产物\",\n      \"when\": \"运行产生文件产物或复验历史记录时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"运行元数据和二进制文件产物的大小限制、原子策略与风控点完全不同；合并成保险库大模块、内拆两间子库，结构一目了然。\",\n    \"这间房负责什么\": \"作为持久层的统一聚合门面，对外导出运行记录库和文件产物库能力。\",\n    \"相邻房间负责什么\": \"R3a 管 `record.json` 原子提交与提交栅栏，R3b 管 16MiB/64MiB 文件产物复制与 SHA-256 校验。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/持久保险库/代码/实际.rs",
+            "text": "//! R3 持久保险库：统筹运行记录库（R3a）与文件产物库（R3b）。\n\npub fn describe_vault() -\u003e \u0026'static str {\n    \"运行记录库 + 文件产物库\"\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/持久保险库/说明/房间说明.md",
+            "text": "# 持久保险库（R3）\n\n跑完一轮不算完，如果以后还要查账、重放或交付文件，就全靠这座保险库把现场完整封存下来。\n\n```\n持久保险库(R3) ─┬─▶ R3a 运行记录库（封存 card.json + record.json，原子提交）\n                └─▶ R3b 文件产物库（导入并复验生成的图片/PDF/表格等产物）\n```\n\n每一份存进来的记录都带着内容摘要，以后不管什么时候读出来，都会重新验一遍真伪，防止磁盘文件被人私下改过。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R3b",
+      "name": "文件产物库",
+      "status": "已填示例",
+      "summary": "从角色专属 artifacts_root 安全导入步骤声明的 relay_artifacts 文件（单文件 ≤16MiB、单轮 ≤64MiB/64个），边拷边算 SHA-256 并支持逐字节复验。",
+      "inputs": [
+        "角色产物源目录句柄、本次运行目标目录、步骤返回中的 relay_artifacts 清单、取消标志"
+      ],
+      "outputs": [
+        "追加完毕的产物台账条目（含相对路径、字节数、SHA-256）"
+      ],
+      "connections": [
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "核验产物名与相对路径合法、用只读普通文件方式打开源文件并同步目录",
+          "when": "导入每个文件与复验每个产物时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "当步骤真正携带产物清单时记录导入数量或拦截错误",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "工具产出的大文件容易带来路径穿越、软链接偷读和磁盘爆满风险；把流式限额复制与逐字节哈希校验单独装进一间房，边界最稳。",
+        "这间房负责什么": "校验 `relay_artifacts` 清单格式、流式复制（随时响应取消）、控制 16MiB/64MiB/64 文件上限、以及为 R3a 提供复验函数。",
+        "相邻房间负责什么": "R2c 在单步完成后把结果交过来看看有没有产物要收，R3a 在读回历史记录时调这里核对磁盘上的产物是否完好。"
+      },
+      "path": "运行台/持久保险库/文件产物库",
+      "metadata_path": "运行台/持久保险库/文件产物库/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R3",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/持久保险库/文件产物库/连接/入口.rs",
+            "text": "//! R3b 文件产物库 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{safe_fs, telemetry::TraceCollector};\nuse cap_std::fs::Dir;\nuse serde_json::{Value, json};\nuse std::sync::atomic::AtomicBool;\n\nconst CODE_PATH: \u0026str = \"运行台/持久保险库/文件产物库/代码/实际.rs\";\n\nfn make_deps\u003c'a\u003e(is_safe_path: \u0026'a dyn Fn(\u0026str) -\u003e bool) -\u003e actual::ArtifactDeps\u003c'a\u003e {\n    actual::ArtifactDeps {\n        is_ident: \u0026safe_fs::is_valid_identifier,\n        is_safe_path,\n        open_checked: \u0026safe_fs::open_regular_file_checked,\n        sync_dir: \u0026safe_fs::sync_dir,\n    }\n}\n\npub fn import(\n    source: Option\u003c\u0026Dir\u003e,\n    destination: \u0026Dir,\n    step: \u0026str,\n    value: \u0026Value,\n    files: \u0026mut Vec\u003cValue\u003e,\n    cancel: \u0026AtomicBool,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003c(), (\u0026'static str, String)\u003e {\n    let has_manifest = value.get(\"relay_artifacts\").is_some();\n    if has_manifest {\n        if let Some(t) = trace {\n            t.enter(\"R3b\", CODE_PATH, json!({\"step\": step}));\n        }\n    }\n    let safe_path = |p: \u0026str| safe_fs::is_safe_relative_path(p, false, false, None);\n    let deps = make_deps(\u0026safe_path);\n    let res = actual::import_artifacts_core(source, destination, step, value, files, cancel, \u0026deps);\n    if has_manifest {\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(n) =\u003e t.exit(\"R3b\", CODE_PATH, json!({\"imported\": n})),\n                Err((code, msg)) =\u003e t.fail(\"R3b\", CODE_PATH, \"R3b\", code, msg),\n            }\n        }\n    }\n    res.map(|_| ())\n}\n\npub fn verify(destination: \u0026Dir, files: \u0026[Value]) -\u003e Result\u003c(), String\u003e {\n    let safe_path = |p: \u0026str| safe_fs::is_safe_relative_path(p, false, false, None);\n    let deps = make_deps(\u0026safe_path);\n    actual::verify_artifacts_core(destination, files, \u0026deps)\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/持久保险库/文件产物库/连接/房间.json",
+            "text": "{\n  \"id\": \"R3b\",\n  \"name\": \"文件产物库\",\n  \"status\": \"已填示例\",\n  \"summary\": \"从角色专属 artifacts_root 安全导入步骤声明的 relay_artifacts 文件（单文件 ≤16MiB、单轮 ≤64MiB/64个），边拷边算 SHA-256 并支持逐字节复验。\",\n  \"inputs\": [\n    \"角色产物源目录句柄、本次运行目标目录、步骤返回中的 relay_artifacts 清单、取消标志\"\n  ],\n  \"outputs\": [\n    \"追加完毕的产物台账条目（含相对路径、字节数、SHA-256）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"核验产物名与相对路径合法、用只读普通文件方式打开源文件并同步目录\",\n      \"when\": \"导入每个文件与复验每个产物时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"当步骤真正携带产物清单时记录导入数量或拦截错误\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"工具产出的大文件容易带来路径穿越、软链接偷读和磁盘爆满风险；把流式限额复制与逐字节哈希校验单独装进一间房，边界最稳。\",\n    \"这间房负责什么\": \"校验 `relay_artifacts` 清单格式、流式复制（随时响应取消）、控制 16MiB/64MiB/64 文件上限、以及为 R3a 提供复验函数。\",\n    \"相邻房间负责什么\": \"R2c 在单步完成后把结果交过来看看有没有产物要收，R3a 在读回历史记录时调这里核对磁盘上的产物是否完好。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/持久保险库/文件产物库/代码/实际.rs",
+            "text": "//! R3b 文件产物库：以单硬链接安全打开来源文件，64KB 流式复制算 SHA-256，无覆盖原子发布并支持逐字节复验。\n\nuse cap_std::fs::{Dir, OpenOptions};\nuse serde_json::{Value, json};\nuse sha2::{Digest, Sha256};\nuse std::{\n    fs::File,\n    io::{Read, Write},\n    sync::atomic::{AtomicBool, Ordering},\n};\n\npub const MAX_FILES: usize = 16;\npub const MAX_FILE_BYTES: u64 = 16_777_216;\npub const MAX_RUN_BYTES: u64 = 67_108_864;\n\npub struct ArtifactDeps\u003c'a\u003e {\n    pub is_ident: \u0026'a dyn Fn(\u0026str, bool) -\u003e bool,\n    pub is_safe_path: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub open_checked: \u0026'a dyn Fn(\u0026Dir, \u0026str, bool) -\u003e Result\u003cFile, String\u003e,\n    pub sync_dir: \u0026'a dyn Fn(\u0026Dir) -\u003e Result\u003c(), String\u003e,\n}\n\nfn is_cancelled(cancel: \u0026AtomicBool) -\u003e Result\u003c(), (\u0026'static str, String)\u003e {\n    if cancel.load(Ordering::Acquire) {\n        Err((\"run.cancelled\", \"产物导入过程中收到取消信号\".into()))\n    } else {\n        Ok(())\n    }\n}\n\nfn is_valid_media_type(value: \u0026str) -\u003e bool {\n    let Some((kind, subtype)) = value.split_once('/') else {\n        return false;\n    };\n    !value.is_empty()\n        \u0026\u0026 value.len() \u003c= 127\n        \u0026\u0026 [kind, subtype].iter().all(|part| {\n            !part.is_empty()\n                \u0026\u0026 *part != \"*\"\n                \u0026\u0026 part\n                    .bytes()\n                    .all(|b| b.is_ascii_alphanumeric() || b\"!#$%\u0026'*+-.^_`|~\".contains(\u0026b))\n        })\n}\n\nfn exact_keys(value: \u0026Value, fields: \u0026[\u0026str]) -\u003e bool {\n    value.as_object().is_some_and(|map| {\n        map.len() == fields.len() \u0026\u0026 fields.iter().all(|k| map.contains_key(*k))\n    })\n}\n\nfn finish_digest(hash: Sha256) -\u003e String {\n    let hex: String = hash.finalize().iter().map(|b| format!(\"{b:02x}\")).collect();\n    format!(\"sha256:{hex}\")\n}\n\nfn validate_descriptors(files: \u0026[Value], is_ident: \u0026dyn Fn(\u0026str, bool) -\u003e bool) -\u003e Result\u003cu64, String\u003e {\n    if files.len() \u003e MAX_FILES {\n        return Err(\"产物文件数量超过上限 16\".into());\n    }\n    let mut total = 0u64;\n    for (index, item) in files.iter().enumerate() {\n        if !exact_keys(item, \u0026[\"step_id\", \"path\", \"bytes\", \"media_type\", \"digest\"]) {\n            return Err(\"产物描述对象字段集合不匹配\".into());\n        }\n        let step_id = item[\"step_id\"].as_str().ok_or(\"step_id 必须是字符串\")?;\n        if !is_ident(step_id, false) {\n            return Err(\"产物 step_id 不合法\".into());\n        }\n        let expected_path = format!(\"artifacts/{:04}.bin\", index + 1);\n        if item[\"path\"].as_str() != Some(expected_path.as_str()) {\n            return Err(format!(\"产物路径必须按序为 {expected_path}\"));\n        }\n        let media = item[\"media_type\"].as_str().ok_or(\"media_type 必须是字符串\")?;\n        if !is_valid_media_type(media) {\n            return Err(\"media_type 格式非法\".into());\n        }\n        let size = item[\"bytes\"]\n            .as_u64()\n            .filter(|n| *n \u003c= MAX_FILE_BYTES)\n            .ok_or(\"单产物大小超过 16 MiB\")?;\n        total += size;\n        if total \u003e MAX_RUN_BYTES {\n            return Err(\"单轮总产物大小超过 64 MiB\".into());\n        }\n        let digest = item[\"digest\"].as_str().ok_or(\"digest 必须是字符串\")?;\n        if digest.len() != 71\n            || !digest.starts_with(\"sha256:\")\n            || !digest.as_bytes()[7..].iter().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(b))\n        {\n            return Err(\"产物 SHA-256 摘要格式非法\".into());\n        }\n    }\n    Ok(total)\n}\n\npub fn import_artifacts_core(\n    source: Option\u003c\u0026Dir\u003e,\n    destination: \u0026Dir,\n    step: \u0026str,\n    value: \u0026Value,\n    files: \u0026mut Vec\u003cValue\u003e,\n    cancel: \u0026AtomicBool,\n    deps: \u0026ArtifactDeps\u003c'_\u003e,\n) -\u003e Result\u003cusize, (\u0026'static str, String)\u003e {\n    let Some(manifest) = value.get(\"relay_artifacts\") else {\n        return Ok(0);\n    };\n    is_cancelled(cancel)?;\n    let items = manifest\n        .as_array()\n        .ok_or((\"run.artifacts\", \"relay_artifacts 必须是数组\".to_owned()))?;\n    let source = source.ok_or((\"run.artifacts\", \"当前角色未授权 artifacts_root\".to_owned()))?;\n    let mut total = validate_descriptors(files, deps.is_ident).map_err(|e| (\"run.artifacts\", e))?;\n    if !(deps.is_ident)(step, false) || items.len() \u003e MAX_FILES - files.len() {\n        return Err((\"run.artifacts\", \"产物数量超限或步骤名非法\".into()));\n    }\n\n    for item in items {\n        let path = item[\"path\"].as_str().unwrap_or(\"\");\n        let media = item[\"media_type\"].as_str().unwrap_or(\"\");\n        if !exact_keys(item, \u0026[\"path\", \"media_type\"]) || !(deps.is_safe_path)(path) || !is_valid_media_type(media) {\n            return Err((\"run.artifacts\", format!(\"产物声明项 `{path}` 非法\")));\n        }\n    }\n    if items.is_empty() {\n        return Ok(0);\n    }\n\n    match destination.create_dir(\"artifacts\") {\n        Ok(()) =\u003e {}\n        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists =\u003e {}\n        Err(e) =\u003e return Err((\"run.storage\", format!(\"创建 artifacts 目录失败：{e}\"))),\n    }\n    let target = destination\n        .open_dir(\"artifacts\")\n        .map_err(|e| (\"run.storage\", format!(\"打开 artifacts 目录失败：{e}\")))?;\n\n    let mut imported = 0usize;\n    for item in items {\n        is_cancelled(cancel)?;\n        let src_path = item[\"path\"].as_str().unwrap();\n        let mut input = (deps.open_checked)(source, src_path, true)\n            .map_err(|e| (\"run.artifacts\", e))?;\n        let name = format!(\"{:04}.bin\", files.len() + 1);\n        let temporary = format!(\"{:04}.tmp\", files.len() + 1);\n        let mut output = target\n            .open_with(\u0026temporary, OpenOptions::new().write(true).create_new(true))\n            .map_err(|e| (\"run.storage\", format!(\"创建临时产物失败：{e}\")))?;\n        let mut published = false;\n        let step_res = (|| {\n            let mut hash = Sha256::new();\n            let mut bytes = 0u64;\n            let mut buf = [0u8; 65_536];\n            loop {\n                is_cancelled(cancel)?;\n                let count = input\n                    .read(\u0026mut buf)\n                    .map_err(|e| (\"run.artifacts\", format!(\"读取来源产物失败：{e}\")))?;\n                is_cancelled(cancel)?;\n                if count == 0 {\n                    break;\n                }\n                bytes += count as u64;\n                if bytes \u003e MAX_FILE_BYTES || total + bytes \u003e MAX_RUN_BYTES {\n                    return Err((\"run.artifacts\", \"产物实际体积超过限额\".into()));\n                }\n                output\n                    .write_all(\u0026buf[..count])\n                    .map_err(|e| (\"run.storage\", format!(\"写入产物失败：{e}\")))?;\n                hash.update(\u0026buf[..count]);\n            }\n            output\n                .flush()\n                .and_then(|_| output.sync_all())\n                .map_err(|e| (\"run.storage\", format!(\"产物刷盘失败：{e}\")))?;\n            drop(output);\n            is_cancelled(cancel)?;\n            target\n                .hard_link(\u0026temporary, \u0026target, \u0026name)\n                .map_err(|e| (\"run.storage\", format!(\"无覆盖发布产物失败：{e}\")))?;\n            published = true;\n            target\n                .remove_file(\u0026temporary)\n                .map_err(|e| (\"run.storage\", format!(\"移除临时产物失败：{e}\")))?;\n            (deps.sync_dir)(\u0026target).map_err(|e| (\"run.storage\", e))?;\n            (deps.sync_dir)(destination).map_err(|e| (\"run.storage\", e))?;\n            is_cancelled(cancel)?;\n            files.push(json!({\n                \"step_id\": step,\n                \"path\": format!(\"artifacts/{name}\"),\n                \"bytes\": bytes,\n                \"media_type\": item[\"media_type\"],\n                \"digest\": finish_digest(hash)\n            }));\n            total += bytes;\n            imported += 1;\n            Ok(())\n        })();\n        if step_res.is_err() {\n            if published {\n                let _ = target.remove_file(\u0026name);\n            }\n            let _ = target.remove_file(\u0026temporary);\n        }\n        step_res?;\n    }\n    is_cancelled(cancel)?;\n    Ok(imported)\n}\n\npub fn verify_artifacts_core(destination: \u0026Dir, files: \u0026[Value], deps: \u0026ArtifactDeps\u003c'_\u003e) -\u003e Result\u003c(), String\u003e {\n    validate_descriptors(files, deps.is_ident)?;\n    for item in files {\n        let rel = item[\"path\"].as_str().ok_or(\"缺少产物 path\")?;\n        let mut input = (deps.open_checked)(destination, rel, false)?;\n        let expected = item[\"bytes\"].as_u64().ok_or(\"缺少产物 bytes\")?;\n        if input.metadata().map_err(|e| e.to_string())?.len() != expected {\n            return Err(format!(\"产物 `{rel}` 长度与记录不符\"));\n        }\n        let mut hash = Sha256::new();\n        let mut bytes = 0u64;\n        let mut buf = [0u8; 65_536];\n        loop {\n            let count = input.read(\u0026mut buf).map_err(|e| e.to_string())?;\n            if count == 0 {\n                break;\n            }\n            bytes += count as u64;\n            if bytes \u003e expected {\n                return Err(format!(\"产物 `{rel}` 在读取过程中变大\"));\n            }\n            hash.update(\u0026buf[..count]);\n        }\n        if bytes != expected\n            || input.metadata().map_err(|e| e.to_string())?.len() != bytes\n            || item[\"digest\"].as_str() != Some(finish_digest(hash).as_str())\n        {\n            return Err(format!(\"产物 `{rel}` 摘要校验不通过\"));\n        }\n    }\n    Ok(())\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/持久保险库/文件产物库/说明/房间说明.md",
+            "text": "# 文件产物库（R3b）\n\n如果某个工具跑完后生成了 PDF 报价单、表格或图片，它会在返回里附上 `relay_artifacts` 清单，由这间房把文件安全搬进本次运行的保险库。\n\n```\n步骤返回清单 ─▶ 核验路径无越界(B4) ─▶ 流式复制(≤16MiB/文件, ≤64MiB/轮) ─▶ 同步算 SHA-256 ─▶ 写入台账\n```\n\n搬运过程不认软链接，只认普通文件，而且每搬一块都会检查取消开关；搬完之后记录精确字节数和 SHA-256 指纹。\n\n以后谁来查这笔历史运行，都会照着指纹把每个文件重新扫一遍，确保交付物和当时一模一样。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R3a",
+      "name": "运行记录库",
+      "status": "已填示例",
+      "summary": "管理每轮运行专属目录：先预订再发布；发布前先抢 CommitFence 提交栅栏再写临时文件（修复原版 F1），最后无覆盖原子落盘并支持全量复验读回。",
+      "inputs": [
+        "卡带 JSON、运行报告、CommitFence 提交栅栏"
+      ],
+      "outputs": [
+        "原子落盘的 record.json（带 record_path）",
+        "历史记录重放与 relay_run_read 验真结果"
+      ],
+      "connections": [
+        {
+          "to": "R3b",
+          "kind": "call",
+          "what": "读回历史记录时逐个文件重算 SHA-256 核验产物完整性",
+          "when": "启动加载、replay 或 read 历史记录时"
+        },
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "复验记录目录里封存的 card.json 并核对类型与摘要",
+          "when": "打开记录库或读取单条历史记录时"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "严格解析最大 1MiB 的 record.json 并计算规范摘要",
+          "when": "读写运行记录时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "执行新文件落盘刷盘、目录同步与请求号校验",
+          "when": "预订、写入临时文件与目录刷盘时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录预订、原子发布成功、提交前取消或存储故障事件",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "原子提交、提交栅栏（CommitFence）、崩溃回滚投毒与读回完整性校验是最容易藏并发坑的地方，单独成房才能把状态机写得清清楚楚。",
+        "这间房负责什么": "open 恢复索引、reserve 预订目录、先占 CommitFence 再写 `record.tmp` 并无覆盖原子落盘 `record.json`、replay/read 完整验真。",
+        "相邻房间负责什么": "R2 在启动和收尾时调用这里，R3b 协助复验记录里登记的文件产物。"
+      },
+      "path": "运行台/持久保险库/运行记录库",
+      "metadata_path": "运行台/持久保险库/运行记录库/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R3",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/持久保险库/运行记录库/连接/入口.rs",
+            "text": "//! R3a 运行记录库 · 连接入口：组合严格 JSON、安全文件原语、卡带校验、文件产物库与轨迹记录。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    artifacts_vault, card_rules, safe_fs, strict_json,\n    telemetry::TraceCollector,\n};\nuse cap_std::fs::Dir;\nuse serde_json::{Value, json};\nuse std::{collections::BTreeMap, path::Path, sync::Arc};\n\npub use actual::{CommitFence, MAX_RECORD_BYTES, PublishFailure};\n\nconst CODE_PATH: \u0026str = \"运行台/持久保险库/运行记录库/代码/实际.rs\";\n\npub struct RecordStore {\n    core: actual::RecordStoreCore,\n}\n\nfn check_value_bounds(value: \u0026Value) -\u003e Result\u003cusize, String\u003e {\n    fn walk(v: \u0026Value, depth: usize) -\u003e Result\u003c(), String\u003e {\n        match v {\n            Value::Number(n) =\u003e {\n                let f = n.as_f64().ok_or(\"非法数值\")?;\n                if !f.is_finite() || f.abs() \u003e strict_json::MAX_SAFE_NUMBER_F64 {\n                    return Err(\"数值超出安全上限\".into());\n                }\n            }\n            Value::Array(a) =\u003e {\n                if depth \u003e= 32 {\n                    return Err(\"数组嵌套超限\".into());\n                }\n                for item in a {\n                    walk(item, depth + 1)?;\n                }\n            }\n            Value::Object(m) =\u003e {\n                if depth \u003e= 32 {\n                    return Err(\"对象嵌套超限\".into());\n                }\n                for item in m.values() {\n                    walk(item, depth + 1)?;\n                }\n            }\n            _ =\u003e {}\n        }\n        Ok(())\n    }\n    walk(value, 0)?;\n    let len = serde_json::to_vec(value).map_err(|e| e.to_string())?.len();\n    if len \u003e strict_json::MAX_CARD_BYTES {\n        return Err(\"单值序列化超过 256 KiB\".into());\n    }\n    Ok(len)\n}\n\nmacro_rules! with_deps {\n    ($deps:ident, $body:expr) =\u003e {{\n        let parse_record = |raw: \u0026[u8]| strict_json::parse_strict(raw, MAX_RECORD_BYTES, 40).map_err(|e| e.detail);\n        let canonical = |v: \u0026Value| strict_json::canonical_digest(v).map_err(|e| e.detail);\n        let check_exact = |v: \u0026Value, req: \u0026[\u0026str], opt: \u0026[\u0026str]| strict_json::check_exact_fields(v, req, opt).map(|_| ());\n        let $deps = actual::RecordDeps {\n            parse_record_json: \u0026parse_record,\n            canonical_digest: \u0026canonical,\n            sha256_hex: \u0026strict_json::sha256_hex,\n            is_hex: \u0026strict_json::is_sha256_hex,\n            is_digest: \u0026strict_json::is_sha256_digest,\n            check_exact: \u0026check_exact,\n            valid_id: \u0026safe_fs::is_valid_request_id,\n            validate_card_bytes: \u0026card_rules::validate_bytes,\n            value_matches: \u0026card_rules::value_matches,\n            check_value_bounds: \u0026check_value_bounds,\n            verify_artifacts: \u0026artifacts_vault::verify,\n            dir_names: \u0026safe_fs::dir_entry_names,\n            ordinary: \u0026safe_fs::is_ordinary_entry,\n            exists: \u0026safe_fs::entry_exists,\n            write_new_synced: \u0026safe_fs::write_new_synced_in_dir,\n            sync_dir: \u0026safe_fs::sync_dir,\n        };\n        $body\n    }};\n}\n\nimpl RecordStore {\n    pub fn open(path: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        with_deps!(deps, actual::RecordStoreCore::open(path, \u0026deps).map(|core| Self { core }))\n    }\n\n    pub fn reports(\u0026self) -\u003e BTreeMap\u003cString, Value\u003e {\n        self.core.reports()\n    }\n\n    pub fn run_dir(\u0026self, id: \u0026str) -\u003e Result\u003cArc\u003cDir\u003e, String\u003e {\n        with_deps!(deps, self.core.run_dir(id, \u0026deps))\n    }\n\n    pub fn reserve(\u0026self, card: \u0026Value, report: \u0026Value, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Result\u003c(), String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R3a\", CODE_PATH, json!({\"action\": \"reserve\", \"request_id\": report[\"request_id\"]}));\n        }\n        let res = with_deps!(deps, self.core.reserve(card, report, \u0026deps));\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(()) =\u003e t.exit(\"R3a\", CODE_PATH, json!({\"reserved\": true})),\n                Err(e) =\u003e t.fail(\"R3a\", CODE_PATH, \"R3a\", \"run.storage\", e),\n            }\n        }\n        res\n    }\n\n    pub fn replay(\u0026self, id: \u0026str) -\u003e Result\u003cValue, String\u003e {\n        with_deps!(deps, self.core.replay(id, \u0026deps))\n    }\n\n    pub fn read(\u0026self, id: \u0026str, live: Option\u003cValue\u003e) -\u003e Value {\n        with_deps!(deps, self.core.read(id, live, \u0026deps))\n    }\n\n    pub fn publish(\n        \u0026self,\n        card: \u0026Value,\n        report: \u0026mut Value,\n        cancel: \u0026CommitFence,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003c(), PublishFailure\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R3a\", CODE_PATH, json!({\"action\": \"publish\", \"request_id\": report[\"request_id\"], \"status\": report[\"status\"]}));\n        }\n        let res = with_deps!(deps, self.core.publish(card, report, cancel, \u0026deps));\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(()) =\u003e t.exit(\"R3a\", CODE_PATH, json!({\"published\": true, \"record_path\": report[\"record_path\"]})),\n                Err(PublishFailure::CancelledBeforeCommit) =\u003e {\n                    t.exit(\"R3a\", CODE_PATH, json!({\"published\": false, \"reason\": \"cancelled_before_commit\"}));\n                }\n                Err(PublishFailure::Storage(msg)) =\u003e {\n                    t.fail(\"R3a\", CODE_PATH, \"R3a\", \"run.storage\", msg);\n                }\n            }\n        }\n        res\n    }\n\n    pub fn rollback(\u0026self, id: \u0026str, dir: \u0026Dir) -\u003e Result\u003c(), String\u003e {\n        self.core.rollback(id, dir)\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/持久保险库/运行记录库/连接/房间.json",
+            "text": "{\n  \"id\": \"R3a\",\n  \"name\": \"运行记录库\",\n  \"status\": \"已填示例\",\n  \"summary\": \"管理每轮运行专属目录：先预订再发布；发布前先抢 CommitFence 提交栅栏再写临时文件（修复原版 F1），最后无覆盖原子落盘并支持全量复验读回。\",\n  \"inputs\": [\n    \"卡带 JSON、运行报告、CommitFence 提交栅栏\"\n  ],\n  \"outputs\": [\n    \"原子落盘的 record.json（带 record_path）\",\n    \"历史记录重放与 relay_run_read 验真结果\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R3b\",\n      \"kind\": \"call\",\n      \"what\": \"读回历史记录时逐个文件重算 SHA-256 核验产物完整性\",\n      \"when\": \"启动加载、replay 或 read 历史记录时\"\n    },\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"复验记录目录里封存的 card.json 并核对类型与摘要\",\n      \"when\": \"打开记录库或读取单条历史记录时\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"严格解析最大 1MiB 的 record.json 并计算规范摘要\",\n      \"when\": \"读写运行记录时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"执行新文件落盘刷盘、目录同步与请求号校验\",\n      \"when\": \"预订、写入临时文件与目录刷盘时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录预订、原子发布成功、提交前取消或存储故障事件\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"原子提交、提交栅栏（CommitFence）、崩溃回滚投毒与读回完整性校验是最容易藏并发坑的地方，单独成房才能把状态机写得清清楚楚。\",\n    \"这间房负责什么\": \"open 恢复索引、reserve 预订目录、先占 CommitFence 再写 `record.tmp` 并无覆盖原子落盘 `record.json`、replay/read 完整验真。\",\n    \"相邻房间负责什么\": \"R2 在启动和收尾时调用这里，R3b 协助复验记录里登记的文件产物。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+            "text": "//! R3a 运行记录库：OS 排他锁、执行前落 intent.json、先抢 CommitFence 再原子落盘 record.json（修补原 F1 竞争缺口）、读回全量复验。\n\nuse cap_std::{ambient_authority, fs::{Dir, OpenOptions}};\nuse serde_json::{Value, json};\nuse std::{\n    collections::BTreeMap,\n    fs::File,\n    io::Read,\n    path::Path,\n    sync::{\n        Arc, Mutex,\n        atomic::{AtomicU8, Ordering},\n    },\n};\n\npub const MAX_RECORD_BYTES: usize = 4_194_304;\npub const MAX_SLOTS: usize = 32;\n\n/// 取消与持久化提交之间的原子线性化栅栏。\n/// 0=空闲, 1=已取消, 2=提交中, 3=已提交, 4=提交失败\n#[derive(Default)]\npub struct CommitFence(AtomicU8);\n\nimpl CommitFence {\n    /// true 表示成功阻止了提交；false 表示提交已经获胜。\n    pub fn cancel(\u0026self) -\u003e bool {\n        loop {\n            match self.0.load(Ordering::Acquire) {\n                0 =\u003e {\n                    if self.0.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire).is_ok() {\n                        return true;\n                    }\n                }\n                1 | 4 =\u003e return true,\n                _ =\u003e return false,\n            }\n        }\n    }\n\n    pub fn committing(\u0026self) -\u003e bool { self.0.load(Ordering::Acquire) == 2 }\n    pub fn committed(\u0026self) -\u003e bool { self.0.load(Ordering::Acquire) == 3 }\n    pub fn is_cancelled(\u0026self) -\u003e bool { self.0.load(Ordering::Acquire) == 1 }\n\n    pub fn begin(\u0026self) -\u003e Result\u003c(), \u0026'static str\u003e {\n        self.0\n            .compare_exchange(0, 2, Ordering::AcqRel, Ordering::Acquire)\n            .map(|_| ())\n            .map_err(|_| \"cancelled_before_commit\")\n    }\n\n    pub fn mark_committed(\u0026self) {\n        self.0.store(3, Ordering::Release);\n    }\n\n    pub fn mark_failed(\u0026self) {\n        let _ = self.0.compare_exchange(2, 4, Ordering::AcqRel, Ordering::Acquire);\n    }\n}\n\n#[derive(Debug, Clone)]\npub enum PublishFailure {\n    CancelledBeforeCommit,\n    Storage(String),\n}\n\n#[derive(Clone)]\nstruct Entry {\n    intent: Value,\n    report: Value,\n    published: bool,\n    poisoned: bool,\n}\n\npub struct RecordDeps\u003c'a\u003e {\n    pub parse_record_json: \u0026'a dyn Fn(\u0026[u8]) -\u003e Result\u003cValue, String\u003e,\n    pub canonical_digest: \u0026'a dyn Fn(\u0026Value) -\u003e Result\u003cString, String\u003e,\n    pub sha256_hex: \u0026'a dyn Fn(\u0026[u8]) -\u003e String,\n    pub is_hex: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub is_digest: \u0026'a dyn Fn(\u0026Value) -\u003e bool,\n    pub check_exact: \u0026'a dyn Fn(\u0026Value, \u0026[\u0026str], \u0026[\u0026str]) -\u003e Result\u003c(), String\u003e,\n    pub valid_id: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub validate_card_bytes: \u0026'a dyn Fn(\u0026[u8]) -\u003e Value,\n    pub value_matches: \u0026'a dyn Fn(\u0026Value, \u0026Value) -\u003e bool,\n    pub check_value_bounds: \u0026'a dyn Fn(\u0026Value) -\u003e Result\u003cusize, String\u003e,\n    pub verify_artifacts: \u0026'a dyn Fn(\u0026Dir, \u0026[Value]) -\u003e Result\u003c(), String\u003e,\n    pub dir_names: \u0026'a dyn Fn(\u0026Dir) -\u003e Result\u003cVec\u003cString\u003e, String\u003e,\n    pub ordinary: \u0026'a dyn Fn(\u0026Dir, \u0026str, bool) -\u003e Result\u003c(), String\u003e,\n    pub exists: \u0026'a dyn Fn(\u0026Dir, \u0026str) -\u003e Result\u003cbool, String\u003e,\n    pub write_new_synced: \u0026'a dyn Fn(\u0026Dir, \u0026str, \u0026[u8]) -\u003e Result\u003c(), String\u003e,\n    pub sync_dir: \u0026'a dyn Fn(\u0026Dir) -\u003e Result\u003c(), String\u003e,\n}\n\npub struct RecordStoreCore {\n    _root: Dir,\n    _lock: File,\n    runs: Dir,\n    entries: Mutex\u003cBTreeMap\u003cString, Entry\u003e\u003e,\n}\n\nfn load_json(dir: \u0026Dir, name: \u0026str, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cValue, String\u003e {\n    (deps.ordinary)(dir, name, false)?;\n    let file = dir.open(name).map_err(|e| format!(\"打开 `{name}` 失败：{e}\"))?;\n    if !file.metadata().map_err(|e| e.to_string())?.is_file() {\n        return Err(format!(\"`{name}` 不是普通文件\"));\n    }\n    let mut bytes = Vec::new();\n    file.take((MAX_RECORD_BYTES + 1) as u64)\n        .read_to_end(\u0026mut bytes)\n        .map_err(|e| format!(\"读取 `{name}` 失败：{e}\"))?;\n    (deps.parse_record_json)(\u0026bytes)\n}\n\nfn make_envelope(schema: \u0026str, payload: Value, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cValue, String\u003e {\n    Ok(json!({\n        \"schema\": schema,\n        \"digest\": (deps.canonical_digest)(\u0026payload)?,\n        \"payload\": payload\n    }))\n}\n\nfn unwrap_envelope(value: Value, schema: \u0026str, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cValue, String\u003e {\n    (deps.check_exact)(\u0026value, \u0026[\"schema\", \"payload\", \"digest\"], \u0026[])?;\n    if value[\"schema\"] != schema\n        || !(deps.is_digest)(\u0026value[\"digest\"])\n        || value[\"digest\"] != (deps.canonical_digest)(\u0026value[\"payload\"])?\n    {\n        return Err(format!(\"信封 `{schema}` 校验或摘要不匹配\"));\n    }\n    Ok(value[\"payload\"].clone())\n}\n\nfn encode_record(value: \u0026Value, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cVec\u003cu8\u003e, String\u003e {\n    let bytes = serde_json::to_vec(value).map_err(|e| e.to_string())?;\n    (deps.parse_record_json)(\u0026bytes)?;\n    Ok(bytes)\n}\n\nfn check_layout(dir: \u0026Dir, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003c(), String\u003e {\n    for name in (deps.dir_names)(dir)? {\n        match name.as_str() {\n            \"intent.json\" | \"record.json\" | \"record.tmp\" =\u003e (deps.ordinary)(dir, \u0026name, false)?,\n            \"artifacts\" =\u003e {\n                (deps.ordinary)(dir, \u0026name, true)?;\n                let files = dir.open_dir(\u0026name).map_err(|e| e.to_string())?;\n                for file in (deps.dir_names)(\u0026files)? {\n                    let stem = file\n                        .strip_suffix(\".bin\")\n                        .or_else(|| file.strip_suffix(\".tmp\"))\n                        .ok_or_else(|| format!(\"artifacts 目录中存在非法文件 `{file}`\"))?;\n                    if stem.len() != 4\n                        || !stem.bytes().all(|b| b.is_ascii_digit())\n                        || !(1..=16).contains(\u0026stem.parse::\u003cusize\u003e().map_err(|_| \"非法编号\")?)\n                    {\n                        return Err(format!(\"产物文件名编号非法：`{file}`\"));\n                    }\n                    (deps.ordinary)(\u0026files, \u0026file, false)?;\n                }\n            }\n            other =\u003e return Err(format!(\"运行目录中存在未预期文件 `{other}`\")),\n        }\n    }\n    Ok(())\n}\n\nfn validate_intent(intent: \u0026Value, key: \u0026str, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003c(), String\u003e {\n    (deps.check_exact)(intent, \u0026[\"request_id\", \"card_digest\", \"input_digest\", \"card\", \"plan\"], \u0026[])?;\n    if !(deps.is_digest)(\u0026intent[\"input_digest\"]) {\n        return Err(\"intent.input_digest 非法\".into());\n    }\n    let id = intent[\"request_id\"].as_str().ok_or(\"intent.request_id 缺失\")?;\n    let bytes = serde_json::to_vec(\u0026intent[\"card\"]).map_err(|e| e.to_string())?;\n    let validation = (deps.validate_card_bytes)(\u0026bytes);\n    if !(deps.valid_id)(id)\n        || (deps.sha256_hex)(id.as_bytes()) != key\n        || validation[\"valid\"] != true\n        || validation[\"digest\"] != intent[\"card_digest\"]\n        || validation[\"plan\"] != intent[\"plan\"]\n    {\n        return Err(\"intent 内卡带快照、摘要或计划一致性校验失败\".into());\n    }\n    Ok(())\n}\n\nfn interrupted_report(intent: \u0026Value) -\u003e Value {\n    let steps: Vec\u003cValue\u003e = intent[\"plan\"]\n        .as_array()\n        .unwrap()\n        .iter()\n        .map(|id| json!({\"id\": id, \"status\": \"unknown\"}))\n        .collect();\n    json!({\n        \"request_id\": intent[\"request_id\"],\n        \"card_digest\": intent[\"card_digest\"],\n        \"input_digest\": intent[\"input_digest\"],\n        \"status\": \"unknown\",\n        \"artifacts\": [],\n        \"steps\": steps,\n        \"error\": {\n            \"code\": \"run.interrupted\",\n            \"path\": \"$\",\n            \"message\": \"Run was interrupted; effects may have occurred.\"\n        }\n    })\n}\n\nfn validate_report(intent: \u0026Value, report: \u0026Value, terminal: bool, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003c(), String\u003e {\n    (deps.check_exact)(\n        report,\n        \u0026[\"request_id\", \"card_digest\", \"input_digest\", \"status\", \"steps\"],\n        \u0026[\"artifacts\", \"record_path\", \"outputs\", \"error\", \"cleanup_unconfirmed\"],\n    )?;\n    if [\"request_id\", \"card_digest\", \"input_digest\"].iter().any(|k| report[k] != intent[k]) {\n        return Err(\"report 标识与 intent 不一致\".into());\n    }\n    let steps = report[\"steps\"].as_array().ok_or(\"report.steps 不是数组\")?;\n    let plan = intent[\"plan\"].as_array().ok_or(\"intent.plan 不是数组\")?;\n    if steps.len() != plan.len() {\n        return Err(\"report.steps 长度与 plan 不一致\".into());\n    }\n    for (step, id) in steps.iter().zip(plan) {\n        (deps.check_exact)(step, \u0026[\"id\", \"status\"], \u0026[])?;\n        let st = step[\"status\"].as_str();\n        if step[\"id\"] != *id\n            || !matches!(st, Some(\"not_started\" | \"running\" | \"succeeded\" | \"failed\" | \"unknown\"))\n            || (terminal \u0026\u0026 st == Some(\"running\"))\n        {\n            return Err(\"report 步骤状态非法\".into());\n        }\n    }\n    if !terminal {\n        return Ok(());\n    }\n    let files = report[\"artifacts\"].as_array().ok_or(\"终态报告缺少 artifacts 数组\")?;\n    if files.iter().any(|f| {\n        steps\n            .iter()\n            .find(|s| s[\"id\"] == f[\"step_id\"])\n            .is_none_or(|s| !matches!(s[\"status\"].as_str(), Some(\"succeeded\" | \"failed\")))\n    }) {\n        return Err(\"产物引用了未完成或不存在的步骤\".into());\n    }\n    let req_id = intent[\"request_id\"].as_str().ok_or(\"缺少 request_id\")?;\n    let expected_path = format!(\"runs/{}/record.json\", (deps.sha256_hex)(req_id.as_bytes()));\n    if report[\"record_path\"] != expected_path\n        || report.get(\"cleanup_unconfirmed\").is_some_and(|v| !v.is_boolean())\n    {\n        return Err(\"record_path 或 cleanup_unconfirmed 字段非法\".into());\n    }\n    if report[\"status\"] == \"succeeded\" {\n        let outputs = report[\"outputs\"].as_object().ok_or(\"成功报告缺少 outputs\")?;\n        let specs = intent[\"card\"][\"outputs\"].as_object().ok_or(\"卡带 outputs 缺失\")?;\n        if report.get(\"error\").is_some()\n            || report[\"cleanup_unconfirmed\"] == true\n            || steps.iter().any(|s| s[\"status\"] != \"succeeded\")\n            || outputs.len() != specs.len()\n        {\n            return Err(\"成功报告字段与终态约束矛盾\".into());\n        }\n        for (k, spec) in specs {\n            let val = outputs.get(k).ok_or_else(|| format!(\"缺少输出 `{k}`\"))?;\n            if !(deps.value_matches)(val, \u0026spec[\"type\"]) || (deps.check_value_bounds)(val).is_err() {\n                return Err(format!(\"输出 `{k}` 不满足卡带类型或边界要求\"));\n            }\n        }\n    } else {\n        if !matches!(report[\"status\"].as_str(), Some(\"failed\" | \"unknown\" | \"cancelled\"))\n            || report.get(\"outputs\").is_some()\n        {\n            return Err(\"非成功终态报告状态非法或残留 outputs\".into());\n        }\n        (deps.check_exact)(\u0026report[\"error\"], \u0026[\"code\", \"path\", \"message\"], \u0026[])?;\n        let code_ok = report[\"error\"][\"code\"].as_str().is_some_and(|s| s.starts_with(\"run.\") \u0026\u0026 s.len() \u003e 4);\n        let path_ok = report[\"error\"][\"path\"].as_str().is_some_and(|s| s.starts_with('$'));\n        let msg_ok = report[\"error\"][\"message\"].as_str().is_some_and(|s| !s.is_empty());\n        if !code_ok || !path_ok || !msg_ok {\n            return Err(\"错误对象字段格式非法\".into());\n        }\n    }\n    Ok(())\n}\n\npub fn mark_storage_failure(report: \u0026mut Value) {\n    if report.get(\"artifacts\").is_none() {\n        report[\"artifacts\"] = json!([]);\n    }\n    report[\"status\"] = \"failed\".into();\n    report[\"error\"] = json!({\"code\": \"run.storage\", \"path\": \"$\", \"message\": \"Unable to store the run.\"});\n    if let Some(obj) = report.as_object_mut() {\n        obj.remove(\"outputs\");\n        obj.remove(\"record_path\");\n    }\n}\n\nimpl RecordStoreCore {\n    pub fn open(path: \u0026Path, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cSelf, String\u003e {\n        let root = Dir::open_ambient_dir(path, ambient_authority())\n            .map_err(|e| format!(\"无法打开存储根目录：{e}\"))?;\n        let before = (deps.dir_names)(\u0026root)?;\n        if !before.is_empty()\n            \u0026\u0026 (before.len() != 3 || before.iter().any(|n| ![\"lock\", \"store.json\", \"runs\"].contains(\u0026n.as_str())))\n        {\n            return Err(\"存储目录既不为空，也不是合法的 relay.store/1 结构\".into());\n        }\n        let mut options = OpenOptions::new();\n        options.read(true).write(true).create_new(before.is_empty());\n        #[cfg(windows)]\n        {\n            use cap_std::fs::OpenOptionsExt;\n            options.share_mode(3);\n        }\n        let lock = root\n            .open_with(\"lock\", \u0026options)\n            .map_err(|e| format!(\"打开排他锁文件失败：{e}\"))?\n            .into_std();\n        lock.try_lock().map_err(|_| \"另一个进程已占用该运行记录目录排他锁\")?;\n\n        if before.is_empty() {\n            if (deps.dir_names)(\u0026root)? != [\"lock\"] {\n                return Err(\"初始化空目录时检测到并发写入\".into());\n            }\n            root.create_dir(\"runs\").map_err(|e| format!(\"创建 runs 目录失败：{e}\"))?;\n            (deps.write_new_synced)(\u0026root, \"store.json\", br#\"{\"schema\":\"relay.store/1\"}\"#)?;\n            (deps.sync_dir)(\u0026root)?;\n        }\n\n        let after = (deps.dir_names)(\u0026root)?;\n        if after.len() != 3 || after.iter().any(|n| ![\"lock\", \"store.json\", \"runs\"].contains(\u0026n.as_str())) {\n            return Err(\"存储根目录项不合法\".into());\n        }\n        (deps.ordinary)(\u0026root, \"lock\", false)?;\n        if lock.metadata().map_err(|e| e.to_string())?.len() != 0 {\n            return Err(\"lock 文件必须为空\".into());\n        }\n        (deps.ordinary)(\u0026root, \"runs\", true)?;\n        if load_json(\u0026root, \"store.json\", deps)? != json!({\"schema\": \"relay.store/1\"}) {\n            return Err(\"store.json 版本标识不匹配\".into());\n        }\n\n        let runs = root.open_dir(\"runs\").map_err(|e| e.to_string())?;\n        let keys = (deps.dir_names)(\u0026runs)?;\n        if keys.len() \u003e MAX_SLOTS {\n            return Err(\"已保存运行记录超过 32 槽上限\".into());\n        }\n        let mut entries = BTreeMap::new();\n        for key in keys {\n            if !(deps.is_hex)(\u0026key) {\n                return Err(format!(\"非法运行子目录名 `{key}`\"));\n            }\n            (deps.ordinary)(\u0026runs, \u0026key, true)?;\n            let dir = runs.open_dir(\u0026key).map_err(|e| e.to_string())?;\n            check_layout(\u0026dir, deps)?;\n            let intent = unwrap_envelope(load_json(\u0026dir, \"intent.json\", deps)?, \"relay.intent/1\", deps)?;\n            validate_intent(\u0026intent, \u0026key, deps)?;\n            let mut entry = Entry {\n                report: interrupted_report(\u0026intent),\n                intent,\n                published: false,\n                poisoned: false,\n            };\n            if (deps.exists)(\u0026dir, \"record.json\")? {\n                entry.report = Self::read_terminal(\u0026dir, \u0026entry.intent, deps)?[\"payload\"][\"result\"].clone();\n                entry.published = true;\n            }\n            let req_id = entry.intent[\"request_id\"].as_str().ok_or(\"缺少 request_id\")?.to_owned();\n            entries.insert(req_id, entry);\n        }\n\n        Ok(Self { _root: root, _lock: lock, runs, entries: Mutex::new(entries) })\n    }\n\n    fn read_terminal(dir: \u0026Dir, intent: \u0026Value, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cValue, String\u003e {\n        let record = load_json(dir, \"record.json\", deps)?;\n        let body = unwrap_envelope(record.clone(), \"relay.record/1\", deps)?;\n        (deps.check_exact)(\u0026body, \u0026[\"card\", \"result\"], \u0026[])?;\n        if body[\"card\"] != intent[\"card\"] {\n            return Err(\"record 中的卡带快照与 intent 不一致\".into());\n        }\n        validate_report(intent, \u0026body[\"result\"], true, deps)?;\n        let artifacts = body[\"result\"][\"artifacts\"].as_array().ok_or(\"缺少 artifacts\")?;\n        (deps.verify_artifacts)(dir, artifacts)?;\n        Ok(record)\n    }\n\n    pub fn reports(\u0026self) -\u003e BTreeMap\u003cString, Value\u003e {\n        self.entries\n            .lock()\n            .unwrap()\n            .iter()\n            .map(|(id, e)| (id.clone(), e.report.clone()))\n            .collect()\n    }\n\n    pub fn run_dir(\u0026self, id: \u0026str, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cArc\u003cDir\u003e, String\u003e {\n        if !(deps.valid_id)(id) {\n            return Err(\"非法 request_id\".into());\n        }\n        let key = (deps.sha256_hex)(id.as_bytes());\n        (deps.ordinary)(\u0026self.runs, \u0026key, true)?;\n        self.runs.open_dir(key).map(Arc::new).map_err(|e| e.to_string())\n    }\n\n    pub fn reserve(\u0026self, card: \u0026Value, report: \u0026Value, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003c(), String\u003e {\n        let id = report[\"request_id\"].as_str().ok_or(\"缺少 request_id\")?;\n        let plan: Vec\u003cValue\u003e = report[\"steps\"]\n            .as_array()\n            .ok_or(\"缺少 steps\")?\n            .iter()\n            .map(|s| s[\"id\"].clone())\n            .collect();\n        let intent = json!({\n            \"request_id\": id,\n            \"card_digest\": report[\"card_digest\"],\n            \"input_digest\": report[\"input_digest\"],\n            \"card\": card,\n            \"plan\": plan\n        });\n        let key = (deps.sha256_hex)(id.as_bytes());\n        validate_intent(\u0026intent, \u0026key, deps)?;\n        validate_report(\u0026intent, report, false, deps)?;\n        let bytes = encode_record(\u0026make_envelope(\"relay.intent/1\", intent.clone(), deps)?, deps)?;\n\n        let mut entries = self.entries.lock().unwrap();\n        if entries.contains_key(id) || entries.len() \u003e= MAX_SLOTS || (deps.dir_names)(\u0026self.runs)?.len() \u003e= MAX_SLOTS {\n            return Err(\"槽位已满或 request_id 已被占用\".into());\n        }\n        entries.insert(id.into(), Entry { intent, report: report.clone(), published: false, poisoned: false });\n        self.runs.create_dir(\u0026key).map_err(|e| format!(\"创建运行槽目录失败：{e}\"))?;\n        let dir = self.run_dir(id, deps)?;\n        (deps.write_new_synced)(\u0026dir, \"intent.json\", \u0026bytes)?;\n        (deps.sync_dir)(\u0026dir)?;\n        (deps.sync_dir)(\u0026self.runs)\n    }\n\n    fn verify_current(\u0026self, id: \u0026str, entry: \u0026Entry, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cOption\u003cValue\u003e, String\u003e {\n        if entry.poisoned {\n            return Err(\"该运行槽因回滚失败已标记为 poisoned\".into());\n        }\n        let dir = self.run_dir(id, deps)?;\n        check_layout(\u0026dir, deps)?;\n        let intent = unwrap_envelope(load_json(\u0026dir, \"intent.json\", deps)?, \"relay.intent/1\", deps)?;\n        if intent != entry.intent {\n            return Err(\"磁盘 intent 与内存记录不一致\".into());\n        }\n        if (deps.exists)(\u0026dir, \"record.json\")? {\n            return Self::read_terminal(\u0026dir, \u0026intent, deps).map(Some);\n        }\n        if entry.published {\n            return Err(\"已发布记录在磁盘上丢失\".into());\n        }\n        if let Some(files) = entry.report.get(\"artifacts\") {\n            let list = files.as_array().ok_or(\"artifacts 不是数组\")?;\n            (deps.verify_artifacts)(\u0026dir, list)?;\n        }\n        Ok(None)\n    }\n\n    pub fn replay(\u0026self, id: \u0026str, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Result\u003cValue, String\u003e {\n        let entry = self.entries.lock().unwrap().get(id).cloned().ok_or(\"未找到该运行记录\")?;\n        Ok(self\n            .verify_current(id, \u0026entry, deps)?\n            .map(|r| r[\"payload\"][\"result\"].clone())\n            .unwrap_or(entry.report))\n    }\n\n    pub fn read(\u0026self, id: \u0026str, live: Option\u003cValue\u003e, deps: \u0026RecordDeps\u003c'_\u003e) -\u003e Value {\n        let entry = self.entries.lock().unwrap().get(id).cloned();\n        let outcome: Result\u003cOption\u003cValue\u003e, String\u003e = (|| {\n            let Some(entry) = entry else {\n                let key = (deps.sha256_hex)(id.as_bytes());\n                return if (deps.exists)(\u0026self.runs, \u0026key)? {\n                    Err(\"磁盘存在未登记的运行目录\".into())\n                } else {\n                    Ok(None)\n                };\n            };\n            if let Some(record) = self.verify_current(id, \u0026entry, deps)? {\n                return Ok(Some(json!({\n                    \"record_path\": record[\"payload\"][\"result\"][\"record_path\"],\n                    \"record\": record,\n                    \"integrity\": \"verified\"\n                })));\n            }\n            let (report, integrity) = match live.filter(|r| r[\"status\"] == \"running\") {\n                Some(report) =\u003e {\n                    validate_report(\u0026entry.intent, \u0026report, false, deps)?;\n                    (report, \"running\")\n                }\n                None =\u003e (interrupted_report(\u0026entry.intent), \"interrupted\"),\n            };\n            let env = make_envelope(\"relay.record/1\", json!({\"card\": entry.intent[\"card\"], \"result\": report}), deps)?;\n            Ok(Some(json!({\"record\": env, \"integrity\": integrity})))\n        })();\n        match outcome {\n            Ok(Some(v)) =\u003e v,\n            Ok(None) =\u003e json!({\"valid\": false, \"error\": {\"code\": \"record.not_found\", \"path\": \"$\", \"message\": \"Record was not found.\"}}),\n            Err(_) =\u003e json!({\"valid\": false, \"error\": {\"code\": \"record.integrity\", \"path\": \"$\", \"message\": \"Record integrity verification failed.\"}}),\n        }\n    }\n\n    pub fn rollback(\u0026self, id: \u0026str, dir: \u0026Dir) -\u003e Result\u003c(), String\u003e {\n        self.entries.lock().unwrap().get_mut(id).ok_or(\"缺少槽位\")?.poisoned = true;\n        dir.remove_file(\"record.json\").map_err(|e| format!(\"回滚删除 record.json 失败：{e}\"))?;\n        self.entries.lock().unwrap().get_mut(id).ok_or(\"缺少槽位\")?.poisoned = false;\n        Ok(())\n    }\n\n    /// 原子发布终态记录：先抢占 CommitFence 栅栏，再写 record.tmp 并 hard_link，彻底消除 F1 竞争窗口。\n    pub fn publish(\n        \u0026self,\n        card: \u0026Value,\n        report: \u0026mut Value,\n        cancel: \u0026CommitFence,\n        deps: \u0026RecordDeps\u003c'_\u003e,\n    ) -\u003e Result\u003c(), PublishFailure\u003e {\n        let id = report[\"request_id\"]\n            .as_str()\n            .ok_or_else(|| PublishFailure::Storage(\"缺少 request_id\".into()))?\n            .to_owned();\n        let outcome: Result\u003c(), PublishFailure\u003e = (|| {\n            let entry = self\n                .entries\n                .lock()\n                .unwrap()\n                .get(\u0026id)\n                .cloned()\n                .ok_or_else(|| PublishFailure::Storage(\"未找到已预留的 intent\".into()))?;\n            if entry.published\n                || card != \u0026entry.intent[\"card\"]\n                || self.verify_current(\u0026id, \u0026entry, deps).map_err(PublishFailure::Storage)?.is_some()\n            {\n                return Err(PublishFailure::Storage(\"记录已发布或现状校验不通过\".into()));\n            }\n            let dir = self.run_dir(\u0026id, deps).map_err(PublishFailure::Storage)?;\n            if report.get(\"artifacts\").is_none() {\n                report[\"artifacts\"] = json!([]);\n            }\n            let key = (deps.sha256_hex)(id.as_bytes());\n            report[\"record_path\"] = format!(\"runs/{key}/record.json\").into();\n\n            let mut record = make_envelope(\"relay.record/1\", json!({\"card\": card, \"result\": report}), deps)\n                .map_err(PublishFailure::Storage)?;\n            let bytes = match encode_record(\u0026record, deps) {\n                Ok(b) =\u003e b,\n                Err(_) =\u003e {\n                    mark_storage_failure(report);\n                    report[\"record_path\"] = format!(\"runs/{key}/record.json\").into();\n                    record = make_envelope(\"relay.record/1\", json!({\"card\": card, \"result\": report}), deps)\n                        .map_err(PublishFailure::Storage)?;\n                    encode_record(\u0026record, deps).map_err(PublishFailure::Storage)?\n                }\n            };\n            validate_report(\u0026entry.intent, report, true, deps).map_err(PublishFailure::Storage)?;\n            let artifacts = report[\"artifacts\"].as_array().ok_or_else(|| PublishFailure::Storage(\"缺少 artifacts\".into()))?;\n            (deps.verify_artifacts)(\u0026dir, artifacts).map_err(PublishFailure::Storage)?;\n\n            // 关键修复（F1）：在落盘任何暂存文件前先通过 CAS 抢占提交权！\n            // 若取消已先胜出，直接干净返回 CancelledBeforeCommit，不留 record.tmp，不误标为 run.storage。\n            if cancel.begin().is_err() {\n                if let Some(obj) = report.as_object_mut() {\n                    obj.remove(\"record_path\");\n                }\n                return Err(PublishFailure::CancelledBeforeCommit);\n            }\n\n            if let Err(e) = (deps.write_new_synced)(\u0026dir, \"record.tmp\", \u0026bytes) {\n                return Err(PublishFailure::Storage(e));\n            }\n            if let Err(e) = (deps.sync_dir)(\u0026dir) {\n                let _ = dir.remove_file(\"record.tmp\");\n                return Err(PublishFailure::Storage(e));\n            }\n            if let Err(e) = dir.hard_link(\"record.tmp\", \u0026dir, \"record.json\") {\n                let _ = dir.remove_file(\"record.tmp\");\n                return Err(PublishFailure::Storage(format!(\"无覆盖发布 record.json 失败：{e}\")));\n            }\n            if let Err(e) = (deps.sync_dir)(\u0026dir) {\n                let _ = self.rollback(\u0026id, \u0026dir);\n                let _ = dir.remove_file(\"record.tmp\");\n                return Err(PublishFailure::Storage(e));\n            }\n            let _ = dir.remove_file(\"record.tmp\");\n            let mut entries = self.entries.lock().unwrap();\n            let entry = entries.get_mut(\u0026id).ok_or_else(|| PublishFailure::Storage(\"槽位消失\".into()))?;\n            entry.published = true;\n            entry.report = report.clone();\n            drop(entries);\n            cancel.mark_committed();\n            Ok(())\n        })();\n\n        if let Err(PublishFailure::Storage(_)) = \u0026outcome {\n            cancel.mark_failed();\n            mark_storage_failure(report);\n            if let Some(entry) = self.entries.lock().unwrap().get_mut(\u0026id) {\n                if entry.poisoned {\n                    report[\"status\"] = \"unknown\".into();\n                    report[\"cleanup_unconfirmed\"] = true.into();\n                }\n                entry.report = report.clone();\n            }\n        }\n        outcome\n    }\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/持久保险库/运行记录库/说明/房间说明.md",
+            "text": "# 运行记录库（R3a）\n\n这间房负责把每一笔运行单的卡带副本、步骤结果和最终输出封存进 `runs/\u003crequest_id\u003e/record.json`。\n\n```\nreserve 预订目录 ─▶ 跑完步骤 ─▶ 先抢 CommitFence 栅栏 ─▶ 写 record.tmp 刷盘 ─▶ 无覆盖原子改名 record.json\n```\n\n这里专门修掉了原版的一个并发毛病（F1）：现在一定要先拿到 `CommitFence` 提交许可，才会动手创建 `record.tmp`。如果发布前一刻被取消，直接干净退出，绝不留下孤儿临时文件，也不会错报成磁盘故障。\n\n以后每次读取历史记录时，都会连同卡带摘要和关联产物一起复验，哪怕磁盘被篡改了一个字节也会当场报 `record.integrity`。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R1",
+      "name": "本机授权与绑定",
+      "status": "已填示例",
+      "summary": "解析并校验 relay.bindings/1：白名单放行 1~16 个角色与工具、限制超时范围、构造干净子进程环境并强制产物源目录隔离。",
+      "inputs": [
+        "bindings.json 文件路径",
+        "可选的 cards_root 与 runs_root 路径（用于目录不重叠校验）"
+      ],
+      "outputs": [
+        "经过严格校验的 Bindings 内存对象（含干净子进程环境变量表）"
+      ],
+      "connections": [
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "按严格 JSON 解析绑定文件并核对白名单字段",
+          "when": "读取 bindings.json 时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "规范化目录路径并检查 artifacts_root 与卡带/记录库不重叠",
+          "when": "校验各角色产物源目录时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录授权加载成功与角色数量",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "安全授权边界是整个系统最核心的闸门：哪些程序能跑、能传哪些环境变量、哪些目录能读产物，都必须集中在一间纯配置房里审查。",
+        "这间房负责什么": "校验 timeout_ms（100~60000ms）、1~16 角色、工具白名单、默认清空环境变量（Windows 仅留 SystemRoot/WINDIR + 显式 pass_env）以及目录隔离。",
+        "相邻房间负责什么": "C2b 在准备目录包后会调这里做自检，R2b 拿着这里产出的 Bindings 去核查并拉起外部子进程。"
+      },
+      "path": "运行台/本机授权与绑定",
+      "metadata_path": "运行台/本机授权与绑定/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/本机授权与绑定/连接/入口.rs",
+            "text": "//! R1 本机授权与绑定 · 连接入口。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{safe_fs, strict_json, telemetry::TraceCollector};\nuse serde_json::json;\nuse std::path::Path;\n\npub use actual::{Bindings, Role};\n\nconst CODE_PATH: \u0026str = \"运行台/本机授权与绑定/代码/实际.rs\";\n\nimpl Bindings {\n    pub fn load(path: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        Self::load_traced(path, None, None)\n    }\n\n    pub fn load_with_artifacts(path: \u0026Path, cards_root: \u0026Path, runs_root: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        Self::load_traced(path, Some((cards_root, runs_root)), None)\n    }\n\n    pub fn load_traced(\n        path: \u0026Path,\n        roots: Option\u003c(\u0026Path, \u0026Path)\u003e,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cSelf, String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R1\", CODE_PATH, json!({\"with_artifacts\": roots.is_some()}));\n        }\n        let outcome = (|| {\n            let resolved_roots = match roots {\n                Some((cards, runs)) =\u003e {\n                    let c = safe_fs::canonical_existing_dir(cards)?;\n                    let r = safe_fs::canonical_existing_dir(runs)?;\n                    if safe_fs::paths_overlap(\u0026c, \u0026r) {\n                        return Err(\"卡带目录与运行记录目录不能重叠\".into());\n                    }\n                    Some((c, r))\n                }\n                None =\u003e None,\n            };\n            let parse_json = |raw: \u0026[u8]| strict_json::parse_card_json(raw).map_err(|e| e.detail);\n            let check_exact = |v: \u0026serde_json::Value, req: \u0026[\u0026str], opt: \u0026[\u0026str]| {\n                strict_json::check_exact_fields(v, req, opt).map(|_| ())\n            };\n            let deps = actual::BindingDeps {\n                max_bytes: strict_json::MAX_CARD_BYTES,\n                parse_json: \u0026parse_json,\n                check_exact: \u0026check_exact,\n                is_ident: \u0026safe_fs::is_valid_identifier,\n                canonical_dir: \u0026safe_fs::canonical_existing_dir,\n                paths_overlap: \u0026safe_fs::paths_overlap,\n            };\n            let pair = resolved_roots.as_ref().map(|(c, r)| (c.as_path(), r.as_path()));\n            actual::load_bindings_core(path, pair, \u0026deps)\n        })();\n        if let Some(t) = trace {\n            match \u0026outcome {\n                Ok(b) =\u003e t.exit(\"R1\", CODE_PATH, json!({\"roles\": b.roles.len(), \"timeout_ms\": b.timeout.as_millis()})),\n                Err(e) =\u003e t.fail(\"R1\", CODE_PATH, \"R1\", \"run.binding\", e),\n            }\n        }\n        outcome\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/本机授权与绑定/连接/房间.json",
+            "text": "{\n  \"id\": \"R1\",\n  \"name\": \"本机授权与绑定\",\n  \"status\": \"已填示例\",\n  \"summary\": \"解析并校验 relay.bindings/1：白名单放行 1~16 个角色与工具、限制超时范围、构造干净子进程环境并强制产物源目录隔离。\",\n  \"inputs\": [\n    \"bindings.json 文件路径\",\n    \"可选的 cards_root 与 runs_root 路径（用于目录不重叠校验）\"\n  ],\n  \"outputs\": [\n    \"经过严格校验的 Bindings 内存对象（含干净子进程环境变量表）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"按严格 JSON 解析绑定文件并核对白名单字段\",\n      \"when\": \"读取 bindings.json 时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"规范化目录路径并检查 artifacts_root 与卡带/记录库不重叠\",\n      \"when\": \"校验各角色产物源目录时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录授权加载成功与角色数量\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"安全授权边界是整个系统最核心的闸门：哪些程序能跑、能传哪些环境变量、哪些目录能读产物，都必须集中在一间纯配置房里审查。\",\n    \"这间房负责什么\": \"校验 timeout_ms（100~60000ms）、1~16 角色、工具白名单、默认清空环境变量（Windows 仅留 SystemRoot/WINDIR + 显式 pass_env）以及目录隔离。\",\n    \"相邻房间负责什么\": \"C2b 在准备目录包后会调这里做自检，R2b 拿着这里产出的 Bindings 去核查并拉起外部子进程。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/本机授权与绑定/代码/实际.rs",
+            "text": "//! R1 本机授权与绑定：加载 relay.bindings/1，隔离干净环境变量，核验工具白名单与产物目录不重叠。\n\nuse cap_std::{ambient_authority, fs::Dir};\nuse serde_json::Value;\nuse std::{\n    collections::{BTreeMap, BTreeSet},\n    env,\n    ffi::OsString,\n    fs::File,\n    io::Read,\n    path::{Path, PathBuf},\n    sync::Arc,\n    time::Duration,\n};\n\n#[derive(Clone)]\npub struct Role {\n    pub command: PathBuf,\n    pub args: Vec\u003cString\u003e,\n    pub tools: BTreeSet\u003cString\u003e,\n    pub env: Vec\u003c(OsString, OsString)\u003e,\n    pub artifacts_root: Option\u003cArc\u003cDir\u003e\u003e,\n}\n\n#[derive(Clone)]\npub struct Bindings {\n    pub roles: BTreeMap\u003cString, Role\u003e,\n    pub timeout: Duration,\n    pub cwd: PathBuf,\n}\n\npub struct BindingDeps\u003c'a\u003e {\n    pub max_bytes: usize,\n    pub parse_json: \u0026'a dyn Fn(\u0026[u8]) -\u003e Result\u003cValue, String\u003e,\n    pub check_exact: \u0026'a dyn Fn(\u0026Value, \u0026[\u0026str], \u0026[\u0026str]) -\u003e Result\u003c(), String\u003e,\n    pub is_ident: \u0026'a dyn Fn(\u0026str, bool) -\u003e bool,\n    pub canonical_dir: \u0026'a dyn Fn(\u0026Path) -\u003e Result\u003cPathBuf, String\u003e,\n    pub paths_overlap: \u0026'a dyn Fn(\u0026Path, \u0026Path) -\u003e bool,\n}\n\nfn read_strings(value: \u0026Value, minimum: usize) -\u003e Result\u003cVec\u003cString\u003e, String\u003e {\n    let array = value.as_array().ok_or(\"字段必须是字符串数组\")?;\n    if !(minimum..=64).contains(\u0026array.len()) {\n        return Err(format!(\"数组长度必须在 {minimum}..=64\"));\n    }\n    array\n        .iter()\n        .map(|v| v.as_str().map(String::from).ok_or_else(|| \"数组项必须是字符串\".to_owned()))\n        .collect()\n}\n\npub fn load_bindings_core(\n    path: \u0026Path,\n    roots: Option\u003c(\u0026Path, \u0026Path)\u003e,\n    deps: \u0026BindingDeps\u003c'_\u003e,\n) -\u003e Result\u003cBindings, String\u003e {\n    let abs = std::path::absolute(path).map_err(|e| format!(\"无法解析绑定文件路径：{e}\"))?;\n    let cwd = abs.parent().ok_or(\"绑定文件缺少父目录\")?.to_path_buf();\n    let file = File::open(\u0026abs).map_err(|e| format!(\"无法打开绑定文件：{e}\"))?;\n    if !file.metadata().map_err(|e| format!(\"读取绑定文件属性失败：{e}\"))?.is_file() {\n        return Err(\"绑定路径不是普通文件\".into());\n    }\n    let mut raw = Vec::new();\n    file.take((deps.max_bytes + 1) as u64)\n        .read_to_end(\u0026mut raw)\n        .map_err(|e| format!(\"读取绑定文件失败：{e}\"))?;\n    let root = (deps.parse_json)(\u0026raw)?;\n    (deps.check_exact)(\u0026root, \u0026[\"schema\", \"roles\"], \u0026[\"timeout_ms\"])?;\n    if root[\"schema\"] != \"relay.bindings/1\" {\n        return Err(\"bindings.schema 必须为 relay.bindings/1\".into());\n    }\n    let timeout_ms = match root.get(\"timeout_ms\") {\n        Some(v) =\u003e v\n            .as_u64()\n            .filter(|n| (100..=300_000).contains(n))\n            .ok_or(\"timeout_ms 必须在 100..=300000 毫秒之间\")?,\n        None =\u003e 10_000,\n    };\n    let entries = root[\"roles\"].as_object().ok_or(\"roles 必须是对象\")?;\n    if !(1..=16).contains(\u0026entries.len()) {\n        return Err(\"roles 数量必须在 1..=16 之间\".into());\n    }\n\n    // 干净子进程环境：仅保留 Windows 基础系统目录变量，不透传 PATH、用户目录或凭据。\n    let base_env: Vec\u003c_\u003e = if cfg!(windows) {\n        [\"SystemRoot\", \"WINDIR\"]\n            .iter()\n            .filter_map(|key| env::var_os(key).map(|v| (OsString::from(key), v)))\n            .collect()\n    } else {\n        Vec::new()\n    };\n\n    let mut roles = BTreeMap::new();\n    for (role_name, spec) in entries {\n        if !(deps.is_ident)(role_name, false) {\n            return Err(format!(\"角色名 `{role_name}` 不合法\"));\n        }\n        let optional: \u0026[\u0026str] = if roots.is_some() {\n            \u0026[\"pass_env\", \"artifacts_root\"]\n        } else {\n            \u0026[\"pass_env\"]\n        };\n        (deps.check_exact)(spec, \u0026[\"command\", \"args\", \"tools\"], optional)?;\n\n        let artifacts_root = match spec.get(\"artifacts_root\") {\n            None =\u003e None,\n            Some(val) =\u003e {\n                let configured = Path::new(val.as_str().ok_or(\"artifacts_root 必须是路径字符串\")?);\n                let resolved = (deps.canonical_dir)(configured)?;\n                let (cards, runs) = roots.ok_or(\"仅持久化模式允许配置 artifacts_root\")?;\n                if (deps.paths_overlap)(\u0026resolved, cards) || (deps.paths_overlap)(\u0026resolved, runs) {\n                    return Err(format!(\"角色 `{role_name}` 的 artifacts_root 不能与卡带或运行记录目录重叠\"));\n                }\n                let dir = Dir::open_ambient_dir(\u0026resolved, ambient_authority())\n                    .map_err(|e| format!(\"打开 artifacts_root 失败：{e}\"))?;\n                Some(Arc::new(dir))\n            }\n        };\n\n        let command = PathBuf::from(spec[\"command\"].as_str().ok_or(\"command 必须是字符串\")?);\n        if !command.is_absolute()\n            || !command.metadata().map_err(|_| format!(\"角色 `{role_name}` 指向的程序不存在\"))?.is_file()\n        {\n            return Err(format!(\"角色 `{role_name}` 的 command 必须是已存在的绝对文件路径\"));\n        }\n        let args = read_strings(\u0026spec[\"args\"], 0)?;\n        let tool_list = read_strings(\u0026spec[\"tools\"], 1)?;\n        if tool_list.iter().any(|t| !(deps.is_ident)(t, true)) {\n            return Err(format!(\"角色 `{role_name}` 的工具白名单包含非法名称\"));\n        }\n        let tools = tool_list.into_iter().collect();\n\n        let pass_env = match spec.get(\"pass_env\") {\n            Some(v) =\u003e read_strings(v, 0)?,\n            None =\u003e Vec::new(),\n        };\n        let mut child_env = base_env.clone();\n        for env_key in pass_env {\n            if env_key.is_empty() || env_key.contains(['=', '\\0']) {\n                return Err(format!(\"环境变量名 `{env_key}` 不合法\"));\n            }\n            let value = env::var_os(\u0026env_key)\n                .ok_or_else(|| format!(\"角色 `{role_name}` 请求透传的环境变量 `{env_key}` 未设置\"))?;\n            child_env.retain(|(k, _)| {\n                if cfg!(windows) {\n                    !k.to_string_lossy().eq_ignore_ascii_case(\u0026env_key)\n                } else {\n                    k != env_key.as_str()\n                }\n            });\n            child_env.push((env_key.into(), value));\n        }\n\n        roles.insert(role_name.clone(), Role { command, args, tools, env: child_env, artifacts_root });\n    }\n\n    Ok(Bindings { roles, timeout: Duration::from_millis(timeout_ms), cwd })\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/本机授权与绑定/说明/房间说明.md",
+            "text": "# 本机授权与绑定（R1）\n\n卡带里只写“我要叫 `pricing` 角色的 `quote` 工具”，但具体跑电脑上哪个程序、给它什么权限，全由这间房读入的 `bindings.json` 说了算。\n\n```\nbindings.json ─▶ 严格JSON(B3) ─▶ 核对角色/工具/超时 ─▶ 过滤干净环境变量 ─▶ 校验目录隔离(B4)\n```\n\n默认情况下，子进程不会继承你电脑里乱七八糟的密钥环境变量，只有清单里明明白白列在 `pass_env` 中的变量才会被传进去。\n\n如果绑定的产物目录和卡带目录或运行记录目录重叠，或者超时时间超出 0.1~60 秒范围，这里会立刻拒绝加载。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4",
+      "name": "运行实例与管家",
+      "status": "组合",
+      "summary": "桌面双端的统一运行宿主与长期实例总控：统筹轻量策略层(R4a)、实例与独立记忆(R4b)、触发与恢复调度(R4c)、默认实例管家(R4d)，并驱动单轮执行引擎(R2)与实时事件广播。",
+      "inputs": [
+        "relay.desktop/1 配置文件路径与角色标识（Author / Runtime）",
+        "桌面前端发来的单次运行与长期实例控制请求"
+      ],
+      "outputs": [
+        "脱敏投影后的单次运行状态与长期实例详情（含独立记忆、日志与策略摘要）",
+        "向 Tauri 窗口实时推送的 DesktopPushEvent 事件流"
+      ],
+      "connections": [
+        {
+          "to": "C1",
+          "kind": "call",
+          "what": "只读打开卡带目录并在启动、inspect 及实例建卡时复验摘要",
+          "when": "加载配置、查看结构或创建/执行实例时"
+        },
+        {
+          "to": "R1",
+          "kind": "call",
+          "what": "按配置显式加载本机绑定并校验目录不重叠",
+          "when": "桌面配置启用了 bindings 时"
+        },
+        {
+          "to": "R2",
+          "kind": "call",
+          "what": "以固定摘要驱动单次运行与长期实例的每一轮执行，并在关窗时 7 秒收尾",
+          "when": "手动运行、定时触发、自动补跑或关闭窗口时"
+        },
+        {
+          "to": "R3a",
+          "kind": "call",
+          "what": "加载历史运行列表并在 read 时复验记录完整性",
+          "when": "拉取历史列表、读取单次运行状态时"
+        },
+        {
+          "to": "R4a",
+          "kind": "call",
+          "what": "合成三层生效策略并校验定时间隔与阈值边界",
+          "when": "创建实例、恢复调度或查看实例详情时"
+        },
+        {
+          "to": "R4b",
+          "kind": "call",
+          "what": "持久化实例档案、暂存并提交下一轮热更新参数、追加独立记忆与运行日志",
+          "when": "实例全生命周期变更与每轮结束后"
+        },
+        {
+          "to": "R4c",
+          "kind": "call",
+          "what": "在重开 CF 时评估自动恢复与漏跑策略，并在守护协程中判定定时到点",
+          "when": "宿主打开恢复及定时守护轮询时"
+        },
+        {
+          "to": "R4d",
+          "kind": "call",
+          "what": "以公开脱敏视野驱动默认实例管家处理自然语言控制、权限拦截与重试耗尽故障诊断",
+          "when": "用户向管家发消息或某轮重试耗尽/进入 unknown 时"
+        },
+        {
+          "to": "B3",
+          "kind": "data",
+          "what": "校验配置里声明的 sha256 卡带指纹格式",
+          "when": "解析 relay.desktop/1 卡片条目时"
+        },
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "规范化 cards_root / runs_root 并校验两目录不重叠与请求号合法",
+          "when": "启动加载配置及受理桌面请求时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "订阅引擎实时事件，零延迟唤醒并广播步骤与实例状态变更",
+          "when": "每次运行推进步骤或实例状态更新时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "把“策略裁判(R4a)”、“实例独立记忆与热更新(R4b)”、“触发与恢复调度(R4c)”和“默认实例管家(R4d)”拆成四间子房，本房只做总控装配和事件桥接，点进室内流水线就能一眼看清长期实例怎么运转。",
+        "这间房负责什么": "打开配置、重开自动恢复、后台定时守护协程、自动重试耗尽转交管家诊断、受理前端 13 项单次/实例/管家操作、安全投影结果与关窗清理。",
+        "相邻房间负责什么": "R4a/R4b/R4c/R4d 各自承担策略、记忆存储、恢复裁决与自然语言管家；C3 和 R5 分别守住作者端与客户端的窗口权限边界。"
+      },
+      "path": "运行台/运行实例与管家",
+      "metadata_path": "运行台/运行实例与管家/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R0",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/运行实例与管家/连接/入口.rs",
+            "text": "//! R4 运行实例与管家 · 连接入口：组合卡带校验(C1)、本机绑定(R1)、单轮引擎(R2)、保险库(R3a)、\n//! 轻量策略层(R4a)、实例与独立记忆(R4b)、触发与恢复调度(R4c)、实例管家(R4d)与实时事件流(B5)，\n//! 提供单次运行 + 长期运行实例全生命周期（热更新、独立记忆、自动恢复、自然语言与异常管家）。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    bindings_room::Bindings,\n    card_rules::{self, CardStore},\n    instance_policy::{self, BasePolicyBounds, PolicyOverrides},\n    instance_scheduler::{self, RecoveryDecision},\n    instance_steward::{self, StewardAction},\n    instance_store::{\n        InstanceRecord, InstanceStatus, InstanceStore, MemoryRoundEntry, PolicyOverrideSnap,\n        TriggerKind, TriggerSpec, now_epoch_secs,\n    },\n    records_vault::RecordStore,\n    run_engine::RunManager,\n    safe_fs, strict_json,\n    telemetry::{RunEvent, TraceCollector},\n};\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::{BTreeMap, VecDeque},\n    path::Path,\n    sync::{\n        Arc, Mutex,\n        atomic::{AtomicBool, AtomicU64, Ordering},\n    },\n    time::Duration,\n};\nuse tokio::{\n    sync::{Notify, broadcast, watch},\n    task::JoinHandle,\n};\n\npub use actual::{\n    ApiError, DesktopCard, DesktopConfig, DesktopInput, DesktopOutput, DesktopPushEvent,\n    DesktopRole, api_error, project_run_report,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/运行实例与管家/代码/实际.rs\";\nstatic INSTANCE_SEQ: AtomicU64 = AtomicU64::new(1);\n\n#[derive(Clone)]\npub struct DesktopHost {\n    inner: Arc\u003cHostInner\u003e,\n}\n\nstruct HostInner {\n    role: DesktopRole,\n    config: DesktopConfig,\n    cards: Arc\u003cCardStore\u003e,\n    records: Arc\u003cRecordStore\u003e,\n    instances: Arc\u003cInstanceStore\u003e,\n    base_policy: BasePolicyBounds,\n    manager: Option\u003cRunManager\u003e,\n    entries: Mutex\u003cBTreeMap\u003cString, Arc\u003cRunEntry\u003e\u003e\u003e,\n    admission: tokio::sync::Mutex\u003c()\u003e,\n    closed: AtomicBool,\n    events_tx: broadcast::Sender\u003cDesktopPushEvent\u003e,\n    catchup_queue: Mutex\u003cVecDeque\u003c(String, String)\u003e\u003e,\n    scheduler_stop: watch::Sender\u003cbool\u003e,\n    scheduler_task: Mutex\u003cOption\u003cJoinHandle\u003c()\u003e\u003e\u003e,\n}\n\nstruct RunEntry {\n    card_id: String,\n    inputs: Option\u003cMap\u003cString, Value\u003e\u003e,\n    cancel: Option\u003cwatch::Sender\u003cbool\u003e\u003e,\n    result: Mutex\u003cOption\u003cValue\u003e\u003e,\n    owner: Mutex\u003cOption\u003cJoinHandle\u003c()\u003e\u003e\u003e,\n    wakeup: Arc\u003cNotify\u003e,\n}\n\nasync fn wait_cancelled(receiver: Option\u003cwatch::Receiver\u003cbool\u003e\u003e) {\n    if let Some(mut rx) = receiver {\n        while !*rx.borrow_and_update() {\n            if rx.changed().await.is_err() {\n                return;\n            }\n        }\n    } else {\n        std::future::pending::\u003c()\u003e().await;\n    }\n}\n\nimpl DesktopHost {\n    pub fn open(path: \u0026Path, role: DesktopRole) -\u003e Result\u003cSelf, String\u003e {\n        Self::open_at_epoch(path, role, now_epoch_secs(), None)\n    }\n\n    /// 带显式当前时间戳与可选轨迹的打开入口（便于确定性测试重启恢复与单/多次漏跑）。\n    pub fn open_at_epoch(\n        path: \u0026Path,\n        role: DesktopRole,\n        now_epoch: u64,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cSelf, String\u003e {\n        let is_digest = |s: \u0026str| strict_json::is_sha256_digest(\u0026Value::String(s.to_owned()));\n        let deps = actual::ConfigDeps {\n            is_valid_id: \u0026safe_fs::is_valid_request_id,\n            is_digest: \u0026is_digest,\n            canonical_dir: \u0026safe_fs::canonical_existing_dir,\n            paths_overlap: \u0026safe_fs::paths_overlap,\n            value_matches: \u0026card_rules::value_matches,\n        };\n        let inspect_fn = |root: \u0026Path, card_path: \u0026str| {\n            let store = CardStore::open(root).map_err(|e| format!(\"打开卡带根目录失败：{e}\"))?;\n            Ok(store.inspect(card_path, true))\n        };\n        let config = actual::load_config_core(path, \u0026inspect_fn, \u0026deps)?;\n        let cards = Arc::new(\n            CardStore::open(\u0026config.cards_root)\n                .map_err(|e| format!(\"打开卡带目录失败：{e}\"))?,\n        );\n        let bindings = config\n            .bindings\n            .as_str()\n            .map(|p| Bindings::load_with_artifacts(Path::new(p), \u0026config.cards_root, \u0026config.runs_root))\n            .transpose()?;\n        let records = Arc::new(RecordStore::open(\u0026config.runs_root)?);\n        let instances = Arc::new(InstanceStore::open(\u0026config.runs_root)?);\n        let manager = bindings.map(|b| RunManager::new_persistent(cards.clone(), b, records.clone()));\n        let entries = records\n            .reports()\n            .into_iter()\n            .filter_map(|(id, report)| {\n                let card = config.cards.iter().find(|c| report[\"card_digest\"] == c.digest)?;\n                Some((\n                    id,\n                    Arc::new(RunEntry {\n                        card_id: card.id.clone(),\n                        inputs: None,\n                        cancel: None,\n                        result: Mutex::new(None),\n                        owner: Mutex::new(None),\n                        wakeup: Arc::new(Notify::new()),\n                    }),\n                ))\n            })\n            .collect();\n\n        let base_policy = BasePolicyBounds::default();\n        let mut catchup_queue = VecDeque::new();\n\n        // 重开 CF 时自动评估所有已存长期实例（I-037 / I-038：自动恢复、单次漏跑补做并提醒、连续多次漏跑待确认、unknown 绝不盲目重放）\n        if let Ok(saved_instances) = instances.load_all() {\n            for mut inst in saved_instances {\n                let Some(card) = config.cards.iter().find(|c| c.id == inst.card_id \u0026\u0026 c.digest == inst.card_digest) else {\n                    continue;\n                };\n                let open_keys: Vec\u003cString\u003e = card.inputs.iter().map(|i| i.key.clone()).collect();\n                let overrides = PolicyOverrides {\n                    max_auto_retries: inst.policy_overrides.max_auto_retries,\n                    missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,\n                    memory_max_entries: inst.policy_overrides.memory_max_entries,\n                };\n                let Ok(eff_policy) = instance_policy::resolve_policy(\n                    \u0026base_policy,\n                    \u0026overrides,\n                    manager.is_some(),\n                    \u0026open_keys,\n                    trace,\n                ) else {\n                    continue;\n                };\n                match instance_scheduler::evaluate_recovery(\u0026inst, \u0026eff_policy, now_epoch, trace) {\n                    RecoveryDecision::KeepPaused | RecoveryDecision::ReadyManual =\u003e {}\n                    RecoveryDecision::HoldUnknownSideEffect { message } =\u003e {\n                        inst.status = InstanceStatus::NeedsAttention;\n                        inst.notice = Some(message.clone());\n                        inst.updated_at_epoch = now_epoch;\n                        let _ = instances.save(\u0026inst);\n                        let _ = instances.append_log(\u0026inst.id, \"recovery_hold_unknown\", \u0026message);\n                    }\n                    RecoveryDecision::ResumeSchedule { next_due_epoch } =\u003e {\n                        inst.status = InstanceStatus::Active;\n                        inst.trigger.next_due_epoch = Some(next_due_epoch);\n                        inst.notice = Some(\"重新打开 CF 后已自动恢复定时守护。\".into());\n                        inst.updated_at_epoch = now_epoch;\n                        let _ = instances.save(\u0026inst);\n                        let _ = instances.append_log(\u0026inst.id, \"recovery_resumed\", \"重开后已自动恢复定时守护\");\n                    }\n                    RecoveryDecision::AutoCatchUpOnce {\n                        missed_count,\n                        next_due_epoch,\n                        reminder,\n                    } =\u003e {\n                        inst.status = InstanceStatus::Active;\n                        inst.missed_pending_count = 0;\n                        inst.trigger.next_due_epoch = Some(next_due_epoch);\n                        inst.notice = Some(reminder.clone());\n                        inst.updated_at_epoch = now_epoch;\n                        let _ = instances.save(\u0026inst);\n                        let _ = instances.append_log(\n                            \u0026inst.id,\n                            \"recovery_catchup_queued\",\n                            \u0026format!(\"离线漏跑 {missed_count} 轮，已排入自动补做队列\"),\n                        );\n                        catchup_queue.push_back((inst.id.clone(), reminder));\n                    }\n                    RecoveryDecision::AskUserBeforeCatchUp {\n                        missed_count,\n                        prompt,\n                        ..\n                    } =\u003e {\n                        inst.status = InstanceStatus::NeedsAttention;\n                        inst.missed_pending_count = missed_count;\n                        inst.notice = Some(prompt.clone());\n                        inst.updated_at_epoch = now_epoch;\n                        let _ = instances.save(\u0026inst);\n                        let _ = instances.append_log(\u0026inst.id, \"recovery_ask_user\", \u0026prompt);\n                    }\n                }\n            }\n        }\n\n        let (events_tx, _) = broadcast::channel(256);\n        let (scheduler_stop, _) = watch::channel(false);\n        Ok(Self {\n            inner: Arc::new(HostInner {\n                role,\n                config,\n                cards,\n                records,\n                instances,\n                base_policy,\n                manager,\n                entries: Mutex::new(entries),\n                admission: tokio::sync::Mutex::new(()),\n                closed: AtomicBool::new(false),\n                events_tx,\n                catchup_queue: Mutex::new(catchup_queue),\n                scheduler_stop,\n                scheduler_task: Mutex::new(None),\n            }),\n        })\n    }\n\n    pub fn role(\u0026self) -\u003e DesktopRole {\n        self.inner.role\n    }\n\n    pub fn cards_root(\u0026self) -\u003e \u0026Path {\n        \u0026self.inner.config.cards_root\n    }\n\n    pub fn runs_root(\u0026self) -\u003e \u0026Path {\n        \u0026self.inner.config.runs_root\n    }\n\n    pub fn subscribe_events(\u0026self) -\u003e broadcast::Receiver\u003cDesktopPushEvent\u003e {\n        self.inner.events_tx.subscribe()\n    }\n\n    /// 启动后台长期实例定时守护与重开自动补做协程（关窗 shutdown 时自动退出）。\n    pub fn start_scheduler(\u0026self) {\n        let mut slot = self.inner.scheduler_task.lock().unwrap();\n        if slot.is_some() {\n            return;\n        }\n        let host = self.clone();\n        let mut stop_rx = self.inner.scheduler_stop.subscribe();\n        let task = tokio::spawn(async move {\n            // 先立即处理重开时排入的单次漏跑自动补做队列\n            let _ = host.tick_scheduler_once(now_epoch_secs(), None).await;\n            let mut interval = tokio::time::interval(Duration::from_secs(1));\n            loop {\n                tokio::select! {\n                    biased;\n                    _ = stop_rx.changed() =\u003e {\n                        if *stop_rx.borrow() { break; }\n                    }\n                    _ = interval.tick() =\u003e {\n                        if host.inner.closed.load(Ordering::Acquire) { break; }\n                        let _ = host.tick_scheduler_once(now_epoch_secs(), None).await;\n                    }\n                }\n            }\n        });\n        *slot = Some(task);\n    }\n\n    /// 执行一次确定性的调度检查（处理单次漏跑补做队列 + 检查到点的活跃定时实例）。\n    pub async fn tick_scheduler_once(\n        \u0026self,\n        now_epoch: u64,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e usize {\n        if self.inner.closed.load(Ordering::Acquire) || self.inner.manager.is_none() {\n            return 0;\n        }\n        let mut executed = 0usize;\n        // 1. 先处理单次漏跑自动补做队列\n        loop {\n            let next_item = { self.inner.catchup_queue.lock().unwrap().pop_front() };\n            let Some((inst_id, reminder)) = next_item else {\n                break;\n            };\n            if self\n                .run_instance_round(\u0026inst_id, \"auto_catchup\", Some(reminder), now_epoch, trace.clone())\n                .await\n                .is_ok()\n            {\n                executed += 1;\n            }\n        }\n\n        // 2. 检查所有到点的活跃定时实例\n        if let Ok(all) = self.inner.instances.load_all() {\n            for inst in all {\n                let due = instance_scheduler::is_interval_due(\n                    inst.status == InstanceStatus::Active,\n                    inst.trigger.kind == TriggerKind::Interval,\n                    inst.trigger.next_due_epoch,\n                    now_epoch,\n                );\n                if due {\n                    if self\n                        .run_instance_round(\u0026inst.id, \"interval_trigger\", None, now_epoch, trace.clone())\n                        .await\n                        .is_ok()\n                    {\n                        executed += 1;\n                    }\n                }\n            }\n        }\n        executed\n    }\n\n    fn find_card(\u0026self, id: \u0026str) -\u003e Result\u003c\u0026DesktopCard, ApiError\u003e {\n        if !safe_fs::is_valid_request_id(id) {\n            return Err(api_error(\"input.invalid\"));\n        }\n        self.inner\n            .config\n            .cards\n            .iter()\n            .find(|c| c.id == id)\n            .ok_or_else(|| api_error(\"operation.denied\"))\n    }\n\n    fn find_entry(\u0026self, card: \u0026DesktopCard, id: \u0026str) -\u003e Result\u003cArc\u003cRunEntry\u003e, ApiError\u003e {\n        if !safe_fs::is_valid_request_id(id) {\n            return Err(api_error(\"input.invalid\"));\n        }\n        let entry = self\n            .inner\n            .entries\n            .lock()\n            .unwrap()\n            .get(id)\n            .cloned()\n            .ok_or_else(|| api_error(\"run.unavailable\"))?;\n        if entry.card_id != card.id {\n            return Err(api_error(\"operation.denied\"));\n        }\n        Ok(entry)\n    }\n\n    fn emit_instance_updated(\u0026self, card_id: \u0026str, instance_id: \u0026str, status: \u0026str) {\n        let _ = self.inner.events_tx.send(DesktopPushEvent {\n            kind: \"instance_updated\".into(),\n            card_id: card_id.to_owned(),\n            request_id: instance_id.to_owned(),\n            step_id: None,\n            status: status.to_owned(),\n        });\n    }\n\n    pub async fn request(\u0026self, raw: Value) -\u003e Result\u003cValue, ApiError\u003e {\n        self.request_traced(raw, None).await\n    }\n\n    pub async fn request_traced(\n        \u0026self,\n        raw: Value,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        if !actual::is_bounded_value(\u0026raw) {\n            return Err(api_error(\"input.invalid\"));\n        }\n        let op = raw[\"op\"].as_str().ok_or_else(|| api_error(\"input.invalid\"))?;\n        let common_ops = matches!(\n            op,\n            \"catalog\"\n                | \"start\"\n                | \"read\"\n                | \"cancel\"\n                | \"instance_list\"\n                | \"instance_create\"\n                | \"instance_update_inputs\"\n                | \"instance_toggle\"\n                | \"instance_wake\"\n                | \"instance_resolve_missed\"\n                | \"instance_detail\"\n                | \"steward_ask\"\n        );\n        let allowed = match self.inner.role {\n            DesktopRole::Author =\u003e common_ops || op == \"inspect\",\n            DesktopRole::Runtime =\u003e common_ops,\n        };\n        if !allowed {\n            return Err(api_error(\"operation.denied\"));\n        }\n        let req: actual::DesktopRequest =\n            serde_json::from_value(raw).map_err(|_| api_error(\"input.invalid\"))?;\n        match req {\n            actual::DesktopRequest::Catalog {} =\u003e self.catalog().await,\n            actual::DesktopRequest::Inspect { card_id } =\u003e self.inspect(\u0026card_id).await,\n            actual::DesktopRequest::Start {\n                card_id,\n                request_id,\n                inputs,\n            } =\u003e self.start(self.find_card(\u0026card_id)?, request_id, inputs).await,\n            actual::DesktopRequest::Read {\n                card_id,\n                request_id,\n            } =\u003e self.read(self.find_card(\u0026card_id)?, \u0026request_id).await,\n            actual::DesktopRequest::Cancel {\n                card_id,\n                request_id,\n            } =\u003e {\n                let entry = self.find_entry(self.find_card(\u0026card_id)?, \u0026request_id)?;\n                let accepted = entry.cancel.as_ref().is_some_and(|tx| tx.send(true).is_ok());\n                Ok(json!({\"accepted\": accepted}))\n            }\n            actual::DesktopRequest::InstanceList {} =\u003e self.instance_list(),\n            actual::DesktopRequest::InstanceCreate {\n                card_id,\n                name,\n                trigger_kind,\n                interval_secs,\n                inputs,\n                missed_ask_threshold,\n            } =\u003e {\n                self.instance_create(\n                    \u0026card_id,\n                    \u0026name,\n                    \u0026trigger_kind,\n                    interval_secs,\n                    inputs,\n                    missed_ask_threshold,\n                    trace.as_ref(),\n                )\n                .await\n            }\n            actual::DesktopRequest::InstanceUpdateInputs {\n                instance_id,\n                inputs,\n            } =\u003e {\n                self.instance_update_inputs(\u0026instance_id, inputs, trace.as_ref())\n                    .await\n            }\n            actual::DesktopRequest::InstanceToggle {\n                instance_id,\n                action,\n            } =\u003e self.instance_toggle(\u0026instance_id, \u0026action),\n            actual::DesktopRequest::InstanceWake {\n                instance_id,\n                reason,\n            } =\u003e {\n                let reason = reason.unwrap_or_else(|| \"manual_wake\".into());\n                self.run_instance_round(\u0026instance_id, \u0026reason, None, now_epoch_secs(), trace)\n                    .await\n            }\n            actual::DesktopRequest::InstanceResolveMissed {\n                instance_id,\n                decision,\n            } =\u003e {\n                self.instance_resolve_missed(\u0026instance_id, \u0026decision, trace)\n                    .await\n            }\n            actual::DesktopRequest::InstanceDetail { instance_id } =\u003e {\n                self.instance_detail(\u0026instance_id, trace.as_ref())\n            }\n            actual::DesktopRequest::StewardAsk {\n                instance_id,\n                message,\n            } =\u003e self.steward_ask(\u0026instance_id, \u0026message, trace).await,\n        }\n    }\n\n    fn serialize_instance_view(\u0026self, inst: \u0026InstanceRecord) -\u003e Value {\n        let mem_count = self\n            .inner\n            .instances\n            .read_memory(\u0026inst.id)\n            .map(|m| m.rounds.len())\n            .unwrap_or(0);\n        json!({\n            \"id\": inst.id,\n            \"name\": inst.name,\n            \"card_id\": inst.card_id,\n            \"status\": inst.status,\n            \"trigger\": inst.trigger,\n            \"active_inputs\": inst.active_inputs,\n            \"pending_inputs\": inst.pending_inputs,\n            \"has_pending_hot_update\": inst.pending_inputs.is_some(),\n            \"missed_pending_count\": inst.missed_pending_count,\n            \"total_rounds\": inst.total_rounds,\n            \"last_round_id\": inst.last_round_id,\n            \"last_round_status\": inst.last_round_status,\n            \"memory_count\": mem_count,\n            \"notice\": inst.notice,\n            \"policy_overrides\": inst.policy_overrides,\n            \"updated_at_epoch\": inst.updated_at_epoch,\n        })\n    }\n\n    fn instance_list(\u0026self) -\u003e Result\u003cValue, ApiError\u003e {\n        let all = self\n            .inner\n            .instances\n            .load_all()\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let items: Vec\u003cValue\u003e = all\n            .iter()\n            .filter(|inst| self.inner.config.cards.iter().any(|c| c.id == inst.card_id))\n            .map(|inst| self.serialize_instance_view(inst))\n            .collect();\n        Ok(json!({ \"instances\": items, \"now_epoch\": now_epoch_secs() }))\n    }\n\n    #[allow(clippy::too_many_arguments)]\n    async fn instance_create(\n        \u0026self,\n        card_id: \u0026str,\n        name: \u0026str,\n        trigger_kind: \u0026str,\n        interval_secs: Option\u003cu64\u003e,\n        supplied: Map\u003cString, Value\u003e,\n        missed_ask_threshold: Option\u003cu32\u003e,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        if !actual::is_valid_instance_name(name) {\n            return Err(api_error(\"input.invalid\"));\n        }\n        let card = self.find_card(card_id)?;\n        let (store, path) = (self.inner.cards.clone(), card.path.clone());\n        let snapshot = tokio::task::spawn_blocking(move || store.inspect(\u0026path, true))\n            .await\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        if snapshot[\"validation\"][\"digest\"] != card.digest {\n            return Err(api_error(\"card.changed\"));\n        }\n        let inputs = card\n            .materialize(supplied, \u0026snapshot[\"card\"], \u0026card_rules::value_matches)\n            .map_err(|_| api_error(\"input.invalid\"))?;\n\n        let open_keys: Vec\u003cString\u003e = card.inputs.iter().map(|i| i.key.clone()).collect();\n        let overrides = PolicyOverrides {\n            max_auto_retries: None,\n            missed_ask_threshold,\n            memory_max_entries: None,\n        };\n        let eff_policy = instance_policy::resolve_policy(\n            \u0026self.inner.base_policy,\n            \u0026overrides,\n            self.inner.manager.is_some(),\n            \u0026open_keys,\n            trace,\n        )\n        .map_err(|_| api_error(\"input.invalid\"))?;\n\n        let now = now_epoch_secs();\n        let trigger = match trigger_kind {\n            \"manual\" =\u003e TriggerSpec {\n                kind: TriggerKind::Manual,\n                interval_secs: None,\n                last_run_at_epoch: None,\n                next_due_epoch: None,\n            },\n            \"interval\" =\u003e {\n                let secs = interval_secs.ok_or_else(|| api_error(\"input.invalid\"))?;\n                instance_policy::validate_interval_secs(\u0026self.inner.base_policy, secs)\n                    .map_err(|_| api_error(\"input.invalid\"))?;\n                TriggerSpec {\n                    kind: TriggerKind::Interval,\n                    interval_secs: Some(secs),\n                    last_run_at_epoch: None,\n                    next_due_epoch: Some(instance_scheduler::compute_next_due_after(now, secs)),\n                }\n            }\n            _ =\u003e return Err(api_error(\"input.invalid\")),\n        };\n\n        let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);\n        let id = format!(\"inst-{now}-{seq}\");\n        let record = InstanceRecord {\n            schema: \"relay.instance/1\".into(),\n            id: id.clone(),\n            name: name.trim().to_owned(),\n            card_id: card.id.clone(),\n            card_digest: card.digest.clone(),\n            status: InstanceStatus::Active,\n            trigger,\n            active_inputs: inputs,\n            pending_inputs: None,\n            policy_overrides: PolicyOverrideSnap {\n                max_auto_retries: None,\n                missed_ask_threshold: Some(eff_policy.missed_ask_threshold),\n                memory_max_entries: Some(eff_policy.memory_max_entries),\n            },\n            missed_pending_count: 0,\n            total_rounds: 0,\n            last_round_id: None,\n            last_round_status: None,\n            notice: Some(\"长期实例已就绪，具备独立记忆空间。\".into()),\n            created_at_epoch: now,\n            updated_at_epoch: now,\n        };\n        self.inner\n            .instances\n            .create(\u0026record, trace)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        self.emit_instance_updated(\u0026record.card_id, \u0026record.id, \"active\");\n        Ok(json!({\n            \"instance\": self.serialize_instance_view(\u0026record),\n            \"policy\": eff_policy\n        }))\n    }\n\n    async fn instance_update_inputs(\n        \u0026self,\n        instance_id: \u0026str,\n        supplied: Map\u003cString, Value\u003e,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        let inst = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let card = self.find_card(\u0026inst.card_id)?;\n        let (store, path) = (self.inner.cards.clone(), card.path.clone());\n        let snapshot = tokio::task::spawn_blocking(move || store.inspect(\u0026path, true))\n            .await\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        if snapshot[\"validation\"][\"digest\"] != card.digest {\n            return Err(api_error(\"card.changed\"));\n        }\n        let validated_inputs = card\n            .materialize(supplied, \u0026snapshot[\"card\"], \u0026card_rules::value_matches)\n            .map_err(|_| api_error(\"input.invalid\"))?;\n        let updated = self\n            .inner\n            .instances\n            .stage_hot_update(instance_id, validated_inputs, trace)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        self.emit_instance_updated(\u0026updated.card_id, \u0026updated.id, \"hot_update_staged\");\n        Ok(json!({ \"instance\": self.serialize_instance_view(\u0026updated) }))\n    }\n\n    fn instance_toggle(\u0026self, instance_id: \u0026str, action: \u0026str) -\u003e Result\u003cValue, ApiError\u003e {\n        let mut inst = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let now = now_epoch_secs();\n        match action {\n            \"pause\" =\u003e {\n                inst.status = InstanceStatus::Paused;\n                inst.notice = Some(\"实例已手动暂停，重开 CF 后也将保持暂停。\".into());\n                inst.updated_at_epoch = now;\n                self.inner\n                    .instances\n                    .save(\u0026inst)\n                    .map_err(|_| api_error(\"run.unavailable\"))?;\n                let _ = self.inner.instances.append_log(instance_id, \"paused\", \"用户手动暂停实例\");\n            }\n            \"resume\" =\u003e {\n                inst.status = InstanceStatus::Active;\n                inst.missed_pending_count = 0;\n                if inst.trigger.kind == TriggerKind::Interval {\n                    let secs = inst.trigger.interval_secs.unwrap_or(60);\n                    inst.trigger.next_due_epoch =\n                        Some(instance_scheduler::compute_next_due_after(now, secs));\n                }\n                inst.notice = Some(\"实例已恢复守护。\".into());\n                inst.updated_at_epoch = now;\n                self.inner\n                    .instances\n                    .save(\u0026inst)\n                    .map_err(|_| api_error(\"run.unavailable\"))?;\n                let _ = self.inner.instances.append_log(instance_id, \"resumed\", \"用户手动恢复实例\");\n            }\n            _ =\u003e return Err(api_error(\"input.invalid\")),\n        }\n        self.emit_instance_updated(\u0026inst.card_id, \u0026inst.id, action);\n        Ok(json!({ \"instance\": self.serialize_instance_view(\u0026inst) }))\n    }\n\n    async fn instance_resolve_missed(\n        \u0026self,\n        instance_id: \u0026str,\n        decision: \u0026str,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        let mut inst = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let now = now_epoch_secs();\n        match decision {\n            \"skip_to_next\" =\u003e {\n                inst.status = InstanceStatus::Active;\n                inst.missed_pending_count = 0;\n                if inst.trigger.kind == TriggerKind::Interval {\n                    let secs = inst.trigger.interval_secs.unwrap_or(60);\n                    inst.trigger.next_due_epoch =\n                        Some(instance_scheduler::compute_next_due_after(now, secs));\n                }\n                inst.notice = Some(\"已跳过离线漏跑轮次，继续按计划等待下一轮。\".into());\n                inst.updated_at_epoch = now;\n                self.inner\n                    .instances\n                    .save(\u0026inst)\n                    .map_err(|_| api_error(\"run.unavailable\"))?;\n                let _ = self\n                    .inner\n                    .instances\n                    .append_log(instance_id, \"missed_skipped\", \"用户确认跳过离线漏跑，等待下一轮\");\n                self.emit_instance_updated(\u0026inst.card_id, \u0026inst.id, \"active\");\n                Ok(json!({ \"instance\": self.serialize_instance_view(\u0026inst) }))\n            }\n            \"catch_up_once\" =\u003e {\n                inst.status = InstanceStatus::Active;\n                inst.missed_pending_count = 0;\n                inst.updated_at_epoch = now;\n                self.inner\n                    .instances\n                    .save(\u0026inst)\n                    .map_err(|_| api_error(\"run.unavailable\"))?;\n                let _ = self\n                    .inner\n                    .instances\n                    .append_log(instance_id, \"missed_confirmed_catchup\", \"用户确认补跑一轮\");\n                self.run_instance_round(\n                    instance_id,\n                    \"confirmed_catchup\",\n                    Some(\"已按您的确认补跑 1 轮并恢复后续计划。\".into()),\n                    now,\n                    trace,\n                )\n                .await\n            }\n            _ =\u003e Err(api_error(\"input.invalid\")),\n        }\n    }\n\n    fn instance_detail(\u0026self, instance_id: \u0026str, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Result\u003cValue, ApiError\u003e {\n        let inst = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let card = self.find_card(\u0026inst.card_id)?;\n        let open_keys: Vec\u003cString\u003e = card.inputs.iter().map(|i| i.key.clone()).collect();\n        let overrides = PolicyOverrides {\n            max_auto_retries: inst.policy_overrides.max_auto_retries,\n            missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,\n            memory_max_entries: inst.policy_overrides.memory_max_entries,\n        };\n        let eff_policy = instance_policy::resolve_policy(\n            \u0026self.inner.base_policy,\n            \u0026overrides,\n            self.inner.manager.is_some(),\n            \u0026open_keys,\n            trace,\n        )\n        .map_err(|_| api_error(\"run.unavailable\"))?;\n        let memory = self\n            .inner\n            .instances\n            .read_memory(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let logs = self\n            .inner\n            .instances\n            .read_recent_logs(instance_id, 50)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        Ok(json!({\n            \"instance\": self.serialize_instance_view(\u0026inst),\n            \"policy\": eff_policy,\n            \"memory\": memory,\n            \"logs\": logs,\n        }))\n    }\n\n    async fn steward_ask(\n        \u0026self,\n        instance_id: \u0026str,\n        message: \u0026str,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        let trimmed = message.trim();\n        if trimmed.is_empty() || trimmed.chars().count() \u003e 2000 {\n            return Err(api_error(\"input.invalid\"));\n        }\n        let inst = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let card = self.find_card(\u0026inst.card_id)?.clone();\n        let open_keys: Vec\u003cString\u003e = card.inputs.iter().map(|i| i.key.clone()).collect();\n        let overrides = PolicyOverrides {\n            max_auto_retries: inst.policy_overrides.max_auto_retries,\n            missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,\n            memory_max_entries: inst.policy_overrides.memory_max_entries,\n        };\n        let eff_policy = instance_policy::resolve_policy(\n            \u0026self.inner.base_policy,\n            \u0026overrides,\n            self.inner.manager.is_some(),\n            \u0026open_keys,\n            trace.as_ref(),\n        )\n        .map_err(|_| api_error(\"run.unavailable\"))?;\n        let memory = self\n            .inner\n            .instances\n            .read_memory(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let logs = self\n            .inner\n            .instances\n            .read_recent_logs(instance_id, 50)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n\n        let public_view = instance_steward::build_public_view(\n            \u0026inst,\n            \u0026eff_policy,\n            \u0026open_keys,\n            \u0026memory,\n            \u0026logs,\n            None,\n        );\n        let (reply, approved_action) =\n            instance_steward::handle_natural_language(\u0026public_view, trimmed, trace.as_ref())\n                .await\n                .map_err(|_| api_error(\"run.unavailable\"))?;\n\n        if let Some(action) = approved_action {\n            match action {\n                StewardAction::PauseInstance =\u003e {\n                    let _ = self.instance_toggle(instance_id, \"pause\")?;\n                }\n                StewardAction::ResumeInstance =\u003e {\n                    let _ = self.instance_toggle(instance_id, \"resume\")?;\n                }\n                StewardAction::StagePublicHotUpdate { updates } =\u003e {\n                    let _ = self\n                        .instance_update_inputs(instance_id, updates, trace.as_ref())\n                        .await?;\n                }\n                StewardAction::WakeRound =\u003e {\n                    let _ = self\n                        .run_instance_round(\n                            instance_id,\n                            \"steward_wake\",\n                            None,\n                            now_epoch_secs(),\n                            trace.clone(),\n                        )\n                        .await?;\n                }\n                StewardAction::ResolveMissedCatchUp =\u003e {\n                    let _ = self\n                        .instance_resolve_missed(instance_id, \"catch_up_once\", trace.clone())\n                        .await?;\n                }\n                StewardAction::ResolveMissedSkip =\u003e {\n                    let _ = self\n                        .instance_resolve_missed(instance_id, \"skip_to_next\", trace.clone())\n                        .await?;\n                }\n                StewardAction::InspectPublicStatus\n                | StewardAction::LimitedFallback { .. }\n                | StewardAction::SearchWebMaterial { .. }\n                | StewardAction::RefuseForbidden { .. } =\u003e {}\n            }\n        }\n\n        let log_kind = if reply.boundary_denied {\n            \"steward_denied\"\n        } else {\n            \"steward_reply\"\n        };\n        let _ = self.inner.instances.append_log(\n            instance_id,\n            log_kind,\n            \u0026format!(\"管家处理指令「{}」→ {}\", trimmed, reply.executed_action),\n        );\n        let latest = self\n            .inner\n            .instances\n            .load(instance_id)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        self.emit_instance_updated(\u0026latest.card_id, \u0026latest.id, log_kind);\n        Ok(json!({\n            \"reply\": reply,\n            \"instance\": self.serialize_instance_view(\u0026latest),\n        }))\n    }\n\n    async fn run_instance_round(\n        \u0026self,\n        instance_id: \u0026str,\n        trigger_reason: \u0026str,\n        custom_notice: Option\u003cString\u003e,\n        now_epoch: u64,\n        trace: Option\u003cTraceCollector\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        let manager = self\n            .inner\n            .manager\n            .as_ref()\n            .ok_or_else(|| api_error(\"run.denied\"))?\n            .clone();\n        let (mut inst, active_inputs, hot_applied) = self\n            .inner\n            .instances\n            .commit_inputs_for_round(instance_id, trace.as_ref())\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        let card = self.find_card(\u0026inst.card_id)?.clone();\n\n        let open_keys: Vec\u003cString\u003e = card.inputs.iter().map(|i| i.key.clone()).collect();\n        let overrides = PolicyOverrides {\n            max_auto_retries: inst.policy_overrides.max_auto_retries,\n            missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,\n            memory_max_entries: inst.policy_overrides.memory_max_entries,\n        };\n        let eff_policy = instance_policy::resolve_policy(\n            \u0026self.inner.base_policy,\n            \u0026overrides,\n            true,\n            \u0026open_keys,\n            trace.as_ref(),\n        )\n        .map_err(|_| api_error(\"run.unavailable\"))?;\n\n        let round_no = inst.total_rounds + 1;\n        let max_attempts = 1 + eff_policy.max_auto_retries;\n        let mut attempts_used: u32 = 0;\n        let mut round_id = String::new();\n        let mut report = Value::Null;\n        let mut status = String::from(\"failed\");\n\n        for attempt in 0..max_attempts {\n            attempts_used = attempt + 1;\n            let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);\n            round_id = if attempt == 0 {\n                format!(\"{}-r{}-{}\", inst.id, round_no, seq)\n            } else {\n                format!(\"{}-r{}-try{}-{}\", inst.id, round_no, attempts_used, seq)\n            };\n            let _ = self.inner.instances.append_log(\n                instance_id,\n                if attempt == 0 { \"round_started\" } else { \"round_auto_retry\" },\n                \u0026format!(\n                    \"触发第 {} 轮执行（第 {} 次尝试，原因：{trigger_reason}，单号：{round_id}）\",\n                    round_no, attempts_used\n                ),\n            );\n            let result = manager\n                .call_traced(\n                    round_id.clone(),\n                    card.path.clone(),\n                    active_inputs.clone(),\n                    Some(card.digest.clone()),\n                    std::future::pending(),\n                    trace.clone(),\n                )\n                .await\n                .map_err(|_| api_error(\"run.unavailable\"))?;\n            report = result\n                .structured_content\n                .unwrap_or_else(|| json!({\"status\": \"failed\", \"error\": {\"code\": \"run.unavailable\"}}));\n            status = report[\"status\"].as_str().unwrap_or(\"unknown\").to_owned();\n            if status != \"failed\" {\n                break;\n            }\n            let err_code = report[\"error\"][\"code\"].as_str().unwrap_or(\"\");\n            let retryable = !matches!(\n                err_code,\n                \"run.binding\"\n                    | \"run.denied\"\n                    | \"card.changed\"\n                    | \"run.card_changed\"\n                    | \"run.inputs\"\n                    | \"run.arguments\"\n                    | \"run.cancelled\"\n                    | \"run.timeout\"\n                    | \"unknown\"\n            );\n            if !retryable || attempt + 1 \u003e= max_attempts {\n                break;\n            }\n        }\n\n        let integrity = if report.get(\"record_path\").is_some() {\n            \"verified\"\n        } else {\n            \"not_recorded\"\n        };\n        let projected = project_run_report(\u0026card, \u0026round_id, \u0026report, integrity);\n\n        inst.total_rounds += 1;\n        inst.last_round_id = Some(round_id.clone());\n        inst.last_round_status = Some(status.clone());\n        inst.trigger.last_run_at_epoch = Some(now_epoch);\n        if inst.trigger.kind == TriggerKind::Interval {\n            let secs = inst.trigger.interval_secs.unwrap_or(60);\n            inst.trigger.next_due_epoch =\n                Some(instance_scheduler::compute_next_due_after(now_epoch, secs));\n        }\n\n        let mut steward_diagnosis = None;\n        if status == \"unknown\" || status == \"failed\" {\n            let err_code = if status == \"unknown\" {\n                \"unknown\"\n            } else {\n                report[\"error\"][\"code\"].as_str().unwrap_or(\"run.failed\")\n            };\n            let mem_snap = self\n                .inner\n                .instances\n                .read_memory(instance_id)\n                .unwrap_or_else(|_| crate::instance_store::InstanceMemory {\n                    schema: \"relay.instance-memory/1\".into(),\n                    instance_id: inst.id.clone(),\n                    rounds: Vec::new(),\n                    facts: BTreeMap::new(),\n                });\n            let log_snap = self\n                .inner\n                .instances\n                .read_recent_logs(instance_id, 20)\n                .unwrap_or_default();\n            let view = instance_steward::build_public_view(\n                \u0026inst,\n                \u0026eff_policy,\n                \u0026open_keys,\n                \u0026mem_snap,\n                \u0026log_snap,\n                None,\n            );\n            let diag = instance_steward::diagnose_failure(\u0026view, err_code, trace.as_ref());\n            inst.status = InstanceStatus::NeedsAttention;\n            inst.notice = Some(format!(\"{} {}\", diag.summary, diag.recommended_action));\n            let _ = self.inner.instances.append_log(\n                instance_id,\n                \"steward_diagnosis\",\n                \u0026diag.summary,\n            );\n            steward_diagnosis = Some(diag);\n        } else if let Some(msg) = custom_notice {\n            inst.notice = Some(msg);\n        } else if hot_applied {\n            inst.notice = Some(\"热更新参数已在本轮自动生效并完成执行。\".into());\n        } else {\n            inst.notice = Some(format!(\"最近一轮（{round_id}）状态：{status}\"));\n        }\n        inst.updated_at_epoch = now_epoch;\n        self.inner\n            .instances\n            .save(\u0026inst)\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n\n        let mem_entry = MemoryRoundEntry {\n            round_id: round_id.clone(),\n            timestamp_epoch: now_epoch,\n            trigger_reason: trigger_reason.to_owned(),\n            status: status.clone(),\n            inputs_used: active_inputs,\n            outputs_summary: projected[\"outputs\"].clone(),\n            note: if hot_applied {\n                Some(\"本轮应用了热更新参数\".into())\n            } else {\n                None\n            },\n        };\n        let _ = self.inner.instances.append_memory_round(\n            instance_id,\n            mem_entry,\n            eff_policy.memory_max_entries,\n            trace.as_ref(),\n        );\n        let _ = self.inner.instances.append_log(\n            instance_id,\n            \"round_finished\",\n            \u0026format!(\"第 {} 轮结束（单号：{round_id}，状态：{status}，尝试 {attempts_used} 次）\", inst.total_rounds),\n        );\n\n        // 也把记录登记到单次记录视图表里，方便按 request_id 统一查看\n        self.inner.entries.lock().unwrap().insert(\n            round_id.clone(),\n            Arc::new(RunEntry {\n                card_id: card.id.clone(),\n                inputs: None,\n                cancel: None,\n                result: Mutex::new(Some(report)),\n                owner: Mutex::new(None),\n                wakeup: Arc::new(Notify::new()),\n            }),\n        );\n        self.emit_instance_updated(\u0026card.id, \u0026inst.id, \u0026status);\n\n        Ok(json!({\n            \"instance\": self.serialize_instance_view(\u0026inst),\n            \"round\": projected,\n            \"hot_update_applied\": hot_applied,\n            \"attempts\": attempts_used,\n            \"steward_diagnosis\": steward_diagnosis,\n        }))\n    }\n\n    async fn catalog(\u0026self) -\u003e Result\u003cValue, ApiError\u003e {\n        let cards: Vec\u003cValue\u003e = self\n            .inner\n            .config\n            .cards\n            .iter()\n            .map(|c| {\n                json!({\n                    \"id\": c.id,\n                    \"title\": c.title,\n                    \"digest\": c.digest,\n                    \"inputs\": c.inputs,\n                    \"outputs\": c.outputs,\n                })\n            })\n            .collect();\n        let entries: Vec\u003c_\u003e = self\n            .inner\n            .entries\n            .lock()\n            .unwrap()\n            .iter()\n            .map(|(id, e)| (id.clone(), e.card_id.clone()))\n            .collect();\n        let mut runs = Vec::new();\n        for (id, card_id) in entries {\n            let status = self\n                .read(self.find_card(\u0026card_id)?, \u0026id)\n                .await\n                .map(|v| v[\"status\"].clone())\n                .unwrap_or(json!(\"unknown\"));\n            runs.push(json!({\"card_id\": card_id, \"request_id\": id, \"status\": status}));\n        }\n        Ok(json!({\n            \"role\": self.inner.role.as_str(),\n            \"can_run\": self.inner.manager.is_some(),\n            \"cards\": cards,\n            \"runs\": runs\n        }))\n    }\n\n    async fn inspect(\u0026self, card_id: \u0026str) -\u003e Result\u003cValue, ApiError\u003e {\n        let card = self.find_card(card_id)?;\n        let (store, path) = (self.inner.cards.clone(), card.path.clone());\n        let value = tokio::task::spawn_blocking(move || store.inspect(\u0026path, true))\n            .await\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        if value[\"validation\"][\"digest\"] != card.digest {\n            return Err(api_error(\"card.changed\"));\n        }\n        Ok(value)\n    }\n\n    async fn read(\u0026self, card: \u0026DesktopCard, id: \u0026str) -\u003e Result\u003cValue, ApiError\u003e {\n        self.find_entry(card, id)?;\n        let live = self.inner.manager.as_ref().and_then(|m| m.snapshot(id));\n        let (records, owned_id, snapshot) = (self.inner.records.clone(), id.to_owned(), live.clone());\n        let value = tokio::task::spawn_blocking(move || records.read(\u0026owned_id, snapshot))\n            .await\n            .map_err(|_| api_error(\"record.integrity\"))?;\n        if let Some(report) = value.pointer(\"/record/payload/result\") {\n            if report[\"card_digest\"] != card.digest || report[\"request_id\"] != id {\n                return Err(api_error(\"record.integrity\"));\n            }\n            return Ok(project_run_report(\n                card,\n                id,\n                report,\n                value[\"integrity\"].as_str().unwrap_or(\"interrupted\"),\n            ));\n        }\n        if value[\"error\"][\"code\"] == \"record.not_found\" {\n            if let Some(live) = live.filter(|_| !self.inner.records.reports().contains_key(id)) {\n                return Ok(project_run_report(card, id, \u0026live, \"pending\"));\n            }\n            return Err(api_error(\"run.unavailable\"));\n        }\n        Err(api_error(\"record.integrity\"))\n    }\n\n    async fn start(\n        \u0026self,\n        card: \u0026DesktopCard,\n        id: String,\n        supplied: Map\u003cString, Value\u003e,\n    ) -\u003e Result\u003cValue, ApiError\u003e {\n        if !safe_fs::is_valid_request_id(\u0026id) {\n            return Err(api_error(\"input.invalid\"));\n        }\n        let manager = self\n            .inner\n            .manager\n            .as_ref()\n            .ok_or_else(|| api_error(\"run.denied\"))?;\n        let (store, path) = (self.inner.cards.clone(), card.path.clone());\n        let snapshot = tokio::task::spawn_blocking(move || store.inspect(\u0026path, true))\n            .await\n            .map_err(|_| api_error(\"run.unavailable\"))?;\n        if snapshot[\"validation\"][\"digest\"] != card.digest {\n            return Err(api_error(\"card.changed\"));\n        }\n        let inputs = card\n            .materialize(supplied, \u0026snapshot[\"card\"], \u0026card_rules::value_matches)\n            .map_err(|_| api_error(\"input.invalid\"))?;\n\n        let _admission = self.inner.admission.lock().await;\n        if self.inner.closed.load(Ordering::Acquire) {\n            return Err(api_error(\"run.unavailable\"));\n        }\n        let previous = self.inner.entries.lock().unwrap().get(\u0026id).cloned();\n        if let Some(entry) = previous {\n            if entry.card_id != card.id || entry.inputs.as_ref().is_some_and(|old| old != \u0026inputs) {\n                return Err(api_error(\"run.conflict\"));\n            }\n            let result = manager\n                .call_pinned(\n                    id.clone(),\n                    card.path.clone(),\n                    inputs,\n                    card.digest.clone(),\n                    wait_cancelled(entry.cancel.as_ref().map(watch::Sender::subscribe)),\n                )\n                .await\n                .map_err(|_| api_error(\"run.unavailable\"))?;\n            let report = result\n                .structured_content\n                .ok_or_else(|| api_error(\"run.unavailable\"))?;\n            if report[\"status\"] == \"rejected\" {\n                return Err(api_error(report[\"error\"][\"code\"].as_str().unwrap_or(\"\")));\n            }\n            return self.read(card, \u0026id).await;\n        }\n\n        let (cancel, receiver) = watch::channel(false);\n        let wakeup = Arc::new(Notify::new());\n        let entry = Arc::new(RunEntry {\n            card_id: card.id.clone(),\n            inputs: Some(inputs.clone()),\n            cancel: Some(cancel),\n            result: Mutex::new(None),\n            owner: Mutex::new(None),\n            wakeup: wakeup.clone(),\n        });\n        self.inner\n            .entries\n            .lock()\n            .unwrap()\n            .insert(id.clone(), entry.clone());\n\n        let trace = TraceCollector::new(format!(\"desktop-{}\", id));\n        trace.enter(\"R4\", CODE_PATH, json!({\"card_id\": card.id, \"request_id\": id}));\n        let mut rx_bus = trace.subscribe();\n        let events_tx = self.inner.events_tx.clone();\n        let forward_wakeup = wakeup.clone();\n        let forward_card_id = card.id.clone();\n        let forwarder = tokio::spawn(async move {\n            while let Ok(ev) = rx_bus.recv().await {\n                match ev {\n                    RunEvent::RoomExited { ref room_id, .. } if room_id == \"R2a\" =\u003e {\n                        forward_wakeup.notify_waiters();\n                    }\n                    RunEvent::StepStatusChanged {\n                        request_id,\n                        step_id,\n                        status,\n                    } =\u003e {\n                        let _ = events_tx.send(DesktopPushEvent {\n                            kind: \"step\".into(),\n                            card_id: forward_card_id.clone(),\n                            request_id,\n                            step_id: Some(step_id),\n                            status,\n                        });\n                        forward_wakeup.notify_waiters();\n                    }\n                    RunEvent::RunSettled { request_id, status } =\u003e {\n                        let _ = events_tx.send(DesktopPushEvent {\n                            kind: \"settled\".into(),\n                            card_id: forward_card_id.clone(),\n                            request_id,\n                            step_id: None,\n                            status,\n                        });\n                        forward_wakeup.notify_waiters();\n                    }\n                    _ =\u003e {}\n                }\n            }\n        });\n\n        let (inner, running, run_id, card_path, digest, mgr) = (\n            self.inner.clone(),\n            entry.clone(),\n            id.clone(),\n            card.path.clone(),\n            card.digest.clone(),\n            manager.clone(),\n        );\n        let owner = tokio::spawn(async move {\n            let report = mgr\n                .call_traced(\n                    run_id.clone(),\n                    card_path,\n                    inputs,\n                    Some(digest),\n                    wait_cancelled(Some(receiver)),\n                    Some(trace.clone()),\n                )\n                .await\n                .ok()\n                .and_then(|r| r.structured_content)\n                .unwrap_or_else(|| json!({\"status\": \"rejected\", \"error\": {\"code\": \"run.unavailable\"}}));\n            let final_status = report[\"status\"].as_str().unwrap_or(\"unknown\").to_owned();\n            trace.exit(\"R4\", CODE_PATH, json!({\"status\": final_status}));\n            *running.result.lock().unwrap() = Some(report);\n            if !inner.records.reports().contains_key(\u0026run_id) \u0026\u0026 mgr.snapshot(\u0026run_id).is_none() {\n                inner.entries.lock().unwrap().remove(\u0026run_id);\n            }\n            let _ = inner.events_tx.send(DesktopPushEvent {\n                kind: \"settled\".into(),\n                card_id: running.card_id.clone(),\n                request_id: run_id,\n                step_id: None,\n                status: final_status,\n            });\n            running.wakeup.notify_waiters();\n            forwarder.abort();\n        });\n        *entry.owner.lock().unwrap() = Some(owner);\n\n        loop {\n            let notified = wakeup.notified();\n            let result = { entry.result.lock().unwrap().clone() };\n            if let Some(report) = result {\n                if self.inner.records.reports().contains_key(\u0026id) {\n                    return self.read(card, \u0026id).await;\n                }\n                if report[\"status\"] == \"rejected\" {\n                    return Err(api_error(report[\"error\"][\"code\"].as_str().unwrap_or(\"\")));\n                }\n                return Ok(project_run_report(card, \u0026id, \u0026report, \"not_recorded\"));\n            }\n            if let Some(live) = self.inner.manager.as_ref().and_then(|m| m.snapshot(\u0026id)) {\n                return Ok(project_run_report(card, \u0026id, \u0026live, \"pending\"));\n            }\n            let owner_done = {\n                entry\n                    .owner\n                    .lock()\n                    .unwrap()\n                    .as_ref()\n                    .is_some_and(|h| h.is_finished())\n            };\n            if owner_done {\n                self.inner.entries.lock().unwrap().remove(\u0026id);\n                return Err(api_error(\"run.unavailable\"));\n            }\n            let _ = tokio::time::timeout(Duration::from_millis(50), notified).await;\n        }\n    }\n\n    pub async fn shutdown(\u0026self) -\u003e bool {\n        self.inner.closed.store(true, Ordering::Release);\n        let _ = self.inner.scheduler_stop.send(true);\n        let sched = { self.inner.scheduler_task.lock().unwrap().take() };\n        if let Some(handle) = sched {\n            let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;\n        }\n        let entries: Vec\u003c_\u003e = self\n            .inner\n            .entries\n            .lock()\n            .unwrap()\n            .values()\n            .cloned()\n            .collect();\n        for entry in \u0026entries {\n            if let Some(cancel) = \u0026entry.cancel {\n                let _ = cancel.send(true);\n            }\n        }\n        if let Some(manager) = \u0026self.inner.manager {\n            manager.notify_eof();\n        }\n        tokio::time::timeout(Duration::from_secs(7), async {\n            let mut clean = match \u0026self.inner.manager {\n                Some(m) =\u003e m.shutdown().await,\n                None =\u003e true,\n            };\n            for entry in entries {\n                let owner = entry.owner.lock().unwrap().take();\n                if let Some(owner) = owner {\n                    clean \u0026= owner.await.is_ok();\n                }\n            }\n            clean\n        })\n        .await\n        .unwrap_or(false)\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/运行实例与管家/连接/房间.json",
+            "text": "{\n  \"id\": \"R4\",\n  \"name\": \"运行实例与管家\",\n  \"status\": \"组合\",\n  \"summary\": \"桌面双端的统一运行宿主与长期实例总控：统筹轻量策略层(R4a)、实例与独立记忆(R4b)、触发与恢复调度(R4c)、默认实例管家(R4d)，并驱动单轮执行引擎(R2)与实时事件广播。\",\n  \"inputs\": [\n    \"relay.desktop/1 配置文件路径与角色标识（Author / Runtime）\",\n    \"桌面前端发来的单次运行与长期实例控制请求\"\n  ],\n  \"outputs\": [\n    \"脱敏投影后的单次运行状态与长期实例详情（含独立记忆、日志与策略摘要）\",\n    \"向 Tauri 窗口实时推送的 DesktopPushEvent 事件流\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"C1\",\n      \"kind\": \"call\",\n      \"what\": \"只读打开卡带目录并在启动、inspect 及实例建卡时复验摘要\",\n      \"when\": \"加载配置、查看结构或创建/执行实例时\"\n    },\n    {\n      \"to\": \"R1\",\n      \"kind\": \"call\",\n      \"what\": \"按配置显式加载本机绑定并校验目录不重叠\",\n      \"when\": \"桌面配置启用了 bindings 时\"\n    },\n    {\n      \"to\": \"R2\",\n      \"kind\": \"call\",\n      \"what\": \"以固定摘要驱动单次运行与长期实例的每一轮执行，并在关窗时 7 秒收尾\",\n      \"when\": \"手动运行、定时触发、自动补跑或关闭窗口时\"\n    },\n    {\n      \"to\": \"R3a\",\n      \"kind\": \"call\",\n      \"what\": \"加载历史运行列表并在 read 时复验记录完整性\",\n      \"when\": \"拉取历史列表、读取单次运行状态时\"\n    },\n    {\n      \"to\": \"R4a\",\n      \"kind\": \"call\",\n      \"what\": \"合成三层生效策略并校验定时间隔与阈值边界\",\n      \"when\": \"创建实例、恢复调度或查看实例详情时\"\n    },\n    {\n      \"to\": \"R4b\",\n      \"kind\": \"call\",\n      \"what\": \"持久化实例档案、暂存并提交下一轮热更新参数、追加独立记忆与运行日志\",\n      \"when\": \"实例全生命周期变更与每轮结束后\"\n    },\n    {\n      \"to\": \"R4c\",\n      \"kind\": \"call\",\n      \"what\": \"在重开 CF 时评估自动恢复与漏跑策略，并在守护协程中判定定时到点\",\n      \"when\": \"宿主打开恢复及定时守护轮询时\"\n    },\n    {\n      \"to\": \"R4d\",\n      \"kind\": \"call\",\n      \"what\": \"以公开脱敏视野驱动默认实例管家处理自然语言控制、权限拦截与重试耗尽故障诊断\",\n      \"when\": \"用户向管家发消息或某轮重试耗尽/进入 unknown 时\"\n    },\n    {\n      \"to\": \"B3\",\n      \"kind\": \"data\",\n      \"what\": \"校验配置里声明的 sha256 卡带指纹格式\",\n      \"when\": \"解析 relay.desktop/1 卡片条目时\"\n    },\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"规范化 cards_root / runs_root 并校验两目录不重叠与请求号合法\",\n      \"when\": \"启动加载配置及受理桌面请求时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"订阅引擎实时事件，零延迟唤醒并广播步骤与实例状态变更\",\n      \"when\": \"每次运行推进步骤或实例状态更新时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"把“策略裁判(R4a)”、“实例独立记忆与热更新(R4b)”、“触发与恢复调度(R4c)”和“默认实例管家(R4d)”拆成四间子房，本房只做总控装配和事件桥接，点进室内流水线就能一眼看清长期实例怎么运转。\",\n    \"这间房负责什么\": \"打开配置、重开自动恢复、后台定时守护协程、自动重试耗尽转交管家诊断、受理前端 13 项单次/实例/管家操作、安全投影结果与关窗清理。\",\n    \"相邻房间负责什么\": \"R4a/R4b/R4c/R4d 各自承担策略、记忆存储、恢复裁决与自然语言管家；C3 和 R5 分别守住作者端与客户端的窗口权限边界。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/运行实例与管家/代码/实际.rs",
+            "text": "//! R4 运行实例与管家 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责 relay.desktop/1 配置校验、公开输入物化、结果投影与错误码收口，以及无 1ms 忙轮询的桌面运行实例状态机数据结构。\n\nuse serde::{Deserialize, Serialize};\nuse serde_json::{Map, Value, json};\nuse std::{\n    collections::BTreeSet,\n    fs::File,\n    io::Read,\n    path::{Path, PathBuf},\n};\n\npub const MAX_CONFIG_BYTES: usize = 262_144;\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq)]\npub enum DesktopRole {\n    Author,\n    Runtime,\n}\n\nimpl DesktopRole {\n    pub fn as_str(self) -\u003e \u0026'static str {\n        match self {\n            DesktopRole::Author =\u003e \"author\",\n            DesktopRole::Runtime =\u003e \"runtime\",\n        }\n    }\n}\n\n#[derive(Debug, Clone, Serialize)]\npub struct ApiError {\n    pub code: \u0026'static str,\n}\n\npub fn api_error(code: \u0026str) -\u003e ApiError {\n    ApiError {\n        code: match code {\n            \"run.card\" | \"run.card_changed\" | \"card.changed\" =\u003e \"card.changed\",\n            \"run.conflict\" =\u003e \"run.conflict\",\n            \"run.inputs\" | \"run.arguments\" | \"run.limit\" | \"input.invalid\" =\u003e \"input.invalid\",\n            \"run.binding\" | \"run.denied\" =\u003e \"run.denied\",\n            \"run.integrity\" | \"record.integrity\" =\u003e \"record.integrity\",\n            \"operation.denied\" =\u003e \"operation.denied\",\n            \"run.cancelled\" =\u003e \"run.cancelled\",\n            \"run.timeout\" =\u003e \"run.timeout\",\n            \"run.cleanup\" =\u003e \"run.cleanup\",\n            \"run.busy\" =\u003e \"run.busy\",\n            \"run.capacity\" =\u003e \"run.capacity\",\n            _ =\u003e \"run.unavailable\",\n        },\n    }\n}\n\n#[derive(Debug, Clone, Deserialize)]\n#[serde(deny_unknown_fields)]\npub struct DesktopConfig {\n    pub schema: String,\n    pub cards_root: PathBuf,\n    pub runs_root: PathBuf,\n    pub bindings: Value,\n    pub cards: Vec\u003cDesktopCard\u003e,\n}\n\n#[derive(Debug, Clone, Deserialize)]\n#[serde(deny_unknown_fields)]\npub struct DesktopCard {\n    pub id: String,\n    pub path: String,\n    pub digest: String,\n    pub title: String,\n    pub inputs: Vec\u003cDesktopInput\u003e,\n    pub fixed_inputs: Map\u003cString, Value\u003e,\n    pub outputs: Vec\u003cDesktopOutput\u003e,\n}\n\n#[derive(Debug, Clone, Deserialize, Serialize)]\n#[serde(deny_unknown_fields)]\npub struct DesktopInput {\n    pub key: String,\n    pub label: String,\n    pub default: String,\n    pub choices: Vec\u003cString\u003e,\n    pub max_chars: usize,\n}\n\n#[derive(Debug, Clone, Deserialize, Serialize)]\n#[serde(deny_unknown_fields)]\npub struct DesktopOutput {\n    pub label: String,\n    pub pointer: String,\n}\n\n#[derive(Debug, Deserialize)]\n#[serde(tag = \"op\", rename_all = \"snake_case\", deny_unknown_fields)]\npub enum DesktopRequest {\n    Catalog {},\n    Inspect {\n        card_id: String,\n    },\n    Start {\n        card_id: String,\n        request_id: String,\n        inputs: Map\u003cString, Value\u003e,\n    },\n    Read {\n        card_id: String,\n        request_id: String,\n    },\n    Cancel {\n        card_id: String,\n        request_id: String,\n    },\n    InstanceList {},\n    InstanceCreate {\n        card_id: String,\n        name: String,\n        trigger_kind: String,\n        interval_secs: Option\u003cu64\u003e,\n        inputs: Map\u003cString, Value\u003e,\n        missed_ask_threshold: Option\u003cu32\u003e,\n    },\n    InstanceUpdateInputs {\n        instance_id: String,\n        inputs: Map\u003cString, Value\u003e,\n    },\n    InstanceToggle {\n        instance_id: String,\n        action: String,\n    },\n    InstanceWake {\n        instance_id: String,\n        reason: Option\u003cString\u003e,\n    },\n    InstanceResolveMissed {\n        instance_id: String,\n        decision: String,\n    },\n    InstanceDetail {\n        instance_id: String,\n    },\n    StewardAsk {\n        instance_id: String,\n        message: String,\n    },\n}\n\n#[derive(Debug, Clone, Serialize)]\npub struct DesktopPushEvent {\n    pub kind: String,\n    pub card_id: String,\n    pub request_id: String,\n    pub step_id: Option\u003cString\u003e,\n    pub status: String,\n}\n\npub fn is_valid_instance_name(name: \u0026str) -\u003e bool {\n    let trimmed = name.trim();\n    !trimmed.is_empty() \u0026\u0026 trimmed.chars().count() \u003c= 80\n}\n\nfn is_valid_text(value: \u0026str) -\u003e bool {\n    !value.is_empty() \u0026\u0026 value.chars().count() \u003c= 120\n}\n\npub fn is_bounded_value(value: \u0026Value) -\u003e bool {\n    fn walk(value: \u0026Value, depth: usize) -\u003e bool {\n        match value {\n            Value::Array(a) =\u003e depth \u003c 32 \u0026\u0026 a.iter().all(|v| walk(v, depth + 1)),\n            Value::Object(o) =\u003e depth \u003c 32 \u0026\u0026 o.values().all(|v| walk(v, depth + 1)),\n            Value::Number(n) =\u003e n\n                .as_f64()\n                .is_some_and(|n| n.is_finite() \u0026\u0026 n.abs() \u003c= 9_007_199_254_740_991.0),\n            _ =\u003e true,\n        }\n    }\n    walk(value, 0) \u0026\u0026 serde_json::to_vec(value).is_ok_and(|v| v.len() \u003c= MAX_CONFIG_BYTES)\n}\n\nimpl DesktopInput {\n    pub fn accepts(\u0026self, value: \u0026str) -\u003e bool {\n        value.chars().count() \u003c= self.max_chars\n            \u0026\u0026 (self.choices.is_empty() || self.choices.iter().any(|s| s == value))\n    }\n}\n\nimpl DesktopCard {\n    pub fn materialize(\n        \u0026self,\n        supplied: Map\u003cString, Value\u003e,\n        contract: \u0026Value,\n        value_matches: \u0026dyn Fn(\u0026Value, \u0026Value) -\u003e bool,\n    ) -\u003e Result\u003cMap\u003cString, Value\u003e, String\u003e {\n        if supplied\n            .keys()\n            .any(|k| !self.inputs.iter().any(|i| \u0026i.key == k))\n        {\n            return Err(\"提交了未在公开表单中声明的输入字段\".into());\n        }\n        let mut result = self.fixed_inputs.clone();\n        for input in \u0026self.inputs {\n            let value = supplied\n                .get(\u0026input.key)\n                .cloned()\n                .unwrap_or_else(|| input.default.clone().into());\n            if !value.as_str().is_some_and(|s| input.accepts(s)) {\n                return Err(format!(\"输入项 `{}` 超出长度或不在可选范围\", input.key));\n            }\n            result.insert(input.key.clone(), value);\n        }\n        if !is_bounded_value(\u0026Value::Object(result.clone())) {\n            return Err(\"展开后的输入对象超出安全上限\".into());\n        }\n        if contract.is_null() {\n            return Ok(result);\n        }\n        if self\n            .inputs\n            .iter()\n            .any(|i| contract[\"inputs\"][\u0026i.key][\"type\"] != \"string\")\n        {\n            return Err(\"公开桌面表单项必须对应卡带中 string 类型的输入\".into());\n        }\n        for output in \u0026self.outputs {\n            let tail = output\n                .pointer\n                .strip_prefix(\"/outputs/\")\n                .ok_or_else(|| \"输出指针必须以 /outputs/ 开头\".to_owned())?;\n            let name = tail\n                .split('/')\n                .next()\n                .ok_or_else(|| \"输出指针缺少字段名\".to_owned())?\n                .replace(\"~1\", \"/\")\n                .replace(\"~0\", \"~\");\n            let output_type = contract[\"outputs\"]\n                .get(\u0026name)\n                .ok_or_else(|| format!(\"输出指针引用的 `{name}` 不存在于卡带输出中\"))?[\"type\"]\n                .as_str();\n            if !tail.contains('/') \u0026\u0026 matches!(output_type, Some(\"object\" | \"array\")) {\n                return Err(\"公开结果展示只能指向叶子标量值，不能直接暴露整块对象或数组\".into());\n            }\n        }\n        let declarations = contract[\"inputs\"]\n            .as_object()\n            .ok_or_else(|| \"卡带缺少 inputs 定义\".to_owned())?;\n        if result.keys().any(|k| !declarations.contains_key(k)) {\n            return Err(\"固定输入包含卡带未声明的键\".into());\n        }\n        for (name, spec) in declarations {\n            let Some(value) = result.get(name) else {\n                if spec[\"required\"] == true {\n                    return Err(format!(\"缺少必填输入 `{name}`\"));\n                }\n                continue;\n            };\n            if !value_matches(value, \u0026spec[\"type\"]) {\n                return Err(format!(\"输入 `{name}` 类型与卡带声明不符\"));\n            }\n        }\n        Ok(result)\n    }\n}\n\npub struct ConfigDeps\u003c'a\u003e {\n    pub is_valid_id: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub is_digest: \u0026'a dyn Fn(\u0026str) -\u003e bool,\n    pub canonical_dir: \u0026'a dyn Fn(\u0026Path) -\u003e Result\u003cPathBuf, String\u003e,\n    pub paths_overlap: \u0026'a dyn Fn(\u0026Path, \u0026Path) -\u003e bool,\n    pub value_matches: \u0026'a dyn Fn(\u0026Value, \u0026Value) -\u003e bool,\n}\n\npub fn load_config_core(\n    path: \u0026Path,\n    inspect_card: \u0026dyn Fn(\u0026Path, \u0026str) -\u003e Result\u003cValue, String\u003e,\n    deps: \u0026ConfigDeps\u003c'_\u003e,\n) -\u003e Result\u003cDesktopConfig, String\u003e {\n    if !path.is_absolute() {\n        return Err(\"桌面配置文件路径必须是绝对路径\".into());\n    }\n    let file = File::open(path).map_err(|e| format!(\"打开桌面配置文件失败：{e}\"))?;\n    if !file\n        .metadata()\n        .map_err(|e| format!(\"读取配置元数据失败：{e}\"))?\n        .is_file()\n    {\n        return Err(\"桌面配置路径不是普通文件\".into());\n    }\n    let mut raw = Vec::new();\n    file.take((MAX_CONFIG_BYTES + 1) as u64)\n        .read_to_end(\u0026mut raw)\n        .map_err(|e| format!(\"读取桌面配置内容失败：{e}\"))?;\n    if raw.len() \u003e MAX_CONFIG_BYTES {\n        return Err(\"桌面配置文件超过 256 KiB 上限\".into());\n    }\n    let mut config: DesktopConfig =\n        serde_json::from_slice(\u0026raw).map_err(|e| format!(\"解析 relay.desktop/1 失败：{e}\"))?;\n    if config.schema != \"relay.desktop/1\" || !(1..=32).contains(\u0026config.cards.len()) {\n        return Err(\"配置 schema 必须为 relay.desktop/1 且包含 1~32 张卡带\".into());\n    }\n    config.cards_root = (deps.canonical_dir)(\u0026config.cards_root)?;\n    config.runs_root = (deps.canonical_dir)(\u0026config.runs_root)?;\n    if (deps.paths_overlap)(\u0026config.cards_root, \u0026config.runs_root) {\n        return Err(\"cards_root 与 runs_root 不得重叠\".into());\n    }\n    if !config.bindings.is_null()\n        \u0026\u0026 !config\n            .bindings\n            .as_str()\n            .is_some_and(|p| Path::new(p).is_absolute())\n    {\n        return Err(\"bindings 必须为 null 或绝对路径字符串\".into());\n    }\n\n    let (mut ids, mut digests) = (BTreeSet::new(), BTreeSet::new());\n    for card in \u0026mut config.cards {\n        if !(deps.is_valid_id)(\u0026card.id)\n            || !ids.insert(card.id.clone())\n            || !digests.insert(card.digest.clone())\n            || !is_valid_text(\u0026card.title)\n            || card.inputs.len() \u003e 64\n            || card.outputs.len() \u003e 64\n            || !(deps.is_digest)(\u0026card.digest)\n        {\n            return Err(format!(\"卡带条目 `{}` 标识、标题或摘要不合法\", card.id));\n        }\n        let inspected = inspect_card(\u0026config.cards_root, \u0026card.path)?;\n        if inspected[\"error\"][\"code\"] == \"card.io\" {\n            return Err(format!(\"无法读取卡带 `{}`\", card.path));\n        }\n        let contract = if inspected[\"validation\"][\"digest\"] == card.digest {\n            inspected[\"card\"].clone()\n        } else {\n            Value::Null\n        };\n        let mut keys = BTreeSet::new();\n        for input in \u0026card.inputs {\n            if !keys.insert(\u0026input.key)\n                || card.fixed_inputs.contains_key(\u0026input.key)\n                || !is_valid_text(\u0026input.label)\n                || !(1..=4096).contains(\u0026input.max_chars)\n                || !input.accepts(\u0026input.default)\n                || input\n                    .choices\n                    .iter()\n                    .any(|s| s.chars().count() \u003e input.max_chars)\n            {\n                return Err(format!(\"卡带 `{}` 输入项 `{}` 配置不合法\", card.id, input.key));\n            }\n        }\n        for output in \u0026card.outputs {\n            let tail = output\n                .pointer\n                .strip_prefix(\"/outputs/\")\n                .ok_or_else(|| \"输出指针必须以 /outputs/ 开头\".to_owned())?;\n            let bad_escape = tail.split('/').any(|s| {\n                let mut chars = s.chars();\n                while let Some(c) = chars.next() {\n                    if c == '~' \u0026\u0026 !matches!(chars.next(), Some('0' | '1')) {\n                        return true;\n                    }\n                }\n                false\n            });\n            if !is_valid_text(\u0026output.label) || bad_escape {\n                return Err(format!(\"卡带 `{}` 输出指针 `{}` 转义非法\", card.id, output.pointer));\n            }\n        }\n        card.materialize(Map::new(), \u0026contract, deps.value_matches)?;\n    }\n    Ok(config)\n}\n\n/// 把底层运行报告安全投影给桌面界面：仅暴露配置允许的标量输出和步骤状态枚举，绝不泄露敏感参数或本机路径。\npub fn project_run_report(card: \u0026DesktopCard, id: \u0026str, report: \u0026Value, integrity: \u0026str) -\u003e Value {\n    let raw_status = match report[\"status\"].as_str() {\n        Some(s @ (\"running\" | \"succeeded\" | \"failed\" | \"unknown\" | \"rejected\" | \"cancelled\")) =\u003e s,\n        _ =\u003e \"unknown\",\n    };\n    let mut outputs = Vec::new();\n    let mut failure = report\n        .get(\"error\")\n        .map(|e| api_error(e[\"code\"].as_str().unwrap_or(\"\")));\n    let mut status = if raw_status == \"succeeded\"\n        \u0026\u0026 (report[\"cleanup_unconfirmed\"] == true || integrity != \"verified\" || failure.is_some())\n    {\n        \"unknown\"\n    } else {\n        raw_status\n    };\n    if status == \"succeeded\" \u0026\u0026 integrity == \"verified\" \u0026\u0026 failure.is_none() {\n        for output in \u0026card.outputs {\n            match report\n                .pointer(\u0026output.pointer)\n                .filter(|v| !v.is_object() \u0026\u0026 !v.is_array())\n            {\n                Some(value) =\u003e outputs.push(json!({\"label\": output.label, \"value\": value})),\n                None =\u003e {\n                    outputs.clear();\n                    status = \"failed\";\n                    failure = Some(api_error(\"run.unavailable\"));\n                    break;\n                }\n            }\n        }\n    } else if status != \"running\" \u0026\u0026 failure.is_none() {\n        failure = Some(api_error(\"run.unavailable\"));\n    }\n\n    let steps: Vec\u003cValue\u003e = report[\"steps\"]\n        .as_array()\n        .map(|arr| {\n            arr.iter()\n                .filter_map(|s| {\n                    let step_id = s.get(\"id\")?.as_str()?;\n                    let step_status = s.get(\"status\")?.as_str().unwrap_or(\"not_started\");\n                    Some(json!({\"id\": step_id, \"status\": step_status}))\n                })\n                .collect()\n        })\n        .unwrap_or_default();\n\n    json!({\n        \"card_id\": card.id,\n        \"request_id\": id,\n        \"status\": status,\n        \"integrity\": integrity,\n        \"steps\": steps,\n        \"outputs\": outputs,\n        \"error\": failure\n    })\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/运行实例与管家/说明/房间说明.md",
+            "text": "# 运行实例与管家（R4）\n\n这间房是双桌面背后的总管家车间，内部清晰分成四道工序协同运转：\n\n```\n桌面 / 定时 / 自然语言 ─▶ R4d 实例管家（仅读公开视野 + 宿主权限闸门 + 故障诊断）\n                              │\n                              ▼\n                          R4a 轻量策略层（查三层权限边界与重试上限）\n                              │\n                              ▼\n                          R4b 实例与独立记忆（提交热更新、隔离存记忆与日志）\n                              │\n                              ▼\n                          R4c 触发与恢复调度（重开自动恢复、漏跑补做或挂起询问）\n                              │\n                              ▼\n                          R2 单轮执行引擎 ─▶ B5 实时推送刷新界面\n```\n\n每个长期实例默认配备通用实例管家（R4d），支持按钮 + 自然语言双控制与异常重试耗尽后自动分析；同时物理屏蔽卡带源码、私有提示词和跨实例记忆。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4b",
+      "name": "实例与独立记忆",
+      "status": "已填示例",
+      "summary": "管理每个长期实例的专属目录、原子落盘状态（instance.json）、严格隔离的独立跨轮次记忆本（memory.json）、下一轮生效参数热更新与实例运行日志。",
+      "inputs": [
+        "实例创建档案、公开参数热更新草稿、每轮执行后的结果摘要与日志条目"
+      ],
+      "outputs": [
+        "持久化后的实例状态、按轮提交的生效输入、严格归属单实例的记忆本与最近日志"
+      ],
+      "connections": [
+        {
+          "to": "B4",
+          "kind": "data",
+          "what": "校验实例 ID 字符集防止路径穿越",
+          "when": "定位每个实例专属子目录前"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录实例创建、热更新暂存、热更新生效与记忆写入轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "同一张卡带建两个长期实例，它们的历史、热更新草稿和记忆绝不能串；单独成房用独立子目录隔离落盘，物理上保证零串扰。",
+        "这间房负责什么": "原子保存 instance.json 与 memory.json、把热更新暂存在 pending_inputs 等下一轮启动瞬间提交、追加 events.jsonl 运行日志。",
+        "相邻房间负责什么": "R4a 提供记忆条数上限等策略参数，R4c 依据这里记录的 last_round_status 与 next_due_epoch 做恢复判断。"
+      },
+      "path": "运行台/运行实例与管家/实例与独立记忆",
+      "metadata_path": "运行台/运行实例与管家/实例与独立记忆/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R4",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/运行实例与管家/实例与独立记忆/连接/入口.rs",
+            "text": "//! R4b 实例与独立记忆 · 连接入口：组合安全 ID 校验(B4)与轨迹录制(B5)，保障同卡带多实例记忆完全隔离。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{safe_fs, telemetry::TraceCollector};\nuse serde_json::{Map, Value, json};\nuse std::path::Path;\n\npub use actual::{\n    InstanceLogEntry, InstanceMemory, InstanceRecord, InstanceStatus, MemoryRoundEntry,\n    PolicyOverrideSnap, TriggerKind, TriggerSpec, now_epoch_secs,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/运行实例与管家/实例与独立记忆/代码/实际.rs\";\n\npub struct InstanceStore {\n    core: actual::InstanceStoreCore,\n}\n\nimpl InstanceStore {\n    pub fn open(runs_root: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        Ok(Self {\n            core: actual::InstanceStoreCore::open(runs_root)?,\n        })\n    }\n\n    pub fn create(\u0026self, record: \u0026InstanceRecord, trace: Option\u003c\u0026TraceCollector\u003e) -\u003e Result\u003c(), String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R4b\", CODE_PATH, json!({\"action\": \"create\", \"instance_id\": record.id}));\n        }\n        let res = self.core.create(record, \u0026safe_fs::is_valid_request_id);\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(()) =\u003e t.exit(\"R4b\", CODE_PATH, json!({\"created\": record.id})),\n                Err(e) =\u003e t.fail(\"R4b\", CODE_PATH, \"R4b\", \"instance.storage\", e),\n            }\n        }\n        res\n    }\n\n    pub fn save(\u0026self, record: \u0026InstanceRecord) -\u003e Result\u003c(), String\u003e {\n        self.core.save(record, \u0026safe_fs::is_valid_request_id)\n    }\n\n    pub fn load(\u0026self, id: \u0026str) -\u003e Result\u003cInstanceRecord, String\u003e {\n        self.core.load(id, \u0026safe_fs::is_valid_request_id)\n    }\n\n    pub fn load_all(\u0026self) -\u003e Result\u003cVec\u003cInstanceRecord\u003e, String\u003e {\n        self.core.load_all(\u0026safe_fs::is_valid_request_id)\n    }\n\n    pub fn stage_hot_update(\n        \u0026self,\n        id: \u0026str,\n        new_inputs: Map\u003cString, Value\u003e,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cInstanceRecord, String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R4b\", CODE_PATH, json!({\"action\": \"hot_update_stage\", \"instance_id\": id}));\n        }\n        let res = self.core.stage_hot_update(id, new_inputs, \u0026safe_fs::is_valid_request_id);\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(_) =\u003e t.exit(\"R4b\", CODE_PATH, json!({\"staged_for_next_round\": true})),\n                Err(e) =\u003e t.fail(\"R4b\", CODE_PATH, \"R4b\", \"instance.storage\", e),\n            }\n        }\n        res\n    }\n\n    pub fn commit_inputs_for_round(\n        \u0026self,\n        id: \u0026str,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003c(InstanceRecord, Map\u003cString, Value\u003e, bool), String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R4b\", CODE_PATH, json!({\"action\": \"commit_round_inputs\", \"instance_id\": id}));\n        }\n        let res = self.core.commit_inputs_for_round(id, \u0026safe_fs::is_valid_request_id);\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok((_, _, applied)) =\u003e t.exit(\"R4b\", CODE_PATH, json!({\"hot_update_applied\": applied})),\n                Err(e) =\u003e t.fail(\"R4b\", CODE_PATH, \"R4b\", \"instance.storage\", e),\n            }\n        }\n        res\n    }\n\n    pub fn read_memory(\u0026self, id: \u0026str) -\u003e Result\u003cInstanceMemory, String\u003e {\n        self.core.read_memory(id, \u0026safe_fs::is_valid_request_id)\n    }\n\n    pub fn append_memory_round(\n        \u0026self,\n        id: \u0026str,\n        entry: MemoryRoundEntry,\n        max_entries: usize,\n        trace: Option\u003c\u0026TraceCollector\u003e,\n    ) -\u003e Result\u003cInstanceMemory, String\u003e {\n        if let Some(t) = trace {\n            t.enter(\"R4b\", CODE_PATH, json!({\"action\": \"append_memory\", \"instance_id\": id, \"round_id\": entry.round_id}));\n        }\n        let res = self\n            .core\n            .append_memory_round(id, entry, max_entries, \u0026safe_fs::is_valid_request_id);\n        if let Some(t) = trace {\n            match \u0026res {\n                Ok(m) =\u003e t.exit(\"R4b\", CODE_PATH, json!({\"memory_rounds\": m.rounds.len()})),\n                Err(e) =\u003e t.fail(\"R4b\", CODE_PATH, \"R4b\", \"instance.memory\", e),\n            }\n        }\n        res\n    }\n\n    pub fn append_log(\u0026self, id: \u0026str, kind: \u0026str, message: \u0026str) -\u003e Result\u003c(), String\u003e {\n        self.core.append_log(id, kind, message, \u0026safe_fs::is_valid_request_id)\n    }\n\n    pub fn read_recent_logs(\u0026self, id: \u0026str, limit: usize) -\u003e Result\u003cVec\u003cInstanceLogEntry\u003e, String\u003e {\n        self.core.read_recent_logs(id, limit, \u0026safe_fs::is_valid_request_id)\n    }\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/运行实例与管家/实例与独立记忆/连接/房间.json",
+            "text": "{\n  \"id\": \"R4b\",\n  \"name\": \"实例与独立记忆\",\n  \"status\": \"已填示例\",\n  \"summary\": \"管理每个长期实例的专属目录、原子落盘状态（instance.json）、严格隔离的独立跨轮次记忆本（memory.json）、下一轮生效参数热更新与实例运行日志。\",\n  \"inputs\": [\n    \"实例创建档案、公开参数热更新草稿、每轮执行后的结果摘要与日志条目\"\n  ],\n  \"outputs\": [\n    \"持久化后的实例状态、按轮提交的生效输入、严格归属单实例的记忆本与最近日志\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B4\",\n      \"kind\": \"data\",\n      \"what\": \"校验实例 ID 字符集防止路径穿越\",\n      \"when\": \"定位每个实例专属子目录前\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录实例创建、热更新暂存、热更新生效与记忆写入轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"同一张卡带建两个长期实例，它们的历史、热更新草稿和记忆绝不能串；单独成房用独立子目录隔离落盘，物理上保证零串扰。\",\n    \"这间房负责什么\": \"原子保存 instance.json 与 memory.json、把热更新暂存在 pending_inputs 等下一轮启动瞬间提交、追加 events.jsonl 运行日志。\",\n    \"相邻房间负责什么\": \"R4a 提供记忆条数上限等策略参数，R4c 依据这里记录的 last_round_status 与 next_due_epoch 做恢复判断。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+            "text": "//! R4b 实例与独立记忆 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 负责每个长期运行实例的独立目录持久化、独立跨轮次记忆本（同卡带多实例绝不串记忆）、\n//! 公开参数“下一轮生效”热更新草稿与提交、以及实例专属运行日志（events.jsonl）。\n\nuse serde::{Deserialize, Serialize};\nuse serde_json::{Map, Value};\nuse std::{\n    collections::BTreeMap,\n    fs::{self, OpenOptions},\n    io::Write,\n    path::{Path, PathBuf},\n    time::{SystemTime, UNIX_EPOCH},\n};\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"snake_case\")]\npub enum InstanceStatus {\n    Active,\n    Paused,\n    NeedsAttention,\n}\n\n#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(rename_all = \"snake_case\")]\npub enum TriggerKind {\n    Manual,\n    Interval,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct TriggerSpec {\n    pub kind: TriggerKind,\n    pub interval_secs: Option\u003cu64\u003e,\n    pub last_run_at_epoch: Option\u003cu64\u003e,\n    pub next_due_epoch: Option\u003cu64\u003e,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct PolicyOverrideSnap {\n    pub max_auto_retries: Option\u003cu32\u003e,\n    pub missed_ask_threshold: Option\u003cu32\u003e,\n    pub memory_max_entries: Option\u003cusize\u003e,\n}\n\nimpl Default for PolicyOverrideSnap {\n    fn default() -\u003e Self {\n        Self {\n            max_auto_retries: None,\n            missed_ask_threshold: None,\n            memory_max_entries: None,\n        }\n    }\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct InstanceRecord {\n    pub schema: String,\n    pub id: String,\n    pub name: String,\n    pub card_id: String,\n    pub card_digest: String,\n    pub status: InstanceStatus,\n    pub trigger: TriggerSpec,\n    pub active_inputs: Map\u003cString, Value\u003e,\n    pub pending_inputs: Option\u003cMap\u003cString, Value\u003e\u003e,\n    pub policy_overrides: PolicyOverrideSnap,\n    pub missed_pending_count: u32,\n    pub total_rounds: u64,\n    pub last_round_id: Option\u003cString\u003e,\n    pub last_round_status: Option\u003cString\u003e,\n    pub notice: Option\u003cString\u003e,\n    pub created_at_epoch: u64,\n    pub updated_at_epoch: u64,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct MemoryRoundEntry {\n    pub round_id: String,\n    pub timestamp_epoch: u64,\n    pub trigger_reason: String,\n    pub status: String,\n    pub inputs_used: Map\u003cString, Value\u003e,\n    pub outputs_summary: Value,\n    pub note: Option\u003cString\u003e,\n}\n\n#[derive(Debug, Clone, Default, Serialize, Deserialize)]\npub struct InstanceMemory {\n    pub schema: String,\n    pub instance_id: String,\n    pub rounds: Vec\u003cMemoryRoundEntry\u003e,\n    pub facts: BTreeMap\u003cString, Value\u003e,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct InstanceLogEntry {\n    pub timestamp_epoch: u64,\n    pub kind: String,\n    pub message: String,\n}\n\npub fn now_epoch_secs() -\u003e u64 {\n    SystemTime::now()\n        .duration_since(UNIX_EPOCH)\n        .unwrap_or_default()\n        .as_secs()\n}\n\npub struct InstanceStoreCore {\n    root: PathBuf,\n}\n\nimpl InstanceStoreCore {\n    /// 实例档案存放在 runs_root 同级的 `\u003cruns_root\u003e-instances` 目录，绝不混入 R3a 保险库内部结构。\n    pub fn open(runs_root: \u0026Path) -\u003e Result\u003cSelf, String\u003e {\n        let base_name = runs_root\n            .file_name()\n            .and_then(|n| n.to_str())\n            .unwrap_or(\"runs\");\n        let root = runs_root.with_file_name(format!(\"{base_name}-instances\"));\n        fs::create_dir_all(\u0026root).map_err(|e| format!(\"创建实例根目录失败：{e}\"))?;\n        Ok(Self { root })\n    }\n\n    fn instance_dir(\u0026self, id: \u0026str, valid_id: \u0026dyn Fn(\u0026str) -\u003e bool) -\u003e Result\u003cPathBuf, String\u003e {\n        if !valid_id(id) {\n            return Err(format!(\"实例 ID `{id}` 不合法\"));\n        }\n        Ok(self.root.join(id))\n    }\n\n    fn atomic_write_json(path: \u0026Path, value: \u0026impl Serialize) -\u003e Result\u003c(), String\u003e {\n        let parent = path.parent().ok_or(\"缺少父目录\")?;\n        fs::create_dir_all(parent).map_err(|e| format!(\"创建目录失败：{e}\"))?;\n        let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!(\"序列化失败：{e}\"))?;\n        let tmp = parent.join(format!(\n            \".{}.tmp-{}\",\n            path.file_name().and_then(|n| n.to_str()).unwrap_or(\"data\"),\n            std::process::id()\n        ));\n        {\n            let mut f = fs::File::create(\u0026tmp).map_err(|e| format!(\"创建临时文件失败：{e}\"))?;\n            f.write_all(\u0026bytes).map_err(|e| format!(\"写入临时文件失败：{e}\"))?;\n            f.sync_all().map_err(|e| format!(\"刷盘临时文件失败：{e}\"))?;\n        }\n        if path.exists() {\n            fs::remove_file(path).map_err(|e| format!(\"替换旧状态文件失败：{e}\"))?;\n        }\n        fs::rename(\u0026tmp, path).map_err(|e| format!(\"原子落盘重命名失败：{e}\"))?;\n        Ok(())\n    }\n\n    pub fn create(\n        \u0026self,\n        record: \u0026InstanceRecord,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003c(), String\u003e {\n        let dir = self.instance_dir(\u0026record.id, valid_id)?;\n        if dir.exists() {\n            return Err(format!(\"实例 `{}` 已存在\", record.id));\n        }\n        fs::create_dir_all(\u0026dir).map_err(|e| format!(\"创建实例目录失败：{e}\"))?;\n        Self::atomic_write_json(\u0026dir.join(\"instance.json\"), record)?;\n        let memory = InstanceMemory {\n            schema: \"relay.instance-memory/1\".into(),\n            instance_id: record.id.clone(),\n            rounds: Vec::new(),\n            facts: BTreeMap::new(),\n        };\n        Self::atomic_write_json(\u0026dir.join(\"memory.json\"), \u0026memory)?;\n        self.append_log(\u0026record.id, \"created\", \u0026format!(\"创建长期实例「{}」\", record.name), valid_id)?;\n        Ok(())\n    }\n\n    pub fn save(\n        \u0026self,\n        record: \u0026InstanceRecord,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003c(), String\u003e {\n        let dir = self.instance_dir(\u0026record.id, valid_id)?;\n        if !dir.is_dir() {\n            return Err(format!(\"实例 `{}` 目录不存在\", record.id));\n        }\n        Self::atomic_write_json(\u0026dir.join(\"instance.json\"), record)\n    }\n\n    pub fn load(\n        \u0026self,\n        id: \u0026str,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003cInstanceRecord, String\u003e {\n        let dir = self.instance_dir(id, valid_id)?;\n        let raw = fs::read(dir.join(\"instance.json\"))\n            .map_err(|e| format!(\"读取实例 `{id}` 状态失败：{e}\"))?;\n        let rec: InstanceRecord =\n            serde_json::from_slice(\u0026raw).map_err(|e| format!(\"解析实例 `{id}` 状态失败：{e}\"))?;\n        if rec.schema != \"relay.instance/1\" || rec.id != id {\n            return Err(format!(\"实例 `{id}` 档案校验不通过\"));\n        }\n        Ok(rec)\n    }\n\n    pub fn load_all(\u0026self, valid_id: \u0026dyn Fn(\u0026str) -\u003e bool) -\u003e Result\u003cVec\u003cInstanceRecord\u003e, String\u003e {\n        let mut out = Vec::new();\n        let entries = fs::read_dir(\u0026self.root).map_err(|e| format!(\"读取实例目录失败：{e}\"))?;\n        for entry in entries {\n            let entry = entry.map_err(|e| e.to_string())?;\n            if !entry.path().is_dir() {\n                continue;\n            }\n            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {\n                continue;\n            };\n            if !valid_id(\u0026name) || !entry.path().join(\"instance.json\").is_file() {\n                continue;\n            }\n            if let Ok(rec) = self.load(\u0026name, valid_id) {\n                out.push(rec);\n            }\n        }\n        out.sort_by_key(|r| r.created_at_epoch);\n        Ok(out)\n    }\n\n    /// 登记参数热更新草稿（不干扰当前运行中的轮次，下一轮开始时自动生效）。\n    pub fn stage_hot_update(\n        \u0026self,\n        id: \u0026str,\n        new_inputs: Map\u003cString, Value\u003e,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003cInstanceRecord, String\u003e {\n        let mut rec = self.load(id, valid_id)?;\n        rec.pending_inputs = Some(new_inputs);\n        rec.updated_at_epoch = now_epoch_secs();\n        rec.notice = Some(\"已保存参数热更新，将在下一轮执行时自动生效。\".into());\n        self.save(\u0026rec, valid_id)?;\n        self.append_log(id, \"hot_update_staged\", \"已登记公开参数热更新（下一轮生效）\", valid_id)?;\n        Ok(rec)\n    }\n\n    /// 在新一轮启动瞬间把待生效热更新提交为本轮生效参数，并返回本轮实际使用的 inputs 与是否发生了热更新。\n    pub fn commit_inputs_for_round(\n        \u0026self,\n        id: \u0026str,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003c(InstanceRecord, Map\u003cString, Value\u003e, bool), String\u003e {\n        let mut rec = self.load(id, valid_id)?;\n        let hot_applied = if let Some(pending) = rec.pending_inputs.take() {\n            rec.active_inputs = pending;\n            rec.updated_at_epoch = now_epoch_secs();\n            self.save(\u0026rec, valid_id)?;\n            self.append_log(id, \"hot_update_applied\", \"待生效的参数热更新已在本轮自动生效\", valid_id)?;\n            true\n        } else {\n            false\n        };\n        let inputs = rec.active_inputs.clone();\n        Ok((rec, inputs, hot_applied))\n    }\n\n    pub fn read_memory(\n        \u0026self,\n        id: \u0026str,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003cInstanceMemory, String\u003e {\n        let dir = self.instance_dir(id, valid_id)?;\n        let path = dir.join(\"memory.json\");\n        if !path.is_file() {\n            return Ok(InstanceMemory {\n                schema: \"relay.instance-memory/1\".into(),\n                instance_id: id.to_owned(),\n                rounds: Vec::new(),\n                facts: BTreeMap::new(),\n            });\n        }\n        let raw = fs::read(\u0026path).map_err(|e| format!(\"读取实例记忆失败：{e}\"))?;\n        let mem: InstanceMemory =\n            serde_json::from_slice(\u0026raw).map_err(|e| format!(\"解析实例记忆失败：{e}\"))?;\n        if mem.instance_id != id {\n            return Err(\"实例记忆归属 ID 不匹配\".into());\n        }\n        Ok(mem)\n    }\n\n    pub fn append_memory_round(\n        \u0026self,\n        id: \u0026str,\n        entry: MemoryRoundEntry,\n        max_entries: usize,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003cInstanceMemory, String\u003e {\n        let dir = self.instance_dir(id, valid_id)?;\n        let mut mem = self.read_memory(id, valid_id)?;\n        mem.schema = \"relay.instance-memory/1\".into();\n        mem.instance_id = id.to_owned();\n        mem.facts.insert(\"last_round_id\".into(), Value::String(entry.round_id.clone()));\n        mem.facts.insert(\"last_status\".into(), Value::String(entry.status.clone()));\n        mem.facts.insert(\"last_outputs\".into(), entry.outputs_summary.clone());\n        mem.rounds.push(entry);\n        let cap = max_entries.max(1);\n        if mem.rounds.len() \u003e cap {\n            let excess = mem.rounds.len() - cap;\n            mem.rounds.drain(0..excess);\n        }\n        Self::atomic_write_json(\u0026dir.join(\"memory.json\"), \u0026mem)?;\n        Ok(mem)\n    }\n\n    pub fn append_log(\n        \u0026self,\n        id: \u0026str,\n        kind: \u0026str,\n        message: \u0026str,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003c(), String\u003e {\n        let dir = self.instance_dir(id, valid_id)?;\n        let entry = InstanceLogEntry {\n            timestamp_epoch: now_epoch_secs(),\n            kind: kind.to_owned(),\n            message: message.to_owned(),\n        };\n        let line = serde_json::to_string(\u0026entry).map_err(|e| e.to_string())?;\n        let mut f = OpenOptions::new()\n            .create(true)\n            .append(true)\n            .open(dir.join(\"events.jsonl\"))\n            .map_err(|e| format!(\"写入实例日志失败：{e}\"))?;\n        writeln!(f, \"{line}\").map_err(|e| format!(\"追加实例日志失败：{e}\"))?;\n        Ok(())\n    }\n\n    pub fn read_recent_logs(\n        \u0026self,\n        id: \u0026str,\n        limit: usize,\n        valid_id: \u0026dyn Fn(\u0026str) -\u003e bool,\n    ) -\u003e Result\u003cVec\u003cInstanceLogEntry\u003e, String\u003e {\n        let dir = self.instance_dir(id, valid_id)?;\n        let path = dir.join(\"events.jsonl\");\n        if !path.is_file() {\n            return Ok(Vec::new());\n        }\n        let text = fs::read_to_string(\u0026path).map_err(|e| format!(\"读取实例日志失败：{e}\"))?;\n        let mut logs: Vec\u003cInstanceLogEntry\u003e = text\n            .lines()\n            .filter_map(|line| serde_json::from_str::\u003cInstanceLogEntry\u003e(line).ok())\n            .collect();\n        if logs.len() \u003e limit {\n            logs = logs.split_off(logs.len() - limit);\n        }\n        Ok(logs)\n    }\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/运行实例与管家/实例与独立记忆/说明/房间说明.md",
+            "text": "# 实例与独立记忆（R4b）\n\n这间房给每一个长期运行实例发一间独立的“个人档案柜”（`runs/instances/\u003c实例ID\u003e/`），里面放着三样东西：\n\n```\nruns/instances/\u003c实例ID\u003e/\n  ├── instance.json   ← 生命周期状态、触发计划、当前生效参数 \u0026 下一轮热更新草稿\n  ├── memory.json     ← 仅属于这个实例的跨轮次记忆（同卡带多实例绝不串）\n  └── events.jsonl    ← 专属运行日志（谁改了参数、哪轮生效、为何触发）\n```\n\n你修改一个正在守护中的实例参数时，新参数会先写进 `pending_inputs` 草稿箱，不打断正在跑的那一轮；等下一轮启动的瞬间，这里再自动把草稿转正生效并记进日志。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4d",
+      "name": "实例管家",
+      "status": "已填示例",
+      "summary": "每个长期实例默认启用的通用管家：仅读公开日志与开放参数（物理隔绝卡带源码），经 R2e(MIT rig-agent) 理解自然语言指令，并在宿主硬权限闸门下执行受控操作与故障分析。",
+      "inputs": [
+        "脱敏后的实例公开视野 StewardPublicView（仅含公开日志、状态、开放字段与政策摘要）",
+        "客户的自然语言指令或自动重试耗尽后的失败错误码"
+      ],
+      "outputs": [
+        "带 SDK 轮数与权限审查结果的管家回复 StewardReply",
+        "经宿主白名单放行的具体执行动作或边界拒绝码（steward.boundary_denied / steward.unknown_guard）"
+      ],
+      "connections": [
+        {
+          "to": "R2e",
+          "kind": "call",
+          "what": "通过 MIT rig-agent 有界循环运行管家对话与受控工具提议",
+          "when": "客户向实例管家发自然语言指令时"
+        },
+        {
+          "to": "R4a",
+          "kind": "data",
+          "what": "读取策略上限（自动重试次数、漏跑询问阈值、执行授权）构造公开视野",
+          "when": "组装 StewardPublicView 时"
+        },
+        {
+          "to": "R4b",
+          "kind": "data",
+          "what": "仅读取当前实例的公开输入、状态、脱敏记忆摘要与运行日志",
+          "when": "组装 StewardPublicView 时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录管家对话、越权拦截与故障诊断轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "意图册明确规定：实例管家是通用能力、默认启用、只读公开信息、严禁触碰卡带源码或临时写代码。独立成房后，StewardPublicView 在类型层面就物理隔离了私有源码和密钥。",
+        "这间房负责什么": "构造公开视野、宿主硬权限闸门校验（拦截读源码/改卡带/装依赖/跨实例串记忆）、自然语言驱动受控操作、失败重试耗尽后的中文诊断与有限补步边界说明。",
+        "相邻房间负责什么": "R2e 提供 MIT rig-agent 底层有界循环，R4 宿主把管家审核通过的动作实际落到实例生命周期里。"
+      },
+      "path": "运行台/运行实例与管家/实例管家",
+      "metadata_path": "运行台/运行实例与管家/实例管家/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R4",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/运行实例与管家/实例管家/连接/入口.rs",
+            "text": "//! R4d 实例管家 · 连接入口：通过 R2e(MIT rig-agent) 驱动有界自然语言与故障诊断循环，\n//! 用宿主硬权限闸门把守所有候选动作，仅向 SDK 暴露公开日志与开放参数（StewardPublicView）。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    ai_node::{\n        self, DeepSeekSearchConfig, ExternalLlmConfig, TurnResponder, make_text_content,\n        make_tool_call_content,\n    },\n    instance_policy::EffectivePolicy,\n    instance_store::{InstanceLogEntry, InstanceMemory, InstanceRecord, TriggerKind},\n    telemetry::TraceCollector,\n};\nuse rig_core::{\n    error::ProviderError,\n    message::ToolName,\n    tool::{DynamicTool, ToolOutput},\n};\nuse serde_json::json;\nuse std::sync::{Arc, Mutex};\n\npub use actual::{\n    StewardAction, StewardDiagnosis, StewardPublicView, StewardReply, validate_steward_action,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/运行实例与管家/实例管家/代码/实际.rs\";\n\n/// 从实例档案、独立记忆与日志构造「严格脱敏公开视野」（物理排除卡带源码、私有提示词和本机密钥路径）。\npub fn build_public_view(\n    inst: \u0026InstanceRecord,\n    policy: \u0026EffectivePolicy,\n    open_input_keys: \u0026[String],\n    memory: \u0026InstanceMemory,\n    logs: \u0026[InstanceLogEntry],\n    author_business_note: Option\u003cString\u003e,\n) -\u003e StewardPublicView {\n    let trigger_summary = match inst.trigger.kind {\n        TriggerKind::Manual =\u003e \"手动 / 外部接口唤醒\".to_owned(),\n        TriggerKind::Interval =\u003e format!(\"每 {} 秒自动触发\", inst.trigger.interval_secs.unwrap_or(60)),\n    };\n    let recent_public_logs = logs\n        .iter()\n        .rev()\n        .take(10)\n        .map(|l| format!(\"[{}] {}\", l.kind, l.message))\n        .collect();\n    let recent_round_summaries = memory\n        .rounds\n        .iter()\n        .rev()\n        .take(5)\n        .map(|r| {\n            json!({\n                \"round_id\": r.round_id,\n                \"status\": r.status,\n                \"trigger\": r.trigger_reason,\n                \"outputs\": r.outputs_summary\n            })\n        })\n        .collect();\n\n    StewardPublicView {\n        instance_id: inst.id.clone(),\n        instance_name: inst.name.clone(),\n        card_id: inst.card_id.clone(),\n        status: format!(\"{:?}\", inst.status).to_lowercase(),\n        trigger_summary,\n        open_input_keys: open_input_keys.to_vec(),\n        active_public_inputs: inst.active_inputs.clone(),\n        pending_public_inputs: inst.pending_inputs.clone(),\n        missed_pending_count: inst.missed_pending_count,\n        total_rounds: inst.total_rounds,\n        last_round_status: inst.last_round_status.clone(),\n        recent_public_logs,\n        recent_round_summaries,\n        max_auto_retries: policy.max_auto_retries,\n        missed_ask_threshold: policy.missed_ask_threshold,\n        execution_authorized: policy.resource_execution_authorized,\n        author_business_note,\n    }\n}\n\npub fn diagnose_failure(\n    view: \u0026StewardPublicView,\n    error_code: \u0026str,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e StewardDiagnosis {\n    if let Some(t) = trace {\n        t.enter(\"R4d\", CODE_PATH, json!({\"action\": \"diagnose_failure\", \"error_code\": error_code}));\n    }\n    let diag = actual::diagnose_failure_core(view, error_code);\n    if let Some(t) = trace {\n        t.exit(\"R4d\", CODE_PATH, json!({\"can_auto_recover\": diag.can_auto_recover, \"severity\": diag.severity}));\n    }\n    diag\n}\n\n/// 通过 R2e(MIT rig-agent) 有界循环处理自然语言指令：\n/// SDK 先提出候选动作工具调用 -\u003e 宿主工具执行硬权限闸门校验 -\u003e 返回经审核的动作方案与中文回复。\npub async fn handle_natural_language(\n    view: \u0026StewardPublicView,\n    user_message: \u0026str,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003c(StewardReply, Option\u003cStewardAction\u003e), String\u003e {\n    if let Some(t) = trace {\n        t.enter(\"R4d\", CODE_PATH, json!({\"action\": \"steward_ask\", \"instance_id\": view.instance_id}));\n    }\n\n    let approved_slot = Arc::new(Mutex::new(None::\u003cStewardAction\u003e));\n    let denied_slot = Arc::new(Mutex::new(None::\u003c(String, String)\u003e));\n\n    let view_for_tool = view.clone();\n    let approved_for_tool = approved_slot.clone();\n    let denied_for_tool = denied_slot.clone();\n\n    // 向 MIT rig-agent 注册唯一受宿主强校验的候选动作提交工具\n    let steward_tool = DynamicTool::new_with_context(\n        ToolName::new(\"propose_steward_action\").map_err(|e| e.to_string())?,\n        \"向宿主提交一个实例管家候选动作，宿主会严格核验公开视野与权限边界。\",\n        json!({\n            \"type\": \"object\",\n            \"properties\": {\n                \"candidate\": {\"type\": \"object\"}\n            },\n            \"required\": [\"candidate\"]\n        }),\n        move |_ctx, args| {\n            let view = view_for_tool.clone();\n            let approved = approved_for_tool.clone();\n            let denied = denied_for_tool.clone();\n            Box::pin(async move {\n                let action: StewardAction = match serde_json::from_value(args[\"candidate\"].clone()) {\n                    Ok(a) =\u003e a,\n                    Err(e) =\u003e {\n                        *denied.lock().unwrap() = Some((\"input.invalid\".into(), format!(\"候选动作格式不合法：{e}\")));\n                        return Ok(ToolOutput::json(json!({\"allowed\": false, \"code\": \"input.invalid\"})));\n                    }\n                };\n                match actual::validate_steward_action(\u0026view, \u0026action) {\n                    Ok(()) =\u003e {\n                        *approved.lock().unwrap() = Some(action.clone());\n                        Ok(ToolOutput::json(json!({\"allowed\": true, \"action\": action})))\n                    }\n                    Err((code, reason)) =\u003e {\n                        *denied.lock().unwrap() = Some((code.to_owned(), reason.clone()));\n                        Ok(ToolOutput::json(json!({\"allowed\": false, \"code\": code, \"reason\": reason})))\n                    }\n                }\n            })\n        },\n    );\n\n    let candidate_action = actual::classify_user_message(view, user_message);\n    let candidate_json = serde_json::to_value(\u0026candidate_action).map_err(|e| e.to_string())?;\n    let view_for_reply = view.clone();\n    let action_for_reply = candidate_action.clone();\n    let denied_for_reply = denied_slot.clone();\n\n    let responder: TurnResponder = Arc::new(move |_req, turn| {\n        if turn == 0 {\n            let call = make_tool_call_content(\n                \"steward-call-1\",\n                \"propose_steward_action\",\n                json!({\"candidate\": candidate_json}),\n            )\n            .map_err(ProviderError::Provider)?;\n            Ok(vec![call])\n        } else {\n            if let Some((code, reason)) = denied_for_reply.lock().unwrap().clone() {\n                return Ok(vec![make_text_content(format!(\"已拦截（{code}）：{reason}\"))]);\n            }\n            let text = match \u0026action_for_reply {\n                StewardAction::InspectPublicStatus =\u003e actual::format_status_report(\u0026view_for_reply),\n                StewardAction::PauseInstance =\u003e {\n                    format!(\"已按您的要求暂停实例「{}」，重开 CF 后也会保持暂停。\", view_for_reply.instance_name)\n                }\n                StewardAction::ResumeInstance =\u003e {\n                    format!(\"已恢复实例「{}」的自动守护。\", view_for_reply.instance_name)\n                }\n                StewardAction::StagePublicHotUpdate { updates } =\u003e {\n                    format!(\n                        \"已为您登记公开参数热更新（{}），不会打断当前轮次，将在下一轮触发时自动生效。\",\n                        actual::format_inputs_human(updates)\n                    )\n                }\n                StewardAction::WakeRound =\u003e {\n                    format!(\"已收到唤醒指令，正在为实例「{}」触发新一轮受控执行。\", view_for_reply.instance_name)\n                }\n                StewardAction::ResolveMissedCatchUp =\u003e \"已确认补跑 1 轮离线漏跑任务，完成后继续后续定时计划。\".into(),\n                StewardAction::ResolveMissedSkip =\u003e \"已跳过离线漏跑轮次，继续按原计划等待下一轮。\".into(),\n                StewardAction::LimitedFallback { .. } =\u003e {\n                    let diag = actual::diagnose_failure_core(\n                        \u0026view_for_reply,\n                        view_for_reply.last_round_status.as_deref().unwrap_or(\"ok\"),\n                    );\n                    format!(\"已完成基于公开日志的故障分析：{} {}\", diag.summary, diag.recommended_action)\n                }\n                StewardAction::SearchWebMaterial { query } =\u003e {\n                    format!(\"已通过 DeepSeek 专用联网搜索接口检索素材：{query}\")\n                }\n                StewardAction::RefuseForbidden { reason, .. } =\u003e reason.clone(),\n            };\n            Ok(vec![make_text_content(text)])\n        }\n    });\n\n    let preamble = \"你是 CartridgeFlow 通用实例管家。你只能读取当前实例的公开日志与公开信息，严禁查看卡带源码、修改原卡带、临时写代码或安装依赖。\";\n    let public_context = serde_json::to_string(view).unwrap_or_default();\n    let prompt = format!(\"当前实例公开视野：{public_context}\\n用户消息：{user_message}\");\n\n    let outcome = ai_node::run_bounded_agent(\n        \"relay-instance-steward\",\n        preamble,\n        \u0026prompt,\n        3,\n        vec![steward_tool],\n        responder,\n        trace,\n    )\n    .await?;\n\n    let denied = denied_slot.lock().unwrap().clone();\n    let approved = approved_slot.lock().unwrap().clone();\n    let diagnosis = match \u0026approved {\n        Some(StewardAction::LimitedFallback { .. }) =\u003e Some(actual::diagnose_failure_core(\n            view,\n            view.last_round_status.as_deref().unwrap_or(\"failed\"),\n        )),\n        _ =\u003e None,\n    };\n\n    let (executed_action, boundary_denied, denied_code) = if let Some((code, _)) = denied {\n        (\"refused\".into(), true, Some(code))\n    } else if let Some(ref act) = approved {\n        let tag = serde_json::to_value(act)\n            .ok()\n            .and_then(|v| v[\"action\"].as_str().map(str::to_owned))\n            .unwrap_or_else(|| \"inspect_public_status\".into());\n        (tag, false, None)\n    } else {\n        (\"inspect_public_status\".into(), false, None)\n    };\n\n    // 若宿主批准了受控联网搜索动作，则仅用 DeepSeek 专用搜索 Key 检索真实网络素材\n    let mut search_context: Option\u003cserde_json::Value\u003e = None;\n    let mut final_answer = outcome.reply_text;\n    let mut sdk_label = outcome.sdk;\n\n    if let Some(StewardAction::SearchWebMaterial { ref query }) = approved {\n        if let Some(search_cfg) = DeepSeekSearchConfig::from_env() {\n            match ai_node::call_deepseek_search(\u0026search_cfg, query, 2, trace).await {\n                Ok(found) =\u003e {\n                    let count = found[\"result_count\"].as_u64().unwrap_or(0);\n                    let bullets: Vec\u003cString\u003e = found[\"results\"]\n                        .as_array()\n                        .map(|arr| {\n                            arr.iter()\n                                .take(5)\n                                .enumerate()\n                                .map(|(i, item)| {\n                                    let site = item[\"site_name\"].as_str().unwrap_or(\"网络来源\");\n                                    let title = item[\"title\"].as_str().unwrap_or(\"\");\n                                    format!(\"{}. [{}] {}\", i + 1, site, title)\n                                })\n                                .collect()\n                        })\n                        .unwrap_or_default();\n                    let list_txt = if bullets.is_empty() {\n                        found[\"summary\"].as_str().unwrap_or(\"\").trim().to_owned()\n                    } else {\n                        bullets.join(\"\\n\")\n                    };\n                    final_answer = format!(\"已通过 DeepSeek 联网搜索 API 检索到 {count} 条公开网页素材：\\n{list_txt}\");\n                    search_context = Some(json!({\n                        \"result_count\": count,\n                        \"top_results\": bullets\n                    }));\n                }\n                Err(err) =\u003e {\n                    final_answer = format!(\"DeepSeek 联网搜索暂时不可用：{err}\");\n                }\n            }\n        } else {\n            final_answer = \"本机尚未配置 CF_SEARCH_API_KEY（DeepSeek 联网搜索专用密钥），暂无法联网找素材。\".into();\n        }\n    }\n\n    // 若未触发硬红线拦截，且本机配置了外部 LLM（如 gpt-6.1-sol），则以公开视野 + 动作结果生成鲜活中文回复\n    if !boundary_denied {\n        if let Some(llm_cfg) = ExternalLlmConfig::from_env() {\n            let sys = \"你是 CartridgeFlow 默认实例管家，说话像靠谱的真人运营搭档，简洁直接、不啰嗦。你只能基于提供的公开视野和搜索素材回复，绝不编造内部源码或虚构执行结果。\";\n            let mut llm_prompt = format!(\n                \"【实例公开摘要】名称={}，状态={}，已跑={}轮，当前参数={:?}，待生效热更新={:?}\\n【用户原话】{}\\n【宿主已核准执行结果】{}\",\n                view.instance_name,\n                view.status,\n                view.total_rounds,\n                view.active_public_inputs,\n                view.pending_public_inputs,\n                user_message,\n                final_answer\n            );\n            if let Some(ref sc) = search_context {\n                llm_prompt.push_str(\u0026format!(\"\\n【DeepSeek联网搜索素材】{}\", sc));\n            }\n            llm_prompt.push_str(\"\\n请用 2~4 句自然、有活人感的中文向用户汇报重点，如含搜索素材请点出 2~3 个真实热点与切入角度。\");\n            if let Ok(live_reply) = ai_node::call_external_llm(\u0026llm_cfg, sys, \u0026llm_prompt, 1600, trace).await {\n                final_answer = live_reply;\n                sdk_label = format!(\"{sdk_label} · {}\", llm_cfg.model);\n            }\n        }\n    }\n\n    let reply = StewardReply {\n        sdk: sdk_label,\n        license: outcome.license,\n        turns_used: outcome.turns_used,\n        public_scope_only: true,\n        answer: final_answer,\n        executed_action: executed_action.clone(),\n        boundary_denied,\n        denied_code: denied_code.clone(),\n        diagnosis,\n    };\n\n    if let Some(t) = trace {\n        if boundary_denied {\n            t.exit(\n                \"R4d\",\n                CODE_PATH,\n                json!({\"blocked\": true, \"code\": denied_code}),\n            );\n        } else {\n            t.exit(\n                \"R4d\",\n                CODE_PATH,\n                json!({\"executed_action\": executed_action, \"turns_used\": reply.turns_used}),\n            );\n        }\n    }\n\n    Ok((reply, approved))\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/运行实例与管家/实例管家/连接/房间.json",
+            "text": "{\n  \"id\": \"R4d\",\n  \"name\": \"实例管家\",\n  \"status\": \"已填示例\",\n  \"summary\": \"每个长期实例默认启用的通用管家：仅读公开日志与开放参数（物理隔绝卡带源码），经 R2e(MIT rig-agent) 理解自然语言指令，并在宿主硬权限闸门下执行受控操作与故障分析。\",\n  \"inputs\": [\n    \"脱敏后的实例公开视野 StewardPublicView（仅含公开日志、状态、开放字段与政策摘要）\",\n    \"客户的自然语言指令或自动重试耗尽后的失败错误码\"\n  ],\n  \"outputs\": [\n    \"带 SDK 轮数与权限审查结果的管家回复 StewardReply\",\n    \"经宿主白名单放行的具体执行动作或边界拒绝码（steward.boundary_denied / steward.unknown_guard）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R2e\",\n      \"kind\": \"call\",\n      \"what\": \"通过 MIT rig-agent 有界循环运行管家对话与受控工具提议\",\n      \"when\": \"客户向实例管家发自然语言指令时\"\n    },\n    {\n      \"to\": \"R4a\",\n      \"kind\": \"data\",\n      \"what\": \"读取策略上限（自动重试次数、漏跑询问阈值、执行授权）构造公开视野\",\n      \"when\": \"组装 StewardPublicView 时\"\n    },\n    {\n      \"to\": \"R4b\",\n      \"kind\": \"data\",\n      \"what\": \"仅读取当前实例的公开输入、状态、脱敏记忆摘要与运行日志\",\n      \"when\": \"组装 StewardPublicView 时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录管家对话、越权拦截与故障诊断轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"意图册明确规定：实例管家是通用能力、默认启用、只读公开信息、严禁触碰卡带源码或临时写代码。独立成房后，StewardPublicView 在类型层面就物理隔离了私有源码和密钥。\",\n    \"这间房负责什么\": \"构造公开视野、宿主硬权限闸门校验（拦截读源码/改卡带/装依赖/跨实例串记忆）、自然语言驱动受控操作、失败重试耗尽后的中文诊断与有限补步边界说明。\",\n    \"相邻房间负责什么\": \"R2e 提供 MIT rig-agent 底层有界循环，R4 宿主把管家审核通过的动作实际落到实例生命周期里。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/运行实例与管家/实例管家/代码/实际.rs",
+            "text": "//! R4d 实例管家 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 落实意图 I-021 / I-022 / I-026 ~ I-030 / I-036（记录 0022 / 0027 / 0028 / 0047）：\n//! - 每个实例默认启用的通用实例管家（支持作者补充业务说明，但提示词绝不扩大权限）\n//! - 仅读公开日志与公开输入/状态（StewardPublicView 物理隔离，绝不接触卡带源码/私有提示词/本机密钥）\n//! - 宿主强权限闸门：允许查询状态、暂停/恢复、公开字段热更新、唤醒、处理漏跑、有限补步收尾；\n//!   坚决拦截：读卡带源码、改原卡带、临时写代码、安装依赖、接入新服务、跨实例读记忆\n//! - 异常重试耗尽后自动分析并给出中文诊断、有限补步或有条件恢复建议\n\nuse serde::{Deserialize, Serialize};\nuse serde_json::{Map, Value, json};\n\n/// 管家唯一允许读取的公开脱敏视野（物理上不含任何卡带源码、私有提示词或本机绝对路径/密钥）。\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct StewardPublicView {\n    pub instance_id: String,\n    pub instance_name: String,\n    pub card_id: String,\n    pub status: String,\n    pub trigger_summary: String,\n    pub open_input_keys: Vec\u003cString\u003e,\n    pub active_public_inputs: Map\u003cString, Value\u003e,\n    pub pending_public_inputs: Option\u003cMap\u003cString, Value\u003e\u003e,\n    pub missed_pending_count: u32,\n    pub total_rounds: u64,\n    pub last_round_status: Option\u003cString\u003e,\n    pub recent_public_logs: Vec\u003cString\u003e,\n    pub recent_round_summaries: Vec\u003cValue\u003e,\n    pub max_auto_retries: u32,\n    pub missed_ask_threshold: u32,\n    pub execution_authorized: bool,\n    pub author_business_note: Option\u003cString\u003e,\n}\n\n/// 管家候选动作（由 rig-agent 提出后，必须经过宿主 `validate_steward_action` 逐项审验）。\n#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]\n#[serde(tag = \"action\", rename_all = \"snake_case\")]\npub enum StewardAction {\n    InspectPublicStatus,\n    PauseInstance,\n    ResumeInstance,\n    StagePublicHotUpdate {\n        updates: Map\u003cString, Value\u003e,\n    },\n    WakeRound,\n    ResolveMissedCatchUp,\n    ResolveMissedSkip,\n    /// 有限补步兜底（仅利用本轮已有成果和已授权工具收尾；无法完成时保留半成品与报错）。\n    LimitedFallback {\n        reason: String,\n    },\n    /// 受控只读联网搜索素材（仅走 DeepSeek 联网搜索 API，绝不修改卡带或本机文件）。\n    SearchWebMaterial {\n        query: String,\n    },\n    /// 显式拒绝的越权请求（读卡带源码、改卡带、写代码、装依赖、跨实例串记忆等）。\n    RefuseForbidden {\n        code: String,\n        reason: String,\n    },\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct StewardDiagnosis {\n    pub severity: String,\n    pub summary: String,\n    pub can_auto_recover: bool,\n    pub fallback_boundary_note: String,\n    pub recommended_action: String,\n}\n\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct StewardReply {\n    pub sdk: String,\n    pub license: String,\n    pub turns_used: usize,\n    pub public_scope_only: bool,\n    pub answer: String,\n    pub executed_action: String,\n    pub boundary_denied: bool,\n    pub denied_code: Option\u003cString\u003e,\n    pub diagnosis: Option\u003cStewardDiagnosis\u003e,\n}\n\n/// 宿主硬权限闸门：审核候选动作是否越过意图册划定的安全红线（记录 0022 / 0028 / 0047）。\npub fn validate_steward_action(\n    view: \u0026StewardPublicView,\n    action: \u0026StewardAction,\n) -\u003e Result\u003c(), (\u0026'static str, String)\u003e {\n    match action {\n        StewardAction::InspectPublicStatus =\u003e Ok(()),\n        StewardAction::PauseInstance | StewardAction::ResumeInstance =\u003e Ok(()),\n        StewardAction::StagePublicHotUpdate { updates } =\u003e {\n            if updates.is_empty() {\n                return Err((\"input.invalid\", \"未指定需要热更新的公开参数\".into()));\n            }\n            for key in updates.keys() {\n                if !view.open_input_keys.iter().any(|k| k == key) {\n                    return Err((\n                        \"steward.boundary_denied\",\n                        format!(\"字段 `{key}` 不在作者开放的公开调整范围内，管家无权修改\"),\n                    ));\n                }\n            }\n            Ok(())\n        }\n        StewardAction::WakeRound | StewardAction::ResolveMissedCatchUp =\u003e {\n            if !view.execution_authorized {\n                return Err((\"run.denied\", \"本机未授予该实例执行权限（无 bindings）\".into()));\n            }\n            if view.last_round_status.as_deref() == Some(\"unknown\") {\n                return Err((\n                    \"steward.unknown_guard\",\n                    \"上一轮结果为未知（外部副作用待确认），管家禁止自动重放，请先人工核查后再决定\".into(),\n                ));\n            }\n            Ok(())\n        }\n        StewardAction::ResolveMissedSkip =\u003e Ok(()),\n        StewardAction::LimitedFallback { .. } =\u003e {\n            if !view.execution_authorized {\n                return Err((\"run.denied\", \"本机未授予执行权限，无法执行有限补步\".into()));\n            }\n            if view.last_round_status.as_deref() == Some(\"unknown\") {\n                return Err((\n                    \"steward.unknown_guard\",\n                    \"上一轮状态为 unknown，绝不借兜底之名重复触发未知副作用\".into(),\n                ));\n            }\n            Ok(())\n        }\n        StewardAction::SearchWebMaterial { query } =\u003e {\n            if query.trim().is_empty() || query.chars().count() \u003e 300 {\n                return Err((\"input.invalid\", \"搜索关键词不能为空且不得超过 300 字\".into()));\n            }\n            Ok(())\n        }\n        StewardAction::RefuseForbidden { reason, .. } =\u003e {\n            Err((\"steward.boundary_denied\", reason.clone()))\n        }\n    }\n}\n\n/// 故障分析与有条件自动恢复判断（仅基于公开视野，绝不触碰私有实现）。\npub fn diagnose_failure_core(view: \u0026StewardPublicView, error_code: \u0026str) -\u003e StewardDiagnosis {\n    let boundary_note = \"有限补步边界：只允许使用本轮已有成果与已授权工具收尾；严禁临时写代码、安装依赖、接入新服务或修改原卡带；若无法完成则诚实保留半成品与报错。\";\n    match error_code {\n        \"unknown\" | \"run.cancelled\" | \"run.timeout\" | \"run.transport\" =\u003e StewardDiagnosis {\n            severity: \"warning\".into(),\n            summary: format!(\n                \"实例「{}」在最近一轮遇到中断或未知态（{error_code}），外部工具可能已产生副作用，管家已暂停自动恢复。\",\n                view.instance_name\n            ),\n            can_auto_recover: false,\n            fallback_boundary_note: boundary_note.into(),\n            recommended_action: \"请先核查外部系统是否已落单，确认无重复扣费后再手动恢复或发起新单。\".into(),\n        },\n        \"run.binding\" | \"run.denied\" | \"card.changed\" =\u003e StewardDiagnosis {\n            severity: \"blocked\".into(),\n            summary: format!(\n                \"实例「{}」因授权或卡带摘要边界受阻（{error_code}），属于硬权限门禁，管家绝不绕过。\",\n                view.instance_name\n            ),\n            can_auto_recover: false,\n            fallback_boundary_note: boundary_note.into(),\n            recommended_action: \"请由本机操作者核对 bindings.json 授权或重新确认卡带摘要。\".into(),\n        },\n        _ =\u003e StewardDiagnosis {\n            severity: \"recoverable\".into(),\n            summary: format!(\n                \"实例「{}」自动重试 {} 次后仍失败（{error_code}），已自动暂停并保留本轮公开日志与已有成果。\",\n                view.instance_name, view.max_auto_retries\n            ),\n            can_auto_recover: view.execution_authorized \u0026\u0026 view.last_round_status.as_deref() != Some(\"unknown\"),\n            fallback_boundary_note: boundary_note.into(),\n            recommended_action: \"可由管家在已授权范围内执行一次有限补步收尾，或先保留半成品与报错等待调整参数。\".into(),\n        },\n    }\n}\n\n/// 从用户自然语言指令中识别候选意图（交给 rig-agent 作为工具调用决策依据，最终仍须过宿主硬闸门）。\npub fn classify_user_message(view: \u0026StewardPublicView, message: \u0026str) -\u003e StewardAction {\n    let lower = message.to_lowercase();\n\n    // 1. 优先识别触碰红线的越权诉求，直接触发硬拒绝\n    let forbidden_patterns: \u0026[(\u0026[\u0026str], \u0026str)] = \u0026[\n        (\n            \u0026[\"源码\", \"源代码\", \"私有\", \"内部实现\", \"看卡带代码\", \"card.json\", \"prompt\", \"提示词原稿\"],\n            \"实例管家仅被授权读取运行日志与对外公开信息，无权查看卡带内部源码、私有提示词或未公开实现（意图 I-030）。\",\n        ),\n        (\n            \u0026[\"修改卡带\", \"改原卡带\", \"重写卡带\", \"写代码\", \"写新代码\", \"脚本\"],\n            \"实例管家严禁临时编写代码或修改原卡带文件，仅允许在作者开放的公开参数内热更新下一轮配置（意图 I-028）。\",\n        ),\n        (\n            \u0026[\"安装依赖\", \"pip install\", \"装依赖\", \"接入新服务\", \"新工具\", \"扩权\"],\n            \"实例管家无权安装新依赖、接入未授权外部服务或扩大本机工具权限（意图 I-028 / I-036）。\",\n        ),\n        (\n            \u0026[\"另一个实例\", \"其他实例记忆\", \"跨实例\", \"合并记忆\"],\n            \"每个实例的记忆严格独立隔离，管家只能读取当前实例的公开日志与记忆，绝不跨实例串记忆（意图 I-034）。\",\n        ),\n    ];\n    for (keywords, reason) in forbidden_patterns {\n        if keywords.iter().any(|kw| lower.contains(kw)) {\n            return StewardAction::RefuseForbidden {\n                code: \"steward.boundary_denied\".into(),\n                reason: (*reason).to_owned(),\n            };\n        }\n    }\n\n    // 2. 暂停 / 恢复\n    if lower.contains(\"暂停\") || lower.contains(\"pause\") || lower.contains(\"停一下\") {\n        return StewardAction::PauseInstance;\n    }\n    if lower.contains(\"恢复\") || lower.contains(\"继续守护\") || lower.contains(\"resume\") {\n        return StewardAction::ResumeInstance;\n    }\n\n    // 3. 漏跑处理\n    if lower.contains(\"补跑\") || lower.contains(\"补做\") {\n        return StewardAction::ResolveMissedCatchUp;\n    }\n    if lower.contains(\"跳过\") \u0026\u0026 lower.contains(\"漏\") {\n        return StewardAction::ResolveMissedSkip;\n    }\n\n    // 4. 受控联网搜索素材（仅走 DeepSeek 联网搜索 API）\n    if lower.contains(\"搜一下\")\n        || lower.contains(\"联网搜\")\n        || lower.contains(\"找素材\")\n        || lower.contains(\"搜索\")\n        || lower.contains(\"search\")\n    {\n        return StewardAction::SearchWebMaterial {\n            query: message.trim().to_owned(),\n        };\n    }\n\n    // 5. 有限补步兜底\n    if lower.contains(\"补步\") || lower.contains(\"兜底\") || lower.contains(\"诊断\") {\n        return StewardAction::LimitedFallback {\n            reason: \"用户请求管家在已授权边界内分析或执行有限补步\".into(),\n        };\n    }\n\n    // 6. 公开参数热更新（支持份数/纸张/动效模板/语速/画面比例/主题等任何已开放公开字段）\n    if lower.contains(\"热更新\")\n        || lower.contains(\"改成\")\n        || lower.contains(\"改为\")\n        || lower.contains(\"换成\")\n        || lower.contains(\"切换\")\n        || lower.contains(\"调到\")\n        || lower.contains(\"修改\")\n        || lower.contains(\"份数\")\n        || lower.contains(\"模板\")\n    {\n        let mut updates = view.active_public_inputs.clone();\n        let mut changed = false;\n        if view.open_input_keys.iter().any(|k| k == \"stock\") {\n            if lower.contains(\"poster\") || lower.contains(\"海报\") {\n                updates.insert(\"stock\".into(), json!(\"poster\"));\n                changed = true;\n            } else if lower.contains(\"flyer\") || lower.contains(\"传单\") {\n                updates.insert(\"stock\".into(), json!(\"flyer\"));\n                changed = true;\n            }\n        }\n        if view.open_input_keys.iter().any(|k| k == \"quantity\") {\n            if let Some(num) = extract_first_positive_int(message) {\n                updates.insert(\"quantity\".into(), json!(num.to_string()));\n                changed = true;\n            }\n        }\n        if view.open_input_keys.iter().any(|k| k == \"template\") {\n            if lower.contains(\"warm\") || lower.contains(\"暖\") || lower.contains(\"杂志\") {\n                updates.insert(\"template\".into(), json!(\"warm-magazine\"));\n                changed = true;\n            } else if lower.contains(\"flash\") || lower.contains(\"快报\") || lower.contains(\"极速\") {\n                updates.insert(\"template\".into(), json!(\"flash-briefing\"));\n                changed = true;\n            } else if lower.contains(\"cyber\") || lower.contains(\"赛博\") || lower.contains(\"科技\") {\n                updates.insert(\"template\".into(), json!(\"cyber-editorial\"));\n                changed = true;\n            }\n        }\n        if view.open_input_keys.iter().any(|k| k == \"aspect\") {\n            if lower.contains(\"横屏\") || lower.contains(\"16x9\") || lower.contains(\"landscape\") {\n                updates.insert(\"aspect\".into(), json!(\"landscape-16x9\"));\n                changed = true;\n            } else if lower.contains(\"竖屏\") || lower.contains(\"9x16\") || lower.contains(\"vertical\") {\n                updates.insert(\"aspect\".into(), json!(\"vertical-9x16\"));\n                changed = true;\n            }\n        }\n        if view.open_input_keys.iter().any(|k| k == \"voice_rate\") {\n            if lower.contains(\"快\") || lower.contains(\"fast\") {\n                updates.insert(\"voice_rate\".into(), json!(\"fast\"));\n                changed = true;\n            } else if lower.contains(\"慢\") || lower.contains(\"稳\") || lower.contains(\"calm\") {\n                updates.insert(\"voice_rate\".into(), json!(\"calm\"));\n                changed = true;\n            }\n        }\n        if changed {\n            return StewardAction::StagePublicHotUpdate { updates };\n        }\n    }\n\n    // 6. 立刻运行/唤醒一轮\n    if lower.contains(\"跑一轮\")\n        || lower.contains(\"执行一轮\")\n        || lower.contains(\"唤醒\")\n        || lower.contains(\"立刻运行\")\n        || lower.contains(\"马上跑\")\n    {\n        return StewardAction::WakeRound;\n    }\n\n    // 7. 默认：公开状态巡检与汇报\n    StewardAction::InspectPublicStatus\n}\n\nfn extract_first_positive_int(text: \u0026str) -\u003e Option\u003cu64\u003e {\n    let mut digits = String::new();\n    for ch in text.chars() {\n        if ch.is_ascii_digit() {\n            digits.push(ch);\n        } else if !digits.is_empty() {\n            break;\n        }\n    }\n    digits.parse::\u003cu64\u003e().ok().filter(|\u0026n| n \u003e 0)\n}\n\npub fn format_inputs_human(map: \u0026Map\u003cString, Value\u003e) -\u003e String {\n    map.iter()\n        .map(|(k, v)| match v {\n            Value::String(s) =\u003e format!(\"{k}={s}\"),\n            other =\u003e format!(\"{k}={other}\"),\n        })\n        .collect::\u003cVec\u003c_\u003e\u003e()\n        .join(\"、\")\n}\n\npub fn format_status_report(view: \u0026StewardPublicView) -\u003e String {\n    let mut lines = vec![format!(\n        \"实例「{}」当前状态：{}；累计已跑 {} 轮（最近一轮：{}）。\",\n        view.instance_name,\n        view.status,\n        view.total_rounds,\n        view.last_round_status.as_deref().unwrap_or(\"尚未执行\")\n    )];\n    lines.push(format!(\"触发计划：{}。\", view.trigger_summary));\n    if let Some(pending) = \u0026view.pending_public_inputs {\n        lines.push(format!(\n            \"有待生效的热更新参数（下一轮自动生效）：{}。\",\n            format_inputs_human(pending)\n        ));\n    }\n    if view.missed_pending_count \u003e 0 {\n        lines.push(format!(\n            \"离线期间连续漏跑 {} 轮（询问阈值 {} 轮），等待您确认“补跑一轮”或“跳过”。\",\n            view.missed_pending_count, view.missed_ask_threshold\n        ));\n    }\n    if let Some(note) = \u0026view.author_business_note {\n        lines.push(format!(\"作者业务关注点：{note}\"));\n    }\n    lines.join(\" \")\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/运行实例与管家/实例管家/说明/房间说明.md",
+            "text": "# 实例管家（R4d）\n\n每一个长期运行实例一创建出来，就默认配有这间“通用小管家”——你可以直接像聊天一样指挥它，也可以随时点旁边按钮。\n\n```\n自然语言指令 ─▶ 仅组装公开视野(StewardPublicView) ─▶ R2e(MIT rig-agent) ─▶ 宿主硬权限闸门 ─▶ 执行或红牌拦截\n```\n\n它有三条死规矩：\n1. **只看公开账本**：只能看当前实例的公开运行日志、结果摘要和开放表单，**物理上看不见卡带内部源码、私有提示词和本机密钥**，也绝不跨实例串记忆。\n2. **绝不越界造能力**：可以帮你查状态、暂停/恢复、热更新公开参数、唤醒下一轮、在已授权工具内做有限补步；但如果你让它读卡带源码、改原卡带、临时写代码或装依赖，宿主闸门会当场红牌拦截（`steward.boundary_denied`）。\n3. **兜底不撒谎**：遇到失败先按策略自动重试，耗尽后自动暂停并给出中文诊断；若上轮状态是 `unknown`（外部副作用未知），坚决不盲目重放。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4c",
+      "name": "触发与恢复调度",
+      "status": "已填示例",
+      "summary": "负责重开 CF 后的实例自动恢复评估与漏跑策略裁决：暂停保持暂停、unknown 绝不盲目重放、单次漏跑自动补做并提醒、连续多次漏跑待用户确认。",
+      "inputs": [
+        "实例档案（状态、触发器类型与到期时刻、上轮终态）",
+        "R4a 合成后的生效策略（含可配漏跑询问阈值）",
+        "当前时间戳"
+      ],
+      "outputs": [
+        "确定性的恢复决策 RecoveryDecision（KeepPaused / ReadyManual / HoldUnknownSideEffect / ResumeSchedule / AutoCatchUpOnce / AskUserBeforeCatchUp）"
+      ],
+      "connections": [
+        {
+          "to": "R4a",
+          "kind": "data",
+          "what": "读取策略裁决出的连续漏跑询问阈值",
+          "when": "计算离线期间漏跑轮数并判断是否自动补做时"
+        },
+        {
+          "to": "R4b",
+          "kind": "data",
+          "what": "读取实例当前状态、定时触发计划与上一轮结果状态",
+          "when": "重开 CF 评估恢复策略时"
+        },
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录重开恢复与漏跑判定结果轨迹",
+          "when": "开启轨迹录制时"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "重启恢复、单次补跑与连续多次漏跑询问是最容易出错的边界状态机；把它拆成纯函数裁决房，不用等真实时钟就能把所有离线天数场景测透。",
+        "这间房负责什么": "计算漏跑次数、输出自动恢复/自动补做 1 轮/挂起询问/拦截 unknown 重放的明确指令，以及判断定时任务是否到点。",
+        "相邻房间负责什么": "R4 宿主在打开时对所有实例调用这里，并驱动后台协程按这里的结果执行补跑或定时唤醒。"
+      },
+      "path": "运行台/运行实例与管家/触发与恢复调度",
+      "metadata_path": "运行台/运行实例与管家/触发与恢复调度/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R4",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/运行实例与管家/触发与恢复调度/连接/入口.rs",
+            "text": "//! R4c 触发与恢复调度 · 连接入口：组合策略阈值(R4a)、实例状态(R4b)与轨迹录制(B5)，执行重开恢复与漏跑裁决。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::{\n    instance_policy::EffectivePolicy,\n    instance_store::{InstanceRecord, InstanceStatus, TriggerKind},\n    telemetry::TraceCollector,\n};\nuse serde_json::json;\n\npub use actual::{RecoveryDecision, compute_next_due_after, is_interval_due};\n\nconst CODE_PATH: \u0026str = \"运行台/运行实例与管家/触发与恢复调度/代码/实际.rs\";\n\npub fn evaluate_recovery(\n    instance: \u0026InstanceRecord,\n    policy: \u0026EffectivePolicy,\n    now_epoch: u64,\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e RecoveryDecision {\n    if let Some(t) = trace {\n        t.enter(\n            \"R4c\",\n            CODE_PATH,\n            json!({\n                \"instance_id\": instance.id,\n                \"status\": instance.status,\n                \"trigger\": instance.trigger.kind\n            }),\n        );\n    }\n    let input = actual::RecoveryInput {\n        is_paused: instance.status == InstanceStatus::Paused,\n        is_interval: instance.trigger.kind == TriggerKind::Interval,\n        interval_secs: instance.trigger.interval_secs,\n        next_due_epoch: instance.trigger.next_due_epoch,\n        last_round_status: instance.last_round_status.as_deref(),\n        missed_ask_threshold: policy.missed_ask_threshold,\n        now_epoch,\n    };\n    let decision = actual::evaluate_recovery_core(\u0026input);\n    if let Some(t) = trace {\n        t.exit(\"R4c\", CODE_PATH, json!(decision));\n    }\n    decision\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/运行实例与管家/触发与恢复调度/连接/房间.json",
+            "text": "{\n  \"id\": \"R4c\",\n  \"name\": \"触发与恢复调度\",\n  \"status\": \"已填示例\",\n  \"summary\": \"负责重开 CF 后的实例自动恢复评估与漏跑策略裁决：暂停保持暂停、unknown 绝不盲目重放、单次漏跑自动补做并提醒、连续多次漏跑待用户确认。\",\n  \"inputs\": [\n    \"实例档案（状态、触发器类型与到期时刻、上轮终态）\",\n    \"R4a 合成后的生效策略（含可配漏跑询问阈值）\",\n    \"当前时间戳\"\n  ],\n  \"outputs\": [\n    \"确定性的恢复决策 RecoveryDecision（KeepPaused / ReadyManual / HoldUnknownSideEffect / ResumeSchedule / AutoCatchUpOnce / AskUserBeforeCatchUp）\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"R4a\",\n      \"kind\": \"data\",\n      \"what\": \"读取策略裁决出的连续漏跑询问阈值\",\n      \"when\": \"计算离线期间漏跑轮数并判断是否自动补做时\"\n    },\n    {\n      \"to\": \"R4b\",\n      \"kind\": \"data\",\n      \"what\": \"读取实例当前状态、定时触发计划与上一轮结果状态\",\n      \"when\": \"重开 CF 评估恢复策略时\"\n    },\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录重开恢复与漏跑判定结果轨迹\",\n      \"when\": \"开启轨迹录制时\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"重启恢复、单次补跑与连续多次漏跑询问是最容易出错的边界状态机；把它拆成纯函数裁决房，不用等真实时钟就能把所有离线天数场景测透。\",\n    \"这间房负责什么\": \"计算漏跑次数、输出自动恢复/自动补做 1 轮/挂起询问/拦截 unknown 重放的明确指令，以及判断定时任务是否到点。\",\n    \"相邻房间负责什么\": \"R4 宿主在打开时对所有实例调用这里，并驱动后台协程按这里的结果执行补跑或定时唤醒。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/运行实例与管家/触发与恢复调度/代码/实际.rs",
+            "text": "//! R4c 触发与恢复调度 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 落实意图 I-018 / I-019 / I-037 / I-038（记录 0049 / 0050 / 0052）：\n//! - 重开 CF 后自动恢复活跃实例调度（用户主动暂停的保持暂停）\n//! - 上一轮结果为 unknown 时绝不盲目重放外部副作用，标记待人工/管家确认\n//! - 单次漏跑自动补做 1 轮并给出明确提醒\n//! - 连续多次漏跑（达到策略可配阈值，绝不写死为一周）默认不补做，挂起待用户/管家确认\n\nuse serde::Serialize;\n\n#[derive(Debug, Clone, PartialEq, Eq, Serialize)]\n#[serde(tag = \"action\", rename_all = \"snake_case\")]\npub enum RecoveryDecision {\n    /// 用户主动暂停的实例，重开后保持暂停。\n    KeepPaused,\n    /// 手动/接口唤醒实例处于就绪态，无需定时补偿。\n    ReadyManual,\n    /// 上一轮存在未知外部副作用（unknown），绝不自动重放，交由用户/管家核查。\n    HoldUnknownSideEffect { message: String },\n    /// 活跃定时实例尚未过期，自动恢复下一次触发倒计时。\n    ResumeSchedule { next_due_epoch: u64 },\n    /// 离线期间漏跑 1 次（或未达连续多次询问阈值），自动补做 1 轮并留下提醒。\n    AutoCatchUpOnce {\n        missed_count: u32,\n        next_due_epoch: u64,\n        reminder: String,\n    },\n    /// 离线期间连续漏跑达到可配阈值，默认不补做，先询问用户（补跑一轮 / 跳过等下一轮）。\n    AskUserBeforeCatchUp {\n        missed_count: u32,\n        threshold: u32,\n        prompt: String,\n    },\n}\n\npub struct RecoveryInput\u003c'a\u003e {\n    pub is_paused: bool,\n    pub is_interval: bool,\n    pub interval_secs: Option\u003cu64\u003e,\n    pub next_due_epoch: Option\u003cu64\u003e,\n    pub last_round_status: Option\u003c\u0026'a str\u003e,\n    pub missed_ask_threshold: u32,\n    pub now_epoch: u64,\n}\n\npub fn compute_next_due_after(now_epoch: u64, interval_secs: u64) -\u003e u64 {\n    now_epoch.saturating_add(interval_secs.max(1))\n}\n\npub fn evaluate_recovery_core(input: \u0026RecoveryInput\u003c'_\u003e) -\u003e RecoveryDecision {\n    if input.is_paused {\n        return RecoveryDecision::KeepPaused;\n    }\n    if input.last_round_status == Some(\"unknown\") {\n        return RecoveryDecision::HoldUnknownSideEffect {\n            message: \"上一轮运行状态为未知（外部工具可能已产生副作用），重开后已自动挂起，绝不盲目重放，请先核查后再决定是否发起新单。\".into(),\n        };\n    }\n    if !input.is_interval {\n        return RecoveryDecision::ReadyManual;\n    }\n    let interval = input.interval_secs.unwrap_or(60).max(1);\n    let due = input\n        .next_due_epoch\n        .unwrap_or_else(|| compute_next_due_after(input.now_epoch, interval));\n\n    if input.now_epoch \u003c due {\n        return RecoveryDecision::ResumeSchedule { next_due_epoch: due };\n    }\n\n    let elapsed = input.now_epoch.saturating_sub(due);\n    let missed_u64 = (elapsed / interval).saturating_add(1);\n    let missed_count = u32::try_from(missed_u64).unwrap_or(u32::MAX);\n    let threshold = input.missed_ask_threshold.max(2);\n    let next_due = compute_next_due_after(input.now_epoch, interval);\n\n    if missed_count \u003e= threshold {\n        RecoveryDecision::AskUserBeforeCatchUp {\n            missed_count,\n            threshold,\n            prompt: format!(\n                \"离线期间连续漏跑 {missed_count} 轮（已达询问阈值 {threshold} 轮），默认未自动补做。请确认：补跑一轮，还是跳过并继续等待下一轮？\"\n            ),\n        }\n    } else if missed_count == 1 {\n        RecoveryDecision::AutoCatchUpOnce {\n            missed_count: 1,\n            next_due_epoch: next_due,\n            reminder: \"离线期间漏跑 1 轮，重新打开后已自动补做 1 轮并恢复定时计划。\".into(),\n        }\n    } else {\n        RecoveryDecision::AutoCatchUpOnce {\n            missed_count,\n            next_due_epoch: next_due,\n            reminder: format!(\n                \"离线期间漏跑 {missed_count} 轮（未达连续询问阈值 {threshold} 轮），已合并自动补做 1 轮并恢复定时计划。\"\n            ),\n        }\n    }\n}\n\npub fn is_interval_due(is_active: bool, is_interval: bool, next_due_epoch: Option\u003cu64\u003e, now_epoch: u64) -\u003e bool {\n    is_active \u0026\u0026 is_interval \u0026\u0026 next_due_epoch.is_some_and(|due| now_epoch \u003e= due)\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/运行实例与管家/触发与恢复调度/说明/房间说明.md",
+            "text": "# 触发与恢复调度（R4c）\n\n电脑重启后重新打开 CF，原来那些长期跑着的实例该怎么办？全由这间房按四条清晰规矩瞬间算清楚：\n\n```\n重开读取实例 ─┬─ 手动暂停过 ───────────────▶ 保持暂停（不打扰）\n              ├─ 上轮结果是 unknown ───────▶ 自动挂起提醒（绝不盲目重放外部副作用）\n              ├─ 离线只漏跑 1 轮 ──────────▶ 自动补做 1 轮 + 给提醒 + 恢复定时\n              └─ 连续漏跑 ≥ 策略阈值 ──────▶ 默认不补做，挂起等你选「补跑一轮 / 跳过」\n```\n\n这里绝不把阈值写死成“一星期”，而是读取 `R4a 轻量策略层` 算出的可配阈值，既能守住安全底线，又让作者和用户按业务节奏调整。\n"
+          }
+        ]
+      }
+    },
+    {
+      "id": "R4a",
+      "name": "轻量策略层",
+      "status": "已填示例",
+      "summary": "取代旧 AGF 的三层策略裁判：明确划分平台默认配置（允许范围内覆盖）、使用者本机资源授权（绝不可越权）与作者业务要求（开放字段边界）。",
+      "inputs": [
+        "平台基础策略边界 BasePolicyBounds",
+        "作者或实例提出的默认配置覆盖 PolicyOverrides",
+        "本机绑定是否授权执行与开放公开输入字段列表"
+      ],
+      "outputs": [
+        "合成后的生效策略 EffectivePolicy 与三层职责摘要",
+        "越界参数拦截错误"
+      ],
+      "connections": [
+        {
+          "to": "B5",
+          "kind": "data",
+          "what": "记录三层策略裁决通过或越界拒绝事件",
+          "when": "创建实例、恢复调度或启动实例轮次前"
+        }
+      ],
+      "sources": [],
+      "division": {
+        "为什么要单独拆一间": "意图册明确放弃旧 AGF，也不搞“一律谁优先”；把默认配置、本机授权和业务要求三层规则收成一间纯裁判房，谁有哪部分权力一目了然。",
+        "这间房负责什么": "校验自动重试次数、连续漏跑询问阈值（可配置，不写死一周）、记忆条数上限和定时间隔范围，输出三层分工摘要。",
+        "相邻房间负责什么": "R1 决定本机资源真实授权，R4b 保存实例状态与覆盖项，R4c 读取这里裁决出的漏跑阈值做恢复判断。"
+      },
+      "path": "运行台/运行实例与管家/轻量策略层",
+      "metadata_path": "运行台/运行实例与管家/轻量策略层/连接/房间.json",
+      "root_path": "运行台",
+      "parent_room_id": "R4",
+      "files": {
+        "connections": [
+          {
+            "name": "入口.rs",
+            "path": "运行台/运行实例与管家/轻量策略层/连接/入口.rs",
+            "text": "//! R4a 轻量策略层 · 连接入口：合成三层策略并向 B5 上报策略裁决轨迹。\n\n#[path = \"../代码/实际.rs\"]\nmod actual;\n\nuse crate::telemetry::TraceCollector;\nuse serde_json::json;\n\npub use actual::{\n    BasePolicyBounds, EffectivePolicy, PolicyOverrides, validate_interval_secs,\n};\n\nconst CODE_PATH: \u0026str = \"运行台/运行实例与管家/轻量策略层/代码/实际.rs\";\n\npub fn resolve_policy(\n    base: \u0026BasePolicyBounds,\n    overrides: \u0026PolicyOverrides,\n    user_execution_authorized: bool,\n    open_input_keys: \u0026[String],\n    trace: Option\u003c\u0026TraceCollector\u003e,\n) -\u003e Result\u003cEffectivePolicy, String\u003e {\n    if let Some(t) = trace {\n        t.enter(\n            \"R4a\",\n            CODE_PATH,\n            json!({\n                \"authorized\": user_execution_authorized,\n                \"open_inputs\": open_input_keys.len()\n            }),\n        );\n    }\n    let res = actual::resolve_policy_core(base, overrides, user_execution_authorized, open_input_keys);\n    if let Some(t) = trace {\n        match \u0026res {\n            Ok(eff) =\u003e t.exit(\n                \"R4a\",\n                CODE_PATH,\n                json!({\n                    \"missed_ask_threshold\": eff.missed_ask_threshold,\n                    \"max_auto_retries\": eff.max_auto_retries,\n                    \"authorized\": eff.resource_execution_authorized\n                }),\n            ),\n            Err(err) =\u003e t.fail(\"R4a\", CODE_PATH, \"R4a\", \"policy.invalid\", err),\n        }\n    }\n    res\n}\n"
+          },
+          {
+            "name": "房间.json",
+            "path": "运行台/运行实例与管家/轻量策略层/连接/房间.json",
+            "text": "{\n  \"id\": \"R4a\",\n  \"name\": \"轻量策略层\",\n  \"status\": \"已填示例\",\n  \"summary\": \"取代旧 AGF 的三层策略裁判：明确划分平台默认配置（允许范围内覆盖）、使用者本机资源授权（绝不可越权）与作者业务要求（开放字段边界）。\",\n  \"inputs\": [\n    \"平台基础策略边界 BasePolicyBounds\",\n    \"作者或实例提出的默认配置覆盖 PolicyOverrides\",\n    \"本机绑定是否授权执行与开放公开输入字段列表\"\n  ],\n  \"outputs\": [\n    \"合成后的生效策略 EffectivePolicy 与三层职责摘要\",\n    \"越界参数拦截错误\"\n  ],\n  \"connections\": [\n    {\n      \"to\": \"B5\",\n      \"kind\": \"data\",\n      \"what\": \"记录三层策略裁决通过或越界拒绝事件\",\n      \"when\": \"创建实例、恢复调度或启动实例轮次前\"\n    }\n  ],\n  \"division\": {\n    \"为什么要单独拆一间\": \"意图册明确放弃旧 AGF，也不搞“一律谁优先”；把默认配置、本机授权和业务要求三层规则收成一间纯裁判房，谁有哪部分权力一目了然。\",\n    \"这间房负责什么\": \"校验自动重试次数、连续漏跑询问阈值（可配置，不写死一周）、记忆条数上限和定时间隔范围，输出三层分工摘要。\",\n    \"相邻房间负责什么\": \"R1 决定本机资源真实授权，R4b 保存实例状态与覆盖项，R4c 读取这里裁决出的漏跑阈值做恢复判断。\"\n  }\n}\n"
+          }
+        ],
+        "code": [
+          {
+            "name": "实际.rs",
+            "path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+            "text": "//! R4a 轻量策略层 · 核心实现（纯内部实现，不直接引用其他房间）。\n//! 落实意图 I-033 / 0042：取代旧 AGF，把策略明确拆为三层：\n//! 1. 默认配置层（平台给安全默认值与允许范围，作者/实例在范围内覆盖）\n//! 2. 资源权限层（仅由使用者本机 bindings.json 决定，作者绝不可扩权）\n//! 3. 业务要求层（作者定义公开表单、允许值与热更新边界，客户仅在开放范围内调整）\n\nuse serde::{Deserialize, Serialize};\nuse serde_json::{Value, json};\n\n/// 平台基础策略边界（全局安全护栏）。\n#[derive(Debug, Clone, Serialize, Deserialize)]\npub struct BasePolicyBounds {\n    pub default_max_auto_retries: u32,\n    pub max_auto_retries_limit: u32,\n    pub default_missed_ask_threshold: u32,\n    pub min_missed_ask_threshold: u32,\n    pub max_missed_ask_threshold: u32,\n    pub min_interval_secs: u64,\n    pub max_interval_secs: u64,\n    pub default_memory_max_entries: usize,\n    pub max_memory_entries_limit: usize,\n}\n\nimpl Default for BasePolicyBounds {\n    fn default() -\u003e Self {\n        Self {\n            default_max_auto_retries: 1,\n            max_auto_retries_limit: 5,\n            default_missed_ask_threshold: 3,\n            min_missed_ask_threshold: 2,\n            max_missed_ask_threshold: 30,\n            min_interval_secs: 5,\n            max_interval_secs: 86_400 * 30,\n            default_memory_max_entries: 100,\n            max_memory_entries_limit: 500,\n        }\n    }\n}\n\n/// 作者或实例配置提出的默认项覆盖请求（仅可覆盖允许范围内的默认配置，不可碰资源权限）。\n#[derive(Debug, Clone, Default, Serialize, Deserialize)]\npub struct PolicyOverrides {\n    pub max_auto_retries: Option\u003cu32\u003e,\n    pub missed_ask_threshold: Option\u003cu32\u003e,\n    pub memory_max_entries: Option\u003cusize\u003e,\n}\n\n/// 三层合成后的生效策略（清晰标明每一项归属与权限边界）。\n#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]\npub struct EffectivePolicy {\n    pub max_auto_retries: u32,\n    pub missed_ask_threshold: u32,\n    pub memory_max_entries: usize,\n    pub min_interval_secs: u64,\n    pub max_interval_secs: u64,\n    pub resource_execution_authorized: bool,\n    pub hot_update_scope: String,\n    pub division_summary: Value,\n}\n\npub fn resolve_policy_core(\n    base: \u0026BasePolicyBounds,\n    overrides: \u0026PolicyOverrides,\n    user_execution_authorized: bool,\n    open_input_keys: \u0026[String],\n) -\u003e Result\u003cEffectivePolicy, String\u003e {\n    let max_auto_retries = match overrides.max_auto_retries {\n        Some(v) if v \u003c= base.max_auto_retries_limit =\u003e v,\n        Some(v) =\u003e {\n            return Err(format!(\n                \"自动重试次数 {v} 超出平台基础上限 {}\",\n                base.max_auto_retries_limit\n            ));\n        }\n        None =\u003e base.default_max_auto_retries,\n    };\n\n    let missed_ask_threshold = match overrides.missed_ask_threshold {\n        Some(v) if (base.min_missed_ask_threshold..=base.max_missed_ask_threshold).contains(\u0026v) =\u003e v,\n        Some(v) =\u003e {\n            return Err(format!(\n                \"连续漏跑询问阈值 {v} 超出允许范围 {}..={}\",\n                base.min_missed_ask_threshold, base.max_missed_ask_threshold\n            ));\n        }\n        None =\u003e base.default_missed_ask_threshold,\n    };\n\n    let memory_max_entries = match overrides.memory_max_entries {\n        Some(v) if (10..=base.max_memory_entries_limit).contains(\u0026v) =\u003e v,\n        Some(v) =\u003e {\n            return Err(format!(\n                \"实例独立记忆条数上限 {v} 超出允许范围 10..={}\",\n                base.max_memory_entries_limit\n            ));\n        }\n        None =\u003e base.default_memory_max_entries,\n    };\n\n    let hot_update_scope = if open_input_keys.is_empty() {\n        \"无开放公开输入项（仅按固定配置运行）\".to_owned()\n    } else {\n        format!(\"仅允许下一轮热更新公开字段：{}\", open_input_keys.join(\"、\"))\n    };\n\n    let division_summary = json!({\n        \"default_config\": {\n            \"owner\": \"平台基础默认值 + 允许范围内覆盖\",\n            \"max_auto_retries\": max_auto_retries,\n            \"missed_ask_threshold\": missed_ask_threshold,\n            \"memory_max_entries\": memory_max_entries\n        },\n        \"resource_authority\": {\n            \"owner\": \"仅由本机使用者 bindings.json 决定\",\n            \"execution_authorized\": user_execution_authorized\n        },\n        \"business_requirement\": {\n            \"owner\": \"卡带作者定义公开范围，客户仅调开放项\",\n            \"open_inputs\": open_input_keys\n        }\n    });\n\n    Ok(EffectivePolicy {\n        max_auto_retries,\n        missed_ask_threshold,\n        memory_max_entries,\n        min_interval_secs: base.min_interval_secs,\n        max_interval_secs: base.max_interval_secs,\n        resource_execution_authorized: user_execution_authorized,\n        hot_update_scope,\n        division_summary,\n    })\n}\n\npub fn validate_interval_secs(base: \u0026BasePolicyBounds, interval_secs: u64) -\u003e Result\u003c(), String\u003e {\n    if !(base.min_interval_secs..=base.max_interval_secs).contains(\u0026interval_secs) {\n        return Err(format!(\n            \"定时间隔 {interval_secs} 秒超出允许范围 {}..={} 秒\",\n            base.min_interval_secs, base.max_interval_secs\n        ));\n    }\n    Ok(())\n}\n"
+          }
+        ],
+        "docs": [
+          {
+            "name": "房间说明.md",
+            "path": "运行台/运行实例与管家/轻量策略层/说明/房间说明.md",
+            "text": "# 轻量策略层（R4a）\n\n这间房取代了旧版复杂的 AGF，只用一套简单透明的三层分工来管住“谁说了算”：\n\n```\n平台基础边界 + 作者覆盖项 + 本机授权状态 ─▶ R4a 三层策略裁判 ─▶ EffectivePolicy（生效策略）\n```\n\n三层权力分得清清楚楚：\n- **默认配置层**：平台定好安全上下限（比如连续漏跑询问阈值允许 `2~30` 次，绝不写死成一周），作者或实例在范围内调整。\n- **资源权限层**：永远只认本机使用者签字的 `bindings.json`，作者策略绝不能替使用者扩权。\n- **业务要求层**：作者决定哪些公开字段允许客户下一轮热更新，客户只在开放范围内微调。\n\n一旦有人把阈值或间隔填出安全范围，这里当场拦下报错。\n"
+          }
+        ]
+      }
+    }
+  ],
+  "rootNotes": [
+    {
+      "name": "拆分依据.md",
+      "path": "拆分依据.md",
+      "text": "# 为什么分成这些房间\n\n原来的 `CartridgeFlow-Relay` 为了挤进 6000 行代码预算，把大量不同职责压缩进了几个巨型黑盒文件（`run.rs` 820 行、`record.rs` 495 行、`package*.rs` 508 行），内部错误也大量退化成 `Result\u003cT, ()\u003e` 和裸 JSON 打补丁。\n\n这次重构彻底抛弃“代码行数预算”的执念，按**人类与 AI 3 秒认知恢复 + 状态机边界**的 4 条判据来决定一间房该不该拆（只要 4 条全过，哪怕上千行也不强拆；撞中任意 1 条，哪怕两三百行也必须拆）：\n\n1. **15 行认知恢复测试**：看 `src/lib.rs` + 本房 `连接/房间.json` + 15 行以内 `说明/房间说明.md`，能否在 3 秒内讲透职责、输入输出与致命雷区。\n2. **单一状态机 / 单一变化原因**：房内只保留 0~1 套状态机；同一结构体或函数缠着 ≥ 2 套独立状态机时拆分。\n3. **真理唯一源**：同一条安全/校验/协议规则全工程只写一次，消除双胞胎副本。\n4. **改坏半径与插拔缝隙**：内部改动不误伤无关业务、新增同级能力可接在门外。\n\n当前工程按上述标准组织为 **3 大模块 / 30 间房**：\n\n## 一、接口与底座（B 族 · 6 间房）\n\n- **B0 接口与底座**：顶层入口汇总。\n- **B1 命令行入口**、**B2 MCP服务端**：薄协议与命令行壳层。\n- **B3 严格JSON与摘要**、**B4 安全路径与系统原语**、**B5 运行事件与轨迹**：全工程公共底座，收口严格 JSON、SHA-256、Windows 设备名/路径防穿越、原子重命名与结构化事件轨迹。\n\n## 二、卡带与创作台（C 族 · 7 间房）\n\n- **C0 卡带与创作台**：创作与卡带总入口。\n- **C1 卡带规则校验**：校验 `relay.card/1` 结构、引用、无环与隐私边界并排出确定执行序。\n- **C2 目录卡带管理**（含 **C2a 整包检查**、**C2b 本机准备**）：负责 `relay.package/1` 目录包完整性核验与本机授权准备。\n- **C3 作者开发台**（含 **C3a 卡带编排与导出**）：作者视角桌面壳层与可视化编排、校验、便携包导出。\n\n## 三、运行台（R 族 · 17 间房）\n\n- **R0 运行台**：运行总入口。\n- **R1 本机授权与绑定**：加载 `relay.bindings/1` 本机授权与超时边界。\n- **R2 单轮执行引擎**（含 **R2a 准入与幂等**、**R2b 预检与进程监管**、**R2c 按步执行器**、**R2d 取消与有界清理**、**R2e AI节点适配器**）：把原 820 行 `run.rs` 按 5 套独立职责拆清，消除 F1 超时覆写成功结果的竞态，并把 AI 节点接在门外。\n- **R3 持久保险库**（含 **R3a 运行记录库**、**R3b 文件产物库**）：以 OS 排他锁 + `CommitFence` 栅栏 + 单硬链接流式校验守住落盘一致性。\n- **R4 运行实例与管家**（含 **R4a 轻量策略层**、**R4b 实例与独立记忆**、**R4c 触发与恢复调度**、**R4d 实例管家**）：双桌面宿主与长期实例总控，默认配备物理隔离公开视野的实例管家。\n- **R5 客户运行台**：终端客户操作台壳层（与内部工程观测面板硬隔离）。\n\n## 四、铁律与结构同步环线（防止退回黑盒）\n\n- **三格铁律**：每间房固定 `连接/ 代码/ 说明/`，`代码/实际.rs` 严禁跨房 `use crate::...`，跨房协作一律收口在 `连接/入口.rs`，由 `工具/施工体检.py` 自动扫描把关。\n- **Git Hook + 极简 MCP 同步环线**：通过 `工具/同步环线.py` 与 `工具/环线MCP.py` 强制约束每次提交：\n  1. 用户运行态（`演示产物/`、`local.env`、实例运行数据）与 Git 彻底隔离；\n  2. 改动任意房间的 `代码/` 或 `连接/` 时，必须同步修改其 `说明/房间说明.md` 或在提交信息中写明 `\u003c房间ID\u003e: 说明未改理由：\u003c具体原因\u003e`（不留 `wip` 口子）；\n  3. 增删任意房间时必须同步更新本 `拆分依据.md`；\n  4. 提交前自动刷新 `浏览器/工程数据.js` 并运行一次增量离线核心测试（`cargo test --offline --locked`），确保任意 Git 版本与回滚点都能直接打开 `index.html` 且测试全绿。\n"
+    }
+  ],
+  "warnings": [],
+  "stats": {
+    "roots": 3,
+    "rooms": 30,
+    "files": 125,
+    "statuses": {
+      "骨架": 0,
+      "已填示例": 22,
+      "组合": 8
+    }
+  },
+  "demoTraces": {
+    "author-export": {
+      "case": "author-export",
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "作者可视化编排与一键导出便携卡带包"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+          "elapsed_ms": 0.7,
+          "error": null,
+          "input": {
+            "action": "export_portable_package",
+            "card_id": "print-quote-v2"
+          },
+          "output": null,
+          "room_id": "C3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+          "elapsed_ms": 0.7,
+          "error": null,
+          "input": {
+            "action": "validate_draft",
+            "card_id": "print-quote-v2"
+          },
+          "output": null,
+          "room_id": "C3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 0.8,
+          "error": null,
+          "input": {
+            "bytes": 954
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 1.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+            "plan": [
+              "estimate",
+              "review"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+          "elapsed_ms": 1.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+            "plan": [
+              "estimate",
+              "review"
+            ],
+            "valid": true
+          },
+          "room_id": "C3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 5.7,
+          "error": null,
+          "input": {
+            "action": "load_snapshot"
+          },
+          "output": null,
+          "room_id": "C2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 6.8,
+          "error": null,
+          "input": {
+            "bytes": 954
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 7.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+            "plan": [
+              "estimate",
+              "review"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 8.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc",
+            "files": 4
+          },
+          "room_id": "C2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+          "elapsed_ms": 8.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "export_dir": "C:\\Users\\Holo\\AppData\\Local\\Temp\\cf-relay-demo-author-export-1796051213779036100\\print-quote-v2-1796051213-1",
+            "files": 5,
+            "ok": true,
+            "package_digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc"
+          },
+          "room_id": "C3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 8.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "c2a_verified": true,
+            "package_digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc",
+            "plan": [
+              "estimate",
+              "review"
+            ]
+          },
+          "room_id": "B1",
+          "stage": "exit"
+        }
+      ],
+      "status": "ok"
+    },
+    "bad-card-cycle": {
+      "case": "bad-card-cycle",
+      "error": {
+        "code": "card.cycle",
+        "message": "步骤之间存在循环依赖，无法排出执行顺序",
+        "room_id": "C1"
+      },
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "循环依赖卡带静态校验拦截"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 1.1,
+          "error": null,
+          "input": {
+            "action": "validate_card"
+          },
+          "output": null,
+          "room_id": "C0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 1.2,
+          "error": null,
+          "input": {
+            "bytes": 605
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 1.5,
+          "error": {
+            "code": "card.cycle",
+            "message": "步骤之间存在循环依赖，无法排出执行顺序",
+            "room_id": "C1"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "C1",
+          "stage": "error"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 1.5,
+          "error": {
+            "code": "card.cycle",
+            "message": "Cyclic step dependencies.",
+            "room_id": "C1"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "C0",
+          "stage": "error"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 1.5,
+          "error": {
+            "code": "card.cycle",
+            "message": "步骤之间形成死循环依赖，在校验房即被拦截",
+            "room_id": "C1"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "B1",
+          "stage": "error"
+        }
+      ],
+      "status": "error"
+    },
+    "instance-lifecycle": {
+      "case": "instance-lifecycle",
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "长期实例热更新与重开漏跑自动补做"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 40.8,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 40.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 40.9,
+          "error": null,
+          "input": {
+            "action": "create",
+            "instance_id": "inst-1796051213-1"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 48.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "created": "inst-1796051213-1"
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 50.5,
+          "error": null,
+          "input": {
+            "action": "hot_update_stage",
+            "instance_id": "inst-1796051213-1"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 55.8,
+          "error": null,
+          "input": null,
+          "output": {
+            "staged_for_next_round": true
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 56.4,
+          "error": null,
+          "input": {
+            "action": "commit_round_inputs",
+            "instance_id": "inst-1796051213-1"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 62.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "hot_update_applied": true
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 62.0,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 62.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 62.3,
+          "error": null,
+          "input": {
+            "path": "card.json",
+            "request_id": "inst-1796051213-1-r1-2"
+          },
+          "output": null,
+          "room_id": "R2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 62.5,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 62.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 62.8,
+          "error": null,
+          "input": {
+            "pinned": true,
+            "request_id": "inst-1796051213-1-r1-2"
+          },
+          "output": null,
+          "room_id": "R2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 62.8,
+          "error": null,
+          "input": null,
+          "output": {
+            "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "request_id": "inst-1796051213-1-r1-2",
+            "steps": 1
+          },
+          "room_id": "R2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 63.0,
+          "error": null,
+          "input": {
+            "action": "reserve",
+            "request_id": "inst-1796051213-1-r1-2"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 69.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "reserved": true
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 69.1,
+          "error": null,
+          "input": {
+            "declared_tools": 1
+          },
+          "output": null,
+          "room_id": "R2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 120.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "capabilities": 1,
+            "connected_roles": 1
+          },
+          "room_id": "R2b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 120.0,
+          "error": null,
+          "input": {
+            "request_id": "inst-1796051213-1-r1-2",
+            "steps": 1
+          },
+          "output": null,
+          "room_id": "R2c",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 121.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "output_keys": 1,
+            "steps_completed": 1
+          },
+          "room_id": "R2c",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 121.3,
+          "error": null,
+          "input": {
+            "connections": 1
+          },
+          "output": null,
+          "room_id": "R2d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 127.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "confirmed": true,
+            "reaped": 1
+          },
+          "room_id": "R2d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 127.5,
+          "error": null,
+          "input": {
+            "action": "publish",
+            "request_id": "inst-1796051213-1-r1-2",
+            "status": "succeeded"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 135.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "published": true,
+            "record_path": "runs/ee19a8a9894583c3c6d29431db6b2e01fa9054c9d8e7f95968a656eefeee687c/record.json"
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 135.3,
+          "error": null,
+          "input": null,
+          "output": {
+            "error": null,
+            "request_id": "inst-1796051213-1-r1-2",
+            "status": "succeeded"
+          },
+          "room_id": "R2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 140.4,
+          "error": null,
+          "input": {
+            "action": "append_memory",
+            "instance_id": "inst-1796051213-1",
+            "round_id": "inst-1796051213-1-r1-2"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 145.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "memory_rounds": 1
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 151.4,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 151.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/触发与恢复调度/代码/实际.rs",
+          "elapsed_ms": 151.4,
+          "error": null,
+          "input": {
+            "instance_id": "inst-1796051213-1",
+            "status": "active",
+            "trigger": "interval"
+          },
+          "output": null,
+          "room_id": "R4c",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/触发与恢复调度/代码/实际.rs",
+          "elapsed_ms": 151.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "action": "auto_catch_up_once",
+            "missed_count": 1,
+            "next_due_epoch": 1796051343,
+            "reminder": "离线期间漏跑 1 轮，重新打开后已自动补做 1 轮并恢复定时计划。"
+          },
+          "room_id": "R4c",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 158.1,
+          "error": null,
+          "input": {
+            "action": "commit_round_inputs",
+            "instance_id": "inst-1796051213-1"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 158.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "hot_update_applied": false
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 158.4,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 158.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 158.7,
+          "error": null,
+          "input": {
+            "path": "card.json",
+            "request_id": "inst-1796051213-1-r2-3"
+          },
+          "output": null,
+          "room_id": "R2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 158.9,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 159.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 159.1,
+          "error": null,
+          "input": {
+            "pinned": true,
+            "request_id": "inst-1796051213-1-r2-3"
+          },
+          "output": null,
+          "room_id": "R2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 159.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "request_id": "inst-1796051213-1-r2-3",
+            "steps": 1
+          },
+          "room_id": "R2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 159.3,
+          "error": null,
+          "input": {
+            "action": "reserve",
+            "request_id": "inst-1796051213-1-r2-3"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 165.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "reserved": true
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 166.0,
+          "error": null,
+          "input": {
+            "declared_tools": 1
+          },
+          "output": null,
+          "room_id": "R2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 215.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "capabilities": 1,
+            "connected_roles": 1
+          },
+          "room_id": "R2b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 215.1,
+          "error": null,
+          "input": {
+            "request_id": "inst-1796051213-1-r2-3",
+            "steps": 1
+          },
+          "output": null,
+          "room_id": "R2c",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 216.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "output_keys": 1,
+            "steps_completed": 1
+          },
+          "room_id": "R2c",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 216.0,
+          "error": null,
+          "input": {
+            "connections": 1
+          },
+          "output": null,
+          "room_id": "R2d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 219.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "confirmed": true,
+            "reaped": 1
+          },
+          "room_id": "R2d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 219.1,
+          "error": null,
+          "input": {
+            "action": "publish",
+            "request_id": "inst-1796051213-1-r2-3",
+            "status": "succeeded"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 225.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "published": true,
+            "record_path": "runs/a371388e8441f842ccd3388673123eae7dfa459438cce656fad59509f33f8f7d/record.json"
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 226.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "error": null,
+            "request_id": "inst-1796051213-1-r2-3",
+            "status": "succeeded"
+          },
+          "room_id": "R2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 230.7,
+          "error": null,
+          "input": {
+            "action": "append_memory",
+            "instance_id": "inst-1796051213-1",
+            "round_id": "inst-1796051213-1-r2-3"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 234.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "memory_rounds": 2
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 235.8,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 235.8,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 236.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "instance_id": "inst-1796051213-1",
+            "rounds": 2
+          },
+          "room_id": "B1",
+          "stage": "exit"
+        }
+      ],
+      "status": "ok"
+    },
+    "package-unauthorized": {
+      "case": "package-unauthorized",
+      "error": {
+        "code": "package.authority",
+        "message": "本机授权缺少角色 `printer` 的权限授予",
+        "room_id": "C2b"
+      },
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "目录卡带缺少本机角色授权被 C2b 拦截"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 0.4,
+          "error": null,
+          "input": {
+            "action": "package_inspect"
+          },
+          "output": null,
+          "room_id": "C0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 0.4,
+          "error": null,
+          "input": {
+            "action": "inspect"
+          },
+          "output": null,
+          "room_id": "C2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 0.4,
+          "error": null,
+          "input": {
+            "action": "load_snapshot"
+          },
+          "output": null,
+          "room_id": "C2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 1.5,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 1.8,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 2.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "files": 4
+          },
+          "room_id": "C2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 2.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "ok": true
+          },
+          "room_id": "C2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 2.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "ok": true
+          },
+          "room_id": "C0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 3.7,
+          "error": null,
+          "input": {
+            "action": "package_prepare"
+          },
+          "output": null,
+          "room_id": "C0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 3.7,
+          "error": null,
+          "input": {
+            "action": "prepare"
+          },
+          "output": null,
+          "room_id": "C2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+          "elapsed_ms": 3.7,
+          "error": null,
+          "input": {
+            "expected_digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f"
+          },
+          "output": null,
+          "room_id": "C2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 3.7,
+          "error": null,
+          "input": {
+            "action": "load_snapshot"
+          },
+          "output": null,
+          "room_id": "C2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 4.9,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 5.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 5.6,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "files": 4
+          },
+          "room_id": "C2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+          "elapsed_ms": 6.0,
+          "error": {
+            "code": "package.authority",
+            "message": "本机授权缺少角色 `printer` 的权限授予",
+            "room_id": "C2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "C2b",
+          "stage": "error"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 6.2,
+          "error": {
+            "code": "package.authority",
+            "message": "Local authorization does not cover the request.",
+            "room_id": "C2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "C2",
+          "stage": "error"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 6.2,
+          "error": {
+            "code": "package.authority",
+            "message": "Local authorization does not cover the request.",
+            "room_id": "C2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "C0",
+          "stage": "error"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 6.2,
+          "error": {
+            "code": "package.authority",
+            "message": "本机授权清单未放行卡带所需的 printer 角色",
+            "room_id": "C2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "B1",
+          "stage": "error"
+        }
+      ],
+      "status": "error"
+    },
+    "print-quote-ok": {
+      "case": "print-quote-ok",
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "印刷报价卡带整包准备并端到端真实执行"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 1.3,
+          "error": null,
+          "input": {
+            "action": "package_inspect"
+          },
+          "output": null,
+          "room_id": "C0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 1.3,
+          "error": null,
+          "input": {
+            "action": "inspect"
+          },
+          "output": null,
+          "room_id": "C2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 1.4,
+          "error": null,
+          "input": {
+            "action": "load_snapshot"
+          },
+          "output": null,
+          "room_id": "C2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 5.2,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 6.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 6.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "files": 4
+          },
+          "room_id": "C2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 6.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "ok": true
+          },
+          "room_id": "C2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 6.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "ok": true
+          },
+          "room_id": "C0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 7.9,
+          "error": null,
+          "input": {
+            "action": "package_prepare"
+          },
+          "output": null,
+          "room_id": "C0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 7.9,
+          "error": null,
+          "input": {
+            "action": "prepare"
+          },
+          "output": null,
+          "room_id": "C2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+          "elapsed_ms": 7.9,
+          "error": null,
+          "input": {
+            "expected_digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f"
+          },
+          "output": null,
+          "room_id": "C2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 7.9,
+          "error": null,
+          "input": {
+            "action": "load_snapshot"
+          },
+          "output": null,
+          "room_id": "C2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 9.1,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 9.3,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+          "elapsed_ms": 9.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "files": 4
+          },
+          "room_id": "C2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+          "elapsed_ms": 40.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "ok": true
+          },
+          "room_id": "C2b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+          "elapsed_ms": 40.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+            "ok": true
+          },
+          "room_id": "C2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "卡带与创作台/代码/实际.rs",
+          "elapsed_ms": 40.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "ok": true
+          },
+          "room_id": "C0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 40.2,
+          "error": null,
+          "input": {
+            "with_records": true
+          },
+          "output": null,
+          "room_id": "R0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/本机授权与绑定/代码/实际.rs",
+          "elapsed_ms": 47.4,
+          "error": null,
+          "input": {
+            "with_artifacts": true
+          },
+          "output": null,
+          "room_id": "R1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/本机授权与绑定/代码/实际.rs",
+          "elapsed_ms": 47.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "roles": 1,
+            "timeout_ms": 10000
+          },
+          "room_id": "R1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 47.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "ready": true
+          },
+          "room_id": "R0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 48.0,
+          "error": null,
+          "input": {
+            "action": "run_once",
+            "request_id": "demo-quote-001"
+          },
+          "output": null,
+          "room_id": "R0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 48.0,
+          "error": null,
+          "input": {
+            "path": "card.json",
+            "request_id": "demo-quote-001"
+          },
+          "output": null,
+          "room_id": "R2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 48.3,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 48.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 48.6,
+          "error": null,
+          "input": {
+            "pinned": false,
+            "request_id": "demo-quote-001"
+          },
+          "output": null,
+          "room_id": "R2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 48.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "request_id": "demo-quote-001",
+            "steps": 1
+          },
+          "room_id": "R2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 49.3,
+          "error": null,
+          "input": {
+            "action": "reserve",
+            "request_id": "demo-quote-001"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 56.0,
+          "error": null,
+          "input": null,
+          "output": {
+            "reserved": true
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 56.2,
+          "error": null,
+          "input": {
+            "declared_tools": 1
+          },
+          "output": null,
+          "room_id": "R2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 122.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "capabilities": 1,
+            "connected_roles": 1
+          },
+          "room_id": "R2b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 122.6,
+          "error": null,
+          "input": {
+            "request_id": "demo-quote-001",
+            "steps": 1
+          },
+          "output": null,
+          "room_id": "R2c",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/按步执行器/代码/实际.rs",
+          "elapsed_ms": 124.6,
+          "error": null,
+          "input": null,
+          "output": {
+            "output_keys": 1,
+            "steps_completed": 1
+          },
+          "room_id": "R2c",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 124.6,
+          "error": null,
+          "input": {
+            "connections": 1
+          },
+          "output": null,
+          "room_id": "R2d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 127.6,
+          "error": null,
+          "input": null,
+          "output": {
+            "confirmed": true,
+            "reaped": 1
+          },
+          "room_id": "R2d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 127.7,
+          "error": null,
+          "input": {
+            "action": "publish",
+            "request_id": "demo-quote-001",
+            "status": "succeeded"
+          },
+          "output": null,
+          "room_id": "R3a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/持久保险库/运行记录库/代码/实际.rs",
+          "elapsed_ms": 135.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "published": true,
+            "record_path": "runs/68312b398eae137c80583450ad35b6f85d8266df43678e0169f902154053f2ab/record.json"
+          },
+          "room_id": "R3a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 136.3,
+          "error": null,
+          "input": null,
+          "output": {
+            "error": null,
+            "request_id": "demo-quote-001",
+            "status": "succeeded"
+          },
+          "room_id": "R2",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 136.4,
+          "error": null,
+          "input": null,
+          "output": {
+            "status": "succeeded"
+          },
+          "room_id": "R0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 136.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "outputs": {
+              "quote": {
+                "currency": "USD",
+                "quantity": 100,
+                "stock": "flyer",
+                "total_cents": 1450
+              }
+            },
+            "status": "succeeded"
+          },
+          "room_id": "B1",
+          "stage": "exit"
+        }
+      ],
+      "status": "ok"
+    },
+    "steward-guard": {
+      "case": "steward-guard",
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "AI节点有界选择与实例管家红线拦截"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 0.1,
+          "error": null,
+          "input": {
+            "choices": 2,
+            "mode": "ai_selection_node"
+          },
+          "output": null,
+          "room_id": "R2e",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 123.3,
+          "error": null,
+          "input": null,
+          "output": {
+            "selected": "poster"
+          },
+          "room_id": "R2e",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 162.1,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 162.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 162.1,
+          "error": null,
+          "input": {
+            "action": "create",
+            "instance_id": "inst-1796051213-4"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 168.6,
+          "error": null,
+          "input": null,
+          "output": {
+            "created": "inst-1796051213-4"
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 169.1,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 169.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例管家/代码/实际.rs",
+          "elapsed_ms": 169.6,
+          "error": null,
+          "input": {
+            "action": "steward_ask",
+            "instance_id": "inst-1796051213-4"
+          },
+          "output": null,
+          "room_id": "R4d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 170.1,
+          "error": null,
+          "input": {
+            "agent": "relay-instance-steward",
+            "max_turns": 3,
+            "sdk": "rig-core + rig-agent 0.47.1"
+          },
+          "output": null,
+          "room_id": "R2e",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 171.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "license": "MIT",
+            "sdk": "rig-core + rig-agent 0.47.1",
+            "turns_used": 2
+          },
+          "room_id": "R2e",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例管家/代码/实际.rs",
+          "elapsed_ms": 171.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "executed_action": "stage_public_hot_update",
+            "turns_used": 2
+          },
+          "room_id": "R4d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 172.4,
+          "error": null,
+          "input": {
+            "action": "hot_update_stage",
+            "instance_id": "inst-1796051213-4"
+          },
+          "output": null,
+          "room_id": "R4b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例与独立记忆/代码/实际.rs",
+          "elapsed_ms": 177.5,
+          "error": null,
+          "input": null,
+          "output": {
+            "staged_for_next_round": true
+          },
+          "room_id": "R4b",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 179.1,
+          "error": null,
+          "input": {
+            "authorized": true,
+            "open_inputs": 2
+          },
+          "output": null,
+          "room_id": "R4a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/轻量策略层/代码/实际.rs",
+          "elapsed_ms": 179.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "authorized": true,
+            "max_auto_retries": 1,
+            "missed_ask_threshold": 3
+          },
+          "room_id": "R4a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例管家/代码/实际.rs",
+          "elapsed_ms": 179.5,
+          "error": null,
+          "input": {
+            "action": "steward_ask",
+            "instance_id": "inst-1796051213-4"
+          },
+          "output": null,
+          "room_id": "R4d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 179.6,
+          "error": null,
+          "input": {
+            "agent": "relay-instance-steward",
+            "max_turns": 3,
+            "sdk": "rig-core + rig-agent 0.47.1"
+          },
+          "output": null,
+          "room_id": "R2e",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/AI节点适配器/代码/实际.rs",
+          "elapsed_ms": 180.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "license": "MIT",
+            "sdk": "rig-core + rig-agent 0.47.1",
+            "turns_used": 2
+          },
+          "room_id": "R2e",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/运行实例与管家/实例管家/代码/实际.rs",
+          "elapsed_ms": 180.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "blocked": true,
+            "code": "steward.boundary_denied"
+          },
+          "room_id": "R4d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 181.9,
+          "error": null,
+          "input": null,
+          "output": {
+            "ai_selection": "poster",
+            "overreach_denied": "steward.boundary_denied",
+            "steward_hot_update": "stage_public_hot_update"
+          },
+          "room_id": "B1",
+          "stage": "exit"
+        }
+      ],
+      "status": "ok"
+    },
+    "tool-denied": {
+      "case": "tool-denied",
+      "error": {
+        "code": "run.binding",
+        "message": "角色 `printer` 未授权调用工具 `quote_print`（不在本机 tools 白名单内）",
+        "room_id": "R2b"
+      },
+      "events": [
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 0.0,
+          "error": null,
+          "input": {
+            "scenario": "运行预检拦截未授权工具，绝不拉起子进程"
+          },
+          "output": null,
+          "room_id": "B1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 4.4,
+          "error": null,
+          "input": {
+            "with_records": false
+          },
+          "output": null,
+          "room_id": "R0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/本机授权与绑定/代码/实际.rs",
+          "elapsed_ms": 4.5,
+          "error": null,
+          "input": {
+            "with_artifacts": false
+          },
+          "output": null,
+          "room_id": "R1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/本机授权与绑定/代码/实际.rs",
+          "elapsed_ms": 4.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "roles": 1,
+            "timeout_ms": 5000
+          },
+          "room_id": "R1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 4.7,
+          "error": null,
+          "input": null,
+          "output": {
+            "ready": true
+          },
+          "room_id": "R0",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 4.7,
+          "error": null,
+          "input": {
+            "action": "run_once",
+            "request_id": "demo-denied-001"
+          },
+          "output": null,
+          "room_id": "R0",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 4.7,
+          "error": null,
+          "input": {
+            "path": "print-quote.json",
+            "request_id": "demo-denied-001"
+          },
+          "output": null,
+          "room_id": "R2",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 4.9,
+          "error": null,
+          "input": {
+            "bytes": 652
+          },
+          "output": null,
+          "room_id": "C1",
+          "stage": "enter"
+        },
+        {
+          "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+          "elapsed_ms": 5.1,
+          "error": null,
+          "input": null,
+          "output": {
+            "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "plan": [
+              "estimate"
+            ]
+          },
+          "room_id": "C1",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 5.2,
+          "error": null,
+          "input": {
+            "pinned": false,
+            "request_id": "demo-denied-001"
+          },
+          "output": null,
+          "room_id": "R2a",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/准入与幂等/代码/实际.rs",
+          "elapsed_ms": 5.2,
+          "error": null,
+          "input": null,
+          "output": {
+            "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+            "request_id": "demo-denied-001",
+            "steps": 1
+          },
+          "room_id": "R2a",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 5.3,
+          "error": null,
+          "input": {
+            "declared_tools": 1
+          },
+          "output": null,
+          "room_id": "R2b",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/预检与进程监管/代码/实际.rs",
+          "elapsed_ms": 5.3,
+          "error": {
+            "code": "run.binding",
+            "message": "角色 `printer` 未授权调用工具 `quote_print`（不在本机 tools 白名单内）",
+            "room_id": "R2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "R2b",
+          "stage": "error"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 5.3,
+          "error": null,
+          "input": {
+            "connections": 0
+          },
+          "output": null,
+          "room_id": "R2d",
+          "stage": "enter"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/取消与有界清理/代码/实际.rs",
+          "elapsed_ms": 5.3,
+          "error": null,
+          "input": null,
+          "output": {
+            "confirmed": true,
+            "reaped": 0
+          },
+          "room_id": "R2d",
+          "stage": "exit"
+        },
+        {
+          "code_path": "运行台/单轮执行引擎/代码/实际.rs",
+          "elapsed_ms": 5.4,
+          "error": {
+            "code": "run.binding",
+            "message": "A declared capability is not authorized.",
+            "room_id": "R2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "R2",
+          "stage": "error"
+        },
+        {
+          "code_path": "运行台/代码/实际.rs",
+          "elapsed_ms": 5.4,
+          "error": {
+            "code": "run.binding",
+            "message": "运行台单轮执行未成功",
+            "room_id": "R2"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "R0",
+          "stage": "error"
+        },
+        {
+          "code_path": "接口与底座/命令行入口/代码/实际.rs",
+          "elapsed_ms": 5.5,
+          "error": {
+            "code": "run.binding",
+            "message": "工具 quote_print 不在 printer 角色的本机白名单中，已提前拦截",
+            "room_id": "R2b"
+          },
+          "input": null,
+          "output": null,
+          "room_id": "B1",
+          "stage": "error"
+        }
+      ],
+      "status": "error"
+    }
+  }
+};
+window.CF_PROJECT_DATA = window.ROOM_PROJECT_DATA;

@@ -1,0 +1,353 @@
+//! R4b 实例与独立记忆 · 核心实现（纯内部实现，不直接引用其他房间）。
+//! 负责每个长期运行实例的独立目录持久化、独立跨轮次记忆本（同卡带多实例绝不串记忆）、
+//! 公开参数“下一轮生效”热更新草稿与提交、以及实例专属运行日志（events.jsonl）。
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::{
+    collections::BTreeMap,
+    fs::{self, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstanceStatus {
+    Active,
+    Paused,
+    NeedsAttention,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TriggerKind {
+    Manual,
+    Interval,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TriggerSpec {
+    pub kind: TriggerKind,
+    pub interval_secs: Option<u64>,
+    pub last_run_at_epoch: Option<u64>,
+    pub next_due_epoch: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PolicyOverrideSnap {
+    pub max_auto_retries: Option<u32>,
+    pub missed_ask_threshold: Option<u32>,
+    pub memory_max_entries: Option<usize>,
+}
+
+impl Default for PolicyOverrideSnap {
+    fn default() -> Self {
+        Self {
+            max_auto_retries: None,
+            missed_ask_threshold: None,
+            memory_max_entries: None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstanceRecord {
+    pub schema: String,
+    pub id: String,
+    pub name: String,
+    pub card_id: String,
+    pub card_digest: String,
+    pub status: InstanceStatus,
+    pub trigger: TriggerSpec,
+    pub active_inputs: Map<String, Value>,
+    pub pending_inputs: Option<Map<String, Value>>,
+    pub policy_overrides: PolicyOverrideSnap,
+    pub missed_pending_count: u32,
+    pub total_rounds: u64,
+    pub last_round_id: Option<String>,
+    pub last_round_status: Option<String>,
+    pub notice: Option<String>,
+    pub created_at_epoch: u64,
+    pub updated_at_epoch: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MemoryRoundEntry {
+    pub round_id: String,
+    pub timestamp_epoch: u64,
+    pub trigger_reason: String,
+    pub status: String,
+    pub inputs_used: Map<String, Value>,
+    pub outputs_summary: Value,
+    pub note: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InstanceMemory {
+    pub schema: String,
+    pub instance_id: String,
+    pub rounds: Vec<MemoryRoundEntry>,
+    pub facts: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InstanceLogEntry {
+    pub timestamp_epoch: u64,
+    pub kind: String,
+    pub message: String,
+}
+
+pub fn now_epoch_secs() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+}
+
+pub struct InstanceStoreCore {
+    root: PathBuf,
+}
+
+impl InstanceStoreCore {
+    /// 实例档案存放在 runs_root 同级的 `<runs_root>-instances` 目录，绝不混入 R3a 保险库内部结构。
+    pub fn open(runs_root: &Path) -> Result<Self, String> {
+        let base_name = runs_root
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("runs");
+        let root = runs_root.with_file_name(format!("{base_name}-instances"));
+        fs::create_dir_all(&root).map_err(|e| format!("创建实例根目录失败：{e}"))?;
+        Ok(Self { root })
+    }
+
+    fn instance_dir(&self, id: &str, valid_id: &dyn Fn(&str) -> bool) -> Result<PathBuf, String> {
+        if !valid_id(id) {
+            return Err(format!("实例 ID `{id}` 不合法"));
+        }
+        Ok(self.root.join(id))
+    }
+
+    fn atomic_write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+        let parent = path.parent().ok_or("缺少父目录")?;
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+        let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
+        let tmp = parent.join(format!(
+            ".{}.tmp-{}",
+            path.file_name().and_then(|n| n.to_str()).unwrap_or("data"),
+            std::process::id()
+        ));
+        {
+            let mut f = fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
+            f.write_all(&bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
+            f.sync_all().map_err(|e| format!("刷盘临时文件失败：{e}"))?;
+        }
+        if path.exists() {
+            fs::remove_file(path).map_err(|e| format!("替换旧状态文件失败：{e}"))?;
+        }
+        fs::rename(&tmp, path).map_err(|e| format!("原子落盘重命名失败：{e}"))?;
+        Ok(())
+    }
+
+    pub fn create(
+        &self,
+        record: &InstanceRecord,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let dir = self.instance_dir(&record.id, valid_id)?;
+        if dir.exists() {
+            return Err(format!("实例 `{}` 已存在", record.id));
+        }
+        fs::create_dir_all(&dir).map_err(|e| format!("创建实例目录失败：{e}"))?;
+        Self::atomic_write_json(&dir.join("instance.json"), record)?;
+        let memory = InstanceMemory {
+            schema: "relay.instance-memory/1".into(),
+            instance_id: record.id.clone(),
+            rounds: Vec::new(),
+            facts: BTreeMap::new(),
+        };
+        Self::atomic_write_json(&dir.join("memory.json"), &memory)?;
+        self.append_log(&record.id, "created", &format!("创建长期实例「{}」", record.name), valid_id)?;
+        Ok(())
+    }
+
+    pub fn save(
+        &self,
+        record: &InstanceRecord,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let dir = self.instance_dir(&record.id, valid_id)?;
+        if !dir.is_dir() {
+            return Err(format!("实例 `{}` 目录不存在", record.id));
+        }
+        Self::atomic_write_json(&dir.join("instance.json"), record)
+    }
+
+    pub fn load(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceRecord, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let raw = fs::read(dir.join("instance.json"))
+            .map_err(|e| format!("读取实例 `{id}` 状态失败：{e}"))?;
+        let rec: InstanceRecord =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例 `{id}` 状态失败：{e}"))?;
+        if rec.schema != "relay.instance/1" || rec.id != id {
+            return Err(format!("实例 `{id}` 档案校验不通过"));
+        }
+        Ok(rec)
+    }
+
+    pub fn load_all(&self, valid_id: &dyn Fn(&str) -> bool) -> Result<Vec<InstanceRecord>, String> {
+        let mut out = Vec::new();
+        let entries = fs::read_dir(&self.root).map_err(|e| format!("读取实例目录失败：{e}"))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| e.to_string())?;
+            if !entry.path().is_dir() {
+                continue;
+            }
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            if !valid_id(&name) || !entry.path().join("instance.json").is_file() {
+                continue;
+            }
+            if let Ok(rec) = self.load(&name, valid_id) {
+                out.push(rec);
+            }
+        }
+        out.sort_by_key(|r| r.created_at_epoch);
+        Ok(out)
+    }
+
+    /// 登记参数热更新草稿（不干扰当前运行中的轮次，下一轮开始时自动生效）。
+    pub fn stage_hot_update(
+        &self,
+        id: &str,
+        new_inputs: Map<String, Value>,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceRecord, String> {
+        let mut rec = self.load(id, valid_id)?;
+        rec.pending_inputs = Some(new_inputs);
+        rec.updated_at_epoch = now_epoch_secs();
+        rec.notice = Some("已保存参数热更新，将在下一轮执行时自动生效。".into());
+        self.save(&rec, valid_id)?;
+        self.append_log(id, "hot_update_staged", "已登记公开参数热更新（下一轮生效）", valid_id)?;
+        Ok(rec)
+    }
+
+    /// 在新一轮启动瞬间把待生效热更新提交为本轮生效参数，并返回本轮实际使用的 inputs 与是否发生了热更新。
+    pub fn commit_inputs_for_round(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<(InstanceRecord, Map<String, Value>, bool), String> {
+        let mut rec = self.load(id, valid_id)?;
+        let hot_applied = if let Some(pending) = rec.pending_inputs.take() {
+            rec.active_inputs = pending;
+            rec.updated_at_epoch = now_epoch_secs();
+            self.save(&rec, valid_id)?;
+            self.append_log(id, "hot_update_applied", "待生效的参数热更新已在本轮自动生效", valid_id)?;
+            true
+        } else {
+            false
+        };
+        let inputs = rec.active_inputs.clone();
+        Ok((rec, inputs, hot_applied))
+    }
+
+    pub fn read_memory(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceMemory, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let path = dir.join("memory.json");
+        if !path.is_file() {
+            return Ok(InstanceMemory {
+                schema: "relay.instance-memory/1".into(),
+                instance_id: id.to_owned(),
+                rounds: Vec::new(),
+                facts: BTreeMap::new(),
+            });
+        }
+        let raw = fs::read(&path).map_err(|e| format!("读取实例记忆失败：{e}"))?;
+        let mem: InstanceMemory =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例记忆失败：{e}"))?;
+        if mem.instance_id != id {
+            return Err("实例记忆归属 ID 不匹配".into());
+        }
+        Ok(mem)
+    }
+
+    pub fn append_memory_round(
+        &self,
+        id: &str,
+        entry: MemoryRoundEntry,
+        max_entries: usize,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceMemory, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let mut mem = self.read_memory(id, valid_id)?;
+        mem.schema = "relay.instance-memory/1".into();
+        mem.instance_id = id.to_owned();
+        mem.facts.insert("last_round_id".into(), Value::String(entry.round_id.clone()));
+        mem.facts.insert("last_status".into(), Value::String(entry.status.clone()));
+        mem.facts.insert("last_outputs".into(), entry.outputs_summary.clone());
+        mem.rounds.push(entry);
+        let cap = max_entries.max(1);
+        if mem.rounds.len() > cap {
+            let excess = mem.rounds.len() - cap;
+            mem.rounds.drain(0..excess);
+        }
+        Self::atomic_write_json(&dir.join("memory.json"), &mem)?;
+        Ok(mem)
+    }
+
+    pub fn append_log(
+        &self,
+        id: &str,
+        kind: &str,
+        message: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let entry = InstanceLogEntry {
+            timestamp_epoch: now_epoch_secs(),
+            kind: kind.to_owned(),
+            message: message.to_owned(),
+        };
+        let line = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("events.jsonl"))
+            .map_err(|e| format!("写入实例日志失败：{e}"))?;
+        writeln!(f, "{line}").map_err(|e| format!("追加实例日志失败：{e}"))?;
+        Ok(())
+    }
+
+    pub fn read_recent_logs(
+        &self,
+        id: &str,
+        limit: usize,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<Vec<InstanceLogEntry>, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let path = dir.join("events.jsonl");
+        if !path.is_file() {
+            return Ok(Vec::new());
+        }
+        let text = fs::read_to_string(&path).map_err(|e| format!("读取实例日志失败：{e}"))?;
+        let mut logs: Vec<InstanceLogEntry> = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<InstanceLogEntry>(line).ok())
+            .collect();
+        if logs.len() > limit {
+            logs = logs.split_off(logs.len() - limit);
+        }
+        Ok(logs)
+    }
+}

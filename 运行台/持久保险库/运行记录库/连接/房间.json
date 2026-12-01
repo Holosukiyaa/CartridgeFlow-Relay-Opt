@@ -1,0 +1,50 @@
+{
+  "id": "R3a",
+  "name": "运行记录库",
+  "status": "已填示例",
+  "summary": "管理每轮运行专属目录：先预订再发布；发布前先抢 CommitFence 提交栅栏再写临时文件（修复原版 F1），最后无覆盖原子落盘并支持全量复验读回。",
+  "inputs": [
+    "卡带 JSON、运行报告、CommitFence 提交栅栏"
+  ],
+  "outputs": [
+    "原子落盘的 record.json（带 record_path）",
+    "历史记录重放与 relay_run_read 验真结果"
+  ],
+  "connections": [
+    {
+      "to": "R3b",
+      "kind": "call",
+      "what": "读回历史记录时逐个文件重算 SHA-256 核验产物完整性",
+      "when": "启动加载、replay 或 read 历史记录时"
+    },
+    {
+      "to": "C1",
+      "kind": "call",
+      "what": "复验记录目录里封存的 card.json 并核对类型与摘要",
+      "when": "打开记录库或读取单条历史记录时"
+    },
+    {
+      "to": "B3",
+      "kind": "data",
+      "what": "严格解析最大 1MiB 的 record.json 并计算规范摘要",
+      "when": "读写运行记录时"
+    },
+    {
+      "to": "B4",
+      "kind": "data",
+      "what": "执行新文件落盘刷盘、目录同步与请求号校验",
+      "when": "预订、写入临时文件与目录刷盘时"
+    },
+    {
+      "to": "B5",
+      "kind": "data",
+      "what": "记录预订、原子发布成功、提交前取消或存储故障事件",
+      "when": "开启轨迹录制时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "原子提交、提交栅栏（CommitFence）、崩溃回滚投毒与读回完整性校验是最容易藏并发坑的地方，单独成房才能把状态机写得清清楚楚。",
+    "这间房负责什么": "open 恢复索引、reserve 预订目录、先占 CommitFence 再写 `record.tmp` 并无覆盖原子落盘 `record.json`、replay/read 完整验真。",
+    "相邻房间负责什么": "R2 在启动和收尾时调用这里，R3b 协助复验记录里登记的文件产物。"
+  }
+}

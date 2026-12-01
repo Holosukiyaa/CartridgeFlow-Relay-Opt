@@ -1,0 +1,23 @@
+# === 用户运行态与本机密钥（O-010：永不进 Git，与工程结构彻底隔离） ===
+演示产物/
+local.env
+*.env
+!*.env.example
+runs_root/
+*-runs/
+*-instances/
+*-exports/
+workspace/
+
+# === 编译与缓存产物 ===
+target/
+desktop/target/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# === 系统杂项 ===
+.DS_Store
+Thumbs.db
+desktop.ini
+*.tmp

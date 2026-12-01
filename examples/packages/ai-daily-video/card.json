@@ -1,0 +1,89 @@
+{
+  "schema": "relay.card/1",
+  "id": "ai-daily-video",
+  "title": "AI 科技日报视频卡带",
+  "inputs": {
+    "topic_focus": {
+      "type": "string",
+      "required": true
+    },
+    "template": {
+      "type": "string",
+      "required": true
+    },
+    "aspect": {
+      "type": "string",
+      "required": true
+    },
+    "voice_rate": {
+      "type": "string",
+      "required": true
+    },
+    "news_count": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "rss_tool": {
+      "role": "studio",
+      "name": "fetch_ai_rss"
+    },
+    "search_tool": {
+      "role": "studio",
+      "name": "search_ai_trends"
+    },
+    "script_tool": {
+      "role": "studio",
+      "name": "write_daily_script"
+    },
+    "video_tool": {
+      "role": "studio",
+      "name": "render_daily_video"
+    }
+  },
+  "steps": [
+    {
+      "id": "fetch_rss",
+      "tool": "rss_tool",
+      "args": {
+        "topic_focus": {"input": "topic_focus"},
+        "max_items": {"input": "news_count"}
+      }
+    },
+    {
+      "id": "search_trends",
+      "tool": "search_tool",
+      "args": {
+        "topic_focus": {"input": "topic_focus"},
+        "rss_brief": {"step": "fetch_rss"}
+      }
+    },
+    {
+      "id": "write_script",
+      "tool": "script_tool",
+      "args": {
+        "topic_focus": {"input": "topic_focus"},
+        "news_count": {"input": "news_count"},
+        "rss_data": {"step": "fetch_rss"},
+        "web_trends": {"step": "search_trends"}
+      }
+    },
+    {
+      "id": "render_video",
+      "tool": "video_tool",
+      "args": {
+        "script_data": {"step": "write_script"},
+        "template": {"input": "template"},
+        "aspect": {"input": "aspect"},
+        "voice_rate": {"input": "voice_rate"}
+      }
+    }
+  ],
+  "outputs": {
+    "video": {
+      "type": "object",
+      "from": {"step": "render_video"}
+    }
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schema": "relay.card/1",
+  "id": "print-quote",
+  "title": "Print quotation",
+  "inputs": {
+    "stock": {
+      "type": "string",
+      "required": true
+    },
+    "quantity": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "quote": {
+      "role": "printer",
+      "name": "quote_print"
+    }
+  },
+  "steps": [
+    {
+      "id": "estimate",
+      "tool": "quote",
+      "args": {
+        "stock": {"input": "stock"},
+        "quantity": {"input": "quantity"}
+      }
+    }
+  ],
+  "outputs": {
+    "quote": {
+      "type": "object",
+      "from": {"step": "estimate"}
+    }
+  }
+}

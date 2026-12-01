@@ -1,0 +1,248 @@
+{
+  "case": "package-unauthorized",
+  "error": {
+    "code": "package.authority",
+    "message": "本机授权缺少角色 `printer` 的权限授予",
+    "room_id": "C2b"
+  },
+  "events": [
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "目录卡带缺少本机角色授权被 C2b 拦截"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/代码/实际.rs",
+      "elapsed_ms": 0.4,
+      "error": null,
+      "input": {
+        "action": "package_inspect"
+      },
+      "output": null,
+      "room_id": "C0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+      "elapsed_ms": 0.4,
+      "error": null,
+      "input": {
+        "action": "inspect"
+      },
+      "output": null,
+      "room_id": "C2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 0.4,
+      "error": null,
+      "input": {
+        "action": "load_snapshot"
+      },
+      "output": null,
+      "room_id": "C2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 1.5,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 1.8,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 2.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "files": 4
+      },
+      "room_id": "C2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+      "elapsed_ms": 2.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "ok": true
+      },
+      "room_id": "C2",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/代码/实际.rs",
+      "elapsed_ms": 2.7,
+      "error": null,
+      "input": null,
+      "output": {
+        "ok": true
+      },
+      "room_id": "C0",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/代码/实际.rs",
+      "elapsed_ms": 3.7,
+      "error": null,
+      "input": {
+        "action": "package_prepare"
+      },
+      "output": null,
+      "room_id": "C0",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+      "elapsed_ms": 3.7,
+      "error": null,
+      "input": {
+        "action": "prepare"
+      },
+      "output": null,
+      "room_id": "C2",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+      "elapsed_ms": 3.7,
+      "error": null,
+      "input": {
+        "expected_digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f"
+      },
+      "output": null,
+      "room_id": "C2b",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 3.7,
+      "error": null,
+      "input": {
+        "action": "load_snapshot"
+      },
+      "output": null,
+      "room_id": "C2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 4.9,
+      "error": null,
+      "input": {
+        "bytes": 652
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 5.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+        "plan": [
+          "estimate"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 5.6,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:74948155aff1f94684ba385d5d6637b40742b98a9a5309c5b1c755bce0b26b7f",
+        "files": 4
+      },
+      "room_id": "C2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/本机准备/代码/实际.rs",
+      "elapsed_ms": 6.0,
+      "error": {
+        "code": "package.authority",
+        "message": "本机授权缺少角色 `printer` 的权限授予",
+        "room_id": "C2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "C2b",
+      "stage": "error"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/代码/实际.rs",
+      "elapsed_ms": 6.2,
+      "error": {
+        "code": "package.authority",
+        "message": "Local authorization does not cover the request.",
+        "room_id": "C2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "C2",
+      "stage": "error"
+    },
+    {
+      "code_path": "卡带与创作台/代码/实际.rs",
+      "elapsed_ms": 6.2,
+      "error": {
+        "code": "package.authority",
+        "message": "Local authorization does not cover the request.",
+        "room_id": "C2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "C0",
+      "stage": "error"
+    },
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 6.2,
+      "error": {
+        "code": "package.authority",
+        "message": "本机授权清单未放行卡带所需的 printer 角色",
+        "room_id": "C2b"
+      },
+      "input": null,
+      "output": null,
+      "room_id": "B1",
+      "stage": "error"
+    }
+  ],
+  "status": "error"
+}

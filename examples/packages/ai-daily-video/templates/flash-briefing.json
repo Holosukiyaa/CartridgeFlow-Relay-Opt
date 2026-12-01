@@ -1,0 +1,23 @@
+{
+  "id": "flash-briefing",
+  "display_name": "极速演播厅 · Flash Briefing",
+  "badge_text": "BREAKING · AI 快报",
+  "ticker_prefix": "BREAKING NEWS",
+  "bg_top": [14, 22, 38],
+  "bg_bottom": [28, 14, 24],
+  "orb_a": [238, 66, 86],
+  "orb_b": [52, 134, 245],
+  "grid_color": [48, 56, 78],
+  "card_bg": [24, 32, 52],
+  "card_border": [238, 66, 86],
+  "opinion_bg": [46, 22, 34],
+  "opinion_border": [255, 194, 56],
+  "accent": [255, 76, 96],
+  "accent_warm": [255, 202, 58],
+  "text_primary": [250, 252, 255],
+  "text_secondary": [194, 206, 228],
+  "subtitle_bg": [10, 12, 18],
+  "subtitle_text": [255, 240, 168],
+  "motion_style": "broadcast_snap",
+  "wave_style": "ticker_pulse"
+}

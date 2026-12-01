@@ -1,0 +1,92 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "server.py",
+    "feeds.json",
+    "templates/cyber-editorial.json",
+    "templates/warm-magazine.json",
+    "templates/flash-briefing.json",
+    "README.md"
+  ],
+  "dependencies": {
+    "python": "Python 3.12 with mcp, Pillow, numpy, requests and local ffmpeg"
+  },
+  "roles": {
+    "studio": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": [
+        "fetch_ai_rss",
+        "search_ai_trends",
+        "write_daily_script",
+        "render_daily_video"
+      ],
+      "pass_env": [
+        "CF_LLM_BASE_URL",
+        "CF_LLM_API_KEY",
+        "CF_LLM_MODEL",
+        "CF_SEARCH_API_KEY",
+        "CF_OUTPUT_DIR",
+        "CF_FFMPEG_BIN",
+        "TEMP",
+        "LOCALAPPDATA"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "topic_focus",
+        "label": "关注方向（AI 科技新闻主题）",
+        "default": "AI科技新闻与近期大家最关心的话题",
+        "choices": [],
+        "max_chars": 120
+      },
+      {
+        "key": "template",
+        "label": "动效模板（可随时替换）",
+        "default": "cyber-editorial",
+        "choices": ["cyber-editorial", "warm-magazine", "flash-briefing"],
+        "max_chars": 32
+      },
+      {
+        "key": "aspect",
+        "label": "画面比例",
+        "default": "vertical-9x16",
+        "choices": ["vertical-9x16", "landscape-16x9"],
+        "max_chars": 24
+      },
+      {
+        "key": "voice_rate",
+        "label": "Windows 配音语速",
+        "default": "normal",
+        "choices": ["normal", "fast", "calm"],
+        "max_chars": 16
+      },
+      {
+        "key": "news_count",
+        "label": "播报条数",
+        "default": "3",
+        "choices": ["3", "4"],
+        "max_chars": 4
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "本期标题", "pointer": "/outputs/video/episode_title"},
+      {"label": "动效模板", "pointer": "/outputs/video/template_name"},
+      {"label": "视频时长(秒)", "pointer": "/outputs/video/duration_sec"},
+      {"label": "新闻条数", "pointer": "/outputs/video/news_count"},
+      {"label": "联网素材数", "pointer": "/outputs/video/web_sources_count"},
+      {"label": "配音引擎", "pointer": "/outputs/video/voice_engine"},
+      {"label": "输出视频路径", "pointer": "/outputs/video/video_path"},
+      {"label": "封面图路径", "pointer": "/outputs/video/cover_path"},
+      {"label": "文稿路径", "pointer": "/outputs/video/script_path"}
+    ]
+  }
+}

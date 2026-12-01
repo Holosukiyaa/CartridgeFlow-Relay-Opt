@@ -1,0 +1,17 @@
+{
+  "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+  "error": {
+    "code": "run.binding",
+    "message": "A declared capability is not authorized.",
+    "path": "$.tools"
+  },
+  "input_digest": "sha256:7208282c126782a545faaf27cc750d8e7697d295013f0ef1aad75702fc6da257",
+  "request_id": "demo-denied-001",
+  "status": "failed",
+  "steps": [
+    {
+      "id": "estimate",
+      "status": "not_started"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "artifacts": [],
+  "card_digest": "sha256:59b4ff15994519ac9dcbf44bd5f6361d56412d8475e12a12997b22b097b66a50",
+  "input_digest": "sha256:2f5ce57848eec1a3dc048a175d17cc09be8e975c105be7ebea99f51cefef1385",
+  "outputs": {
+    "quote": {
+      "currency": "USD",
+      "quantity": 100,
+      "stock": "flyer",
+      "total_cents": 1450
+    }
+  },
+  "record_path": "runs/68312b398eae137c80583450ad35b6f85d8266df43678e0169f902154053f2ab/record.json",
+  "request_id": "demo-quote-001",
+  "status": "succeeded",
+  "steps": [
+    {
+      "id": "estimate",
+      "status": "succeeded"
+    }
+  ]
+}

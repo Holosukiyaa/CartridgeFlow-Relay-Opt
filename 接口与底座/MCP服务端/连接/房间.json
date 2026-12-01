@@ -1,0 +1,51 @@
+{
+  "id": "B2",
+  "name": "MCP服务端",
+  "status": "已填示例",
+  "summary": "通过 stdio 暴露固定 3~5 个 MCP 2025-11-25 工具（默认严格只读，显式传 --bindings 才开放 relay_run），自带透明 stdin EOF 观测与 5.5 秒善后截止。",
+  "inputs": [
+    "标准输入 JSON-RPC MCP 消息流",
+    "启动参数 cards_root、可选 bindings 与 runs_root"
+  ],
+  "outputs": [
+    "标准输出结构化 MCP 工具响应",
+    "严格退出状态（未确认清理绝不伪装正常退出）"
+  ],
+  "connections": [
+    {
+      "to": "C1",
+      "kind": "call",
+      "what": "提供 relay_card_read / relay_card_validate 只读读卡与验卡",
+      "when": "收到只读卡带工具调用时"
+    },
+    {
+      "to": "R1",
+      "kind": "call",
+      "what": "加载本机授权绑定以决定是否启用执行能力",
+      "when": "启动参数包含 --bindings 时"
+    },
+    {
+      "to": "R2",
+      "kind": "call",
+      "what": "受理 relay_run 并在 stdin EOF 时执行 5.5 秒关闭确认",
+      "when": "收到运行工具调用或客户端断开时"
+    },
+    {
+      "to": "R2a",
+      "kind": "data",
+      "what": "复用 request_id 合法性校验拦截非法参数",
+      "when": "收到 relay_run 或 relay_run_read 时"
+    },
+    {
+      "to": "R3a",
+      "kind": "call",
+      "what": "受理 relay_run_read 只读复验历史运行与产物",
+      "when": "启动参数包含 --runs-root 时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "MCP 协议生命周期（握手版本、工具注解、stdin EOF 观测、Tokio 运行时 250ms 有界关闭）属于传输协议层，与核心业务解耦后更容易审阅安全边界。",
+    "这间房负责什么": "暴露 `relay_spec`、`relay_card_read`、`relay_card_validate` 以及可选 `relay_run`、`relay_run_read`，保证未确认清理必报 `CleanupUnconfirmed`。",
+    "相邻房间负责什么": "B1 负责解析命令行启动本服务，C1/R2/R3a 承担每个 MCP 工具背后的真实业务逻辑。"
+  }
+}

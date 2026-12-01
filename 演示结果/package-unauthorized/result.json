@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "package.authority",
+    "message": "Local authorization does not cover the request.",
+    "path": "$"
+  },
+  "ok": false
+}

@@ -1,0 +1,30 @@
+{
+  "productName": "Relay Runtime",
+  "identifier": "io.cartridgeflow.relay.runtime",
+  "build": {
+    "frontendDist": [
+      "ui/runtime.html",
+      "ui/runtime.js",
+      "ui/common.css"
+    ]
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "runtime",
+        "title": "CartridgeFlow · 客户运行台",
+        "url": "runtime.html",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "runtime"
+      ]
+    }
+  }
+}

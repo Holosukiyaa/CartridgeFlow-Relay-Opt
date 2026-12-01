@@ -1,0 +1,36 @@
+{
+  "schema": "relay.card/1",
+  "id": "text-example",
+  "title": "整理文本",
+  "inputs": {
+    "text": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "rewrite": {
+      "role": "writer",
+      "name": "rewrite"
+    }
+  },
+  "steps": [
+    {
+      "id": "work",
+      "tool": "rewrite",
+      "args": {
+        "text": {
+          "input": "text"
+        }
+      }
+    }
+  ],
+  "outputs": {
+    "result": {
+      "type": "object",
+      "from": {
+        "step": "work"
+      }
+    }
+  }
+}

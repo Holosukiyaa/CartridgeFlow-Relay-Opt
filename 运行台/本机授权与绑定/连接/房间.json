@@ -1,0 +1,38 @@
+{
+  "id": "R1",
+  "name": "本机授权与绑定",
+  "status": "已填示例",
+  "summary": "解析并校验 relay.bindings/1：白名单放行 1~16 个角色与工具、限制超时范围、构造干净子进程环境并强制产物源目录隔离。",
+  "inputs": [
+    "bindings.json 文件路径",
+    "可选的 cards_root 与 runs_root 路径（用于目录不重叠校验）"
+  ],
+  "outputs": [
+    "经过严格校验的 Bindings 内存对象（含干净子进程环境变量表）"
+  ],
+  "connections": [
+    {
+      "to": "B3",
+      "kind": "data",
+      "what": "按严格 JSON 解析绑定文件并核对白名单字段",
+      "when": "读取 bindings.json 时"
+    },
+    {
+      "to": "B4",
+      "kind": "data",
+      "what": "规范化目录路径并检查 artifacts_root 与卡带/记录库不重叠",
+      "when": "校验各角色产物源目录时"
+    },
+    {
+      "to": "B5",
+      "kind": "data",
+      "what": "记录授权加载成功与角色数量",
+      "when": "开启轨迹录制时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "安全授权边界是整个系统最核心的闸门：哪些程序能跑、能传哪些环境变量、哪些目录能读产物，都必须集中在一间纯配置房里审查。",
+    "这间房负责什么": "校验 timeout_ms（100~60000ms）、1~16 角色、工具白名单、默认清空环境变量（Windows 仅留 SystemRoot/WINDIR + 显式 pass_env）以及目录隔离。",
+    "相邻房间负责什么": "C2b 在准备目录包后会调这里做自检，R2b 拿着这里产出的 Bindings 去核查并拉起外部子进程。"
+  }
+}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CartridgeFlow · 作者开发台</title>
+  <link rel="stylesheet" href="common.css">
+  <script src="author.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">C</span>
+      <div><strong>CartridgeFlow</strong><small>AUTHOR DESK · C3</small></div>
+    </div>
+    <span class="badge">作者开发台 · 本机工作区</span>
+    <div class="mode-tabs" role="tablist" aria-label="作者工作模式">
+      <button id="tab-inspect" class="mode-tab is-active" role="tab" aria-selected="true" data-testid="tab-inspect">结构巡检</button>
+      <button id="tab-studio" class="mode-tab" role="tab" aria-selected="false" data-testid="tab-studio">可视化编排与打包</button>
+    </div>
+    <nav aria-label="快捷切换">
+      <button id="open-runtime" data-testid="open-runtime" class="primary" disabled>去运行台试跑 ↗</button>
+    </nav>
+  </header>
+
+  <!-- 模式 1：结构巡检（只读审阅已载入卡带蓝图） -->
+  <div id="view-inspect" class="author-layout">
+    <aside class="sidebar">
+      <p class="eyebrow">CARTRIDGES</p>
+      <h2>已载入卡带</h2>
+      <label for="card-select">选择要审阅的卡带</label>
+      <select id="card-select" data-testid="card-select" disabled></select>
+      <p class="muted">这里按真实拓扑顺序画出卡带的每一步与引用连线，点击节点就能看清输入来源和调用的工具。</p>
+      <p id="author-error" class="error" role="alert"></p>
+    </aside>
+    <main class="workspace">
+      <p class="eyebrow">STRUCTURE / 执行蓝图</p>
+      <h1 id="card-title">正在读取卡带目录…</h1>
+      <div id="card-chips" class="meta-chips"></div>
+      <p id="graph-summary" class="muted">点击任意步骤节点或连线，右侧会展开详细输入输出关系。</p>
+      <section class="panel graph-scroll" aria-label="卡带步骤依赖图">
+        <div id="graph" class="graph"></div>
+      </section>
+    </main>
+    <aside class="detail panel">
+      <p class="eyebrow">INSPECT / 节点详情</p>
+      <h2>步骤拆解</h2>
+      <div id="node-detail" data-testid="node-detail" class="muted">点击左侧蓝图中的任意步骤节点查看详情。</div>
+    </aside>
+  </div>
+
+  <!-- 模式 2：可视化编排与便携卡带包导出（C3a -> C1 -> C2a） -->
+  <div id="view-studio" class="studio-layout hidden">
+    <aside class="sidebar">
+      <p class="eyebrow">DRAFT / 基础信息与公开边界</p>
+      <h2>卡带草稿设置</h2>
+      <label for="draft-title">卡带显示标题</label>
+      <input id="draft-title" data-testid="draft-title" type="text" maxlength="120" placeholder="例如：印刷报价增强版">
+      <label for="draft-export-name">导出目录名（英文/数字/短横线）</label>
+      <input id="draft-export-name" data-testid="draft-export-name" type="text" maxlength="48" placeholder="print-quote-v2">
+      <label for="draft-steward-note">实例管家业务关注点（可选，不扩权）</label>
+      <textarea id="draft-steward-note" data-testid="draft-steward-note" rows="2" placeholder="例如：重点关注报价超时与份数超限提示"></textarea>
+
+      <hr class="divider">
+      <p class="eyebrow">PUBLIC BOUNDARY</p>
+      <h2>公开参数与锁定边界</h2>
+      <p class="muted">勾选“对外公开”的字段会出现在客户运行台表单与热更新范围中；取消勾选则锁定为作者固定值。</p>
+      <div id="draft-inputs-list" class="draft-inputs-list" data-testid="draft-inputs-list"></div>
+    </aside>
+
+    <main class="workspace">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow">WORKFLOW STUDIO · C3a</p>
+          <h1>可视化节点编排与便携包导出</h1>
+        </div>
+        <div class="actions">
+          <button id="draft-add-step" data-testid="draft-add-step" type="button">+ 添加下游步骤</button>
+          <button id="draft-reset-btn" type="button">重置草稿</button>
+        </div>
+      </div>
+
+      <section class="panel result-panel">
+        <div class="section-heading">
+          <h2>实时校验与便携卡带包导出（C3a → C1 / C2a）</h2>
+          <span class="scope-pill">写盘后自动过 C2a 整包复验</span>
+        </div>
+        <div class="actions">
+          <button id="draft-validate-btn" data-testid="draft-validate-btn" type="button">1. 校验草稿（C1 + 视图合约）</button>
+          <button id="draft-export-btn" data-testid="draft-export-btn" class="primary" type="button">2. 一键导出便携卡带包（C3a → C2a）</button>
+        </div>
+        <div id="draft-val-box" data-testid="draft-val-box" class="studio-card hidden"></div>
+        <div id="draft-export-box" data-testid="draft-export-box" class="studio-card hidden"></div>
+      </section>
+
+      <section class="panel result-panel">
+        <h2>步骤清单（增改步骤与上下游依赖）</h2>
+        <div id="draft-steps-list" class="draft-steps-list" data-testid="draft-steps-list"></div>
+      </section>
+
+      <section class="panel graph-scroll" aria-label="草稿拓扑预览">
+        <div id="draft-graph" class="graph"></div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

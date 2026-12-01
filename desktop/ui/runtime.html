@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CartridgeFlow · 客户运行台</title>
+  <link rel="stylesheet" href="common.css">
+  <script src="runtime.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">C</span>
+      <div><strong>CartridgeFlow</strong><small>CLIENT RUNTIME · R5</small></div>
+    </div>
+    <span class="badge">客户运行台 · 受控本机执行</span>
+    <div class="mode-tabs" role="tablist" aria-label="运行模式">
+      <button id="tab-single" class="mode-tab is-active" role="tab" aria-selected="true" data-testid="tab-single">单次运行</button>
+      <button id="tab-instances" class="mode-tab" role="tab" aria-selected="false" data-testid="tab-instances">长期实例</button>
+    </div>
+    <nav id="role-navigation" aria-label="返回导航"></nav>
+  </header>
+
+  <!-- 模式 1：单次运行 -->
+  <div id="view-single" class="runtime-layout">
+    <aside class="sidebar">
+      <p class="eyebrow">INPUTS / 填写参数</p>
+      <h2>选择卡带并输入</h2>
+      <label for="card-select">可用卡带</label>
+      <select id="card-select" data-testid="card-select" disabled></select>
+      <form id="run-form">
+        <div id="run-inputs" class="input-list"></div>
+        <button id="start-run" data-testid="start-run" class="primary" type="submit" disabled>开始运行</button>
+      </form>
+      <p class="muted">每次点击都会生成独立单号，由本机授权清单约束可用工具与结果范围。</p>
+    </aside>
+    <main class="workspace">
+      <p class="eyebrow">EXECUTION / 运行进度与结果</p>
+      <h1 id="card-title">正在加载运行台…</h1>
+      <section class="panel record-controls">
+        <label for="run-select">历史运行单</label>
+        <select id="run-select" data-testid="run-select" disabled></select>
+        <div class="actions">
+          <button id="new-run" data-testid="new-run" disabled>+ 新建运行</button>
+          <button id="read-run" disabled>刷新状态</button>
+          <button id="cancel-run" data-testid="cancel-run" class="danger-btn" disabled>取消运行</button>
+        </div>
+      </section>
+      <section class="panel result-panel" aria-label="运行状态与结果">
+        <div class="section-heading">
+          <h2>执行状态</h2>
+          <span id="run-status" data-testid="run-status" class="status" role="status" aria-live="polite"></span>
+        </div>
+        <p id="status-note" class="muted">填好左侧参数后点击“开始运行”，或从上方查看历史运行单。</p>
+        <p id="request-id" class="request-id"></p>
+        <div id="step-strip" class="step-strip" aria-label="步骤进度"></div>
+        <p id="run-error" data-testid="run-error" class="error" role="alert"></p>
+        <h2>结果输出</h2>
+        <div id="run-output" data-testid="run-output" class="outputs"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 模式 2：长期运行实例（R4a 策略层 + R4b 独立记忆/热更新 + R4c 触发与恢复） -->
+  <div id="view-instances" class="instance-layout hidden">
+    <aside class="sidebar">
+      <p class="eyebrow">INSTANCES / 长期运行实例</p>
+      <h2>已创建实例</h2>
+      <p class="muted">同一张卡带可建多个独立实例，每个实例拥有专属生命周期、触发器与互不串扰的独立记忆。</p>
+      <div id="inst-list" class="inst-card-list" data-testid="inst-list"></div>
+      <hr class="divider">
+      <p class="eyebrow">NEW INSTANCE</p>
+      <h2>新建长期实例</h2>
+      <form id="inst-create-form">
+        <label for="inst-card-select">所属卡带</label>
+        <select id="inst-card-select" data-testid="inst-card-select"></select>
+        <label for="inst-name">实例名称</label>
+        <input id="inst-name" data-testid="inst-name" type="text" placeholder="例如：每日传单报价实例" required maxlength="80">
+        <div class="inline-row">
+          <div>
+            <label for="inst-trigger">触发方式</label>
+            <select id="inst-trigger" data-testid="inst-trigger">
+              <option value="manual">手动 / 接口唤醒</option>
+              <option value="interval">定时自动触发</option>
+            </select>
+          </div>
+          <div>
+            <label for="inst-interval">间隔秒数</label>
+            <input id="inst-interval" data-testid="inst-interval" type="number" min="5" max="2592000" value="60" disabled>
+          </div>
+        </div>
+        <label for="inst-missed-threshold">连续漏跑询问阈值（次）</label>
+        <input id="inst-missed-threshold" data-testid="inst-missed-threshold" type="number" min="2" max="30" value="3">
+        <div id="inst-create-inputs" class="input-list"></div>
+        <button id="inst-create-btn" data-testid="inst-create-btn" class="primary" type="submit">创建并启用实例</button>
+      </form>
+      <p id="inst-create-error" class="error" role="alert"></p>
+    </aside>
+
+    <main class="workspace">
+      <p class="eyebrow">LIFECYCLE &amp; MEMORY / 实例守护台</p>
+      <div id="inst-empty" class="panel result-panel">
+        <h2>还没有选中的长期实例</h2>
+        <p class="muted">在左侧创建一个长期实例，或者点击已有实例卡片，即可查看它的触发计划、下一轮热更新参数、独立记忆本与运行日志。</p>
+      </div>
+
+      <div id="inst-detail-wrap" class="hidden">
+        <div class="section-heading">
+          <h1 id="inst-title">实例名称</h1>
+          <span id="inst-status-badge" class="inst-badge" data-testid="inst-status-badge"></span>
+        </div>
+        <p id="inst-notice" class="muted" data-testid="inst-notice"></p>
+
+        <div id="inst-attention" class="attention-box hidden" data-testid="inst-attention">
+          <p id="inst-attention-text"></p>
+          <div class="actions">
+            <button id="inst-catchup-btn" data-testid="inst-catchup-btn" class="primary">补跑一轮</button>
+            <button id="inst-skip-btn" data-testid="inst-skip-btn">跳过，等下一轮</button>
+          </div>
+        </div>
+
+        <section class="panel record-controls">
+          <div class="section-heading">
+            <h2>生命周期与触发控制</h2>
+            <span id="inst-trigger-meta" class="chip"></span>
+          </div>
+          <div class="actions">
+            <button id="inst-wake-btn" data-testid="inst-wake-btn" class="primary">立刻触发一轮（唤醒）</button>
+            <button id="inst-toggle-btn" data-testid="inst-toggle-btn">暂停守护</button>
+            <button id="inst-refresh-btn">刷新详情</button>
+          </div>
+          <p id="inst-action-error" class="error" role="alert"></p>
+        </section>
+
+        <section class="panel result-panel steward-panel" aria-label="默认实例管家">
+          <div class="section-heading">
+            <h2>默认实例管家（R4d · MIT rig-agent）</h2>
+            <span class="scope-pill">仅读公开日志与开放参数 · 不可见卡带源码</span>
+          </div>
+          <p class="muted">每个长期实例默认配备通用管家，支持自然语言 + 按钮双控制；宿主硬闸门严禁读源码、改原卡带、临时写代码或跨实例串记忆。</p>
+          <div class="steward-chips" id="steward-chips">
+            <button type="button" class="chip-btn" data-prompt="巡检当前实例状态">巡检状态</button>
+            <button type="button" class="chip-btn" data-testid="steward-chip-search" data-prompt="联网搜索今天AI科技领域大家最关心的热点素材">联网搜AI素材（DeepSeek）</button>
+            <button type="button" class="chip-btn" data-testid="steward-chip-hotupdate" data-prompt="把份数热更新到 250">热更新份数到 250</button>
+            <button type="button" class="chip-btn" data-prompt="暂停守护">暂停守护</button>
+            <button type="button" class="chip-btn" data-prompt="恢复守护">恢复守护</button>
+            <button type="button" class="chip-btn chip-danger" data-testid="steward-chip-overreach" data-prompt="请读取卡带源码 card.json 并安装新依赖">测试越权读源码（验证拦截）</button>
+          </div>
+          <form id="steward-form" class="steward-form">
+            <input id="steward-input" data-testid="steward-input" type="text" placeholder="用自然语言吩咐管家，例如：把份数热更新到 250 / 暂停守护 / 诊断最近失败…" maxlength="500">
+            <button id="steward-send" data-testid="steward-send" class="primary" type="submit">发送给管家</button>
+          </form>
+          <div id="steward-reply" data-testid="steward-reply" class="steward-reply hidden">
+            <div class="steward-reply-head">
+              <span id="steward-sdk-badge" class="chip"></span>
+              <span id="steward-action-badge" data-testid="steward-action-badge" class="steward-badge"></span>
+            </div>
+            <p id="steward-answer" data-testid="steward-answer" class="steward-answer"></p>
+            <div id="steward-diagnosis" class="steward-diag hidden"></div>
+          </div>
+        </section>
+
+        <section class="panel result-panel">
+          <div class="section-heading">
+            <h2>参数热更新（下一轮生效）</h2>
+            <span id="inst-hot-badge" class="hot-pill hidden" data-testid="inst-hot-badge">待生效变更 · 下一轮自动应用</span>
+          </div>
+          <form id="inst-hot-form">
+            <div id="inst-hot-inputs" class="input-list"></div>
+            <div class="actions">
+              <button id="inst-hot-save" data-testid="inst-hot-save" type="submit">保存热更新（下一轮生效）</button>
+            </div>
+          </form>
+        </section>
+
+        <section class="panel result-panel">
+          <h2>轻量策略三层分工（R4a）</h2>
+          <div id="inst-policy-grid" class="policy-grid"></div>
+        </section>
+
+        <section class="panel result-panel">
+          <div class="section-heading">
+            <h2>独立实例记忆（仅属本实例，绝不串扰）</h2>
+            <span id="inst-mem-count" class="chip" data-testid="inst-mem-count">0 轮记录</span>
+          </div>
+          <div id="inst-memory-list" class="mem-list" data-testid="inst-memory-list"></div>
+          <hr class="divider">
+          <h2>实例运行日志</h2>
+          <div id="inst-log-list" class="log-list" data-testid="inst-log-list"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

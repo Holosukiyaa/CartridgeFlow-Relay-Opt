@@ -1,0 +1,23 @@
+{
+  "id": "cyber-editorial",
+  "display_name": "赛博科技刊 · Cyber Editorial",
+  "badge_text": "AI DAILY · 科技前线",
+  "ticker_prefix": "LIVE TECH FEED",
+  "bg_top": [10, 14, 34],
+  "bg_bottom": [20, 12, 46],
+  "orb_a": [64, 156, 255],
+  "orb_b": [155, 89, 255],
+  "grid_color": [42, 58, 108],
+  "card_bg": [19, 26, 54],
+  "card_border": [78, 118, 224],
+  "opinion_bg": [36, 22, 68],
+  "opinion_border": [192, 108, 255],
+  "accent": [56, 226, 255],
+  "accent_warm": [255, 116, 178],
+  "text_primary": [244, 247, 255],
+  "text_secondary": [178, 194, 232],
+  "subtitle_bg": [8, 11, 24],
+  "subtitle_text": [255, 255, 255],
+  "motion_style": "spring_up",
+  "wave_style": "neon_bars"
+}

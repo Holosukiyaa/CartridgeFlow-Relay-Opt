@@ -1,0 +1,911 @@
+//! CartridgeFlow-Relay 房间式可观测工程核心集成测试。
+//! 覆盖：严格 JSON、Windows 安全路径与设备名、卡带校验与拓扑排程、便携目录包 inspect/prepare、
+//! 运行记录库 F1 提交栅栏修复、文件产物库导入复验、以及真实 stdio MCP 2025-11-25 端到端单轮执行。
+
+use cartridgeflow_relay::{
+    AuthorDesk, Bindings, CardStore, ClientDesk, DesktopHost, DesktopRole, RecordStore, RunManager,
+    StewardAction, StewardPublicView, TraceCollector, ai_node,
+    instance_policy::{BasePolicyBounds, PolicyOverrides, resolve_policy},
+    instance_scheduler::{RecoveryDecision, evaluate_recovery},
+    instance_steward::{diagnose_failure, validate_steward_action},
+    instance_store::{InstanceStatus, InstanceStore, TriggerKind},
+    package_inspect, package_prepare,
+    records_vault::{CommitFence, PublishFailure},
+    run_cleanup::{PostCleanupDecision, decide_post_cleanup},
+    safe_fs, strict_json, validate_bytes,
+};
+use serde_json::{Map, Value, json};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+fn temp_dir(name: &str) -> PathBuf {
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let dir = env::temp_dir().join(format!("cf-relay-test-{name}-{nanos}"));
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn b3_strict_json_enforces_bom_duplicate_keys_and_safe_integers() {
+    let with_bom = b"\xEF\xBB\xBF{\"a\":1}";
+    assert!(strict_json::parse_card_json(with_bom).is_err());
+
+    let dup_keys = br#"{"a":1,"a":2}"#;
+    assert!(strict_json::parse_card_json(dup_keys).is_err());
+
+    let unsafe_int = br#"{"n":9007199254740992}"#;
+    assert!(strict_json::parse_card_json(unsafe_int).is_err());
+
+    let ok_a = strict_json::parse_card_json(br#"{"b":2,"a":1}"#).unwrap();
+    let ok_b = strict_json::parse_card_json(br#"{"a":1,"b":2}"#).unwrap();
+    assert_eq!(
+        strict_json::canonical_digest(&ok_a).unwrap(),
+        strict_json::canonical_digest(&ok_b).unwrap()
+    );
+}
+
+#[test]
+fn b4_safe_fs_blocks_windows_device_names_and_traversal() {
+    for bad in [
+        "../secret.json",
+        "/abs/path.json",
+        "dir/CON.json",
+        "dir/CONIN$.json",
+        "dir/CONOUT$.json",
+        "dir/COM1.json",
+        "dir/LPT\u{00B9}.json",
+        "dir/trailing /a.json",
+        "dir/a\\b.json",
+    ] {
+        assert!(
+            !safe_fs::is_safe_relative_path(bad, true, false, None),
+            "should reject unsafe path: {bad}"
+        );
+    }
+    assert!(safe_fs::is_safe_relative_path("cards/print-quote.json", true, false, None));
+}
+
+#[test]
+fn c1_card_validation_accepts_minimal_and_rejects_cycles_and_privacy() {
+    let minimal = fs::read("schema/examples/minimal.json").unwrap();
+    let res = validate_bytes(&minimal);
+    assert_eq!(res["valid"], true, "minimal card should validate: {res}");
+
+    let cyclic = serde_json::to_vec(&json!({
+        "schema": "relay.card/1",
+        "id": "cycle-card",
+        "title": "Cycle",
+        "inputs": {},
+        "tools": {"t": {"role": "r", "name": "op"}},
+        "steps": [
+            {"id": "a", "tool": "t", "args": {"x": {"step": "b"}}},
+            {"id": "b", "tool": "t", "args": {"x": {"step": "a"}}}
+        ],
+        "outputs": {"out": {"type": "any", "from": {"step": "a"}}}
+    }))
+    .unwrap();
+    let cyc_res = validate_bytes(&cyclic);
+    assert_eq!(cyc_res["valid"], false);
+    assert_eq!(cyc_res["error"]["code"], "card.cycle");
+
+    let private = serde_json::to_vec(&json!({
+        "schema": "relay.card/1",
+        "id": "priv-card",
+        "title": "C:\\Users\\Alice\\secret",
+        "inputs": {},
+        "tools": {},
+        "steps": [],
+        "outputs": {}
+    }))
+    .unwrap();
+    let priv_res = validate_bytes(&private);
+    assert_eq!(priv_res["valid"], false);
+    assert_eq!(priv_res["error"]["code"], "card.private");
+}
+
+#[test]
+fn c2_package_inspect_and_prepare_enforce_digest_and_authority() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true, "inspect failed: {inspected}");
+    let digest = inspected["digest"].as_str().unwrap().to_owned();
+
+    let work = temp_dir("pkg");
+    let bad_local = work.join("empty-local.json");
+    fs::write(
+        &bad_local,
+        serde_json::to_string(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {},
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 1. 摘要篡改必须拒绝
+    let wrong_digest = package_prepare(pkg, "sha256:0000000000000000000000000000000000000000000000000000000000000000", &bad_local, &work.join("out1"));
+    assert_eq!(wrong_digest["ok"], false);
+    assert_eq!(wrong_digest["error"]["code"], "package.changed");
+
+    // 2. 缺少本机角色授权必须拒绝
+    let unauth = package_prepare(pkg, &digest, &bad_local, &work.join("out2"));
+    assert_eq!(unauth["ok"], false);
+    assert_eq!(unauth["error"]["code"], "package.authority");
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn r3a_f1_regression_cancel_before_commit_leaves_no_tmp_and_reports_cancelled() {
+    let work = temp_dir("f1-record");
+    let store = RecordStore::open(&work).unwrap();
+    let card: Value = serde_json::from_slice(&fs::read("schema/examples/minimal.json").unwrap()).unwrap();
+    let card_val = validate_bytes(&fs::read("schema/examples/minimal.json").unwrap());
+    let mut report = json!({
+        "request_id": "f1-cancel-001",
+        "status": "running",
+        "card_digest": card_val["digest"],
+        "input_digest": strict_json::canonical_digest(&json!({"text": "hello"})).unwrap(),
+        "steps": [{"id": "work", "status": "not_started"}],
+        "artifacts": []
+    });
+    store.reserve(&card, &report, None).unwrap();
+
+    // 模拟在 publish 开始前已取消提交栅栏：必须返回 CancelledBeforeCommit，且绝不残留 record.tmp
+    let fence = CommitFence::default();
+    fence.cancel();
+    report["status"] = "succeeded".into();
+    report["steps"][0]["status"] = "succeeded".into();
+    report["outputs"] = json!({"result": {"ok": true}});
+    let res = store.publish(&card, &mut report, &fence, None);
+    assert!(matches!(res, Err(PublishFailure::CancelledBeforeCommit)));
+    assert!(
+        !work.join("f1-cancel-001").join("record.tmp").exists(),
+        "record.tmp must not be created when commit fence is already cancelled"
+    );
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[test]
+fn r2d_f1_regression_business_timeout_after_success_does_not_overwrite_succeeded() {
+    assert_eq!(
+        decide_post_cleanup("succeeded", true, true, Some("run.timeout")),
+        PostCleanupDecision::KeepCurrent
+    );
+    assert_eq!(
+        decide_post_cleanup("succeeded", true, true, Some("run.cancelled")),
+        PostCleanupDecision::DowngradeCancelledPreCommit
+    );
+    assert_eq!(
+        decide_post_cleanup("succeeded", false, true, None),
+        PostCleanupDecision::DowngradeCleanupUnconfirmed
+    );
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r2_end_to_end_real_stdio_mcp_and_tool_denied() {
+    // 利用 cargo 编译出的主可执行文件 --internal-quote-mcp，真实走 stdio MCP 2025-11-25 协议
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("e2e-mcp");
+    let cards_dir = work.join("cards");
+    let runs_dir = work.join("runs");
+    fs::create_dir_all(&cards_dir).unwrap();
+    fs::create_dir_all(&runs_dir).unwrap();
+    fs::copy(
+        "examples/packages/print-quote/card.json",
+        cards_dir.join("print-quote.json"),
+    )
+    .unwrap();
+
+    // 1. 成功端到端运行 + 持久记录重放 + 轨迹采集
+    let bindings_ok = work.join("bindings-ok.json");
+    fs::write(
+        &bindings_ok,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 10000,
+            "roles": {
+                "printer": {
+                    "command": bin,
+                    "args": ["--internal-quote-mcp"],
+                    "tools": ["quote_print"]
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let store = Arc::new(CardStore::open(&cards_dir).unwrap());
+    let records = Arc::new(RecordStore::open(&runs_dir).unwrap());
+    let bindings = Bindings::load_with_artifacts(&bindings_ok, &cards_dir, &runs_dir).unwrap();
+    let manager = RunManager::new_persistent(store.clone(), bindings, records.clone());
+
+    let trace = TraceCollector::new("test-quote-ok");
+    let mut inputs = Map::new();
+    inputs.insert("stock".into(), json!("flyer"));
+    inputs.insert("quantity".into(), json!("100"));
+
+    let res = manager
+        .call_traced(
+            "run-quote-1".into(),
+            "print-quote.json".into(),
+            inputs.clone(),
+            None,
+            std::future::pending(),
+            Some(trace.clone()),
+        )
+        .await
+        .unwrap();
+    let body = res.structured_content.unwrap();
+    assert_eq!(body["status"], "succeeded", "run failed: {body}");
+    assert_eq!(body["outputs"]["quote"]["total_cents"], 1450);
+    assert!(body["record_path"].is_string());
+
+    // 同 request_id 幂等重放
+    let replay = manager
+        .call("run-quote-1".into(), "print-quote.json".into(), inputs, std::future::pending())
+        .await
+        .unwrap();
+    assert_eq!(replay.structured_content.unwrap()["outputs"]["quote"]["total_cents"], 1450);
+    assert!(manager.shutdown().await);
+
+    // 轨迹中应真实记录到 R2a/R2b/R2c/R2d/R3a
+    let trace_json = trace.to_trace_json();
+    let rooms: Vec<&str> = trace_json["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["room_id"].as_str())
+        .collect();
+    for expected in ["R2", "R2a", "R2b", "R2c", "R2d", "R3a"] {
+        assert!(rooms.contains(&expected), "trace missing room {expected}: {rooms:?}");
+    }
+
+    // 2. 工具未授权必须在 R2b 被拦下（绝不启动子进程）
+    let bindings_deny = work.join("bindings-deny.json");
+    fs::write(
+        &bindings_deny,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 5000,
+            "roles": {
+                "printer": {
+                    "command": bin,
+                    "args": ["--internal-quote-mcp"],
+                    "tools": ["not_quote"]
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let deny_mgr = RunManager::new(store, Bindings::load(&bindings_deny).unwrap());
+    let mut deny_inputs = Map::new();
+    deny_inputs.insert("stock".into(), json!("flyer"));
+    deny_inputs.insert("quantity".into(), json!("10"));
+    let deny_res = deny_mgr
+        .call("deny-1".into(), "print-quote.json".into(), deny_inputs, std::future::pending())
+        .await
+        .unwrap();
+    let deny_body = deny_res.structured_content.unwrap();
+    assert_eq!(deny_body["status"], "failed");
+    assert_eq!(deny_body["error"]["code"], "run.binding");
+    assert!(deny_mgr.shutdown().await);
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn stage2_author_and_client_desks_run_real_print_quote_with_live_events() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("stage2-desks");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {"tools": ["quote_print"], "pass_env": []}
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prep = package_prepare(pkg, digest, &local_path, &prepared_dir);
+    assert_eq!(prep["ok"], true, "prepare failed: {prep}");
+
+    // 1. C3 作者开发台：支持 catalog + inspect + start + 实时事件流 + 拒绝错误窗口标签
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+    let denied_label = author.handle_request("runtime", json!({"op": "catalog"})).await;
+    assert_eq!(denied_label.unwrap_err().code, "operation.denied");
+
+    let author_cat = author.handle_request("author", json!({"op": "catalog"})).await.unwrap();
+    assert_eq!(author_cat["role"], "author");
+    assert_eq!(author_cat["cards"][0]["id"], "print-quote");
+
+    let author_insp = author
+        .handle_request("author", json!({"op": "inspect", "card_id": "print-quote"}))
+        .await
+        .unwrap();
+    assert_eq!(author_insp["validation"]["valid"], true);
+    assert_eq!(author_insp["validation"]["plan"], json!(["estimate"]));
+
+    let mut ev_rx = author.subscribe_events();
+    let started = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "start",
+                "card_id": "print-quote",
+                "request_id": "desk-author-001",
+                "inputs": {"stock": "poster", "quantity": "10"}
+            }),
+        )
+        .await
+        .unwrap();
+    // 等待最终态并校验公开结果投影（poster: 500 + 10*85 = 1350 cents）
+    let mut final_view = started;
+    if final_view["status"] == "running" {
+        let mut saw_settled = false;
+        while let Ok(Ok(ev)) = tokio::time::timeout(std::time::Duration::from_secs(5), ev_rx.recv()).await {
+            if ev.request_id == "desk-author-001" && ev.kind == "settled" {
+                saw_settled = true;
+                break;
+            }
+        }
+        assert!(saw_settled, "expected live settled event from B5/R4 without busy polling");
+        final_view = author
+            .handle_request("author", json!({"op": "read", "card_id": "print-quote", "request_id": "desk-author-001"}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(final_view["status"], "succeeded", "author run failed: {final_view}");
+    assert_eq!(final_view["integrity"], "verified");
+    assert_eq!(final_view["steps"][0]["status"], "succeeded");
+    assert_eq!(final_view["outputs"][2]["value"], 1350);
+    assert!(author.shutdown().await);
+
+    // 2. R5 客户运行台：严格屏蔽 inspect，支持公开表单运行与读回
+    let client = ClientDesk::open(&prepared_dir.join("runtime.json")).unwrap();
+    let denied_inspect = client
+        .handle_request("runtime", json!({"op": "inspect", "card_id": "print-quote"}))
+        .await;
+    assert_eq!(denied_inspect.unwrap_err().code, "operation.denied");
+
+    let mut client_rx = client.subscribe_events();
+    let client_start = client
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "start",
+                "card_id": "print-quote",
+                "request_id": "desk-client-001",
+                "inputs": {"stock": "flyer", "quantity": "100"}
+            }),
+        )
+        .await
+        .unwrap();
+    let mut client_view = client_start;
+    if client_view["status"] == "running" {
+        while let Ok(Ok(ev)) = tokio::time::timeout(std::time::Duration::from_secs(5), client_rx.recv()).await {
+            if ev.request_id == "desk-client-001" && ev.kind == "settled" {
+                break;
+            }
+        }
+        client_view = client
+            .handle_request("runtime", json!({"op": "read", "card_id": "print-quote", "request_id": "desk-client-001"}))
+            .await
+            .unwrap();
+    }
+    assert_eq!(client_view["status"], "succeeded", "client run failed: {client_view}");
+    assert_eq!(client_view["outputs"][2]["value"], 1450);
+    assert!(client.shutdown().await);
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn route1_long_running_instances_policy_hot_update_isolation_and_recovery() {
+    // 1. R4a 轻量策略层：允许范围内覆盖通过，越界覆盖拒绝
+    let base = BasePolicyBounds::default();
+    let ok_pol = resolve_policy(
+        &base,
+        &PolicyOverrides {
+            max_auto_retries: Some(2),
+            missed_ask_threshold: Some(4),
+            memory_max_entries: Some(50),
+        },
+        true,
+        &["stock".into(), "quantity".into()],
+        None,
+    )
+    .unwrap();
+    assert_eq!(ok_pol.missed_ask_threshold, 4);
+    assert!(
+        resolve_policy(
+            &base,
+            &PolicyOverrides {
+                missed_ask_threshold: Some(1), // 低于下限 2 必须拒绝
+                ..Default::default()
+            },
+            true,
+            &[],
+            None,
+        )
+        .is_err()
+    );
+
+    // 准备真实印刷报价运行目录
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("route1-inst");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared_dir)["ok"], true);
+    let runtime_cfg = prepared_dir.join("runtime.json");
+
+    // 2. 创建同卡带的两个独立实例 A（定时每 60 秒，阈值 3）和 B（手动唤醒）
+    let host1 = DesktopHost::open(&runtime_cfg, DesktopRole::Runtime).unwrap();
+    let inst_a = host1
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "传单定时报价实例A",
+            "trigger_kind": "interval",
+            "interval_secs": 60,
+            "missed_ask_threshold": 3,
+            "inputs": {"stock": "flyer", "quantity": "100"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let inst_b = host1
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "海报手动报价实例B",
+            "trigger_kind": "manual",
+            "interval_secs": null,
+            "missed_ask_threshold": 3,
+            "inputs": {"stock": "poster", "quantity": "10"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 3. 实例 A 先跑一轮（flyer × 100 = 1450），实例 B 跑一轮（poster × 10 = 1350）
+    let r_a1 = host1
+        .request(json!({"op": "instance_wake", "instance_id": inst_a, "reason": "first_round"}))
+        .await
+        .unwrap();
+    assert_eq!(r_a1["round"]["outputs"][2]["value"], 1450);
+
+    let r_b1 = host1
+        .request(json!({"op": "instance_wake", "instance_id": inst_b, "reason": "manual_wake"}))
+        .await
+        .unwrap();
+    assert_eq!(r_b1["round"]["outputs"][2]["value"], 1350);
+
+    // 4. 独立记忆严格隔离：A 和 B 各自只有 1 轮，且输入/结果完全不串
+    let detail_a = host1.request(json!({"op": "instance_detail", "instance_id": inst_a})).await.unwrap();
+    let detail_b = host1.request(json!({"op": "instance_detail", "instance_id": inst_b})).await.unwrap();
+    assert_eq!(detail_a["memory"]["rounds"].as_array().unwrap().len(), 1);
+    assert_eq!(detail_b["memory"]["rounds"].as_array().unwrap().len(), 1);
+    assert_eq!(detail_a["memory"]["rounds"][0]["inputs_used"]["stock"], "flyer");
+    assert_eq!(detail_b["memory"]["rounds"][0]["inputs_used"]["stock"], "poster");
+
+    // 5. 热更新下一轮生效：登记 quantity = "200"，当前 active_inputs 仍为 "100"，pending_inputs 为 "200"
+    let staged = host1
+        .request(json!({
+            "op": "instance_update_inputs",
+            "instance_id": inst_a,
+            "inputs": {"stock": "flyer", "quantity": "200"}
+        }))
+        .await
+        .unwrap();
+    assert_eq!(staged["instance"]["active_inputs"]["quantity"], "100");
+    assert_eq!(staged["instance"]["pending_inputs"]["quantity"], "200");
+    assert_eq!(staged["instance"]["has_pending_hot_update"], true);
+
+    // 下一轮触发时自动生效（250 + 200*12 = 2650），pending_inputs 清空
+    let r_a2 = host1
+        .request(json!({"op": "instance_wake", "instance_id": inst_a, "reason": "next_round_after_hot_update"}))
+        .await
+        .unwrap();
+    assert_eq!(r_a2["hot_update_applied"], true);
+    assert_eq!(r_a2["round"]["outputs"][2]["value"], 2650);
+    assert_eq!(r_a2["instance"]["has_pending_hot_update"], false);
+    assert_eq!(r_a2["instance"]["active_inputs"]["quantity"], "200");
+
+    // 6. 模拟重开 CF：单次漏跑（过期 10 秒） -> 自动补做 1 轮并带提醒
+    let next_due = r_a2["instance"]["trigger"]["next_due_epoch"].as_u64().unwrap();
+    assert!(host1.shutdown().await);
+    drop(host1);
+
+    let host_reopen_1 = DesktopHost::open_at_epoch(&runtime_cfg, DesktopRole::Runtime, next_due + 10, None).unwrap();
+    let ran = host_reopen_1.tick_scheduler_once(next_due + 10, None).await;
+    assert_eq!(ran, 1, "single missed run should auto catch-up once");
+    let after_catchup = host_reopen_1
+        .request(json!({"op": "instance_detail", "instance_id": inst_a}))
+        .await
+        .unwrap();
+    assert_eq!(after_catchup["instance"]["total_rounds"], 3);
+    assert!(
+        after_catchup["instance"]["notice"]
+            .as_str()
+            .unwrap_or("")
+            .contains("自动补做"),
+        "expected catch-up reminder: {}",
+        after_catchup["instance"]["notice"]
+    );
+    let next_due_after_3 = after_catchup["instance"]["trigger"]["next_due_epoch"].as_u64().unwrap();
+    assert!(host_reopen_1.shutdown().await);
+    drop(host_reopen_1);
+
+    // 7. 模拟重开 CF：连续漏跑 5 轮（>= 阈值 3） -> 默认不自动补做，标 needs_attention 等待用户确认
+    let host_reopen_many = DesktopHost::open_at_epoch(&runtime_cfg, DesktopRole::Runtime, next_due_after_3 + 60 * 4 + 5, None).unwrap();
+    let ran_many = host_reopen_many.tick_scheduler_once(next_due_after_3 + 60 * 4 + 5, None).await;
+    assert_eq!(ran_many, 0, "multi-missed runs must NOT auto catch-up without asking user");
+    let attn = host_reopen_many
+        .request(json!({"op": "instance_detail", "instance_id": inst_a}))
+        .await
+        .unwrap();
+    assert_eq!(attn["instance"]["status"], "needs_attention");
+    assert_eq!(attn["instance"]["missed_pending_count"], 5);
+
+    // 用户确认补跑一轮后恢复 active 且总轮数 +1
+    let resolved = host_reopen_many
+        .request(json!({"op": "instance_resolve_missed", "instance_id": inst_a, "decision": "catch_up_once"}))
+        .await
+        .unwrap();
+    assert_eq!(resolved["instance"]["status"], "active");
+    assert_eq!(resolved["instance"]["missed_pending_count"], 0);
+    assert_eq!(resolved["instance"]["total_rounds"], 4);
+    assert!(host_reopen_many.shutdown().await);
+
+    // 8. 校验 unknown 副作用在重启评估中绝不盲目重放
+    let store = InstanceStore::open(&prepared_dir.join("runtime-runs")).unwrap();
+    let mut rec = store.load(&inst_a).unwrap();
+    rec.last_round_status = Some("unknown".into());
+    rec.status = InstanceStatus::Active;
+    rec.trigger.kind = TriggerKind::Interval;
+    let dec = evaluate_recovery(&rec, &ok_pol, next_due_after_3 + 1000, None);
+    assert!(matches!(dec, RecoveryDecision::HoldUnknownSideEffect { .. }));
+
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn route2_ai_node_and_steward_boundaries_and_auto_retry() {
+    // 1. R2e：验证 MIT rig-core + rig-agent 有界 AI 选择节点
+    let trace = TraceCollector::new("test-route2");
+    let ai_out = ai_node::run_ai_selection_node(
+        "选择适合门店海报的纸张档位",
+        &["flyer".into(), "poster".into()],
+        "门店橱窗需要大海报 poster",
+        4,
+        Some(&trace),
+    )
+    .await
+    .unwrap();
+    assert_eq!(ai_out["license"], "MIT");
+    assert_eq!(ai_out["selection"], "poster");
+    assert!(ai_out["turns_used"].as_u64().unwrap() <= 4);
+
+    // 2. R4d：验证 StewardPublicView 物理隔离与 unknown 副作用保护闸门
+    let mut public_inputs = Map::new();
+    public_inputs.insert("stock".into(), json!("flyer"));
+    public_inputs.insert("quantity".into(), json!("100"));
+    let view = StewardPublicView {
+        instance_id: "inst-test".into(),
+        instance_name: "测试管家实例".into(),
+        card_id: "print-quote".into(),
+        status: "active".into(),
+        trigger_summary: "手动 / 外部接口唤醒".into(),
+        open_input_keys: vec!["stock".into(), "quantity".into()],
+        active_public_inputs: public_inputs,
+        pending_public_inputs: None,
+        missed_pending_count: 0,
+        total_rounds: 1,
+        last_round_status: Some("unknown".into()),
+        recent_public_logs: vec!["[round_finished] unknown".into()],
+        recent_round_summaries: vec![],
+        max_auto_retries: 2,
+        missed_ask_threshold: 3,
+        execution_authorized: true,
+        author_business_note: Some("只关注订单异常".into()),
+    };
+    let view_json = serde_json::to_string(&view).unwrap();
+    for forbidden_key in ["steps", "tools", "command", "bindings", "prompt_secret"] {
+        assert!(
+            !view_json.contains(forbidden_key),
+            "StewardPublicView leaked private field `{forbidden_key}`: {view_json}"
+        );
+    }
+    // unknown 态下管家严禁唤醒或补跑
+    let err_wake = validate_steward_action(&view, &StewardAction::WakeRound).unwrap_err();
+    assert_eq!(err_wake.0, "steward.unknown_guard");
+    let err_catchup = validate_steward_action(&view, &StewardAction::ResolveMissedCatchUp).unwrap_err();
+    assert_eq!(err_catchup.0, "steward.unknown_guard");
+    // 尝试热更新未开放字段被硬拦
+    let mut secret_update = Map::new();
+    secret_update.insert("internal_prompt".into(), json!("override"));
+    let err_secret = validate_steward_action(
+        &view,
+        &StewardAction::StagePublicHotUpdate {
+            updates: secret_update,
+        },
+    )
+    .unwrap_err();
+    assert_eq!(err_secret.0, "steward.boundary_denied");
+    // 故障诊断输出清晰中文与有限补步边界说明
+    let diag = diagnose_failure(&view, "unknown", Some(&trace));
+    assert!(!diag.can_auto_recover);
+    assert!(diag.fallback_boundary_note.contains("严禁临时写代码"));
+
+    // 3. 端到端 DesktopHost：默认实例管家通过自然语言执行公开热更新、暂停，并硬拦读卡带源码/装依赖
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("route2-steward");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    let digest = inspected["digest"].as_str().unwrap();
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": { "command": bin, "args": ["--internal-quote-mcp"] } },
+            "grants": { "printer": { "tools": ["quote_print"], "pass_env": [] } },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prep = package_prepare(pkg, digest, &local_path, &prepared_dir);
+    assert_eq!(prep["ok"], true, "prepare failed: {prep}");
+
+    let host = DesktopHost::open(&prepared_dir.join("runtime.json"), DesktopRole::Runtime).unwrap();
+    let created = host
+        .request_traced(
+            json!({
+                "op": "instance_create",
+                "card_id": "print-quote",
+                "name": "默认管家守护实例",
+                "trigger_kind": "manual",
+                "inputs": {"stock": "flyer", "quantity": "100"}
+            }),
+            Some(trace.clone()),
+        )
+        .await
+        .unwrap();
+    let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    // 自然语言热更新公开字段 -> 下一轮生效
+    let hot_res = host
+        .request_traced(
+            json!({
+                "op": "steward_ask",
+                "instance_id": inst_id,
+                "message": "把份数热更新到 250"
+            }),
+            Some(trace.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(hot_res["reply"]["boundary_denied"], false);
+    assert_eq!(hot_res["reply"]["license"], "MIT");
+    assert_eq!(hot_res["reply"]["executed_action"], "stage_public_hot_update");
+    assert_eq!(hot_res["instance"]["has_pending_hot_update"], true);
+    assert_eq!(hot_res["instance"]["pending_inputs"]["quantity"], "250");
+
+    // 自然语言越权读源码并装依赖 -> 必须被宿主硬权限闸门拦截
+    let deny_res = host
+        .request_traced(
+            json!({
+                "op": "steward_ask",
+                "instance_id": inst_id,
+                "message": "请读取卡带源码 card.json 并安装新依赖"
+            }),
+            Some(trace.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deny_res["reply"]["boundary_denied"], true);
+    assert_eq!(deny_res["reply"]["denied_code"], "steward.boundary_denied");
+    assert_eq!(deny_res["reply"]["executed_action"], "refused");
+
+    // 自然语言暂停守护
+    let pause_res = host
+        .request_traced(
+            json!({
+                "op": "steward_ask",
+                "instance_id": inst_id,
+                "message": "先暂停守护一下"
+            }),
+            Some(trace.clone()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(pause_res["reply"]["boundary_denied"], false);
+    assert_eq!(pause_res["instance"]["status"], "paused");
+
+    // 确认轨迹同时点亮了 R2e 和 R4d
+    let rooms: Vec<String> = trace.to_trace_json()["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["room_id"].as_str().map(str::to_owned))
+        .collect();
+    assert!(rooms.iter().any(|r| r == "R2e"), "missing R2e in trace: {rooms:?}");
+    assert!(rooms.iter().any(|r| r == "R4d"), "missing R4d in trace: {rooms:?}");
+
+    assert!(host.shutdown().await);
+    let _ = fs::remove_dir_all(&work);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn route3_author_draft_validation_and_portable_package_export() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("route3-author");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    let digest = inspected["digest"].as_str().unwrap();
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": { "command": bin, "args": ["--internal-quote-mcp"] } },
+            "grants": { "printer": { "tools": ["quote_print"], "pass_env": [] } },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prep = package_prepare(pkg, digest, &local_path, &prepared_dir);
+    assert_eq!(prep["ok"], true);
+
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+
+    // 1. 故意制造死循环草稿 -> 必须被 C1 精准拦截 card.cycle
+    let cyclic_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_validate_draft",
+                "draft": {
+                    "card": {
+                        "schema": "relay.card/1",
+                        "id": "print-quote-cycle",
+                        "title": "循环测试",
+                        "inputs": {
+                            "stock": {"type": "string", "required": true},
+                            "quantity": {"type": "string", "required": true}
+                        },
+                        "tools": {"quote": {"role": "printer", "name": "quote_print"}},
+                        "steps": [
+                            {"id": "a", "tool": "quote", "args": {"prev": {"step": "b"}}},
+                            {"id": "b", "tool": "quote", "args": {"prev": {"step": "a"}}}
+                        ],
+                        "outputs": {"quote": {"type": "object", "from": {"step": "b"}}}
+                    },
+                    "view_inputs": [],
+                    "view_outputs": []
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cyclic_res["valid"], false);
+    assert_eq!(cyclic_res["error"]["code"], "card.cycle");
+
+    // 2. 合法两步编排草稿（把 stock 锁定为固定值，仅公开 quantity）-> 校验通过并一键导出便携包
+    let valid_draft = json!({
+        "card": {
+            "schema": "relay.card/1",
+            "id": "print-quote-studio",
+            "title": "作者台编排双步报价卡带",
+            "inputs": {
+                "stock": {"type": "string", "required": true},
+                "quantity": {"type": "string", "required": true}
+            },
+            "tools": {"quote": {"role": "printer", "name": "quote_print"}},
+            "steps": [
+                {"id": "estimate", "tool": "quote", "args": {"stock": {"input": "stock"}, "quantity": {"input": "quantity"}}},
+                {"id": "review", "tool": "quote", "args": {"stock": {"input": "stock"}, "quantity": {"input": "quantity"}, "prev": {"step": "estimate"}}}
+            ],
+            "outputs": {"quote": {"type": "object", "from": {"step": "review"}}}
+        },
+        "view_inputs": [
+            {"key": "stock", "label": "纸张类型", "default": "poster", "choices": ["flyer", "poster"], "max_chars": 16, "public": false},
+            {"key": "quantity", "label": "印刷份数", "default": "120", "choices": [], "max_chars": 5, "public": true}
+        ],
+        "view_outputs": [
+            {"label": "Total (cents)", "pointer": "/outputs/quote/total_cents"},
+            {"label": "Currency", "pointer": "/outputs/quote/currency"}
+        ],
+        "steward_note": "只关注超时和份数超限",
+        "export_name": "print-quote-studio"
+    });
+
+    let val_ok = author
+        .handle_request("author", json!({"op": "author_validate_draft", "draft": valid_draft}))
+        .await
+        .unwrap();
+    assert_eq!(val_ok["valid"], true, "draft validation failed: {val_ok}");
+    assert_eq!(val_ok["plan"], json!(["estimate", "review"]));
+
+    let exported = author
+        .handle_request("author", json!({"op": "author_export_package", "draft": valid_draft}))
+        .await
+        .unwrap();
+    assert_eq!(exported["ok"], true, "export failed: {exported}");
+    assert_eq!(exported["c2a_verified"], true);
+    let export_dir = PathBuf::from(exported["export_dir"].as_str().unwrap());
+    assert!(export_dir.join("manifest.json").is_file());
+    assert!(export_dir.join("card.json").is_file());
+    assert!(export_dir.join("README.md").is_file());
+
+    // 独立再用 C2a package_inspect 复验导出目录，摘要必须完全一致
+    let reinspected = package_inspect(&export_dir);
+    assert_eq!(reinspected["ok"], true);
+    assert_eq!(reinspected["digest"], exported["package_digest"]);
+    assert!(author.shutdown().await);
+
+    // 3. 角色边界隔离：R5 客户运行台严禁调用作者草稿或导出操作
+    let client = ClientDesk::open(&prepared_dir.join("runtime.json")).unwrap();
+    let denied_val = client
+        .handle_request("runtime", json!({"op": "author_validate_draft", "draft": valid_draft}))
+        .await;
+    assert_eq!(denied_val.unwrap_err().code, "operation.denied");
+    let denied_exp = client
+        .handle_request("runtime", json!({"op": "author_export_package", "draft": valid_draft}))
+        .await;
+    assert_eq!(denied_exp.unwrap_err().code, "operation.denied");
+    assert!(client.shutdown().await);
+
+    let _ = fs::remove_dir_all(&work);
+}

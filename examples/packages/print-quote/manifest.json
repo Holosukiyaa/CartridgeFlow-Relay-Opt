@@ -1,0 +1,49 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "server.py",
+    "data/rates.json",
+    "README.md"
+  ],
+  "dependencies": {
+    "python": "Existing Python 3.12 with official mcp SDK 1.28.1 (tested); SDK is external, not bundled or installed by Relay."
+  },
+  "roles": {
+    "printer": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": ["quote_print"],
+      "pass_env": []
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "stock",
+        "label": "Stock",
+        "default": "flyer",
+        "choices": ["flyer", "poster"],
+        "max_chars": 16
+      },
+      {
+        "key": "quantity",
+        "label": "Copies (1..10000)",
+        "default": "100",
+        "choices": [],
+        "max_chars": 5
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "Stock", "pointer": "/outputs/quote/stock"},
+      {"label": "Copies", "pointer": "/outputs/quote/quantity"},
+      {"label": "Total (cents)", "pointer": "/outputs/quote/total_cents"},
+      {"label": "Currency", "pointer": "/outputs/quote/currency"}
+    ]
+  }
+}

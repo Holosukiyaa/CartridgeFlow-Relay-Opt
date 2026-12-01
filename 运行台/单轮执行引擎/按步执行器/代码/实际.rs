@@ -1,0 +1,206 @@
+//! R2c 按步执行器 · 核心实现（纯内部实现，不直接引用其他房间）。
+//! 负责按拓扑计划串行执行步骤：组装参数 -> 校验输入 Schema -> 发送原始单次可取消 MCP 请求（绝不触发 MRTR 轮询）
+//! -> 适配返回结果 -> 控制总接收数据 <= 1 MiB -> 触发产物导入 -> 拼装最终输出。
+
+use jsonschema::Validator;
+use rmcp::{
+    RoleClient, ServiceError,
+    model::{CallToolRequest, CallToolRequestParams, CallToolResult, ClientRequest, ServerResult},
+    service::{Peer, PeerRequestOptions, RequestHandle},
+};
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    sync::atomic::{AtomicBool, Ordering},
+};
+
+pub const TOTAL_VALUES_LIMIT: usize = 1_048_576;
+
+pub type StepValues = BTreeMap<String, Value>;
+pub type StepIoOutcome = (Value, Result<(), &'static str>);
+
+pub struct StepFailure {
+    pub code: &'static str,
+    pub path: &'static str,
+    pub detail: String,
+}
+
+impl StepFailure {
+    pub fn new(code: &'static str, path: &'static str, detail: impl Into<String>) -> Self {
+        Self {
+            code,
+            path,
+            detail: detail.into(),
+        }
+    }
+}
+
+pub struct ExecCapability<'a> {
+    pub peer: Peer<RoleClient>,
+    pub name: &'a str,
+    pub role: &'a str,
+    pub input: &'a Validator,
+    pub output: Option<&'a Validator>,
+}
+
+pub fn adapt_tool_result(
+    result: &CallToolResult,
+    output_schema: Option<&Validator>,
+    check_value: &dyn Fn(&Value) -> Result<usize, &'static str>,
+    validate_schema: &dyn Fn(&Validator, &Value) -> Result<(), &'static str>,
+) -> Result<Value, &'static str> {
+    if result.is_error == Some(true) {
+        return Err("run.tool");
+    }
+    let value = if let Some(value) = &result.structured_content {
+        if !value.is_object() {
+            return Err("run.result");
+        }
+        value.clone()
+    } else {
+        if output_schema.is_some() {
+            return Err("run.result");
+        }
+        let [content] = result.content.as_slice() else {
+            return Err("run.result");
+        };
+        Value::String(content.as_text().ok_or("run.result")?.text.clone())
+    };
+    check_value(&value)?;
+    if let Some(schema) = output_schema {
+        validate_schema(schema, &value)?;
+    }
+    Ok(value)
+}
+
+pub struct StepCallbacks<'a> {
+    pub build_args: &'a (dyn Fn(&Value, &Value, &StepValues) -> Result<Value, &'static str> + Sync),
+    pub validate_schema: &'a (dyn Fn(&Validator, &Value) -> Result<(), &'static str> + Sync),
+    pub check_value: &'a (dyn Fn(&Value) -> Result<usize, &'static str> + Sync),
+    pub build_outputs: &'a (dyn Fn(&Value, &Value, &StepValues) -> Result<Value, &'static str> + Sync),
+    pub map_service_error: &'a (dyn Fn(ServiceError) -> (&'static str, &'static str, String) + Sync),
+    pub on_publish_report: &'a mut (dyn FnMut(&Value, &str, &str) + Send),
+    pub spawn_artifact_import: Option<&'a mut (dyn FnMut(&str, &str, Value, Value) -> tokio::task::JoinHandle<StepIoOutcome> + Send)>,
+}
+
+pub async fn execute_steps_core(
+    card: &Value,
+    inputs: &Value,
+    capabilities: &BTreeMap<String, ExecCapability<'_>>,
+    report: &mut Value,
+    pending: &mut Option<RequestHandle<RoleClient>>,
+    inflight: &mut Option<usize>,
+    local_step: &mut Option<usize>,
+    io: &mut Option<tokio::task::JoinHandle<StepIoOutcome>>,
+    cancel: &AtomicBool,
+    callbacks: &mut StepCallbacks<'_>,
+) -> Result<Value, StepFailure> {
+    let mut received = StepValues::new();
+    let mut received_bytes = 0usize;
+    let plan = report["steps"].as_array().cloned().unwrap_or_default();
+
+    for (index, entry) in plan.iter().enumerate() {
+        let step_id = entry["id"].as_str().unwrap();
+        let step = card["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|s| s["id"] == step_id)
+            .unwrap();
+        let alias = step["tool"].as_str().unwrap();
+        let cap = &capabilities[alias];
+
+        let arguments = (callbacks.build_args)(step, inputs, &received)
+            .map_err(|code| StepFailure::new(code, "$.steps", format!("步骤 `{step_id}` 参数解析失败")))?;
+        (callbacks.validate_schema)(cap.input, &arguments).map_err(|code| {
+            StepFailure::new(
+                code,
+                "$.steps",
+                format!("步骤 `{step_id}` 动态参数不符合工具 `{}` 的输入 Schema", cap.name),
+            )
+        })?;
+
+        let params = CallToolRequestParams::new(cap.name.to_owned())
+            .with_arguments(arguments.as_object().unwrap().clone());
+        if cancel.load(Ordering::Acquire) {
+            return Err(StepFailure::new("run.cancelled", "$", "发往外部工具前检测到取消信号"));
+        }
+
+        // 在第一次异步发送前标记 inflight，任何中途取消/超时都诚实进入 unknown。
+        *inflight = Some(index);
+        report["steps"][index]["status"] = "running".into();
+        (callbacks.on_publish_report)(report, step_id, "running");
+
+        let handle = cap
+            .peer
+            .send_cancellable_request(
+                ClientRequest::CallToolRequest(CallToolRequest::new(params)),
+                PeerRequestOptions::no_options(),
+            )
+            .await
+            .map_err(|e| {
+                let (code, path, detail) = (callbacks.map_service_error)(e);
+                StepFailure::new(code, path, detail)
+            })?;
+        *pending = Some(handle);
+
+        let raw_result = (&mut pending.as_mut().unwrap().rx)
+            .await
+            .map_err(|_| StepFailure::new("run.transport", "$.steps", format!("步骤 `{step_id}` 等待响应通道中断")))?;
+        *pending = None;
+        let server_result = raw_result.map_err(|e| {
+            let (code, path, detail) = (callbacks.map_service_error)(e);
+            StepFailure::new(code, path, detail)
+        })?;
+
+        // 收到确定响应后，外部副作用已落定，解除 inflight 进入本地检验/导入阶段。
+        *inflight = None;
+        *local_step = Some(index);
+
+        let adapted = match server_result {
+            ServerResult::CallToolResult(res) => {
+                adapt_tool_result(&res, cap.output, callbacks.check_value, callbacks.validate_schema)
+            }
+            _ => Err("run.result"),
+        };
+        let value = match adapted {
+            Ok(v) => v,
+            Err(code) => {
+                report["steps"][index]["status"] = "failed".into();
+                return Err(StepFailure::new(
+                    code,
+                    "$.steps",
+                    format!("步骤 `{step_id}` 返回结果不符合工具输出约定"),
+                ));
+            }
+        };
+
+        received_bytes += (callbacks.check_value)(&value)
+            .map_err(|code| StepFailure::new(code, "$.steps", format!("步骤 `{step_id}` 返回值超出安全边界")))?;
+        if received_bytes > TOTAL_VALUES_LIMIT {
+            report["steps"][index]["status"] = "failed".into();
+            return Err(StepFailure::new("run.limit", "$.steps", "累计接收数据超过 1 MiB 上限"));
+        }
+
+        if let Some(spawner) = callbacks.spawn_artifact_import.as_mut() {
+            let job = spawner(cap.role, step_id, value.clone(), report.clone());
+            *io = Some(job);
+            let awaited = io.as_mut().unwrap().await;
+            *io = None;
+            let (updated_report, import_res) = awaited
+                .map_err(|_| StepFailure::new("run.storage", "$", "导入产物后台任务异常中止"))?;
+            *report = updated_report;
+            import_res.map_err(|code| {
+                StepFailure::new(code, "$", format!("步骤 `{step_id}` 声明的产物导入失败（{code}）"))
+            })?;
+        }
+
+        *local_step = None;
+        received.insert(step_id.to_owned(), value);
+        report["steps"][index]["status"] = "succeeded".into();
+        (callbacks.on_publish_report)(report, step_id, "succeeded");
+    }
+
+    (callbacks.build_outputs)(card, inputs, &received)
+        .map_err(|code| StepFailure::new(code, "$.outputs", "最终输出拼装或类型校验失败"))
+}

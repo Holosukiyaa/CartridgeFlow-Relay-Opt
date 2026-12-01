@@ -1,0 +1,32 @@
+{
+  "productName": "Relay Author",
+  "identifier": "io.cartridgeflow.relay.author",
+  "build": {
+    "frontendDist": [
+      "ui/runtime.html",
+      "ui/runtime.js",
+      "ui/common.css",
+      "ui/author.html",
+      "ui/author.js"
+    ]
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "author",
+        "title": "CartridgeFlow · 作者开发台",
+        "url": "author.html",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 900,
+        "minHeight": 600,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "author"
+      ]
+    }
+  }
+}

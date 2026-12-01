@@ -1,0 +1,162 @@
+{
+  "case": "author-export",
+  "events": [
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 0.0,
+      "error": null,
+      "input": {
+        "scenario": "作者可视化编排与一键导出便携卡带包"
+      },
+      "output": null,
+      "room_id": "B1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+      "elapsed_ms": 0.7,
+      "error": null,
+      "input": {
+        "action": "export_portable_package",
+        "card_id": "print-quote-v2"
+      },
+      "output": null,
+      "room_id": "C3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+      "elapsed_ms": 0.7,
+      "error": null,
+      "input": {
+        "action": "validate_draft",
+        "card_id": "print-quote-v2"
+      },
+      "output": null,
+      "room_id": "C3a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 0.8,
+      "error": null,
+      "input": {
+        "bytes": 954
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 1.1,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+        "plan": [
+          "estimate",
+          "review"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+      "elapsed_ms": 1.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+        "plan": [
+          "estimate",
+          "review"
+        ],
+        "valid": true
+      },
+      "room_id": "C3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 5.7,
+      "error": null,
+      "input": {
+        "action": "load_snapshot"
+      },
+      "output": null,
+      "room_id": "C2a",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 6.8,
+      "error": null,
+      "input": {
+        "bytes": 954
+      },
+      "output": null,
+      "room_id": "C1",
+      "stage": "enter"
+    },
+    {
+      "code_path": "卡带与创作台/卡带规则校验/代码/实际.rs",
+      "elapsed_ms": 7.4,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:9d4bcdda70fc14889d5d64f8b4251c7464b820b0c636895cb77a9380f09205de",
+        "plan": [
+          "estimate",
+          "review"
+        ]
+      },
+      "room_id": "C1",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/目录卡带管理/整包检查/代码/实际.rs",
+      "elapsed_ms": 8.0,
+      "error": null,
+      "input": null,
+      "output": {
+        "digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc",
+        "files": 4
+      },
+      "room_id": "C2a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "卡带与创作台/作者开发台/卡带编排与导出/代码/实际.rs",
+      "elapsed_ms": 8.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "export_dir": "C:\\Users\\Holo\\AppData\\Local\\Temp\\cf-relay-demo-author-export-1796051213779036100\\print-quote-v2-1796051213-1",
+        "files": 5,
+        "ok": true,
+        "package_digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc"
+      },
+      "room_id": "C3a",
+      "stage": "exit"
+    },
+    {
+      "code_path": "接口与底座/命令行入口/代码/实际.rs",
+      "elapsed_ms": 8.2,
+      "error": null,
+      "input": null,
+      "output": {
+        "c2a_verified": true,
+        "package_digest": "sha256:5aa5e0ee11c53797a810b4da9b7e77bfd1ffa790bf45602862ab76798e9e5ecc",
+        "plan": [
+          "estimate",
+          "review"
+        ]
+      },
+      "room_id": "B1",
+      "stage": "exit"
+    }
+  ],
+  "status": "ok"
+}

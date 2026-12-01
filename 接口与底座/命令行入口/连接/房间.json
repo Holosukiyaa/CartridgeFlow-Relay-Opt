@@ -1,0 +1,62 @@
+{
+  "id": "B1",
+  "name": "命令行入口",
+  "status": "已填示例",
+  "summary": "解析 validate、package inspect/prepare、serve、demo-traces 子命令并分发到创作台、运行台与 MCP 服务，内置离线报价 MCP 演示工具。",
+  "inputs": [
+    "进程启动参数（argv）"
+  ],
+  "outputs": [
+    "标准输出 JSON 与规范退出码（0 成功 / 1 校验或服务失败 / 2 用法错误）",
+    "7 组真实端到端 trace.json 轨迹文件"
+  ],
+  "connections": [
+    {
+      "to": "C0",
+      "kind": "call",
+      "what": "分发 validate、package inspect 与 package prepare 命令",
+      "when": "用户执行创作侧子命令时"
+    },
+    {
+      "to": "C3a",
+      "kind": "call",
+      "what": "在 demo-traces 中演练作者可视化编排草稿校验与便携目录卡带包闭环导出",
+      "when": "生成 author-export 轨迹时"
+    },
+    {
+      "to": "R0",
+      "kind": "call",
+      "what": "在 demo-traces 演练中打开运行台执行真实报价与拒权场景",
+      "when": "生成全景图真实轨迹时"
+    },
+    {
+      "to": "R4",
+      "kind": "call",
+      "what": "在 demo-traces 中演练长期实例热更新、独立记忆、漏跑恢复与实例管家红线拦截",
+      "when": "生成长期实例与管家全景轨迹时"
+    },
+    {
+      "to": "R2e",
+      "kind": "call",
+      "what": "在 demo-traces 中演练基于 MIT rig-agent 的有界 AI 选择节点",
+      "when": "生成 steward-guard 轨迹时"
+    },
+    {
+      "to": "B2",
+      "kind": "call",
+      "what": "启动 stdio MCP 服务端",
+      "when": "用户执行 serve 子命令时"
+    },
+    {
+      "to": "B5",
+      "kind": "data",
+      "what": "创建 TraceCollector 并把 4 个真实场景写为 trace.json",
+      "when": "运行 demo-traces 时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "命令行参数解析、退出码约定和帮助文案属于交互外壳，独立成房后不会和核心业务纠缠，也方便单独扩展 `demo-traces` 轨迹演练命令。",
+    "这间房负责什么": "解析 CLI 参数、映射退出码、路由到 C0/R0/B2，并提供 `--internal-quote-mcp` 离线 stdio MCP 报价演示工具供端到端验证。",
+    "相邻房间负责什么": "B2 负责 MCP 长驻会话，C0 负责验卡与拆包，R0 负责单轮运行。"
+  }
+}

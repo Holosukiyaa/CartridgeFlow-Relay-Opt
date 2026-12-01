@@ -1,0 +1,14 @@
+{
+  "productName": "Relay",
+  "version": "1.0.0-pre",
+  "identifier": "io.cartridgeflow.relay",
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
+      "capabilities": []
+    }
+  },
+  "bundle": { "active": false, "icon": [] }
+}
