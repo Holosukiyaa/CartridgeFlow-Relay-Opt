@@ -1,6 +1,6 @@
 /* C3b 设计台前端总装 · 连接入口
- * 职责：唯一持有 Tauri 宿主 IPC 桥（desktop_request），装配 C3b1 无限自由画布（含节点原地展开）
- * 与 C3b2 节点展开渲染/右侧交付选项与 AI 助手面板，合并巡检与编辑为统一草稿流并实时同步外部 Agent。 */
+ * 职责：唯一持有 Tauri 宿主 IPC 桥（desktop_request），从大门装配 C3b1 蓝图自由画布 与 C3b2 节点与边界检查器，
+ * 并轮询 C3c 实时桥接状态（外部 Agent 连接指示、一键 MCP 配置、Agent 改稿实时同步画布）。 */
 (function (global) {
   'use strict';
 
@@ -21,14 +21,14 @@
     if (typeof global.__TAURI__?.core?.invoke === 'function') {
       return {
         connected: true,
-        label: '宿主已连接',
+        label: 'Tauri 作者宿主已连接',
         invoke: (payload) => global.__TAURI__.core.invoke('desktop_request', { request: payload })
       };
     }
     return {
       connected: false,
-      label: '未连接宿主',
-      invoke: () => Promise.reject({ code: 'host.disconnected', message: '请通过 relay-author 桌面程序打开设计台。' })
+      label: '未连接 Tauri 宿主',
+      invoke: () => Promise.reject({ code: 'host.disconnected', message: '请通过 relay-author 桌面宿主打开设计台。' })
     };
   }
 
@@ -37,14 +37,14 @@
     const transport = resolveTransport();
 
     let revision = 0;
+    let mode = 'inspect';
     let catalogCache = [];
     let loadedInspect = null;
     let loadedXray = null;
     let draftState = null;
-    let isDirty = false;
     let bridgeRevision = 0;
+    let lastAgentStatus = null;
     let highlightedStepId = null;
-    let rightCollapsed = false;
 
     function el(tag, text, cls) {
       const node = document.createElement(tag);
@@ -54,34 +54,19 @@
     }
 
     function activeCard() {
-      return draftState ? draftState.card : loadedInspect?.card || null;
+      return mode === 'studio' && draftState ? draftState.card : loadedInspect?.card || null;
     }
 
     function activePlan() {
-      if (draftState) return (draftState.card.steps || []).map((s) => s.id);
+      if (mode === 'studio' && draftState) return (draftState.card.steps || []).map((s) => s.id);
       return loadedInspect?.validation?.plan || [];
     }
 
-    function setDirty(dirty) {
-      isDirty = Boolean(dirty);
-      const pill = $('draft-status-pill');
-      pill.textContent = isDirty ? '草稿有未导出修改' : '草稿安全编辑';
-      pill.classList.toggle('is-draft', isDirty);
-      $('draft-reset-btn').classList.toggle('hidden', !isDirty);
-    }
-
-    function setRightCollapsed(collapsed) {
-      rightCollapsed = Boolean(collapsed);
-      $('app-shell').classList.toggle('right-collapsed', rightCollapsed);
-      $('toggle-right-btn').setAttribute('aria-pressed', String(rightCollapsed));
-      $('toggle-right-btn').title = rightCollapsed ? '展开右侧栏' : '收起右侧栏';
-      requestAnimationFrame(() => canvas.fitView());
-    }
-
     function setRightTab(tab) {
-      if (rightCollapsed) setRightCollapsed(false);
       const map = {
-        delivery: ['rtab-delivery', 'panel-delivery'],
+        node: ['rtab-node', 'panel-node'],
+        boundary: ['rtab-boundary', 'panel-boundary'],
+        export: ['rtab-export', 'panel-export'],
         agent: ['rtab-agent', 'panel-agent']
       };
       for (const [key, [btnId, panelId]] of Object.entries(map)) {
@@ -97,20 +82,17 @@
       const list = $('directory-list');
       list.replaceChildren();
       $('step-count-tag').textContent = `${ordered.length} 步`;
-      const xraySteps = loadedXray?.steps || {};
       ordered.forEach((stepId, idx) => {
-        const freedom = xraySteps[stepId]?.freedom || 'locked';
         const li = document.createElement('li');
         const btn = el('button', '', `directory-row${stepId === selectedId ? ' selected' : ''}`);
         btn.type = 'button';
-        const dotCls = freedom === 'slot' ? 'dot indigo' : (freedom === 'vibe' ? 'dot amber' : 'dot green');
         btn.append(
-          el('i', '', dotCls),
           el('span', String(idx + 1).padStart(2, '0'), 'directory-number'),
           el('span', stepId, 'directory-name')
         );
         btn.addEventListener('click', () => {
-          canvas.focusStep(stepId, true);
+          setRightTab('node');
+          canvas.select(stepId);
         });
         li.append(btn);
         list.append(li);
@@ -129,76 +111,80 @@
         .catch(() => {});
     }
 
-    function onDraftMutated(opts = {}) {
-      setDirty(true);
-      pushDraftToBridge();
-      if (opts.refreshCanvas) {
-        refreshCanvas({ keepPositions: opts.keepPositions !== false, selectedId: opts.selectedId });
-      }
-    }
-
-    const nodeCallbacks = {
+    const draftCallbacks = {
       onRenameStep(step, nextId) {
         if (shellImpl.renameStep(draftState, step, nextId)) {
-          onDraftMutated({ refreshCanvas: true, keepPositions: true, selectedId: nextId });
+          pushDraftToBridge();
+          refreshCanvas({ keepPositions: true, selectedId: nextId });
         }
       },
       onChangeTool(step, alias) {
         step.tool = alias;
-        onDraftMutated({ refreshCanvas: true, keepPositions: true, selectedId: step.id });
+        pushDraftToBridge();
+        refreshCanvas({ keepPositions: true, selectedId: step.id });
       },
       onChangeDep(step, depId) {
         shellImpl.changeStepDependency(step, depId);
-        onDraftMutated({ refreshCanvas: true, keepPositions: true, selectedId: step.id });
+        pushDraftToBridge();
+        refreshCanvas({ keepPositions: true, selectedId: step.id });
       },
       onDeleteStep(idx) {
         if (shellImpl.deleteStep(draftState, idx)) {
-          onDraftMutated({ refreshCanvas: true, keepPositions: false });
+          pushDraftToBridge();
+          refreshCanvas({ keepPositions: false });
         }
       },
       onFocusStep(stepId) {
-        canvas.focusStep(stepId, true);
-      },
-      onSelectSlotDefault(inputKey, itemId) {
-        if (!draftState?.view_inputs) return;
-        const inp = draftState.view_inputs.find((i) => i.key === inputKey);
-        if (!inp) return;
-        if (Array.isArray(inp.choices) && !inp.choices.includes(itemId)) {
-          inp.choices.push(itemId);
-        }
-        inp.default = itemId;
-        inspectorPort.renderDraftInputs($('draft-inputs-list'), draftState, () => {
-          onDraftMutated({ refreshCanvas: true, keepPositions: true });
-        });
-        onDraftMutated({ refreshCanvas: true, keepPositions: true, selectedId: canvas.getSelectedId() });
+        setRightTab('node');
+        canvas.select(stepId);
       },
       onBuildAiBrief(card, step, stepXray, linkedSlots, goal) {
         return shellImpl.buildAiTweakBrief(card, step, stepXray, linkedSlots, goal);
       }
     };
 
+    function handleSelectStep(step) {
+      const card = activeCard();
+      if (!card || !step) return;
+      $('insp-eyebrow').textContent = mode === 'studio' ? 'DRAFT STEP · 草稿步骤' : 'INSPECT · 节点与内部透视';
+      $('insp-title').textContent = step.id;
+      $('insp-badge').textContent = mode === 'studio' ? '可编辑' : '只读';
+      renderDirectory(activePlan(), step.id);
+
+      if (mode === 'studio' && draftState) {
+        inspectorPort.renderNodeDraftEditor($('node-detail'), draftState, step, draftCallbacks, loadedXray);
+      } else {
+        inspectorPort.renderNodeInspect($('node-detail'), card, step, loadedXray, draftCallbacks);
+      }
+    }
+
     const canvas = canvasPort.createCanvas({
       viewport: $('canvas-viewport'),
       world: $('graph'),
       zoomLabel: $('zoom-label'),
-      onSelectStep(step) {
-        if (step) renderDirectory(activePlan(), step.id);
-      },
-      onRenderExpanded(mountEl, card, step, xray) {
-        inspectorPort.renderNodeExpanded(mountEl, draftState, card, step, xray, nodeCallbacks);
-      }
+      onSelectStep: handleSelectStep
     });
 
     function refreshCanvas(opts = {}) {
       const card = activeCard();
       if (!card) return;
       const plan = activePlan();
-      const { ordered } = canvas.render(card, plan, {
+      const { ordered, edgesCount } = canvas.render(card, plan, {
         ...opts,
+        draftMode: mode === 'studio',
         xray: loadedXray,
         highlightedStepId
       });
       renderDirectory(ordered, canvas.getSelectedId());
+      $('status-plan').textContent = `拓扑顺序：${ordered.join(' → ')}`;
+      const slotsCount = Array.isArray(loadedXray?.slots) ? loadedXray.slots.length : 0;
+      const chips = [
+        el('span', `${ordered.length} 步`, 'chip'),
+        el('span', `${edgesCount} 连线`, 'chip')
+      ];
+      if (slotsCount) chips.push(el('span', `${slotsCount} 插槽`, 'chip'));
+      $('card-chips').replaceChildren(...chips);
+      if (draftState) inspectorPort.renderDraftStepsList($('draft-steps-list'), draftState, draftCallbacks);
     }
 
     function applyDraftToUi(nextDraft) {
@@ -206,9 +192,8 @@
       $('draft-title').value = draftState.card.title || '';
       $('draft-export-name').value = draftState.export_name || '';
       $('draft-steward-note').value = draftState.steward_note || '';
-      inspectorPort.renderDraftInputs($('draft-inputs-list'), draftState, () => {
-        onDraftMutated({ refreshCanvas: true, keepPositions: true });
-      });
+      inspectorPort.renderDraftInputs($('draft-inputs-list'), draftState, pushDraftToBridge);
+      inspectorPort.renderDraftStepsList($('draft-steps-list'), draftState, draftCallbacks);
     }
 
     function initDraftFromLoaded() {
@@ -218,7 +203,27 @@
       $('draft-val-box').classList.add('hidden');
       $('draft-export-box').classList.add('hidden');
       applyDraftToUi(nextDraft);
-      setDirty(false);
+    }
+
+    function setMode(nextMode) {
+      mode = nextMode === 'studio' ? 'studio' : 'inspect';
+      const isStudio = mode === 'studio';
+      if (isStudio && loadedInspect && !draftState) initDraftFromLoaded();
+
+      $('tab-inspect').classList.toggle('active', !isStudio);
+      $('tab-studio').classList.toggle('active', isStudio);
+      $('tab-inspect').setAttribute('aria-selected', String(!isStudio));
+      $('tab-studio').setAttribute('aria-selected', String(isStudio));
+
+      $('mode-pill').textContent = isStudio ? '编排草稿中' : '只读巡检';
+      $('mode-pill').classList.toggle('is-draft', isStudio);
+      const showStudioBtns = isStudio && Boolean(loadedInspect);
+      $('draft-add-step').classList.toggle('hidden', !showStudioBtns);
+      $('draft-reset-btn').classList.toggle('hidden', !showStudioBtns);
+      $('draft-validate-btn').classList.toggle('hidden', !showStudioBtns);
+      $('draft-export-btn').classList.toggle('hidden', !showStudioBtns);
+
+      refreshCanvas({ keepPositions: true });
     }
 
     function collectDraftPayload() {
@@ -230,11 +235,30 @@
       });
     }
 
+    async function runValidate() {
+      if (!loadedInspect) return;
+      if (mode !== 'studio') setMode('studio');
+      setRightTab('export');
+      $('draft-validate-btn').disabled = true;
+      try {
+        const res = await transport.invoke({ op: 'author_validate_draft', draft: collectDraftPayload() });
+        inspectorPort.renderValidationResult($('draft-val-box'), res);
+        if (res.valid === true && mode === 'studio') refreshCanvas({ keepPositions: true });
+      } catch (err) {
+        inspectorPort.renderValidationResult($('draft-val-box'), {
+          valid: false,
+          error: { code: err?.code || 'operation.failed', message: err?.message || '无法完成校验' }
+        });
+      } finally {
+        $('draft-validate-btn').disabled = false;
+      }
+    }
+
     async function runExport() {
       if (!loadedInspect) return;
-      setRightTab('delivery');
+      if (mode !== 'studio') setMode('studio');
+      setRightTab('export');
       $('draft-export-btn').disabled = true;
-      $('draft-export-box').classList.add('hidden');
       try {
         const payload = collectDraftPayload();
         const val = await transport.invoke({ op: 'author_validate_draft', draft: payload });
@@ -242,7 +266,6 @@
         if (val.valid !== true) return;
         const res = await transport.invoke({ op: 'author_export_package', draft: payload });
         inspectorPort.renderExportResult($('draft-export-box'), true, res);
-        setDirty(false);
       } catch (err) {
         inspectorPort.renderExportResult($('draft-export-box'), false, err);
       } finally {
@@ -258,7 +281,12 @@
       pill.classList.toggle('is-online', online);
       pill.classList.toggle('is-idle', !online);
       dot.classList.toggle('green', online);
-      txt.textContent = online ? 'AI 助手已连接' : '连接 AI 助手';
+      if (online) {
+        const tool = status.agent?.last_tool || 'MCP';
+        txt.textContent = `Agent 已连接 · ${tool}`;
+      } else {
+        txt.textContent = 'Agent 未连接 · 接入指引';
+      }
     }
 
     async function pollAgentBridge(forceRender) {
@@ -269,6 +297,7 @@
         if (!status?.ok) return;
         const prevRev = bridgeRevision;
         const revChanged = typeof status.revision === 'number' && status.revision > prevRev;
+        lastAgentStatus = status;
         updateAgentPill(status);
         inspectorPort.renderAgentHub($('agent-hub-body'), status);
 
@@ -278,10 +307,10 @@
           highlightedStepId = status.highlighted_step_id || null;
           if (revChanged && status.draft && loadedInspect && status.draft.card?.id === loadedInspect.card.id) {
             applyDraftToUi(status.draft);
-            setDirty(true);
             if (status.last_validation) inspectorPort.renderValidationResult($('draft-val-box'), status.last_validation);
             if (status.last_export?.ok) inspectorPort.renderExportResult($('draft-export-box'), true, status.last_export);
-            refreshCanvas({ keepPositions: true, selectedId: highlightedStepId || canvas.getSelectedId() });
+            if (mode !== 'studio') setMode('studio');
+            else refreshCanvas({ keepPositions: true, selectedId: highlightedStepId || canvas.getSelectedId() });
           } else if (revChanged && loadedInspect) {
             refreshCanvas({ keepPositions: true, selectedId: highlightedStepId || canvas.getSelectedId() });
           }
@@ -301,46 +330,67 @@
         loadedInspect = result;
         loadedXray = await transport.invoke({ op: 'author_xray', card_id: cardId }).catch(() => null);
         if (version !== revision) return;
-
+        draftState = null;
         const cat = catalogCache.find((c) => c.id === cardId);
         const title = cat?.title || result.card.title || cardId;
         $('card-title').textContent = title;
-        $('card-digest-short').textContent = `${(result.validation.plan || []).length} 个步骤`;
-        $('draft-add-step').disabled = false;
-        $('draft-export-btn').disabled = false;
-
-        initDraftFromLoaded();
-        refreshCanvas({ keepPositions: false });
+        $('crumb-card').textContent = title;
+        $('card-digest-short').textContent = `${(result.validation.digest || '').slice(0, 19)}…`;
+        if (mode === 'studio') {
+          initDraftFromLoaded();
+          setMode('studio');
+        } else {
+          refreshCanvas({ keepPositions: false });
+        }
         await pollAgentBridge(true);
       } catch (err) {
         if (version !== revision) return;
         loadedInspect = null;
         loadedXray = null;
-        draftState = null;
-        $('draft-add-step').disabled = true;
-        $('draft-export-btn').disabled = true;
         $('card-title').textContent = '无法打开该卡带';
         $('author-error').textContent = typeof err?.code === 'string' ? err.code : 'operation.failed';
-        canvas.clear('无法加载卡带', $('author-error').textContent);
+        canvas.clear('无法加载卡带结构', $('author-error').textContent);
       }
     }
 
     // 控件事件绑定
-    $('rtab-delivery').addEventListener('click', () => setRightTab('delivery'));
+    $('tab-inspect').addEventListener('click', () => setMode('inspect'));
+    $('tab-studio').addEventListener('click', () => setMode('studio'));
+
+    $('rtab-node').addEventListener('click', () => setRightTab('node'));
+    $('rtab-boundary').addEventListener('click', () => {
+      if (loadedInspect && mode !== 'studio') setMode('studio');
+      setRightTab('boundary');
+    });
+    $('rtab-export').addEventListener('click', () => {
+      if (loadedInspect && mode !== 'studio') setMode('studio');
+      setRightTab('export');
+    });
     $('rtab-agent').addEventListener('click', () => setRightTab('agent'));
+    $('asset-boundary-btn').addEventListener('click', () => {
+      if (loadedInspect) setMode('studio');
+      setRightTab('boundary');
+    });
+    $('asset-export-btn').addEventListener('click', () => {
+      if (loadedInspect) setMode('studio');
+      setRightTab('export');
+    });
+    $('asset-agent-btn').addEventListener('click', () => setRightTab('agent'));
     $('agent-pill-btn').addEventListener('click', () => setRightTab('agent'));
-    $('toggle-right-btn').addEventListener('click', () => setRightCollapsed(!rightCollapsed));
 
     $('zoom-in').addEventListener('click', () => canvas.zoomBy(0.15));
     $('zoom-out').addEventListener('click', () => canvas.zoomBy(-0.15));
     $('zoom-fit').addEventListener('click', () => canvas.fitView());
+    $('dir-root-btn').addEventListener('click', () => canvas.fitView());
+    $('crumb-root').addEventListener('click', () => canvas.fitView());
 
     $('draft-add-step').addEventListener('click', () => {
       if (!loadedInspect) return;
       if (!draftState) initDraftFromLoaded();
       const newId = shellImpl.addDownstreamStep(draftState);
-      onDraftMutated({ refreshCanvas: true, keepPositions: false, selectedId: newId });
-      canvas.focusStep(newId, true);
+      pushDraftToBridge();
+      refreshCanvas({ keepPositions: false, selectedId: newId });
+      setRightTab('node');
     });
 
     $('draft-reset-btn').addEventListener('click', () => {
@@ -349,13 +399,7 @@
       refreshCanvas({ keepPositions: false });
     });
 
-    $('draft-title').addEventListener('input', () => {
-      $('card-title').textContent = $('draft-title').value.trim() || loadedInspect?.card?.title || '';
-      onDraftMutated();
-    });
-    $('draft-export-name').addEventListener('input', () => onDraftMutated());
-    $('draft-steward-note').addEventListener('input', () => onDraftMutated());
-
+    $('draft-validate-btn').addEventListener('click', runValidate);
     $('draft-export-btn').addEventListener('click', runExport);
     $('card-select').addEventListener('change', loadSelectedCard);
 
@@ -364,9 +408,11 @@
       $('conn-dot').classList.add(transport.connected ? 'green' : 'red');
       $('conn-label').textContent = transport.label;
       if (!transport.connected) {
-        $('card-title').textContent = '未连接设计台宿主';
+        $('card-title').textContent = '未连接 Tauri 作者宿主';
+        $('crumb-card').textContent = '等待连接';
         $('card-digest-short').textContent = '请通过 relay-author 启动';
-        canvas.clear('未连接设计台宿主', '请通过桌面端 relay-author 打开设计台。');
+        $('status-plan').textContent = '拓扑顺序：宿主未连接';
+        canvas.clear('未连接 Tauri 作者宿主', '请通过桌面端 relay-author 打开设计台，以读取已授权卡带、透视源码并接入外部 Agent MCP。');
         return;
       }
       try {
@@ -386,14 +432,15 @@
         if (catalogCache.length) {
           await loadSelectedCard();
         } else {
-          $('card-title').textContent = '暂无可用卡带';
-          canvas.clear('暂无可用卡带', '请在当前工作区放入合法卡带目录后刷新。');
+          $('card-title').textContent = '暂无已授权卡带';
+          $('crumb-card').textContent = '空目录';
+          canvas.clear('暂无已授权卡带', '请在当前作者工作区的卡带目录放入合法 relay.card/1 文件后刷新。');
         }
         setInterval(() => pollAgentBridge(false), 2500);
       } catch (err) {
-        $('card-title').textContent = '无法读取卡带列表';
+        $('card-title').textContent = '无法读取卡带目录';
         $('author-error').textContent = typeof err?.code === 'string' ? err.code : 'operation.failed';
-        canvas.clear('无法读取卡带列表', $('author-error').textContent);
+        canvas.clear('无法读取卡带目录', $('author-error').textContent);
       }
     })();
   }
