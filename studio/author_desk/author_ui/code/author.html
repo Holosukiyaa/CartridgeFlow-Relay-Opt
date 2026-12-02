@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="warm">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -13,225 +13,157 @@
   <script defer src="author.js"></script>
 </head>
 <body>
+  <!-- 全局拾取模式提示条与高亮选框 -->
+  <div id="picker-banner" class="picker-banner hidden">
+    <span>🎯 拾取模式已开启：点击界面任意节点、选项、干扰口、频道、皮肤、风格或试跑数据，直接发给 AI 管家</span>
+    <kbd>Esc</kbd>
+    <button id="picker-cancel-btn" type="button">退出拾取</button>
+  </div>
+  <div id="picker-highlight" class="picker-highlight hidden"></div>
+  <div id="picker-tag" class="picker-tag hidden"></div>
+
   <div class="app-shell">
-    <!-- 左侧导航栏（Gray2 / Gray3 暖灰边栏 #f5f5f3） -->
-    <aside class="sidebar" aria-label="卡带与流程导航">
-      <div class="brand">
-        <span class="brand-icon" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="7" height="7" rx="1.6"/>
-            <rect x="14" y="3" width="7" height="7" rx="1.6"/>
-            <rect x="14" y="14" width="7" height="7" rx="1.6"/>
-            <path d="M10 6.5h4M17.5 10v4"/>
-          </svg>
-        </span>
-        <div>
-          <strong>CartridgeFlow</strong>
-          <small>设计台 · AUTHOR C3</small>
+    <!-- 左侧栏：DSH 管家对话 + 外部 MCP 实时联动 -->
+    <aside class="left-steward" aria-label="DSH 管家与外部 MCP 协同中枢">
+      <div class="brand-bar">
+        <div class="brand">
+          <span class="brand-icon" aria-hidden="true">C</span>
+          <div>
+            <strong>CartridgeFlow</strong>
+            <small>设计台 · AUTHOR C3</small>
+          </div>
+        </div>
+        <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开 AI 对话与外部 MCP 全景日志">⤢</button>
+      </div>
+
+      <div class="steward-head">
+        <div class="seg" id="steward-channel" role="tablist" aria-label="联动频道过滤">
+          <button type="button" class="active" data-ch="all">全部联动</button>
+          <button type="button" data-ch="dsh">DSH 管家</button>
+          <button type="button" data-ch="mcp">外部 MCP</button>
+        </div>
+        <button id="left-conn-btn" type="button" class="conn-mini" title="查看宿主与外部 MCP 接入状态">
+          <i id="conn-dot" class="dot"></i>
+          <span id="conn-label">连接中…</span>
+        </button>
+      </div>
+
+      <div id="chat-scroll" class="chat-scroll"></div>
+
+      <div class="chat-composer">
+        <div id="picked-composer-slot" class="hidden"></div>
+        <div id="composer-chips" class="composer-chips"></div>
+        <div class="composer-row">
+          <input id="chat-input" class="ctrl" placeholder="吩咐 DSH 管家修改边界/规则，或点顶部「🎯 拾取发给 AI」…">
+          <button id="chat-send" type="button" class="btn primary">发送</button>
         </div>
       </div>
-
-      <nav class="workspace-switch" role="tablist" aria-label="设计台模式">
-        <button id="tab-inspect" type="button" role="tab" aria-selected="true" class="active">蓝图巡检</button>
-        <button id="tab-studio" type="button" role="tab" aria-selected="false">编排打包</button>
-      </nav>
-
-      <div class="sidebar-label">
-        <span>当前卡带</span>
-        <span id="card-count-tag" class="mini-count">0</span>
-      </div>
-
-      <div class="project-tile active">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="3" y="4" width="18" height="16" rx="2.5"/>
-          <path d="M8 9h8M8 13h5"/>
-        </svg>
-        <div class="project-tile-body">
-          <label for="card-select" class="sr-only">选择卡带</label>
-          <select id="card-select" class="card-select" disabled></select>
-          <small id="card-digest-short">正在连接作者宿主…</small>
-        </div>
-      </div>
-
-      <div class="sidebar-scroll">
-        <div class="sidebar-label">
-          <span>流程目录</span>
-          <span id="step-count-tag" class="mini-count">0 步</span>
-        </div>
-        <button id="dir-root-btn" type="button" class="directory-root active">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="12 2 2 7 12 12 22 7 12 2"/>
-            <polyline points="2 12 12 17 22 12"/>
-            <polyline points="2 17 12 22 22 17"/>
-          </svg>
-          主流程
-          <span>拓扑序</span>
-        </button>
-        <ul id="directory-list" class="directory-list" aria-label="卡带步骤目录"></ul>
-        <p id="author-error" class="sidebar-error" role="alert"></p>
-      </div>
-
-      <div class="sidebar-assets">
-        <div class="sidebar-label"><span>工作区与代理</span></div>
-        <button id="asset-boundary-btn" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
-          </svg>
-          <span>公开边界与管家</span>
-        </button>
-        <button id="asset-export-btn" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          <span>校验与导出面板</span>
-        </button>
-        <button id="asset-agent-btn" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="3"/>
-            <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
-          </svg>
-          <span>Agent MCP 接入中心</span>
-        </button>
-      </div>
-
-      <footer class="sidebar-footer">
-        <i id="conn-dot" class="dot"></i>
-        <span id="conn-label">正在连接宿主…</span>
-      </footer>
     </aside>
 
-    <!-- 顶栏（60px 纯白工具条） -->
+    <!-- 顶栏 -->
     <header class="topbar">
-      <div class="project-heading">
-        <span class="workspace-label">设计台</span>
-        <h1 id="card-title">正在读取卡带目录…</h1>
-        <span id="mode-pill" class="version-pill">只读巡检</span>
-        <div id="card-chips" class="meta-chips"></div>
-      </div>
-      <div class="topbar-actions">
-        <button id="agent-pill-btn" type="button" class="agent-pill is-idle" title="查看外部 AI Agent 连接状态与一键 MCP 配置">
-          <i id="agent-pill-dot" class="dot"></i>
-          <span id="agent-pill-text">Agent 未连接 · 接入指引</span>
+      <div class="top-left">
+        <label for="card-select" class="sr-only">选择卡带项目</label>
+        <select id="card-select" class="project-dropdown" disabled aria-label="切换卡带项目"></select>
+
+        <button id="btn-branches" type="button" class="branch-btn"
+          data-pick-type="版本分支"
+          data-pick-label="Figma 风格分支与回滚"
+          data-pick-hint="查看所有 AI 管家、外部 MCP 与手动留下的版本快照，随时一键无损回滚。">
+          <span id="branch-btn-text">🌿 main</span>
+          <span id="branch-btn-ver" class="branch-ver-tag">v1</span>
+          <span>▾</span>
         </button>
-        <button id="draft-add-step" type="button" class="button hidden">+ 添加下游步骤</button>
-        <button id="draft-reset-btn" type="button" class="button hidden">重置草稿</button>
-        <button id="draft-validate-btn" type="button" class="button hidden">1. 校验草稿</button>
-        <button id="draft-export-btn" type="button" class="button primary hidden">2. 一键导出卡带包</button>
+
+        <span id="draft-pill" class="pill">草稿安全编辑</span>
+        <span id="author-error" class="top-error" role="alert"></span>
+      </div>
+
+      <div class="top-right">
+        <button id="btn-runtime-mirror" type="button" class="btn soft"
+          data-pick-type="运行台视角"
+          data-pick-label="运行台实时预览"
+          data-pick-hint="不搬整套运行实例，实时一眼看清交付后使用者真正看到的界面与干预口。">
+          👁 运行台视角
+        </button>
+        <button id="btn-picker" type="button" class="btn picker-toggle" title="开启后鼠标变靶心，点击界面任意元素直接提取上下文发给 AI 管家">
+          🎯 拾取发给 AI
+        </button>
+        <button id="btn-export" type="button" class="btn primary"
+          data-pick-type="顶部动作"
+          data-pick-label="打包导出按钮"
+          data-pick-hint="调用 C1 规则校验与 C2a 整包复验，导出独立可交付卡带包。">
+          打包导出
+        </button>
+        <button id="btn-settings" type="button" class="icon-btn" title="设置（模型中转站 / 外部 MCP 接入 / 外观 / 分支策略）">⚙</button>
       </div>
     </header>
 
-    <!-- 中央暖纸画布（C3b1 蓝图自由画布） -->
-    <main class="center-stage" aria-label="卡带拓扑画布">
-      <div class="canvas-surface" id="canvas-surface">
-        <div class="canvas-heading">
-          <div class="canvas-topline">
-            <div class="canvas-path">
-              <button type="button" id="crumb-root" class="current" title="复位居中视图">主流程</button>
-              <span class="crumb-sep">›</span>
-              <span id="crumb-card" class="crumb-card">加载中…</span>
-            </div>
-          </div>
+    <!-- 中央：无限自由画布（C3b1） + 舒展呼吸感底部单步试跑台 -->
+    <main class="center-stage" aria-label="卡带编排画布与单步试跑台">
+      <div id="canvas-area" class="canvas-area">
+        <nav id="canvas-steps-bar" class="canvas-steps-bar" aria-label="流程步骤快速定位"></nav>
+
+        <div id="canvas-viewport" class="viewport">
+          <div id="graph" class="world"></div>
+        </div>
+
+        <div class="zoom-pill" aria-label="画布缩放控制">
+          <button id="zoom-out" type="button" title="缩小">−</button>
+          <span id="zoom-label">88%</span>
+          <button id="zoom-in" type="button" title="放大">+</button>
+          <button id="zoom-fit" type="button" title="居中适配">⊡</button>
         </div>
 
         <div class="canvas-legend" aria-hidden="true">
-          <span><i class="dot green"></i> 固定配方</span>
-          <span><i class="dot indigo"></i> 有界插槽</span>
-          <span><i class="dot amber"></i> AI 现场生成口</span>
-        </div>
-
-        <div id="canvas-viewport" class="canvas-viewport">
-          <div id="graph" class="canvas-world"></div>
-        </div>
-
-        <div class="canvas-controls" aria-label="画布缩放控制">
-          <button id="zoom-out" type="button" class="icon-button" title="缩小画布">−</button>
-          <span id="zoom-label">100%</span>
-          <button id="zoom-in" type="button" class="icon-button" title="放大画布">+</button>
-          <i></i>
-          <button id="zoom-fit" type="button" class="icon-button" title="适应画布">⊡</button>
-        </div>
-
-        <div class="canvas-hint">拖拽空白平移 · 滚轮缩放 · 拖拽卡片微调位置 · 点击连线跳转下游</div>
-
-        <div class="canvas-status">
-          <span id="status-plan">拓扑顺序：等待宿主响应…</span>
-          <span id="status-guard">C3 作者角色边界 · 仅作者端可审阅内部结构与导出</span>
+          <span><i class="dot green"></i> 固定步骤</span>
+          <span><i class="dot indigo"></i> 可换插槽</span>
+          <span><i class="dot amber"></i> AI 现场发挥 / ✋ 干预口</span>
         </div>
       </div>
+
+      <section id="bottom-dock" class="bottom-dock" aria-label="单步试跑台">
+        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整底部试跑台高度"></div>
+        <div class="bd-head">
+          <div id="bd-head-left" class="bd-head-left">
+            <strong>🧪 单步试跑台</strong>
+          </div>
+          <div class="bd-head-right">
+            <select id="bd-history-select" class="bd-history-select hidden" title="切换该步骤的历史试跑快照"></select>
+            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 试跑这一步</button>
+            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏三栏展开（同时查看历史、列表与原始数据）">⤢</button>
+            <button id="bd-toggle-btn" type="button" class="btn sm soft">收起 ▾</button>
+          </div>
+        </div>
+        <div id="bd-body" class="bd-body"></div>
+      </section>
     </main>
 
-    <!-- 右侧停靠式属性检查器（C3b2 节点与边界检查器） -->
-    <aside class="inspector-dock" aria-label="节点检查与卡带编排">
-      <div class="inspector-header">
-        <div>
-          <div id="insp-eyebrow" class="eyebrow">INSPECT · 节点拆解</div>
-          <h2 id="insp-title">请选择画布节点</h2>
+    <!-- 右侧双渠道检查器（C3b2：渠道 A 设计与规则 / 渠道 B 运行期干预口） -->
+    <aside class="right-rail" aria-label="节点设计与运行期干预口检查器">
+      <div class="right-head">
+        <div class="right-head-top">
+          <span id="r-badge" class="fbadge locked">01 · 步骤</span>
+          <span id="r-step-id" class="mono-step-id">loading…</span>
         </div>
-        <span id="insp-badge" class="sample-tag">只读</span>
+        <div>
+          <h2 id="r-title">正在读取卡带…</h2>
+          <p id="r-desc">连接 Tauri 作者宿主后将自动呈现拓扑节点与内部透视。</p>
+        </div>
+        <div id="rail-channel-tabs" class="rail-channel-tabs" role="tablist">
+          <button type="button" class="active" data-rtab="design" role="tab" aria-selected="true">渠道 A · 设计与规则</button>
+          <button type="button" data-rtab="gate" role="tab" aria-selected="false">渠道 B · 运行期干预口</button>
+        </div>
       </div>
-
-      <div class="detail-tabs" role="tablist" aria-label="右侧面板页签">
-        <button id="rtab-node" type="button" role="tab" aria-selected="true" class="active">节点与透视</button>
-        <button id="rtab-boundary" type="button" role="tab" aria-selected="false">公开边界</button>
-        <button id="rtab-export" type="button" role="tab" aria-selected="false">校验与导出</button>
-        <button id="rtab-agent" type="button" role="tab" aria-selected="false">Agent 接入</button>
-      </div>
-
-      <div class="inspector-scroll">
-        <section id="panel-node" class="inspector-panel">
-          <div id="node-detail" class="muted">点击左侧目录或画布中的步骤节点查看详情。</div>
-        </section>
-
-        <section id="panel-boundary" class="inspector-panel hidden">
-          <div class="detail-section">
-            <h3>卡带基础信息与实例管家说明</h3>
-            <label class="field">
-              <span>卡带显示标题</span>
-              <input id="draft-title" type="text" maxlength="120" placeholder="例如：印刷报价增强版">
-            </label>
-            <label class="field">
-              <span>导出目录名（英文 / 数字 / 短横线）</span>
-              <input id="draft-export-name" type="text" maxlength="48" placeholder="print-quote-v2">
-            </label>
-            <label class="field">
-              <span>实例管家业务关注点（可选，不扩大权限）</span>
-              <textarea id="draft-steward-note" rows="3" placeholder="例如：重点关注报价超时与份数超限提示"></textarea>
-            </label>
-          </div>
-
-          <div class="detail-section">
-            <h3>公开参数与作者锁定边界</h3>
-            <p class="tool-help">勾选「公开给运行台」的字段会出现在客户运行台与热更新表单；取消勾选则锁定为作者固定值。</p>
-            <div id="draft-inputs-list" class="draft-inputs-list"></div>
-          </div>
-        </section>
-
-        <section id="panel-export" class="inspector-panel hidden">
-          <div class="detail-section">
-            <h3>便携目录卡带包（relay.package/1）</h3>
-            <p class="tool-help">使用顶栏 <strong>1. 校验草稿</strong> 与 <strong>2. 一键导出卡带包</strong>：先经 <strong>C1 卡带规则校验</strong>，写盘后再自动过 <strong>C2a 整包复验</strong>。</p>
-            <div id="draft-val-box" class="result-card hidden"></div>
-            <div id="draft-export-box" class="result-card hidden"></div>
-          </div>
-
-          <div class="detail-section">
-            <h3>全部步骤清单（点击在画布定位）</h3>
-            <div id="draft-steps-list" class="draft-steps-list"></div>
-          </div>
-        </section>
-
-        <section id="panel-agent" class="inspector-panel hidden">
-          <div id="agent-hub-body" class="muted">正在读取外部 Agent 桥接状态…</div>
-        </section>
-      </div>
-
-      <footer class="inspector-footer">
-        <span id="insp-footer-left">relay.card/1</span>
-        <span id="insp-footer-right">C3b → C3b1 / C3b2 / C3c</span>
-      </footer>
+      <div id="right-scroll" class="right-scroll"></div>
     </aside>
   </div>
+
+  <!-- 独立模块居中浮层容器 -->
+  <div id="modal-mask" class="modal-mask hidden">
+    <div id="modal-box" class="modal-box" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
 </body>
 </html>

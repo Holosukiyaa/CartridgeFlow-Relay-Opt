@@ -41,18 +41,18 @@
   },
   "C3b1": {
     "name": "蓝图自由画布",
-    "code_sha256": "83721a6829755a93f13d714772e7ebc68798ad557b5e6519a9b7b78b4a3146e7",
-    "docs_sha256": "894ae07fe6b710d1bd5c8af6990f73f688a232e5f2701f9902fc8ee1bf3fc7b7"
+    "code_sha256": "6a0afd5b0716d944700e1464dd30b65de349754c8fbad24c5c1bf2c83c510de7",
+    "docs_sha256": "3281db51c0df4e83ebfc70112ec9b136e3e8fc893a95845cb9665f4a0f502a4f"
   },
   "C3b2": {
     "name": "节点与边界检查器",
-    "code_sha256": "71cfeee2bd63fb4d43ca4b02b252446be58f3d31e26340e7ee767596bf792f00",
-    "docs_sha256": "5ce4eb62cf95ecaa6f6ced828be48757e6b4ca7e9ad21897e8425ea07e0a3d88"
+    "code_sha256": "b0107065a643c01e57a10c0952655f546764d68602bff79da23fa8ad76e45cf6",
+    "docs_sha256": "a47f8feedcf1bb82b3ad12ea9f74207f2ef95ae6e41f61a8e899a2b9b53c6c76"
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "d44676c76e8585f01f52aaec26956ad9173158d174d510ba3c75a9f60ff8b2a7",
-    "docs_sha256": "ca2a50afd89c739fb45192f2a502c94d771dccd13fa14ca0f473e4a6b1d7c68e"
+    "code_sha256": "de4f5ec3ef37e56705f48c796373130c7115b5d60a9386fd835c3bafc91a19d5",
+    "docs_sha256": "10a41f5720a79b5adbddc61fb9bdde3f1f48e6b7b94796c5ba08a06fe256c928"
   },
   "C3": {
     "name": "作者开发台",
@@ -91,8 +91,8 @@
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "0cac18245e531440e2380de7c8dfede09db1f4d90444b49b044962926708bbe7",
-    "docs_sha256": "383bc7ef6fa3bc3902fe6c9a0a34d4f2d2306bd14cbd21b01200e142236d2874"
+    "code_sha256": "80c622254b5ea09e9186ca3c31bc5c6c6599844897fe41bfe4fa81cf3ee8d044",
+    "docs_sha256": "98e8f972a603a3bee83633a1b5dc29b29067c0751f7029017f49076e0ef5a8fd"
   },
   "R4b": {
     "name": "实例与独立记忆",

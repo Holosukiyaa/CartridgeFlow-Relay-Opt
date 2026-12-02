@@ -1,6 +1,7 @@
 'use strict';
 const $ = id => document.getElementById(id);
 const PREVIEW = new URLSearchParams(location.search).get('preview') === '1';
+const THEME_KEY = 'cf.runtime.theme.v1';
 
 const PREVIEW_FIXTURE = {
   catalog: {
@@ -31,6 +32,15 @@ const PREVIEW_FIXTURE = {
     error: null
   }
 };
+
+const KNOWN_SKINS = {
+  'warm-paper-editorial': { name: '暖纸编辑风', badge: 'AI 暖纸刊', bg_top: [250, 246, 239], bg_bottom: [240, 233, 221], card_bg: [255, 253, 249], accent: [79, 60, 184], text_primary: [28, 25, 36] },
+  'cyber-editorial': { name: '赛博科技刊', badge: 'CYBER', bg_top: [10, 14, 34], bg_bottom: [20, 12, 46], card_bg: [19, 26, 54], accent: [56, 226, 255], text_primary: [244, 247, 255] },
+  'warm-magazine': { name: '暖调深度志', badge: '观察室', bg_top: [248, 244, 236], bg_bottom: [238, 229, 214], card_bg: [255, 253, 248], accent: [220, 88, 36], text_primary: [28, 26, 24] },
+  'flash-briefing': { name: '极速演播厅', badge: '快报', bg_top: [14, 22, 38], bg_bottom: [28, 14, 24], card_bg: [24, 32, 52], accent: [255, 76, 96], text_primary: [250, 252, 255] }
+};
+
+function rgb(c) { return `rgb(${c[0]},${c[1]},${c[2]})`; }
 
 function request(payload) {
   if (PREVIEW || !window.__TAURI__) {
@@ -92,6 +102,8 @@ let cards = [], fields = [], current = null, timer = null, revision = 0;
 let loaded = false, locked = false, reading = false;
 let instancesCache = [], selectedInstanceId = null;
 let instCreateFields = [], instHotFields = [];
+let activities = [];
+let helperMsgs = [{ from: 'bot', text: '我是运行小助手。选好左侧卡带与开放选项即可一键运行；如需长期定时守护与热更新，可切到顶部「长期实例」页签。' }];
 
 function element(tag, text = '', className = '') {
   const node = document.createElement(tag);
@@ -100,19 +112,158 @@ function element(tag, text = '', className = '') {
   return node;
 }
 
+function nowShort() {
+  return new Date().toLocaleTimeString('zh-CN', { hour12: false });
+}
+
+function showToast(msg) {
+  const t = $('toast');
+  if (!t) return;
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
 function errorText(error) {
   const code = /^[a-z][a-z0-9_.-]{0,79}$/.test(error?.code || '') ? error.code : 'operation.failed';
   return `${code} · ${ERRORS[code] || '操作未确认，请刷新核查'}`;
 }
 
-function buildInputControls(card, container, idPrefix, initialValues = {}, onChangeCb = null) {
+function pushActivity(title, text, kind = '') {
+  activities.unshift({ time: nowShort(), title, text, kind });
+  if (activities.length > 30) activities.pop();
+  renderActivityFeed();
+}
+
+function renderActivityFeed() {
+  const box = $('rail-activity-pane');
+  if (!box) return;
+  box.replaceChildren();
+  if (!activities.length) {
+    box.append(element('div', '暂无执行动态，点击「开始运行」即可实时追踪。', 'ft-item'));
+    return;
+  }
+  activities.forEach(a => {
+    const item = element('div', '', `ft-item${a.kind ? ' ' + a.kind : ''}`);
+    const top = element('div', '', 'ft-top');
+    top.append(element('strong', a.title), element('span', a.time));
+    item.append(top, element('div', a.text));
+    box.append(item);
+  });
+}
+
+function renderHelperChat() {
+  const box = $('helper-chat');
+  if (!box) return;
+  box.replaceChildren();
+  helperMsgs.forEach(m => {
+    box.append(element('div', m.text, `hc-msg${m.from === 'user' ? ' user' : ''}`));
+  });
+}
+
+/* ==================== 右侧实时效果预览卡 ==================== */
+function renderLivePreview() {
+  const box = $('live-preview-box');
+  if (!box) return;
+  box.replaceChildren();
+  const card = cards.find(c => c.id === $('card-select').value);
+  if (!card) {
+    box.append(element('div', '请选择一张卡带查看实时预览', 'muted'));
+    return;
+  }
+
+  const values = Object.fromEntries(fields.map(([inp, ctrl]) => [inp.key, ctrl.value]));
+  const head = element('div', '', 'lp-head');
+  head.append(
+    element('span', '实时效果预览'),
+    element('span', current?.status ? (STATES[current.status] || current.status) : '配置同步中', 'mini-badge accent')
+  );
+  box.append(head);
+
+  const stage = element('div', '', 'poster-stage');
+
+  // 场景 A：视频/动效模板类卡带（存在 template 或 aspect 字段）
+  if (Object.hasOwn(values, 'template') || Object.hasOwn(values, 'aspect')) {
+    const skinKey = values.template || 'warm-paper-editorial';
+    const skin = KNOWN_SKINS[skinKey] || KNOWN_SKINS['warm-paper-editorial'];
+    const isH = String(values.aspect || '').includes('16:9') || String(values.aspect || '').includes('横');
+    const frame = element('div', '', `poster-frame ${isH ? 'h169' : 'v916'}`);
+    frame.style.background = `linear-gradient(155deg, ${rgb(skin.bg_top)}, ${rgb(skin.bg_bottom)})`;
+    frame.style.color = rgb(skin.text_primary);
+
+    const badge = element('span', skin.badge, 'skin-pill');
+    badge.style.background = rgb(skin.accent);
+    const titleBox = element('div');
+    titleBox.style.background = rgb(skin.card_bg);
+    titleBox.style.padding = '7px 8px';
+    titleBox.style.borderRadius = '7px';
+    titleBox.style.fontSize = '11px';
+    titleBox.style.fontWeight = '700';
+    titleBox.textContent = String(values.topic_focus || card.title).slice(0, 26);
+
+    const foot = element('div', `${values.aspect || '竖屏 9:16'} · ${values.voice_rate || '标准配音'}`);
+    foot.style.fontSize = '9.5px';
+    foot.style.opacity = '0.82';
+
+    frame.append(badge, titleBox, foot);
+    stage.append(frame);
+  } else if (Object.hasOwn(values, 'stock') && Object.hasOwn(values, 'quantity')) {
+    // 场景 B：印刷报价类卡带
+    const qty = Math.max(1, Number(values.quantity) || 100);
+    const unit = values.stock === 'poster' ? 85 : 12;
+    const setup = values.stock === 'poster' ? 500 : 250;
+    const cents = setup + unit * qty;
+    const slip = element('div', '', 'quote-slip');
+    slip.append(
+      element('span', '确定性报价预览（以真实落盘回执为准）', 'mini-badge green'),
+      element('strong', `$${(cents / 100).toFixed(2)} USD`),
+      element('div', `纸张：${values.stock} · 份数：${qty} 份`, 'muted')
+    );
+    stage.append(slip);
+  } else {
+    // 场景 C：通用卡带实时参数快照卡
+    const slip = element('div', '', 'quote-slip');
+    slip.append(element('strong', card.title));
+    if (!card.inputs.length) {
+      slip.append(element('div', '全自动零参数卡带 · 一键运行直出结果', 'muted'));
+    } else {
+      card.inputs.slice(0, 4).forEach(inp => {
+        slip.append(element('div', `${inp.label}：${values[inp.key] ?? inp.default}`, 'muted'));
+      });
+    }
+    stage.append(slip);
+  }
+  box.append(stage);
+
+  // 下方规格摘要格子
+  const specs = element('div', '', 'lp-specs');
+  const entries = card.inputs.slice(0, 4);
+  if (entries.length) {
+    entries.forEach(inp => {
+      const sp = element('div', '', 'lp-spec');
+      sp.append(element('span', inp.label), element('strong', String(values[inp.key] ?? inp.default)));
+      specs.append(sp);
+    });
+    box.append(specs);
+  }
+}
+
+/* ==================== 智能开放表单构建（保住全部 data-testid） ==================== */
+function buildInputControls(card, container, idPrefix, initialValues = {}, onChangeCb = null, enhanced = false) {
   container.replaceChildren();
   return card.inputs.map((input, index) => {
+    const isLong = !input.choices.length && (input.max_chars > 40 || input.key.includes('topic') || input.key.includes('focus'));
+    const group = element('div', '', `form-group${enhanced && (isLong || input.key === 'template') ? ' full' : ''}`);
+
     const label = element('label', input.label);
-    const control = document.createElement(input.choices.length ? 'select' : 'textarea');
+    const control = document.createElement(input.choices.length ? 'select' : (isLong ? 'textarea' : 'input'));
+    if (!input.choices.length && !isLong) control.type = 'text';
+    control.className = 'ctrl';
     control.id = `${idPrefix}-${index}`;
     control.dataset.testid = `${idPrefix}-${input.key}`;
     label.htmlFor = control.id;
+
     if (input.choices.length) {
       for (const choice of input.choices) {
         const option = element('option', choice);
@@ -120,6 +271,8 @@ function buildInputControls(card, container, idPrefix, initialValues = {}, onCha
         control.append(option);
       }
     }
+    control.value = initialValues[input.key] !== undefined ? String(initialValues[input.key]) : input.default;
+
     const handleEdit = () => {
       const tooLong = [...control.value].length > input.max_chars;
       control.setCustomValidity(tooLong ? `最多输入 ${input.max_chars} 个字符` : '');
@@ -127,8 +280,58 @@ function buildInputControls(card, container, idPrefix, initialValues = {}, onCha
     };
     control.addEventListener('input', handleEdit);
     if (input.choices.length) control.addEventListener('change', handleEdit);
-    control.value = initialValues[input.key] !== undefined ? String(initialValues[input.key]) : input.default;
-    container.append(label, control);
+
+    group.append(label, control);
+
+    // 增强视图：给动效皮肤渲染可视化色卡网格，给短枚举渲染快捷胶囊，均与原生 <select> 双向联动！
+    if (enhanced && input.choices.length && input.key === 'template') {
+      const grid = element('div', '', 'skin-grid-4');
+      const tiles = [];
+      input.choices.forEach(ch => {
+        const sk = KNOWN_SKINS[ch] || { name: ch, badge: ch.slice(0, 6), bg_top: [244, 244, 248], bg_bottom: [232, 232, 242], accent: [87, 82, 206] };
+        const tile = element('button', '', `skin-tile${control.value === ch ? ' active' : ''}`);
+        tile.type = 'button';
+        const sw = element('div', '', 'skin-swatch');
+        sw.style.background = `linear-gradient(155deg, ${rgb(sk.bg_top)}, ${rgb(sk.bg_bottom)})`;
+        const pl = element('span', sk.badge, 'skin-pill');
+        pl.style.background = rgb(sk.accent);
+        sw.append(pl);
+        const nm = element('div', '', 'skin-name');
+        nm.append(element('span', sk.name));
+        tile.append(sw, nm);
+        tile.addEventListener('click', () => {
+          control.value = ch;
+          tiles.forEach(t => t.classList.toggle('active', t === tile));
+          control.dispatchEvent(new Event('change'));
+        });
+        tiles.push(tile);
+        grid.append(tile);
+      });
+      control.addEventListener('change', () => {
+        tiles.forEach((t, i) => t.classList.toggle('active', input.choices[i] === control.value));
+      });
+      group.append(grid);
+    } else if (enhanced && input.choices.length && input.choices.length <= 4) {
+      const pillsWrap = element('div', '', 'seg-pills');
+      const btns = [];
+      input.choices.forEach(ch => {
+        const b = element('button', ch, `seg-pill${control.value === ch ? ' active' : ''}`);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          control.value = ch;
+          btns.forEach(x => x.classList.toggle('active', x === b));
+          control.dispatchEvent(new Event('change'));
+        });
+        btns.push(b);
+        pillsWrap.append(b);
+      });
+      control.addEventListener('change', () => {
+        btns.forEach((b, i) => b.classList.toggle('active', input.choices[i] === control.value));
+      });
+      group.append(pillsWrap);
+    }
+
+    container.append(group);
     return [input, control];
   });
 }
@@ -142,10 +345,66 @@ function setMode(mode) {
   $('tab-instances').classList.toggle('is-active', !isSingle);
   $('tab-single').setAttribute('aria-selected', String(isSingle));
   $('tab-instances').setAttribute('aria-selected', String(!isSingle));
+  $('new-run').classList.toggle('hidden', !isSingle);
+  $('read-run').classList.toggle('hidden', !isSingle);
+  $('cancel-run').classList.toggle('hidden', !isSingle);
   if (!isSingle) void refreshInstances();
 }
 $('tab-single').addEventListener('click', () => setMode('single'));
 $('tab-instances').addEventListener('click', () => setMode('instances'));
+
+/* ==================== 左侧卡带货架 & 历史存证渲染 ==================== */
+function renderCartShelf() {
+  const shelf = $('cart-shelf');
+  if (!shelf) return;
+  shelf.replaceChildren();
+  $('card-count-badge').textContent = String(cards.length);
+  const curId = $('card-select').value;
+  cards.forEach(card => {
+    const b = element('button', '', `cart-card${card.id === curId ? ' active' : ''}`);
+    b.type = 'button';
+    const top = element('div', '', 'cc-top');
+    top.append(element('strong', card.title), element('span', `${card.inputs.length} 选项`, 'mini-badge green'));
+    const meta = element('div', '', 'cc-meta');
+    meta.append(element('span', card.id));
+    b.append(top, meta);
+    b.addEventListener('click', () => {
+      if ($('card-select').disabled) return;
+      $('card-select').value = card.id;
+      chooseCard();
+    });
+    shelf.append(b);
+  });
+}
+
+function renderRunShelf() {
+  const shelf = $('rec-shelf');
+  if (!shelf) return;
+  shelf.replaceChildren();
+  const cardId = $('card-select').value;
+  const list = [...runs.values()].filter(r => r.card_id === cardId).reverse();
+  $('rec-count-badge').textContent = `${list.length} 条`;
+  if (!list.length) {
+    shelf.append(element('div', '该卡带暂无历史存证，点击「开始运行」生成首条记录。', 'sb-hint'));
+    return;
+  }
+  list.forEach(run => {
+    const isAct = current?.request_id === run.request_id;
+    const item = element('button', '', `rec-item${isAct ? ' active' : ''}`);
+    item.type = 'button';
+    const top = element('div', '', 'ri-top');
+    const stText = STATES[run.status] || run.status || '提交中';
+    const stCls = run.status === 'succeeded' ? 'green' : run.status === 'failed' ? 'rose' : run.status === 'running' ? 'accent' : 'amber';
+    top.append(element('span', run.request_id, 'ri-id'), element('span', stText, `mini-badge ${stCls}`));
+    item.append(top, element('div', `卡带：${run.card_id}`, 'ri-sub'));
+    item.addEventListener('click', () => {
+      if ($('run-select').disabled) return;
+      $('run-select').value = run.request_id;
+      $('run-select').dispatchEvent(new Event('change'));
+    });
+    shelf.append(item);
+  });
+}
 
 /* ==================== 单次运行视图 ==================== */
 function stopFallbackTimer() {
@@ -165,12 +424,13 @@ function controls() {
   $('cancel-run').disabled = !current || locked || (!!current.status && current.status !== 'running');
 }
 
-function switchToNewRun(note = '准备新建一次运行，点击左侧“开始运行”即可提交。') {
+function switchToNewRun(note = '准备新建一次运行，确认选项后点击「开始运行」即可提交。') {
   stopFallbackTimer();
   current = null;
   listRuns();
   clearResult(note);
   controls();
+  renderLivePreview();
 }
 
 function renderSteps(steps) {
@@ -179,7 +439,7 @@ function renderSteps(steps) {
   if (!Array.isArray(steps) || !steps.length) return;
   steps.forEach((step, idx) => {
     const state = step.status || 'not_started';
-    const pill = element('span', `${idx + 1}. ${step.id} · ${STEP_STATES[state] || state}`, 'step-pill');
+    const pill = element('span', `${String(idx + 1).padStart(2, '0')} ${step.id} · ${STEP_STATES[state] || state}`, 'step-pill');
     pill.dataset.stepId = step.id;
     pill.dataset.stepState = state;
     strip.append(pill);
@@ -187,13 +447,16 @@ function renderSteps(steps) {
 }
 
 function clearResult(note) {
-  $('run-status').textContent = '';
+  $('run-status').textContent = '待运行';
   $('run-status').removeAttribute('data-state');
   $('run-output').replaceChildren();
   $('step-strip').replaceChildren();
   $('run-error').textContent = '';
   $('status-note').textContent = note;
   $('request-id').textContent = current ? `单号：${current.request_id}` : '';
+  $('integrity-badge').textContent = '等待产出';
+  $('integrity-badge').className = 'mini-badge muted';
+  $('output-section').classList.remove('done-focus');
 }
 
 function listRuns() {
@@ -208,6 +471,7 @@ function listRuns() {
     $('run-select').append(item);
   }
   $('run-select').value = current?.request_id || '';
+  renderRunShelf();
 }
 
 function isFilePathValue(val) {
@@ -222,9 +486,10 @@ function makeCopyButton(text, label = '复制路径') {
     try {
       await navigator.clipboard.writeText(text);
       btn.textContent = '已复制 ✓';
+      showToast('已复制到剪贴板');
       setTimeout(() => { btn.textContent = label; }, 1600);
     } catch {
-      btn.textContent = '请手动选中复制';
+      btn.textContent = '请手动复制';
       setTimeout(() => { btn.textContent = label; }, 1800);
     }
   });
@@ -241,24 +506,15 @@ function renderStewardChips(card, inst) {
     { label: '联网搜AI素材（DeepSeek）', prompt: '联网搜索今天AI科技领域大家最关心的热点素材', testid: 'steward-chip-search' },
   ];
 
-  // 根据当前卡带的开放输入动态生成最贴合的热更新快捷指令
   if (card && Array.isArray(card.inputs)) {
     const tplInp = card.inputs.find(i => i.key === 'template' && Array.isArray(i.choices) && i.choices.length > 1);
     const qtyInp = card.inputs.find(i => i.key === 'quantity');
     if (tplInp) {
       const curVal = (inst?.pending_inputs || inst?.active_inputs || {}).template || tplInp.default;
       const alt = tplInp.choices.find(c => c !== curVal) || tplInp.choices[0];
-      chips.push({
-        label: `热更新模板为 ${alt}`,
-        prompt: `把 template 热更新到 ${alt}`,
-        testid: 'steward-chip-hotupdate',
-      });
+      chips.push({ label: `热更新模板为 ${alt}`, prompt: `把 template 热更新到 ${alt}`, testid: 'steward-chip-hotupdate' });
     } else if (qtyInp) {
-      chips.push({
-        label: '热更新份数到 250',
-        prompt: '把份数热更新到 250',
-        testid: 'steward-chip-hotupdate',
-      });
+      chips.push({ label: '热更新份数到 250', prompt: '把份数热更新到 250', testid: 'steward-chip-hotupdate' });
     }
   }
 
@@ -291,7 +547,12 @@ function show(run) {
   clearResult(STATES[run.status]);
   $('run-status').textContent = STATES[run.status];
   $('run-status').dataset.state = run.status;
-  if (run.integrity) $('status-note').textContent += ` · 保险库校验：${run.integrity}`;
+  if (run.integrity) {
+    $('status-note').textContent += ` · 保险库校验：${run.integrity}`;
+    $('integrity-badge').textContent = run.integrity === 'verified' ? '✓ 存证已核验' : run.integrity;
+    $('integrity-badge').className = `mini-badge ${run.integrity === 'verified' ? 'green' : 'amber'}`;
+  }
+  if (run.status === 'succeeded') $('output-section').classList.add('done-focus');
   renderSteps(run.steps);
   if (run.error) $('run-error').textContent = errorText(run.error);
   for (const output of outputs) {
@@ -306,6 +567,7 @@ function show(run) {
   }
   listRuns();
   controls();
+  renderLivePreview();
 }
 
 async function readRun() {
@@ -321,7 +583,7 @@ async function readRun() {
     if (run.status === 'running') timer = setTimeout(readRun, 2000);
   } catch (error) {
     if (version !== revision || current !== selected) return;
-    clearResult('读取未确认，请点击“刷新状态”重试。');
+    clearResult('读取未确认，请点击「刷新状态」重试。');
     $('run-error').textContent = errorText(error);
   } finally {
     if (version === revision && current === selected) {
@@ -335,25 +597,33 @@ function chooseCard() {
   stopFallbackTimer();
   current = null;
   const card = cards.find(item => item.id === $('card-select').value);
+  if (!card) return;
   try { sessionStorage.setItem('relay.card', card.id); } catch {}
   $('card-title').textContent = card.title;
+  $('form-card-heading').textContent = `${card.title} · 开放选项`;
+  $('open-opts-badge').textContent = card.inputs.length ? `${card.inputs.length} 项开放` : '一键直出';
   fields = buildInputControls(card, $('run-inputs'), 'run-input', {}, () => {
+    renderLivePreview();
     if (current && current.status && current.status !== 'running' && !locked) {
-      switchToNewRun('已调整参数，点击左侧“开始运行”即可发起新的一单。');
+      switchToNewRun('已调整参数，点击「开始运行」即可发起新的一单。');
     }
-  });
-  clearResult('填好左侧参数点击“开始运行”，或从上方选择历史单查看。');
+  }, true);
+  clearResult('填好开放选项后点击「开始运行」，或从左侧历史存证中选择一单回看。');
+  renderCartShelf();
   listRuns();
   controls();
+  renderLivePreview();
 }
 
 $('card-select').addEventListener('change', chooseCard);
 $('run-select').addEventListener('change', () => {
   stopFallbackTimer();
   current = runs.get($('run-select').value) || null;
-  clearResult(current ? '正在读取保险库记录…' : '准备新建一次运行。');
+  clearResult(current ? '正在读取本地存证保险库记录…' : '准备新建一次运行。');
+  renderRunShelf();
   controls();
   if (current) void readRun();
+  else renderLivePreview();
 });
 $('new-run').addEventListener('click', () => {
   if (!$('new-run').disabled) switchToNewRun();
@@ -373,13 +643,16 @@ $('run-form').addEventListener('submit', async event => {
     runs.set(request_id, current);
     listRuns();
     clearResult('已提交运行单，等待引擎返回实时进度…');
+    pushActivity('发起新运行', `单号 ${request_id} · 卡带 ${current.card_id}`, 'amber');
     const inputs = Object.fromEntries(fields.map(([input, control]) => [input.key, control.value]));
     const run = await request({ op: 'start', card_id: current.card_id, request_id, inputs });
     show(run);
+    if (run.status === 'succeeded') pushActivity('运行完成并存证', `单号 ${request_id} 核验通过 (${run.integrity || 'verified'})`, 'green');
     if (run.status === 'running') timer = setTimeout(readRun, 2000);
   } catch (error) {
     clearResult('启动未成功，保留本次单号可供核查。');
     $('run-error').textContent = errorText(error);
+    pushActivity('启动拦截或失败', errorText(error), 'rose');
   } finally {
     locked = false;
     controls();
@@ -396,6 +669,7 @@ $('cancel-run').addEventListener('click', async () => {
     if (result.status) show(result);
     else if (result.accepted !== true) throw { code: 'operation.failed' };
     $('status-note').textContent = '已发出取消信号，正在等待子进程有界收尾…';
+    pushActivity('取消信号已发出', `正在等待单号 ${current.request_id} 安全收尾`, 'amber');
     timer = setTimeout(readRun, 300);
   } catch (error) {
     clearResult('取消状态待确认，请刷新查看实际状态。');
@@ -406,7 +680,62 @@ $('cancel-run').addEventListener('click', async () => {
   }
 });
 
-/* ==================== 长期运行实例视图（路线 1） ==================== */
+/* ==================== 右侧标签切换 & 使用小助手 ==================== */
+$('right-rail-tabs').addEventListener('click', ev => {
+  const btn = ev.target.closest('button[data-rtab]');
+  if (!btn) return;
+  const tab = btn.dataset.rtab;
+  for (const b of $('right-rail-tabs').querySelectorAll('button')) {
+    const on = b === btn;
+    b.classList.toggle('active', on);
+    b.setAttribute('aria-selected', String(on));
+  }
+  $('rail-activity-pane').classList.toggle('hidden', tab !== 'activity');
+  $('rail-helper-pane').classList.toggle('hidden', tab !== 'helper');
+});
+
+$('helper-chips').addEventListener('click', ev => {
+  const btn = ev.target.closest('button[data-q]');
+  if (!btn) return;
+  const q = btn.dataset.q;
+  helperMsgs.push({ from: 'user', text: q });
+  const card = cards.find(c => c.id === $('card-select').value);
+  let ans = '点击「开始运行」即可在受控沙箱中执行当前卡带。';
+  if (q.includes('哪些选项')) {
+    ans = card?.inputs?.length
+      ? `当前卡带「${card.title}」向你开放了 ${card.inputs.length} 个选项：${card.inputs.map(i => i.label).join('、')}。其余底层配方由作者锁定保障稳定。`
+      : '当前卡带为全自动免配置模式，直接点击开始即可。';
+  } else if (q.includes('存在哪里')) {
+    ans = '每次单次运行都会在本机存证保险库自动落盘并生成完整性校验；从左侧「最近运行存证」随时点击即可回看与复制产物路径。';
+  } else if (q.includes('长期实例')) {
+    ans = '「单次运行」适合临时跑一单；「长期实例」支持为同一张卡带建多个独立实例，带定时唤醒、下一轮参数热更新、互不串扰的独立记忆与 R4d 实例管家。';
+  }
+  helperMsgs.push({ from: 'bot', text: ans });
+  renderHelperChat();
+});
+
+/* ==================== 外观主题设置 ==================== */
+function applyTheme(t) {
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem(THEME_KEY, t); } catch {}
+  for (const btn of $('theme-picker').querySelectorAll('.theme-card')) {
+    btn.classList.toggle('active', btn.dataset.themeVal === t);
+  }
+}
+$('btn-settings').addEventListener('click', () => $('modal-mask').classList.remove('hidden'));
+$('modal-close').addEventListener('click', () => $('modal-mask').classList.add('hidden'));
+$('modal-done').addEventListener('click', () => $('modal-mask').classList.add('hidden'));
+$('modal-mask').addEventListener('click', ev => { if (ev.target === $('modal-mask')) $('modal-mask').classList.add('hidden'); });
+$('theme-picker').addEventListener('click', ev => {
+  const card = ev.target.closest('.theme-card[data-theme-val]');
+  if (card) applyTheme(card.dataset.themeVal);
+});
+try {
+  const savedTheme = localStorage.getItem(THEME_KEY);
+  if (savedTheme) applyTheme(savedTheme);
+} catch {}
+
+/* ==================== 长期运行实例视图（R4a/R4b/R4c/R4d） ==================== */
 function formatTime(epoch) {
   if (!epoch) return '—';
   return new Date(epoch * 1000).toLocaleTimeString('zh-CN', { hour12: false });
@@ -415,8 +744,9 @@ function formatTime(epoch) {
 function renderInstanceList() {
   const box = $('inst-list');
   box.replaceChildren();
+  $('inst-count-badge').textContent = String(instancesCache.length);
   if (!instancesCache.length) {
-    box.append(element('p', '暂无长期实例，请在下方创建一个。', 'muted'));
+    box.append(element('p', '暂无长期实例，请在下方创建一个。', 'sb-hint'));
     return;
   }
   for (const inst of instancesCache) {
@@ -486,21 +816,16 @@ async function loadInstanceDetail(instanceId) {
     $('inst-trigger-meta').textContent = trigDesc;
     $('inst-toggle-btn').textContent = inst.status === 'paused' ? '恢复守护' : '暂停守护';
 
-    // 待确认告警框（连续多次漏跑或 unknown 副作用挂起）
     const showAttn = inst.status === 'needs_attention';
     $('inst-attention').classList.toggle('hidden', !showAttn);
-    if (showAttn) {
-      $('inst-attention-text').textContent = inst.notice || '实例需要您的确认后再继续。';
-    }
+    if (showAttn) $('inst-attention-text').textContent = inst.notice || '实例需要您的确认后再继续。';
 
-    // 热更新表单（若存在 pending_inputs 优先展示草稿值，否则展示当前生效值）
     $('inst-hot-badge').classList.toggle('hidden', !inst.has_pending_hot_update);
     if (card) {
       const formVals = inst.pending_inputs || inst.active_inputs || {};
       instHotFields = buildInputControls(card, $('inst-hot-inputs'), 'inst-hot-input', formVals);
     }
 
-    // 三层策略摘要（R4a）
     const pGrid = $('inst-policy-grid');
     pGrid.replaceChildren();
     const div = detail.policy?.division_summary;
@@ -514,7 +839,6 @@ async function loadInstanceDetail(instanceId) {
       pGrid.append(c1, c2, c3);
     }
 
-    // 独立记忆本（R4b）与每轮真实滚动存证校验状态
     const rounds = detail.memory?.rounds || [];
     const vaultTag = detail.rolling_vault?.enabled
       ? ` · 滚动存证库（最近 ${detail.rolling_vault.max_slots || 32} 轮真实落盘）`
@@ -523,7 +847,7 @@ async function loadInstanceDetail(instanceId) {
     const memBox = $('inst-memory-list');
     memBox.replaceChildren();
     if (!rounds.length) {
-      memBox.append(element('div', '本实例尚无执行记忆，点击“立刻触发一轮”开始积累。', 'muted'));
+      memBox.append(element('div', '本实例尚无执行记忆，点击「立刻触发一轮」开始积累。', 'muted'));
     } else {
       for (const r of [...rounds].reverse()) {
         const row = element('div', '', 'mem-row');
@@ -554,7 +878,6 @@ async function loadInstanceDetail(instanceId) {
       }
     }
 
-    // 运行日志
     const logs = detail.logs || [];
     const logBox = $('inst-log-list');
     logBox.replaceChildren();
@@ -612,6 +935,7 @@ $('inst-hot-form').addEventListener('submit', async event => {
   try {
     await request({ op: 'instance_update_inputs', instance_id: selectedInstanceId, inputs });
     await refreshInstances();
+    showToast('参数热更新已保存，将在下一轮生效');
   } catch (err) {
     $('inst-action-error').textContent = errorText(err);
   }
@@ -665,7 +989,7 @@ $('inst-skip-btn').addEventListener('click', async () => {
 
 $('inst-refresh-btn').addEventListener('click', () => void refreshInstances());
 
-/* ==================== 默认实例管家交互（R4d · 路线 2） ==================== */
+/* ==================== 默认实例管家交互（R4d） ==================== */
 const stewardReplies = new Map();
 
 function renderStewardReply(reply) {
@@ -749,6 +1073,7 @@ if (window.__TAURI__?.event?.listen) {
       else steps.push({ id: ev.step_id, status: ev.status });
       current.steps = steps;
       renderSteps(steps);
+      pushActivity(`步骤推进 · ${ev.step_id}`, `状态：${STEP_STATES[ev.status] || ev.status}`, ev.status === 'succeeded' ? 'green' : '');
     } else if (ev.kind === 'settled') {
       void readRun();
     }
@@ -758,11 +1083,12 @@ if (window.__TAURI__?.event?.listen) {
 window.addEventListener('pagehide', stopFallbackTimer);
 
 (async () => {
+  renderHelperChat();
   try {
     const catalog = await request({ op: 'catalog' });
     if (!['author', 'runtime'].includes(catalog.role)) throw { code: 'operation.denied' };
     if (catalog.role === 'author') {
-      const back = element('a', '← 返回作者开发台', 'button');
+      const back = element('a', '← 返回设计台', 'button');
       back.href = `author.html${PREVIEW ? '?preview=1' : ''}`;
       back.dataset.testid = 'back-author';
       $('role-navigation').append(back);
@@ -783,6 +1109,7 @@ window.addEventListener('pagehide', stopFallbackTimer);
     if (cards.some(card => card.id === requested)) $('card-select').value = requested;
     loaded = cards.length > 0;
     if (loaded) {
+      pushActivity('运行台环境就绪', `已加载 ${cards.length} 张授权卡带，历史存证 ${catalog.runs.length} 条。`, 'green');
       chooseCard();
       instCreateFields = buildInputControls(cards[0], $('inst-create-inputs'), 'inst-create-input');
       if (PREVIEW && catalog.runs.length) {
@@ -791,10 +1118,12 @@ window.addEventListener('pagehide', stopFallbackTimer);
       }
     } else {
       $('card-title').textContent = '暂无可用卡带';
+      renderActivityFeed();
     }
   } catch (error) {
     $('card-title').textContent = '无法加载运行台配置';
     $('run-error').textContent = errorText(error);
+    pushActivity('加载失败', errorText(error), 'rose');
     controls();
   }
 })();
