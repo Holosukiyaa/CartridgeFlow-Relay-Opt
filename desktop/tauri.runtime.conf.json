@@ -4,8 +4,12 @@
   "build": {
     "frontendDist": [
       "ui/runtime.html",
-      "ui/runtime.js",
-      "ui/common.css"
+      "ui/common.css",
+      "ui/runtime_single_impl.js",
+      "ui/runtime_single.js",
+      "ui/runtime_instances_impl.js",
+      "ui/runtime_instances.js",
+      "ui/runtime.js"
     ]
   },
   "app": {

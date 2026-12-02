@@ -45,14 +45,29 @@
     "docs_sha256": "3281db51c0df4e83ebfc70112ec9b136e3e8fc893a95845cb9665f4a0f502a4f"
   },
   "C3b2": {
-    "name": "节点与边界检查器",
-    "code_sha256": "b0107065a643c01e57a10c0952655f546764d68602bff79da23fa8ad76e45cf6",
-    "docs_sha256": "a47f8feedcf1bb82b3ad12ea9f74207f2ef95ae6e41f61a8e899a2b9b53c6c76"
+    "name": "双渠道节点检查器",
+    "code_sha256": "f329c5d8c09be0239cb54bf180d7efe307a2128911a951b77869c5b4cbbb2104",
+    "docs_sha256": "4fda5da584fedcb4c400bd3df82227e853f54dc89fcbd77a2ecb02b2267738cc"
+  },
+  "C3b4": {
+    "name": "版本分支与独立浮层",
+    "code_sha256": "7b0d4645a31744638194dab4c02a2b61009b0140045956606fc9f972d5ff631e",
+    "docs_sha256": "48cff5aebae743b283908684eab13025b4fd4df67686fc42a97dca36ec20ada3"
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "de4f5ec3ef37e56705f48c796373130c7115b5d60a9386fd835c3bafc91a19d5",
-    "docs_sha256": "10a41f5720a79b5adbddc61fb9bdde3f1f48e6b7b94796c5ba08a06fe256c928"
+    "code_sha256": "2b321ae35572e9f7810d8bb6c6cb930114b004c0c80284d42a95516d0ab0c462",
+    "docs_sha256": "9b413f60c9cd5ed47368a56f1f158b6d9864c57df6d0b91d6ca14048f6165371"
+  },
+  "C3b5": {
+    "name": "AI 协同与全局拾取器",
+    "code_sha256": "2938f8b936c2245ea6edeecce63ff058c471b5f1f8bf4957d4f6da1ea4e11ba4",
+    "docs_sha256": "e6dccc96f1aab880c3471d111af90ed706b343efb2409f830903aa3abadc00f6"
+  },
+  "C3b3": {
+    "name": "单步试跑与契约台",
+    "code_sha256": "5aacc07dcca737ae517416f635c0c5e954385ab55752abc4ee0a36bbadd78ffc",
+    "docs_sha256": "b0e8a49b17477e34875aa0e9c1b317027b4c31ae19ccbc108bb526f18c000a9f"
   },
   "C3": {
     "name": "作者开发台",
@@ -89,10 +104,20 @@
     "code_sha256": "9fa963e0f1f2bf945061a0345b3d1b3f1edf52ac33411e2bc4922248a2397a33",
     "docs_sha256": "a4ceafe9a14f4084a4cd145de58b6a36ebf5242ced8897c6b0a25d0df322d7e8"
   },
+  "R5b": {
+    "name": "长期实例守护台",
+    "code_sha256": "0b6ea720f10e9c720af5e33556c334915cf281870192652608f2991e47b8022f",
+    "docs_sha256": "50d653984bc2e6f26ba32e401b020e78c4d05f5c34eccc018f95185e48e7afa0"
+  },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "80c622254b5ea09e9186ca3c31bc5c6c6599844897fe41bfe4fa81cf3ee8d044",
-    "docs_sha256": "98e8f972a603a3bee83633a1b5dc29b29067c0751f7029017f49076e0ef5a8fd"
+    "code_sha256": "06f82943c41601899729eda3377028ca662d78bc7306589f0b59b26cd251fb24",
+    "docs_sha256": "39795e7e224efae7d3db290e5938d297de741e6fa4758b41873a4ac64e16a49e"
+  },
+  "R5a": {
+    "name": "单次运行舞台",
+    "code_sha256": "d3854a38374b2fef60a247748e36a8cc3b281d6dfdb7193ced77b7da7ff3f477",
+    "docs_sha256": "5bc662cd7596c0f6a3e5c2f70778390b68572df2959b60e06eac66790bc4f1bb"
   },
   "R4b": {
     "name": "实例与独立记忆",

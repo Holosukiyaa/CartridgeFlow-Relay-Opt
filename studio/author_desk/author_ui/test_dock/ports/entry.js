@@ -1,0 +1,18 @@
+/* C3b3 单步试跑与契约台 · 连接入口 */
+(function (global) {
+  'use strict';
+
+  const impl = typeof require === 'function'
+    ? require('../code/impl.js')
+    : global.CFAuthorTestDockImpl;
+
+  const port = {
+    buildContractProbeRun: impl.buildContractProbeRun,
+    renderBottomDock: impl.renderBottomDock,
+    renderWorkbenchModal: impl.renderWorkbenchModal,
+    bindResizer: impl.bindResizer
+  };
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = port;
+  global.CFAuthorTestDock = port;
+})(typeof window !== 'undefined' ? window : globalThis);

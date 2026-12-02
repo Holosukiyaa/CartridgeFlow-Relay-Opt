@@ -9,13 +9,18 @@
   <script defer src="author_canvas.js"></script>
   <script defer src="author_inspector_impl.js"></script>
   <script defer src="author_inspector.js"></script>
+  <script defer src="author_test_dock_impl.js"></script>
+  <script defer src="author_test_dock.js"></script>
+  <script defer src="author_modals_impl.js"></script>
+  <script defer src="author_modals.js"></script>
+  <script defer src="author_steward_hub_impl.js"></script>
+  <script defer src="author_steward_hub.js"></script>
   <script defer src="author_shell_impl.js"></script>
   <script defer src="author.js"></script>
 </head>
 <body>
-  <!-- 全局拾取模式提示条与高亮选框 -->
   <div id="picker-banner" class="picker-banner hidden">
-    <span>🎯 拾取模式已开启：点击界面任意节点、选项、干扰口、频道、皮肤、风格或试跑数据，直接发给 AI 管家</span>
+    <span>🎯 拾取模式已开启：点击界面任意节点、选项、插槽、干预口或契约快照，直接发给 AI 管家</span>
     <kbd>Esc</kbd>
     <button id="picker-cancel-btn" type="button">退出拾取</button>
   </div>
@@ -23,8 +28,8 @@
   <div id="picker-tag" class="picker-tag hidden"></div>
 
   <div class="app-shell">
-    <!-- 左侧栏：DSH 管家对话 + 外部 MCP 实时联动 -->
-    <aside class="left-steward" aria-label="DSH 管家与外部 MCP 协同中枢">
+    <!-- 左侧栏（C3b5 AI 协同与全局拾取器） -->
+    <aside class="left-steward" aria-label="协同管家与外部 MCP 中枢">
       <div class="brand-bar">
         <div class="brand">
           <span class="brand-icon" aria-hidden="true">C</span>
@@ -33,13 +38,13 @@
             <small>设计台 · AUTHOR C3</small>
           </div>
         </div>
-        <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开 AI 对话与外部 MCP 全景日志">⤢</button>
+        <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开协同日志">⤢</button>
       </div>
 
       <div class="steward-head">
         <div class="seg" id="steward-channel" role="tablist" aria-label="联动频道过滤">
           <button type="button" class="active" data-ch="all">全部联动</button>
-          <button type="button" data-ch="dsh">DSH 管家</button>
+          <button type="button" data-ch="dsh">协同管家</button>
           <button type="button" data-ch="mcp">外部 MCP</button>
         </div>
         <button id="left-conn-btn" type="button" class="conn-mini" title="查看宿主与外部 MCP 接入状态">
@@ -54,7 +59,7 @@
         <div id="picked-composer-slot" class="hidden"></div>
         <div id="composer-chips" class="composer-chips"></div>
         <div class="composer-row">
-          <input id="chat-input" class="ctrl" placeholder="吩咐 DSH 管家修改边界/规则，或点顶部「🎯 拾取发给 AI」…">
+          <input id="chat-input" class="ctrl" placeholder="输入指令调整边界或干预口，或点顶部「🎯 拾取发给 AI」…">
           <button id="chat-send" type="button" class="btn primary">发送</button>
         </div>
       </div>
@@ -69,7 +74,7 @@
         <button id="btn-branches" type="button" class="branch-btn"
           data-pick-type="版本分支"
           data-pick-label="Figma 风格分支与回滚"
-          data-pick-hint="查看所有 AI 管家、外部 MCP 与手动留下的版本快照，随时一键无损回滚。">
+          data-pick-hint="查看所有版本快照并支持一键无损回滚。">
           <span id="branch-btn-text">🌿 main</span>
           <span id="branch-btn-ver" class="branch-ver-tag">v1</span>
           <span>▾</span>
@@ -83,24 +88,24 @@
         <button id="btn-runtime-mirror" type="button" class="btn soft"
           data-pick-type="运行台视角"
           data-pick-label="运行台实时预览"
-          data-pick-hint="不搬整套运行实例，实时一眼看清交付后使用者真正看到的界面与干预口。">
+          data-pick-hint="实时映出交付给使用者后的公开选项与暂停干预口。">
           👁 运行台视角
         </button>
-        <button id="btn-picker" type="button" class="btn picker-toggle" title="开启后鼠标变靶心，点击界面任意元素直接提取上下文发给 AI 管家">
+        <button id="btn-picker" type="button" class="btn picker-toggle" title="开启后鼠标变靶心，点击任意界面元素提取上下文发给 AI">
           🎯 拾取发给 AI
         </button>
         <button id="btn-export" type="button" class="btn primary"
           data-pick-type="顶部动作"
           data-pick-label="打包导出按钮"
-          data-pick-hint="调用 C1 规则校验与 C2a 整包复验，导出独立可交付卡带包。">
+          data-pick-hint="调用 C1 规则校验与 C2a 整包复验，导出便携卡带包。">
           打包导出
         </button>
-        <button id="btn-settings" type="button" class="icon-btn" title="设置（模型中转站 / 外部 MCP 接入 / 外观 / 分支策略）">⚙</button>
+        <button id="btn-settings" type="button" class="icon-btn" title="设置（模型中转站 / 外部 MCP / 外观 / 分支策略）">⚙</button>
       </div>
     </header>
 
-    <!-- 中央：无限自由画布（C3b1） + 舒展呼吸感底部单步试跑台 -->
-    <main class="center-stage" aria-label="卡带编排画布与单步试跑台">
+    <!-- 中央：C3b1 蓝图自由画布 + C3b3 单步试跑与契约台 -->
+    <main class="center-stage" aria-label="卡带拓扑画布与单步契约试跑台">
       <div id="canvas-area" class="canvas-area">
         <nav id="canvas-steps-bar" class="canvas-steps-bar" aria-label="流程步骤快速定位"></nav>
 
@@ -116,22 +121,22 @@
         </div>
 
         <div class="canvas-legend" aria-hidden="true">
-          <span><i class="dot green"></i> 固定步骤</span>
-          <span><i class="dot indigo"></i> 可换插槽</span>
-          <span><i class="dot amber"></i> AI 现场发挥 / ✋ 干预口</span>
+          <span><i class="dot green"></i> 固定配方</span>
+          <span><i class="dot indigo"></i> 有界插槽</span>
+          <span><i class="dot amber"></i> AI 现场生成口 / ✋ 干预口</span>
         </div>
       </div>
 
-      <section id="bottom-dock" class="bottom-dock" aria-label="单步试跑台">
-        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整底部试跑台高度"></div>
+      <section id="bottom-dock" class="bottom-dock" aria-label="单步契约试跑台">
+        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整试跑台高度"></div>
         <div class="bd-head">
           <div id="bd-head-left" class="bd-head-left">
-            <strong>🧪 单步试跑台</strong>
+            <strong>🧪 单步试跑与契约台</strong>
           </div>
           <div class="bd-head-right">
-            <select id="bd-history-select" class="bd-history-select hidden" title="切换该步骤的历史试跑快照"></select>
-            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 试跑这一步</button>
-            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏三栏展开（同时查看历史、列表与原始数据）">⤢</button>
+            <select id="bd-history-select" class="bd-history-select hidden" title="切换历史试跑快照"></select>
+            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 校验并试跑本步</button>
+            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏三栏对比">⤢</button>
             <button id="bd-toggle-btn" type="button" class="btn sm soft">收起 ▾</button>
           </div>
         </div>
@@ -139,8 +144,8 @@
       </section>
     </main>
 
-    <!-- 右侧双渠道检查器（C3b2：渠道 A 设计与规则 / 渠道 B 运行期干预口） -->
-    <aside class="right-rail" aria-label="节点设计与运行期干预口检查器">
+    <!-- 右侧双渠道检查器（C3b2） -->
+    <aside class="right-rail" aria-label="节点契约与运行期干预口检查器">
       <div class="right-head">
         <div class="right-head-top">
           <span id="r-badge" class="fbadge locked">01 · 步骤</span>
@@ -148,7 +153,7 @@
         </div>
         <div>
           <h2 id="r-title">正在读取卡带…</h2>
-          <p id="r-desc">连接 Tauri 作者宿主后将自动呈现拓扑节点与内部透视。</p>
+          <p id="r-desc">连接 Tauri 作者宿主后将自动呈现拓扑节点、插槽与内部透视。</p>
         </div>
         <div id="rail-channel-tabs" class="rail-channel-tabs" role="tablist">
           <button type="button" class="active" data-rtab="design" role="tab" aria-selected="true">渠道 A · 设计与规则</button>
@@ -159,7 +164,7 @@
     </aside>
   </div>
 
-  <!-- 独立模块居中浮层容器 -->
+  <!-- 居中独立浮层容器（C3b4 / C3b3） -->
   <div id="modal-mask" class="modal-mask hidden">
     <div id="modal-box" class="modal-box" role="dialog" aria-modal="true"></div>
   </div>

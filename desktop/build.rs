@@ -48,12 +48,28 @@ fn sync_room_ui_assets() {
             ui_dir.join("runtime.html"),
         ),
         (
-            repo_root.join("runtime/client_desk/code/ui/runtime.js"),
-            ui_dir.join("runtime.js"),
-        ),
-        (
             repo_root.join("runtime/client_desk/code/ui/common.css"),
             ui_dir.join("common.css"),
+        ),
+        (
+            repo_root.join("runtime/client_desk/single_run_ui/code/impl.js"),
+            ui_dir.join("runtime_single_impl.js"),
+        ),
+        (
+            repo_root.join("runtime/client_desk/single_run_ui/ports/entry.js"),
+            ui_dir.join("runtime_single.js"),
+        ),
+        (
+            repo_root.join("runtime/client_desk/instances_ui/code/impl.js"),
+            ui_dir.join("runtime_instances_impl.js"),
+        ),
+        (
+            repo_root.join("runtime/client_desk/instances_ui/ports/entry.js"),
+            ui_dir.join("runtime_instances.js"),
+        ),
+        (
+            repo_root.join("runtime/client_desk/ports/ui_entry.js"),
+            ui_dir.join("runtime.js"),
         ),
         (
             repo_root.join("studio/author_desk/author_ui/code/author.html"),
@@ -78,6 +94,30 @@ fn sync_room_ui_assets() {
         (
             repo_root.join("studio/author_desk/author_ui/inspector/ports/entry.js"),
             ui_dir.join("author_inspector.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/test_dock/code/impl.js"),
+            ui_dir.join("author_test_dock_impl.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/test_dock/ports/entry.js"),
+            ui_dir.join("author_test_dock.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/modals/code/impl.js"),
+            ui_dir.join("author_modals_impl.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/modals/ports/entry.js"),
+            ui_dir.join("author_modals.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/steward_hub/code/impl.js"),
+            ui_dir.join("author_steward_hub_impl.js"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/steward_hub/ports/entry.js"),
+            ui_dir.join("author_steward_hub.js"),
         ),
         (
             repo_root.join("studio/author_desk/author_ui/code/impl.js"),
