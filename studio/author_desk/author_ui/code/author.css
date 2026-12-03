@@ -776,7 +776,8 @@ details.raw-json > pre { margin: 0; padding: 10px 12px; background: #1b1d26; col
   box-shadow: 0 24px 68px rgba(0, 0, 0, 0.24);
   display: flex; flex-direction: column; overflow: hidden;
 }
-.modal-box.wide { width: min(1020px, 95vw); }
+.modal-box.wide { width: min(1400px, 96vw); height: min(860px, 92vh); max-height: 92vh; }
+.modal-box.fullscreen { width: 97vw; height: 95vh; max-height: 95vh; border-radius: 12px; }
 .modal-box.settings-modal { width: min(880px, 94vw); height: min(630px, 86vh); }
 .modal-box.branch-modal { width: min(900px, 94vw); height: min(610px, 86vh); }
 
@@ -925,3 +926,16 @@ details.raw-json > pre { margin: 0; padding: 10px 12px; background: #1b1d26; col
 .trial-err-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
 .trial-err-msg, .trial-stderr-pre { margin: 4px 0 0; padding: 8px; background: #fff; border: 1px solid #f0d0cb; border-radius: 6px; font-size: 12px; white-space: pre-wrap; word-break: break-word; max-height: 180px; overflow: auto; font-family: Consolas, monospace; }
 .trial-err-sub { margin-top: 6px; font-size: 12px; font-weight: 600; }
+
+/* 全屏高清看图 / 缩放 / 宽屏放开高度限制 */
+.modal-box.wide .trial-img-box img,
+.modal-box.wide .trial-onion-wrap .onion-base { max-height: 54vh; }
+.trial-fs-body { padding: 12px 16px 16px; overflow: hidden; display: flex; flex-direction: column; }
+.trial-visual-stage.is-fullscreen { margin: 0; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.trial-canvas-wrap.is-fs { flex: 1; min-height: 0; overflow: auto; align-items: flex-start; justify-content: flex-start; padding: 6px; background: rgba(255, 255, 255, 0.55); border-radius: 10px; }
+.trial-canvas-wrap.is-fs > .trial-img-col { margin: 0 auto; }
+.trial-img-box.is-fs.is-zoomed,
+.trial-onion-wrap.is-fs.is-zoomed { max-width: none; }
+.trial-img-box.is-fs img,
+.trial-onion-wrap.is-fs .onion-base { max-width: 93vw; max-height: calc(95vh - 200px); object-fit: contain; }
+.modal-box.fullscreen .trial-compare-grid .trial-img-box.is-fs img { max-width: 45vw; max-height: calc(95vh - 210px); }

@@ -190,18 +190,20 @@
   /**
    * 渲染支持“单图拉框批注 / 并排对比 / 叠图（洋葱皮）对比”的试跑视觉画布。
    */
-  function renderVisualStage(container, curRun, compareRun, state, cb) {
+  function renderVisualStage(container, curRun, compareRun, state, cb, opts = {}) {
     const images = curRun.images || [];
     if (!images.length) return;
+    const isFs = Boolean(opts.fullscreen);
+    const zoom = state.trialZoom || 'fit';
     const imgIdx = Math.min(state.trialImageIdx || 0, images.length - 1);
     const curImg = images[imgIdx];
     const cmpImg = compareRun?.images?.[Math.min(imgIdx, Math.max(0, (compareRun.images || []).length - 1))] || null;
     const compareMode = state.trialCompareMode || 'single'; // 'single' | 'side' | 'onion'
     const alpha = typeof state.trialOverlayAlpha === 'number' ? state.trialOverlayAlpha : 0.5;
 
-    const stage = el('div', '', 'trial-visual-stage');
+    const stage = el('div', '', `trial-visual-stage${isFs ? ' is-fullscreen' : ''}`);
 
-    // 工具条：图片切换 + 对比模式 + 转正锁定
+    // 工具条：图片切换 + 对比模式 + 缩放(全屏) + 全屏看图 + 转正锁定
     const bar = el('div', '', 'trial-visual-bar');
     const left = el('div', '', 'tv-left');
     if (images.length > 1) {
@@ -243,6 +245,28 @@
       right.append(sliderWrap);
     }
 
+    if (isFs) {
+      const zSeg = el('div', '', 'seg');
+      [
+        ['fit', '适配全屏'],
+        [1, '100%'],
+        [1.5, '150%'],
+        [2, '200%']
+      ].forEach(([zv, zlbl]) => {
+        const zb = el('button', zlbl, zoom === zv ? 'active' : '');
+        zb.type = 'button';
+        zb.addEventListener('click', () => cb.onSetTrialZoom?.(zv));
+        zSeg.append(zb);
+      });
+      right.append(zSeg);
+    } else {
+      const fsBtn = el('button', '⛶ 全屏看图', 'btn sm primary');
+      fsBtn.type = 'button';
+      fsBtn.title = '全屏高清查看素材，支持缩放、并排/叠图对比与拉框批注（也可双击图片进入）';
+      fsBtn.addEventListener('click', () => cb.onOpenTrialFullscreen?.());
+      right.append(fsBtn);
+    }
+
     if (curRun.ok) {
       const promoBtn = el('button', curRun.isLocked ? '🔒 已转正锁定' : '🔒 确认转正锁定', `btn sm ${curRun.isLocked ? 'soft' : 'primary'}`);
       promoBtn.type = 'button';
@@ -258,12 +282,30 @@
     function buildAnnotatableImageBox(imgObj, badgeText, allowDraw) {
       const wrap = el('div', '', 'trial-img-col');
       if (badgeText) wrap.append(el('div', badgeText, 'trial-img-caption'));
-      const box = el('div', '', `trial-img-box${allowDraw ? ' drawable' : ''}`);
+      const isZoomed = isFs && typeof zoom === 'number';
+      const box = el('div', '', `trial-img-box${allowDraw ? ' drawable' : ''}${isFs ? ' is-fs' : ''}${isZoomed ? ' is-zoomed' : ''}`);
       const img = document.createElement('img');
       img.src = imgObj.data_url || '';
       img.alt = imgObj.label || 'trial preview';
       img.draggable = false;
+      if (isZoomed) {
+        if (imgObj.width) {
+          img.style.width = `${Math.round(imgObj.width * zoom)}px`;
+        } else {
+          img.addEventListener('load', () => {
+            if (img.naturalWidth) img.style.width = `${Math.round(img.naturalWidth * zoom)}px`;
+          }, { once: true });
+        }
+        img.style.maxWidth = 'none';
+        img.style.maxHeight = 'none';
+      }
       box.append(img);
+      if (!isFs) {
+        box.addEventListener('dblclick', (ev) => {
+          if (ev.target.closest('.trial-ann-pop')) return;
+          cb.onOpenTrialFullscreen?.();
+        });
+      }
 
       if (allowDraw) {
         // 已保存的人类框选批注叠加层
@@ -357,7 +399,7 @@
       return wrap;
     }
 
-    const canvasWrap = el('div', '', 'trial-canvas-wrap');
+    const canvasWrap = el('div', '', `trial-canvas-wrap${isFs ? ' is-fs' : ''}`);
     if (compareMode === 'side' && cmpImg) {
       const grid = el('div', '', 'trial-compare-grid');
       grid.append(
@@ -368,10 +410,22 @@
     } else if (compareMode === 'onion' && cmpImg) {
       const wrap = el('div', '', 'trial-img-col');
       wrap.append(el('div', `叠图对比：底图 ${compareRun.trialId} ⇄ 上层 ${curRun.trialId} (${Math.round(alpha * 100)}%)`, 'trial-img-caption'));
-      const onion = el('div', '', 'trial-onion-wrap');
+      const isZoomed = isFs && typeof zoom === 'number';
+      const onion = el('div', '', `trial-onion-wrap${isFs ? ' is-fs' : ''}${isZoomed ? ' is-zoomed' : ''}`);
       const baseImg = document.createElement('img');
       baseImg.src = cmpImg.data_url || '';
       baseImg.className = 'onion-base';
+      if (isZoomed) {
+        if (cmpImg.width) {
+          baseImg.style.width = `${Math.round(cmpImg.width * zoom)}px`;
+        } else {
+          baseImg.addEventListener('load', () => {
+            if (baseImg.naturalWidth) baseImg.style.width = `${Math.round(baseImg.naturalWidth * zoom)}px`;
+          }, { once: true });
+        }
+        baseImg.style.maxWidth = 'none';
+        baseImg.style.maxHeight = 'none';
+      }
       const topImg = document.createElement('img');
       topImg.src = curImg.data_url || '';
       topImg.className = 'onion-top';
@@ -380,7 +434,10 @@
       wrap.append(onion);
       canvasWrap.append(wrap);
     } else {
-      canvasWrap.append(buildAnnotatableImageBox(curImg, `在图上按住鼠标拖框，即可把区域坐标与修改意见精准发给 AI（${curRun.trialId}）`, true));
+      const tip = isFs
+        ? `全屏高清检视 · 按住鼠标拖框写修改意见发给 AI（${curRun.trialId}）`
+        : `在图上按住鼠标拖框发批注，或双击图片 / 点右上「⛶ 全屏看图」（${curRun.trialId}）`;
+      canvasWrap.append(buildAnnotatableImageBox(curImg, tip, true));
     }
     stage.append(canvasWrap);
 
@@ -686,6 +743,51 @@
     boxEl.append(body);
   }
 
+  /**
+   * 97vw × 95vh 全屏高清看图 / 缩放 / 对比 / 拉框批注浮层。
+   */
+  function renderFullscreenModal(boxEl, state, cb, buildModalHead) {
+    const { selectedStep, stepMeta, stepTests, activeTestIndex } = state;
+    const title = stepMeta?.[selectedStep?.id]?.title || selectedStep?.id || '当前步骤';
+    const runs = stepTests?.[selectedStep?.id] || [];
+    const curIdx = Math.min(activeTestIndex || 0, Math.max(0, runs.length - 1));
+    const curRun = runs[curIdx] || null;
+    const compareRun = curRun ? findCompareRun(runs, curIdx) : null;
+
+    const head = buildModalHead(
+      `⛶ 全屏素材检视与批注 · ${title}`,
+      curRun ? `${curRun.trialId || ''} · ${curRun.summaryTag || ''}` : '暂无预览图',
+      cb.closeModal
+    );
+    if (runs.length > 1) {
+      const sel = document.createElement('select');
+      sel.className = 'bd-history-select';
+      sel.title = '切换试跑历史版本';
+      runs.forEach((r, idx) => {
+        const opt = el('option', `#${runs.length - idx} · ${r.summaryTag || r.time}`);
+        opt.value = String(idx);
+        sel.append(opt);
+      });
+      sel.value = String(curIdx);
+      sel.addEventListener('change', (ev) => cb.onSelectTestRunIndex?.(Number(ev.target.value) || 0));
+      const closeBtn = head.querySelector('.close-x');
+      if (closeBtn) head.insertBefore(sel, closeBtn);
+      else head.append(sel);
+    }
+    boxEl.append(head);
+
+    const body = el('div', '', 'modal-body trial-fs-body');
+    if (!curRun || !curRun.images?.length) {
+      const empty = el('div', '', 'test-empty');
+      empty.append(el('strong', '当前试跑没有可全屏查看的图片素材。'));
+      body.append(empty);
+      boxEl.append(body);
+      return;
+    }
+    renderVisualStage(body, curRun, compareRun, state, cb, { fullscreen: true });
+    boxEl.append(body);
+  }
+
   function bindResizer(resizerEl, dockEl) {
     if (!resizerEl || !dockEl) return;
     let startY = null;
@@ -712,6 +814,7 @@
     buildRealTrialRun,
     renderBottomDock,
     renderWorkbenchModal,
+    renderFullscreenModal,
     bindResizer
   };
 

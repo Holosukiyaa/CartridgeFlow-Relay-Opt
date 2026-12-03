@@ -80,6 +80,7 @@
     let trialCompareMode = 'single';
     let trialOverlayAlpha = 0.5;
     let trialImageIdx = 0;
+    let trialZoom = 'fit';
     let lastSeenTrialId = null;
 
     let pickedContext = null;
@@ -193,6 +194,7 @@
         trialCompareMode,
         trialOverlayAlpha,
         trialImageIdx,
+        trialZoom,
         branchStore,
         viewingBranchId,
         settings,
@@ -213,6 +215,11 @@
         box.className = 'modal-box wide';
         box.replaceChildren();
         testDockPort.renderWorkbenchModal(box, state, uiCallbacks, modalsPort.buildModalHead);
+      } else if (activeModal === 'trial-fullscreen') {
+        const box = $('modal-box');
+        box.className = 'modal-box fullscreen';
+        box.replaceChildren();
+        testDockPort.renderFullscreenModal(box, state, uiCallbacks, modalsPort.buildModalHead);
       } else {
         modalsPort.renderModal($('modal-box'), activeModal, state, uiCallbacks);
       }
@@ -599,6 +606,8 @@
       onSelectTrialImageIndex(i) { trialImageIdx = i; renderPanels(); },
       onSetTrialCompareMode(mode) { trialCompareMode = mode; renderPanels(); },
       onSetTrialOverlayAlpha(val) { trialOverlayAlpha = val; renderPanels(); },
+      onSetTrialZoom(z) { trialZoom = z; renderActiveModal(); },
+      onOpenTrialFullscreen() { trialZoom = 'fit'; openModal('trial-fullscreen'); },
       async onAnnotateTrial(trialId, imageIndex, bbox, note) {
         if (!transport.connected) return;
         try {

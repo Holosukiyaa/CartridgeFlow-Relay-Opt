@@ -11,6 +11,7 @@
     buildRealTrialRun: impl.buildRealTrialRun,
     renderBottomDock: impl.renderBottomDock,
     renderWorkbenchModal: impl.renderWorkbenchModal,
+    renderFullscreenModal: impl.renderFullscreenModal,
     bindResizer: impl.bindResizer
   };
 
