@@ -67,6 +67,10 @@ pub struct AuthorBridgeState {
     pub highlighted_step_id: Option<String>,
     #[serde(default)]
     pub highlighted_slot_id: Option<String>,
+    #[serde(default)]
+    pub latest_trial_id: Option<String>,
+    #[serde(default)]
+    pub latest_trial_step_id: Option<String>,
 }
 
 pub fn bridge_file_path(runs_root: &Path) -> PathBuf {
@@ -632,6 +636,82 @@ pub fn build_author_mcp_tools() -> Vec<Tool> {
                     "export": {"type": "boolean", "description": "When true, exports a portable package and runs C2a verification."},
                     "export_name": {"type": "string", "description": "Optional prefix slug for the exported folder name (a unique timestamp-seq suffix is appended automatically)."}
                 },
+                "additionalProperties": false
+            }),
+            false,
+        ),
+        tool(
+            "cf_step_trial",
+            "REAL LIVE NODE TRIAL (no prepare, isolated from formal R3a records): execute a single step (or downstream cascade / parameter sweep) using the exact same R1 bindings & sandbox as production. Returns preview images directly as MCP ImageContent, structured check summary, diff vs previous/locked trial, and unsanitized real error + stderr tail on failure.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "step_id": {"type": "string", "description": "Target step ID from cf_desk_overview."},
+                    "card_id": {"type": "string", "description": "Optional card ID."},
+                    "overrides": {"type": "object", "description": "Optional card input overrides for this trial (e.g. {\"skin\": \"calico-scarf\"})."},
+                    "upstream_overrides": {"type": "object", "description": "Optional explicit JSON outputs for upstream steps (keyed by upstream step_id). When omitted, automatically reuses locked version > latest trial."},
+                    "downstream": {"type": "boolean", "description": "If true, runs step_id AND all reachable downstream steps in one call, returning all produced images."},
+                    "auto_upstream": {"type": "boolean", "description": "If true, automatically runs missing upstream prerequisites that have neither locked nor latest trial output."},
+                    "sweep": {
+                        "type": "object",
+                        "description": "Optional batch parameter sweep (up to 6 values) reusing warm subprocesses to compare variants side-by-side.",
+                        "properties": {
+                            "param": {"type": "string", "description": "Input key to sweep."},
+                            "values": {"type": "array", "items": {}, "minItems": 2, "maxItems": 6}
+                        },
+                        "required": ["param", "values"],
+                        "additionalProperties": false
+                    }
+                },
+                "required": ["step_id"],
+                "additionalProperties": false
+            }),
+            false,
+        ),
+        tool(
+            "cf_trial_read",
+            "List recent draft trials and locked step versions, OR inspect a specific trial_id in detail (with optional full output JSON, full stderr.log, and preview images).",
+            json!({
+                "type": "object",
+                "properties": {
+                    "trial_id": {"type": "string", "description": "Specific trial ID (e.g. trial-0001). Omit to list recent trials and locked steps."},
+                    "step_id": {"type": "string", "description": "Optional step_id filter when listing trials."},
+                    "include_logs": {"type": "boolean", "description": "When reading a trial_id, include complete stderr.log content."},
+                    "include_output": {"type": "boolean", "description": "When reading a trial_id, include complete untruncated step output JSON."},
+                    "include_images": {"type": "boolean", "description": "When reading a trial_id, attach preview images as MCP ImageContent (default false when reading text logs)."},
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 50, "description": "Max items when listing trials (default 15)."}
+                },
+                "additionalProperties": false
+            }),
+            true,
+        ),
+        tool(
+            "cf_trial_feedback",
+            "Read human bounding-box visual annotations drawn on trial preview images in the Author Desk UI (e.g. trial-0012 + bbox coordinates + 'ears too big'), or mark an annotation resolved.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "trial_id": {"type": "string", "description": "Optional trial_id filter."},
+                    "step_id": {"type": "string", "description": "Optional step_id filter."},
+                    "unresolved_only": {"type": "boolean", "description": "Default true; set false to include resolved annotations."},
+                    "resolve_id": {"type": "string", "description": "Optional annotation ID (e.g. ann-0001) to mark as resolved."}
+                },
+                "additionalProperties": false
+            }),
+            false,
+        ),
+        tool(
+            "cf_trial_promote",
+            "Promote a human-approved draft trial (trial-NNNN) into the locked baseline for its step, automatically recording version, approver, reason, and output digest in pinned.json and CHANGELOG.md.",
+            json!({
+                "type": "object",
+                "properties": {
+                    "trial_id": {"type": "string", "description": "Trial ID to promote (e.g. trial-0012)."},
+                    "step_id": {"type": "string", "description": "Optional step_id inside a downstream trial; defaults to the trial's primary step_id."},
+                    "reason": {"type": "string", "description": "Required explanation of why this version was approved/changed."},
+                    "approved_by": {"type": "string", "description": "Approver name (e.g. human author name; defaults to 'author')."}
+                },
+                "required": ["trial_id", "reason"],
                 "additionalProperties": false
             }),
             false,

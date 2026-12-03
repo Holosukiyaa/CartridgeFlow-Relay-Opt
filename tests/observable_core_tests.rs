@@ -1067,7 +1067,7 @@ fn c3c_xray_slots_and_author_mcp_end_to_end_stdio_roundtrip() {
             .unwrap_or_else(|| panic!("missing response id={id} in {stdout_str}"))
     };
 
-    assert_eq!(by_id(2)["result"]["tools"].as_array().unwrap().len(), 6);
+    assert_eq!(by_id(2)["result"]["tools"].as_array().unwrap().len(), 10);
     assert_eq!(by_id(3)["result"]["structuredContent"]["ok"], true);
     assert_eq!(by_id(4)["result"]["structuredContent"]["ok"], true);
     assert_eq!(by_id(5)["result"]["structuredContent"]["ok"], true);
@@ -1947,8 +1947,257 @@ fn operator_diag_log_captures_internal_reason_without_leaking_to_response() {
 
     // 操作者本机诊断文件收到真实根因记录
     let raw = fs::read_to_string(&diag_file).expect("operator diag log should be written");
-    let last_line = raw.lines().last().expect("diag log should have at least 1 jsonl entry");
-    let entry: Value = serde_json::from_str(last_line).expect("diag line must be valid json");
-    assert_eq!(entry["root_room_id"], "C2a");
+    let entries: Vec<Value> = raw
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).expect("diag line must be valid json"))
+        .collect();
+    let entry = entries
+        .iter()
+        .find(|e| e["root_room_id"] == "C2a")
+        .expect("diag log should contain a C2a failure entry");
     assert!(!entry["message"].as_str().unwrap_or("").is_empty());
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn c3d_live_trial_isolation_upstream_sweep_feedback_and_promote() {
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("c3d-live-trial");
+    let payload_dir = work.path().join("payload");
+    let runs_dir = work.path().join("author-runs");
+    fs::create_dir_all(&payload_dir).unwrap();
+    fs::create_dir_all(&runs_dir).unwrap();
+
+    // 构造两步卡带（estimate -> review），复用内置 --internal-quote-mcp 真实子进程，无需外部依赖
+    let card = json!({
+        "schema": "relay.card/1",
+        "id": "trial-lab-quote",
+        "title": "试跑实验室双步验证卡带",
+        "inputs": {
+            "stock": {"type": "string", "required": true},
+            "quantity": {"type": "string", "required": true}
+        },
+        "tools": {
+            "quote": {"role": "printer", "name": "quote_print"},
+            "preview": {"role": "printer", "name": "quote_preview"}
+        },
+        "steps": [
+            {"id": "estimate", "tool": "quote", "args": {"stock": {"input": "stock"}, "quantity": {"input": "quantity"}}},
+            {"id": "review", "tool": "preview", "args": {"stock": {"input": "stock"}, "quantity": {"input": "quantity"}, "prev": {"step": "estimate"}}}
+        ],
+        "outputs": {
+            "quote": {"type": "object", "from": {"step": "review"}}
+        }
+    });
+    let card_bytes = serde_json::to_vec_pretty(&card).unwrap();
+    fs::write(payload_dir.join("card.json"), &card_bytes).unwrap();
+    let card_val = validate_bytes(&card_bytes);
+    assert_eq!(card_val["valid"], true, "card invalid: {card_val}");
+
+    let bindings_path = work.path().join("bindings.json");
+    fs::write(
+        &bindings_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 30000,
+            "roles": {
+                "printer": {
+                    "command": bin,
+                    "args": ["--internal-quote-mcp"],
+                    "tools": ["quote_print", "quote_preview"],
+                    "pass_env": []
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let author_cfg = work.path().join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": payload_dir,
+            "runs_root": runs_dir,
+            "bindings": bindings_path,
+            "cards": [{
+                "id": "trial-lab-quote",
+                "title": "试跑实验室双步验证卡带",
+                "path": "card.json",
+                "digest": card_val["digest"],
+                "inputs": [
+                    {"key": "stock", "label": "纸张", "default": "flyer", "choices": ["flyer", "poster"], "max_chars": 16},
+                    {"key": "quantity", "label": "份数", "default": "10", "choices": [], "max_chars": 8}
+                ],
+                "fixed_inputs": {},
+                "outputs": [
+                    {"label": "总价", "pointer": "/outputs/quote/total_cents"}
+                ]
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 1. 通过真实 author-mcp stdio 执行：单步试跑 -> 报错不脱敏 -> 批量 sweep -> 一键转正 -> 上游锁定继承 -> 向下级联
+    let mut child = Command::new(bin)
+        .args(["author-mcp", "--config", author_cfg.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+
+    let msgs = vec![
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "trial-test", "version": "1.0"}}
+        }),
+        json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+        // id=2: 单步试跑 estimate（quantity=10 -> total_cents=370）
+        json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "estimate"}
+        }}),
+        // id=3: 改参复跑 estimate（quantity=20 -> diff_vs_prev 必须算出数值差值）
+        json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "estimate", "overrides": {"quantity": "20"}}
+        }}),
+        // id=4: 参数扫频 sweep（10 / 50 / 100 一次出三组）
+        json!({"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "estimate", "sweep": {"param": "quantity", "values": ["10", "50", "100"]}}
+        }}),
+        // id=5: 故意传入非法份数，验证报错不脱敏
+        json!({"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "estimate", "overrides": {"quantity": "0"}}
+        }}),
+        // id=6: 一键转正锁定 trial-0001 -> 写 pinned.json + CHANGELOG.md
+        json!({"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {
+            "name": "cf_trial_promote",
+            "arguments": {"trial_id": "trial-0001", "reason": "人工核验基准单价确认通过", "approved_by": "Holo"}
+        }}),
+        // id=7: 试跑下游 review -> 必须自动继承 estimate 的 locked:v1(trial-0001)
+        json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "review"}
+        }}),
+        // id=8: 从 estimate 向下级联试跑（downstream=true）-> 一次跑完 estimate + review
+        json!({"jsonrpc": "2.0", "id": 8, "method": "tools/call", "params": {
+            "name": "cf_step_trial",
+            "arguments": {"step_id": "estimate", "downstream": true, "overrides": {"quantity": "30"}}
+        }}),
+    ];
+    let mut responses: Vec<Value> = Vec::new();
+    {
+        let mut stdin = child.stdin.take().unwrap();
+        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        for m in &msgs {
+            writeln!(stdin, "{}", serde_json::to_string(m).unwrap()).unwrap();
+            stdin.flush().unwrap();
+            if m.get("id").is_some() {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                assert!(!line.trim().is_empty(), "empty response for {m}");
+                responses.push(serde_json::from_str(&line).unwrap());
+            }
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "author-mcp failed: {}", String::from_utf8_lossy(&out.stderr));
+    let by_id = |id: u64| -> &Value {
+        responses.iter().find(|r| r["id"].as_u64() == Some(id)).unwrap()
+    };
+
+    // 验证 id=2 单步试跑成功且带 trial-0001
+    let r2 = &by_id(2)["result"]["structuredContent"];
+    assert_eq!(r2["ok"], true, "trial 1 failed: {r2}");
+    assert_eq!(r2["trial_id"], "trial-0001");
+    assert_eq!(r2["draft_only"], true);
+    assert_eq!(r2["steps"][0]["output"]["total_cents"], 370);
+
+    // 验证 id=3 数值差异 diff_vs_prev
+    let r3 = &by_id(3)["result"]["structuredContent"];
+    assert_eq!(r3["ok"], true, "trial 2 failed: {r3}");
+    assert_eq!(r3["prev_trial_id"], "trial-0001");
+    assert!(r3["diff_vs_prev"]["changed_count"].as_u64().unwrap_or(0) >= 1, "missing diff_vs_prev: {r3}");
+
+    // 验证 id=4 sweep 三组一次返回
+    let r4 = &by_id(4)["result"]["structuredContent"];
+    assert_eq!(r4["ok"], true, "sweep failed: {r4}");
+    assert_eq!(r4["mode"], "sweep");
+    assert_eq!(r4["steps"].as_array().unwrap().len(), 3);
+    assert_eq!(r4["steps"][2]["output"]["total_cents"], 1450);
+
+    // 验证 id=5 报错不脱敏（返回真实工具错误而不是泛化文案）
+    let r5 = &by_id(5)["result"]["structuredContent"];
+    assert_eq!(r5["ok"], false);
+    assert_ne!(r5["error"]["message"].as_str().unwrap_or(""), "External tool reported failure.");
+    assert!(!r5["error"]["message"].as_str().unwrap_or("").is_empty());
+
+    // 验证 id=6 转正锁定写入 CHANGELOG.md
+    let r6 = &by_id(6)["result"]["structuredContent"];
+    assert_eq!(r6["ok"], true, "promote failed: {r6}");
+    assert_eq!(r6["promoted"]["version"], 1);
+    let changelog = fs::read_to_string(payload_dir.join("CHANGELOG.md")).expect("CHANGELOG.md must exist");
+    assert!(changelog.contains("trial-0001") && changelog.contains("Holo") && changelog.contains("人工核验基准单价确认通过"));
+
+    // 验证 id=7 下游 review 自动继承 locked:v1(trial-0001) 且直接返回 MCP ImageContent 预览图
+    let r7 = &by_id(7)["result"]["structuredContent"];
+    assert_eq!(r7["ok"], true, "downstream review failed: {r7}");
+    assert_eq!(r7["upstream_sources"]["estimate"], "locked:v1(trial-0001)");
+    assert_eq!(r7["steps"][0]["output"]["prev_total_cents"], 370);
+    assert_eq!(r7["images"].as_array().unwrap().len(), 1);
+    assert_eq!(r7["images"][0]["width"], 1);
+    assert_eq!(r7["images"][0]["height"], 1);
+    let r7_content = by_id(7)["result"]["content"].as_array().unwrap();
+    assert!(
+        r7_content.iter().any(|c| c["type"] == "image" && c["mimeType"] == "image/png"),
+        "cf_step_trial must attach MCP ImageContent directly: {r7_content:?}"
+    );
+
+    // 验证 id=8 downstream=true 一次跑完两步
+    let r8 = &by_id(8)["result"]["structuredContent"];
+    assert_eq!(r8["ok"], true, "downstream cascade failed: {r8}");
+    assert_eq!(r8["mode"], "downstream");
+    assert_eq!(r8["steps"].as_array().unwrap().len(), 2);
+
+    // 2. 铁律校验：所有试跑绝不污染 R3a 正式运行记录库（author-runs/runs/ 必须为 0 条）
+    let formal_runs = runs_dir.join("runs");
+    if formal_runs.is_dir() {
+        assert_eq!(fs::read_dir(&formal_runs).unwrap().count(), 0, "trials must NEVER write into R3a runs_root!");
+    }
+
+    // 3. 验证设计台 AuthorDesk IPC 框选批注 -> AI 通过 cf_trial_feedback 精准读回坐标与批注
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+    let ann_res = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_trial_annotate",
+                "trial_id": "trial-0001",
+                "image_index": 0,
+                "bbox": {"x": 0.25, "y": 0.12, "w": 0.30, "h": 0.20},
+                "note": "耳朵太大，再缩 15%",
+                "author": "Holo"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(ann_res["ok"], true, "annotate failed: {ann_res}");
+    let ann_id = ann_res["annotation"]["id"].as_str().unwrap().to_owned();
+
+    let fb = cartridgeflow_relay::author_trial::read_trial_feedback(&runs_dir, Some("trial-0001"), None, true);
+    assert_eq!(fb["count"], 1);
+    assert_eq!(fb["annotations"][0]["id"], ann_id);
+    assert_eq!(fb["annotations"][0]["note"], "耳朵太大，再缩 15%");
+    assert_eq!(fb["annotations"][0]["bbox_norm"]["x"], 0.25);
+
+    assert!(desk.shutdown().await);
 }

@@ -1,0 +1,46 @@
+{
+  "id": "C3d",
+  "name": "节点试跑实验室",
+  "status": "已填示例",
+  "summary": "面向作者与 AI 的免 prepare 真实单步/级联/参数扫频试跑引擎：复用 R1 同款干净子进程环境、返回未脱敏报错与 stderr 尾行、抓取并持久化预览图与 Base64 载荷、支持上游锁定/最近版本继承、人工框选批注回流与一键转正锁定，与 R3a 正式运行保险库 100% 物理隔离。",
+  "inputs": [
+    "author.json 中的 cards_root、runs_root、bindings.json 与当前草稿 card.json",
+    "单步试跑请求（step_id、input overrides、upstream_overrides、downstream 级联、sweep 批量参数）、人工框选批注或一键转正指令"
+  ],
+  "outputs": [
+    "落盘于 <runs_root>-trials/ 的草稿试跑记录（trial-NNNN）、预览图集、完整 stderr.log 与数值对比差异",
+    "给 author-mcp 的紧凑摘要与原生 ImageContent 预览图载荷",
+    "人类框选批注清单（annotations.json）与转正锁定记录（pinned.json + CHANGELOG.md）"
+  ],
+  "connections": [
+    {
+      "to": "R1",
+      "kind": "call",
+      "what": "加载与正式运行完全一致的 relay.bindings/1 角色命令、工具白名单、干净环境变量与超时配置",
+      "when": "执行单步试跑、向下级联或参数扫频前"
+    },
+    {
+      "to": "R2a",
+      "kind": "call",
+      "what": "复用正式引擎的参数引用解析与值大小校验规则",
+      "when": "按步骤 args 组装动态入参并解析上游依赖时"
+    },
+    {
+      "to": "R2b",
+      "kind": "call",
+      "what": "复用离线 Draft 2020-12 Schema 编译校验与服务错误映射",
+      "when": "与外部工具握手发现 Schema 并校验本步输入/输出时"
+    },
+    {
+      "to": "B4",
+      "kind": "call",
+      "what": "校验试跑编号与相对路径安全边界，防止目录穿越",
+      "when": "读写试跑目录与导出预览图时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "正式执行引擎（R2）必须强绑定 R3a 不可变存证与协议脱敏；而作者开发期的单步试跑需要免 prepare 热更新、未脱敏真实报错/stderr、上游锁定与人工框选批注，且绝对不能污染 R3a 正式保险库，独立成房既守住存证边界又避免代码耦合。",
+    "这间房负责什么": "管理 <runs_root>-trials/ 独立试跑仓、以与 R1/R2 一致的子进程沙箱真实执行单步/级联/参数扫频、捕获未脱敏报错与 stderr、提取与持久化预览图、记录人工框选批注以及一键转正锁定写 changelog。",
+    "相邻房间负责什么": "C3 负责将设计台前端 IPC 路由至本房；C3c 负责通过 author-mcp 向外部 AI 暴露 cf_step_trial/cf_trial_read/cf_trial_feedback/cf_trial_promote 工具并维护双端桥接；R2/R3a 专注正式可审计运行。"
+  }
+}

@@ -76,6 +76,11 @@
     let testDetailIdx = null;
     let testDetailView = 'card';
     let testSourceFilter = null;
+    let trialRunning = false;
+    let trialCompareMode = 'single';
+    let trialOverlayAlpha = 0.5;
+    let trialImageIdx = 0;
+    let lastSeenTrialId = null;
 
     let pickedContext = null;
     let chatMessages = [];
@@ -184,6 +189,10 @@
         testDetailIdx,
         testDetailView,
         testSourceFilter,
+        trialRunning,
+        trialCompareMode,
+        trialOverlayAlpha,
+        trialImageIdx,
         branchStore,
         viewingBranchId,
         settings,
@@ -268,6 +277,70 @@
       renderPanels();
     }
 
+    function insertTrialRun(stepId, run) {
+      if (!stepTests[stepId]) stepTests[stepId] = [];
+      if (run.trialId) {
+        const idx = stepTests[stepId].findIndex((r) => r.trialId === run.trialId);
+        if (idx >= 0) {
+          stepTests[stepId][idx] = run;
+          activeTestIndex[stepId] = idx;
+          return;
+        }
+      }
+      stepTests[stepId].unshift(run);
+      if (stepTests[stepId].length > Math.max(12, settings.maxTestHistory || 10)) stepTests[stepId].pop();
+      activeTestIndex[stepId] = 0;
+    }
+
+    async function hydrateTrialById(trialId, focusStepId) {
+      if (!transport.connected || !trialId) return;
+      try {
+        const detail = await transport.invoke({
+          op: 'author_trial_read',
+          trial_id: trialId,
+          include_logs: true,
+          include_output: true,
+          include_images: true
+        });
+        if (!detail || detail.ok === false && !detail.trial_id) return;
+        const run = testDockPort.buildRealTrialRun(detail);
+        const sid = focusStepId || detail.step_id || getSelectedStep()?.id;
+        if (!sid) return;
+        insertTrialRun(sid, run);
+        trialImageIdx = 0;
+        testDetailIdx = null;
+        $('bottom-dock').classList.remove('collapsed');
+        $('bd-toggle-btn').textContent = '收起 ▾';
+        refreshAll({ keepPositions: true, selectedId: sid });
+      } catch {}
+    }
+
+    async function loadRecentTrialsFromDisk() {
+      if (!transport.connected || !draftState) return;
+      try {
+        const list = await transport.invoke({ op: 'author_trial_list', limit: 12 });
+        if (!list?.ok || !Array.isArray(list.trials)) return;
+        const cardId = draftState.card?.id;
+        const matching = list.trials.filter((t) => !cardId || t.card_id === cardId).slice(0, 6);
+        for (const item of matching.reverse()) {
+          const detail = await transport.invoke({
+            op: 'author_trial_read',
+            trial_id: item.trial_id,
+            include_logs: true,
+            include_output: true,
+            include_images: true
+          }).catch(() => null);
+          if (detail?.trial_id) {
+            insertTrialRun(detail.step_id, testDockPort.buildRealTrialRun(detail));
+          }
+        }
+        if (matching.length) {
+          lastSeenTrialId = matching[matching.length - 1].trial_id;
+          refreshAll({ keepPositions: true });
+        }
+      } catch {}
+    }
+
     async function runStepContractProbe(step) {
       if (!draftState || !step) return;
       $('bottom-dock').classList.remove('collapsed');
@@ -282,14 +355,64 @@
       }
 
       const run = testDockPort.buildContractProbeRun({ draftState, step, xray: loadedXray, validation, timeStr: nowTime() });
-      if (!stepTests[step.id]) stepTests[step.id] = [];
-      stepTests[step.id].unshift(run);
-      if (stepTests[step.id].length > (settings.maxTestHistory || 10)) stepTests[step.id].pop();
-      activeTestIndex[step.id] = 0;
+      insertTrialRun(step.id, run);
       testDetailIdx = null;
       testSourceFilter = null;
       refreshAll({ keepPositions: true });
       showToast(`「${step.id}」契约探针完成`);
+    }
+
+    async function runStepLiveTrial(step, { downstream = false } = {}) {
+      if (!draftState || !step || trialRunning) return;
+      $('bottom-dock').classList.remove('collapsed');
+      $('bd-toggle-btn').textContent = '收起 ▾';
+      if (!transport.connected) {
+        return runStepContractProbe(step);
+      }
+
+      trialRunning = true;
+      renderPanels();
+      try {
+        const defaultInputs = {};
+        for (const inp of draftState.view_inputs || []) {
+          defaultInputs[inp.key] = inp.default ?? '';
+        }
+        const res = await transport.invoke({
+          op: 'author_step_trial',
+          step_id: step.id,
+          card: draftState.card,
+          default_inputs: defaultInputs,
+          downstream,
+          auto_upstream: true
+        });
+        if (res?.error?.code === 'trial.no_bindings') {
+          showToast('未配置 bindings.json，已降级为契约探针');
+          trialRunning = false;
+          return runStepContractProbe(step);
+        }
+        if (res?.trial_id) {
+          const run = testDockPort.buildRealTrialRun(res, { timeStr: nowTime() });
+          insertTrialRun(step.id, run);
+          lastSeenTrialId = res.trial_id;
+          trialImageIdx = 0;
+          testDetailIdx = null;
+          testSourceFilter = null;
+          addChatMessage({
+            channel: 'dsh',
+            sender: '节点试跑台',
+            stepId: step.id,
+            text: `${res.ok ? '✓' : '✗'} ${res.trial_id}（${step.id}${downstream ? ' 向下级联' : ''}，${res.elapsed_ms ?? 0}ms，${(res.images || []).length} 张预览图）`
+          });
+          showToast(res.ok ? `${res.trial_id} 真实试跑完成` : `${res.trial_id} 报错（已展示未脱敏详情）`);
+        } else {
+          showToast(`试跑未启动：${res?.error?.message || '未知错误'}`);
+        }
+      } catch (err) {
+        showToast(`试跑异常：${err?.message || err?.code || '请求失败'}`);
+      } finally {
+        trialRunning = false;
+        refreshAll({ keepPositions: true, selectedId: step.id });
+      }
     }
 
     function syncRightTabButtons() {
@@ -467,7 +590,72 @@
       onBuildAiBrief: shellImpl.buildAiTweakBrief,
       onTestSelectedStep() {
         const step = getSelectedStep();
-        if (step) runStepContractProbe(step);
+        if (step) runStepLiveTrial(step, { downstream: false });
+      },
+      onRunDownstreamTrial() {
+        const step = getSelectedStep();
+        if (step) runStepLiveTrial(step, { downstream: true });
+      },
+      onSelectTrialImageIndex(i) { trialImageIdx = i; renderPanels(); },
+      onSetTrialCompareMode(mode) { trialCompareMode = mode; renderPanels(); },
+      onSetTrialOverlayAlpha(val) { trialOverlayAlpha = val; renderPanels(); },
+      async onAnnotateTrial(trialId, imageIndex, bbox, note) {
+        if (!transport.connected) return;
+        try {
+          const res = await transport.invoke({
+            op: 'author_trial_annotate',
+            trial_id: trialId,
+            image_index: imageIndex,
+            bbox,
+            note,
+            author: 'author'
+          });
+          if (res?.ok) {
+            await hydrateTrialById(trialId, res.annotation?.step_id);
+            addChatMessage({
+              channel: 'dsh',
+              sender: '人工框选批注',
+              stepId: res.annotation?.step_id,
+              text: `[${trialId} · ${res.annotation?.id}] 已标记区域并写入反馈：“${note}”（AI 调 cf_trial_feedback 即可读取）`
+            });
+            showToast(`已保存批注 ${res.annotation?.id}，AI 可直接读取`);
+          } else {
+            showToast(`批注失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`批注异常：${err?.message || '请求失败'}`);
+        }
+      },
+      async onPromoteTrial(trialId, stepId) {
+        if (!transport.connected) return;
+        const reason = typeof window !== 'undefined' && window.prompt
+          ? window.prompt(`将 ${trialId}（${stepId}）转正为锁定版本并写入 CHANGELOG.md，请填写确认原因：`, '人工画面复检确认通过')
+          : '人工画面复检确认通过';
+        if (!reason || !reason.trim()) return;
+        try {
+          const res = await transport.invoke({
+            op: 'author_trial_promote',
+            trial_id: trialId,
+            step_id: stepId,
+            reason: reason.trim(),
+            approved_by: 'author'
+          });
+          if (res?.ok) {
+            await hydrateTrialById(trialId, stepId);
+            addChatMessage({
+              channel: 'dsh',
+              sender: '版本转正中心',
+              cls: 'from-mcp',
+              stepId,
+              text: `🔒 已将 ${trialId} 转正锁定为 ${stepId} v${res.promoted?.version || 1}（原因：${reason.trim()}），已写入 CHANGELOG.md。`
+            });
+            showToast(`🔒 已锁定 ${stepId} v${res.promoted?.version || 1}`);
+          } else {
+            showToast(`转正失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`转正异常：${err?.message || '请求失败'}`);
+        }
       },
       onToggleTestSourceFilter(key) {
         testSourceFilter = testSourceFilter === key ? null : key;
@@ -636,7 +824,7 @@
         canvas.select(stepId);
       },
       onToggleGate: uiCallbacks.onToggleGate,
-      onTestStep: runStepContractProbe
+      onTestStep: (s) => runStepLiveTrial(s, { downstream: false })
     });
 
     // 装配 C3b3 底部拖拽
@@ -698,6 +886,10 @@
           } else if (forceRender && activeModal === 'settings' && settingsTab === 'mcp') {
             renderActiveModal();
           }
+          if (status.latest_trial_id && status.latest_trial_id !== lastSeenTrialId) {
+            lastSeenTrialId = status.latest_trial_id;
+            await hydrateTrialById(status.latest_trial_id, status.latest_trial_step_id);
+          }
         }
       } catch {}
     }
@@ -721,6 +913,7 @@
           text: `已加载卡带「${draftState.card.title || cardId}」（${(draftState.card.steps || []).length} 步，${(loadedXray?.slots || []).length} 个有界插槽）。`
         });
         await pollAgentBridge(true);
+        await loadRecentTrialsFromDisk();
       } catch (err) {
         if (version !== revision) return;
         loadedInspect = null;
@@ -744,7 +937,7 @@
     $('zoom-out').addEventListener('click', () => canvas.zoomBy(-0.15));
     $('zoom-fit').addEventListener('click', () => canvas.fitView());
 
-    $('btn-run-step-test').addEventListener('click', () => { const s = getSelectedStep(); if (s) runStepContractProbe(s); });
+    $('btn-run-step-test').addEventListener('click', () => { const s = getSelectedStep(); if (s) runStepLiveTrial(s, { downstream: false }); });
     $('expand-test-btn').addEventListener('click', () => openModal('test-workbench'));
     $('bd-history-select').addEventListener('change', (ev) => uiCallbacks.onSelectTestRunIndex(Number(ev.target.value) || 0));
     $('bd-toggle-btn').addEventListener('click', () => {

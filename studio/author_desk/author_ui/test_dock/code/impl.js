@@ -31,8 +31,7 @@
   }
 
   /**
-   * 完全基于当前真实卡带的步骤定义、公开/锁定入参、X-Ray 契约、关联插槽实盘内容及 C1 校验结果构造单步试跑快照。
-   * 绝不硬编码任何特定业务（如新闻/报价）假数据。
+   * 静态契约探针（无 bindings 或离线时降级使用）。
    */
   function buildContractProbeRun({ draftState, step, xray, validation, timeStr }) {
     const stepXray = xray?.steps?.[step.id] || {};
@@ -44,10 +43,7 @@
     for (const [argName, ref] of argsEntries) {
       if (ref && Object.hasOwn(ref, 'input')) {
         const inp = viewInputs.find((v) => v.key === ref.input);
-        inputs.push({
-          label: `${inp?.label || ref.input}: ${inp?.default ?? ''}`,
-          filterKey: `input:${ref.input}`
-        });
+        inputs.push({ label: `${inp?.label || ref.input}: ${inp?.default ?? ''}`, filterKey: `input:${ref.input}` });
       } else if (ref && Object.hasOwn(ref, 'step')) {
         inputs.push({ label: `上游 ${ref.step}`, filterKey: `step:${ref.step}` });
       } else if (ref && Object.hasOwn(ref, 'literal')) {
@@ -60,7 +56,6 @@
     const c1Tag = c1Ok === true ? 'C1 校验通过' : c1Ok === false ? `C1 拦截: ${validation.error?.code || 'invalid'}` : '待校验';
 
     const items = [];
-    // 1. 工具调用与入参契约快照
     items.push({
       title: `工具绑定与入参契约 · ${toolDef.role} / ${toolDef.name}`,
       sourceKey: inputs[0]?.filterKey || '',
@@ -79,7 +74,6 @@
       raw: { step, tool: toolDef, xray: stepXray, validation }
     });
 
-    // 2. 关联有界插槽实盘快照（若有）
     const linkedIds = stepXray.slot_ids || [];
     const linkedSlots = (xray?.slots || []).filter((s) => linkedIds.includes(s.id));
     linkedSlots.forEach((slot) => {
@@ -96,10 +90,9 @@
       });
     });
 
-    // 3. 若步骤声明了 output_contract（如 vibe 编剧/生成口），展示输出契约校验规范
     if (stepXray.output_contract) {
       items.push({
-        title: `AI 现场生成输出契约（output_contract）`,
+        title: 'AI 现场生成输出契约（output_contract）',
         sourceKey: '',
         provenance: 'vibe · 强结构约束',
         meta: `${timeStr} · 运行期由引擎按此契约校验 AI 产出`,
@@ -111,11 +104,329 @@
     }
 
     return {
+      isRealTrial: false,
       time: timeStr,
       summaryTag: `${items.length} 项契约探针 · ${c1Tag}`,
       inputs,
-      items
+      items,
+      images: [],
+      annotations: []
     };
+  }
+
+  /**
+   * 将 C3d 真实试跑回执（author_step_trial / author_trial_read）转为试跑台展示对象。
+   */
+  function buildRealTrialRun(detail, { timeStr } = {}) {
+    const tStr = timeStr || (detail.epoch ? new Date(detail.epoch * 1000).toLocaleTimeString('zh-CN', { hour12: false }) : '');
+    const ok = detail.ok === true;
+    const trialId = detail.trial_id || 'trial';
+    const elapsed = detail.elapsed_ms ?? 0;
+    const images = Array.isArray(detail.images) ? detail.images : [];
+    const steps = Array.isArray(detail.steps) ? detail.steps : [];
+    const annotations = Array.isArray(detail.annotations) ? detail.annotations : [];
+    const upstream = detail.upstream_sources || {};
+
+    const inputs = [];
+    Object.entries(upstream).forEach(([dep, src]) => {
+      inputs.push({ label: `上游 ${dep}: ${src}`, filterKey: `step:${dep}` });
+    });
+    if (!inputs.length) inputs.push({ label: `模式: ${detail.mode || 'single'}` });
+
+    const items = steps.map((st) => {
+      const checksTxt = st.checks && Object.keys(st.checks).length ? JSON.stringify(st.checks, null, 2) : '';
+      const outTxt = st.output ? JSON.stringify(st.output, null, 2) : '';
+      const titleSuffix = st.variant ? ` [${st.variant}]` : '';
+      return {
+        title: `${st.ok ? '✓' : '✗'} ${st.step_id}${titleSuffix} · ${st.tool_name || ''}`,
+        sourceKey: '',
+        provenance: st.ok ? `真实执行 · ${st.elapsed_ms ?? 0}ms` : `失败 · ${st.error_code || 'error'}`,
+        meta: `${trialId} · ${tStr} · exit=${st.exit_code ?? '-'}`,
+        snippet: st.ok
+          ? (st.checks?.physics_summary || st.checks?.summary || st.checks?.style_summary || `执行成功（${st.elapsed_ms ?? 0}ms）`)
+          : (st.error_message || '步骤执行失败'),
+        fullText: st.ok
+          ? [checksTxt ? `检查摘要：\n${checksTxt}` : '', outTxt ? `步骤产出：\n${outTxt}` : ''].filter(Boolean).join('\n\n')
+          : `错误码：${st.error_code || ''}\n真实原因：\n${st.error_message || ''}`,
+        tags: [trialId, st.step_id, st.ok ? '通过' : '报错'],
+        raw: st
+      };
+    });
+
+    const imgNote = images.length ? ` · ${images.length}图` : '';
+    const lockNote = detail.is_locked ? ' · 🔒已锁定' : '';
+    const errNote = ok ? `✓ ${elapsed}ms` : `✗ ${detail.error_code || detail.error?.code || '失败'}`;
+
+    return {
+      isRealTrial: true,
+      trialId,
+      stepId: detail.step_id,
+      mode: detail.mode || 'single',
+      ok,
+      isLocked: detail.is_locked === true,
+      elapsedMs: elapsed,
+      exitCode: detail.exit_code ?? null,
+      errorCode: detail.error_code || detail.error?.code || null,
+      errorMessage: detail.error_message || detail.error?.message || null,
+      stderrTail: detail.stderr_tail || detail.error?.stderr_tail || detail.stderr_summary?.tail || '',
+      stderrFull: detail.stderr_full || '',
+      stderrTruncated: Boolean(detail.stderr_truncated || detail.stderr_summary?.truncated),
+      stderrTotalBytes: detail.stderr_total_bytes ?? detail.stderr_summary?.total_bytes ?? 0,
+      upstreamSources: upstream,
+      diffVsPrev: detail.diff_vs_prev || null,
+      diffVsLocked: detail.diff_vs_locked || null,
+      prevTrialId: detail.prev_trial_id || null,
+      lockedTrialId: detail.locked_trial_id || null,
+      time: tStr,
+      summaryTag: `${trialId} · ${errNote}${imgNote}${lockNote}`,
+      inputs,
+      items,
+      images,
+      annotations,
+      rawDetail: detail
+    };
+  }
+
+  /**
+   * 渲染支持“单图拉框批注 / 并排对比 / 叠图（洋葱皮）对比”的试跑视觉画布。
+   */
+  function renderVisualStage(container, curRun, compareRun, state, cb) {
+    const images = curRun.images || [];
+    if (!images.length) return;
+    const imgIdx = Math.min(state.trialImageIdx || 0, images.length - 1);
+    const curImg = images[imgIdx];
+    const cmpImg = compareRun?.images?.[Math.min(imgIdx, Math.max(0, (compareRun.images || []).length - 1))] || null;
+    const compareMode = state.trialCompareMode || 'single'; // 'single' | 'side' | 'onion'
+    const alpha = typeof state.trialOverlayAlpha === 'number' ? state.trialOverlayAlpha : 0.5;
+
+    const stage = el('div', '', 'trial-visual-stage');
+
+    // 工具条：图片切换 + 对比模式 + 转正锁定
+    const bar = el('div', '', 'trial-visual-bar');
+    const left = el('div', '', 'tv-left');
+    if (images.length > 1) {
+      images.forEach((im, i) => {
+        const b = el('button', `${i + 1}. ${im.label}`, `btn sm ${i === imgIdx ? 'primary' : 'soft'}`);
+        b.type = 'button';
+        b.addEventListener('click', () => cb.onSelectTrialImageIndex?.(i));
+        left.append(b);
+      });
+    } else {
+      left.append(el('span', `🖼 ${curImg.label}${curImg.width ? ` (${curImg.width}×${curImg.height})` : ''}`, 'pill'));
+    }
+
+    const right = el('div', '', 'tv-right');
+    const seg = el('div', '', 'seg');
+    [
+      ['single', '单图批注'],
+      ['side', '并排对比'],
+      ['onion', '叠图对比']
+    ].forEach(([m, lbl]) => {
+      const b = el('button', lbl, compareMode === m ? 'active' : '');
+      b.type = 'button';
+      b.disabled = m !== 'single' && !cmpImg;
+      if (b.disabled) b.title = '需要有上一次试跑或已锁定版本图片才能对比';
+      b.addEventListener('click', () => cb.onSetTrialCompareMode?.(m));
+      seg.append(b);
+    });
+    right.append(seg);
+
+    if (compareMode === 'onion' && cmpImg) {
+      const sliderWrap = el('label', '叠图透明度 ', 'tv-slider-lbl');
+      const rng = document.createElement('input');
+      rng.type = 'range';
+      rng.min = '0';
+      rng.max = '100';
+      rng.value = String(Math.round(alpha * 100));
+      rng.addEventListener('input', (ev) => cb.onSetTrialOverlayAlpha?.(Number(ev.target.value) / 100));
+      sliderWrap.append(rng);
+      right.append(sliderWrap);
+    }
+
+    if (curRun.ok) {
+      const promoBtn = el('button', curRun.isLocked ? '🔒 已转正锁定' : '🔒 确认转正锁定', `btn sm ${curRun.isLocked ? 'soft' : 'primary'}`);
+      promoBtn.type = 'button';
+      promoBtn.addEventListener('click', () => cb.onPromoteTrial?.(curRun.trialId, curRun.stepId));
+      right.append(promoBtn);
+    }
+    bar.append(left, right);
+    stage.append(bar);
+
+    const annsForImg = (curRun.annotations || []).filter((a) => a.image_index === imgIdx);
+
+    // 单图交互拉框画布构建器
+    function buildAnnotatableImageBox(imgObj, badgeText, allowDraw) {
+      const wrap = el('div', '', 'trial-img-col');
+      if (badgeText) wrap.append(el('div', badgeText, 'trial-img-caption'));
+      const box = el('div', '', `trial-img-box${allowDraw ? ' drawable' : ''}`);
+      const img = document.createElement('img');
+      img.src = imgObj.data_url || '';
+      img.alt = imgObj.label || 'trial preview';
+      img.draggable = false;
+      box.append(img);
+
+      if (allowDraw) {
+        // 已保存的人类框选批注叠加层
+        annsForImg.forEach((a, idx) => {
+          const b = el('div', '', `trial-bbox${a.resolved ? ' resolved' : ''}`);
+          b.style.left = `${(a.bbox_norm.x * 100).toFixed(2)}%`;
+          b.style.top = `${(a.bbox_norm.y * 100).toFixed(2)}%`;
+          b.style.width = `${(a.bbox_norm.w * 100).toFixed(2)}%`;
+          b.style.height = `${(a.bbox_norm.h * 100).toFixed(2)}%`;
+          b.append(el('span', `#${idx + 1} ${a.note}`, 'trial-bbox-tag'));
+          box.append(b);
+        });
+
+        // 实时拖拽新框
+        let dragStart = null;
+        let ghost = null;
+        box.addEventListener('pointerdown', (ev) => {
+          if (ev.button !== 0 || ev.target.closest('.trial-ann-pop')) return;
+          const rect = box.getBoundingClientRect();
+          if (rect.width < 10 || rect.height < 10) return;
+          dragStart = {
+            x: Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width)),
+            y: Math.max(0, Math.min(1, (ev.clientY - rect.top) / rect.height)),
+            rect
+          };
+          ghost = el('div', '', 'trial-bbox drawing');
+          box.append(ghost);
+          box.setPointerCapture(ev.pointerId);
+        });
+        box.addEventListener('pointermove', (ev) => {
+          if (!dragStart || !ghost) return;
+          const nx = Math.max(0, Math.min(1, (ev.clientX - dragStart.rect.left) / dragStart.rect.width));
+          const ny = Math.max(0, Math.min(1, (ev.clientY - dragStart.rect.top) / dragStart.rect.height));
+          const x = Math.min(dragStart.x, nx);
+          const y = Math.min(dragStart.y, ny);
+          const w = Math.abs(nx - dragStart.x);
+          const h = Math.abs(ny - dragStart.y);
+          ghost.style.left = `${(x * 100).toFixed(2)}%`;
+          ghost.style.top = `${(y * 100).toFixed(2)}%`;
+          ghost.style.width = `${(w * 100).toFixed(2)}%`;
+          ghost.style.height = `${(h * 100).toFixed(2)}%`;
+        });
+        box.addEventListener('pointerup', (ev) => {
+          if (!dragStart || !ghost) return;
+          const nx = Math.max(0, Math.min(1, (ev.clientX - dragStart.rect.left) / dragStart.rect.width));
+          const ny = Math.max(0, Math.min(1, (ev.clientY - dragStart.rect.top) / dragStart.rect.height));
+          const bbox = {
+            x: Math.min(dragStart.x, nx),
+            y: Math.min(dragStart.y, ny),
+            w: Math.abs(nx - dragStart.x),
+            h: Math.abs(ny - dragStart.y)
+          };
+          dragStart = null;
+          try { box.releasePointerCapture(ev.pointerId); } catch {}
+          if (bbox.w < 0.02 || bbox.h < 0.02) {
+            ghost.remove();
+            ghost = null;
+            return;
+          }
+          // 弹出就地输入框让用户直接写给 AI 的批注
+          const oldPop = box.querySelector('.trial-ann-pop');
+          if (oldPop) oldPop.remove();
+          const pop = el('div', '', 'trial-ann-pop');
+          const inp = document.createElement('input');
+          inp.type = 'text';
+          inp.className = 'ctrl';
+          inp.placeholder = `批注 ${curRun.trialId}（如：耳朵太大）…`;
+          const okBtn = el('button', '发给 AI', 'btn sm primary');
+          okBtn.type = 'button';
+          const cancelBtn = el('button', '取消', 'btn sm soft');
+          cancelBtn.type = 'button';
+          const cleanup = () => { pop.remove(); ghost?.remove(); ghost = null; };
+          const submit = () => {
+            const note = inp.value.trim();
+            if (!note) return;
+            cb.onAnnotateTrial?.(curRun.trialId, imgIdx, bbox, note);
+            cleanup();
+          };
+          okBtn.addEventListener('click', submit);
+          cancelBtn.addEventListener('click', cleanup);
+          inp.addEventListener('keydown', (ke) => {
+            if (ke.key === 'Enter') { ke.preventDefault(); submit(); }
+            if (ke.key === 'Escape') cleanup();
+          });
+          pop.append(inp, okBtn, cancelBtn);
+          box.append(pop);
+          setTimeout(() => inp.focus(), 0);
+        });
+      }
+      wrap.append(box);
+      return wrap;
+    }
+
+    const canvasWrap = el('div', '', 'trial-canvas-wrap');
+    if (compareMode === 'side' && cmpImg) {
+      const grid = el('div', '', 'trial-compare-grid');
+      grid.append(
+        buildAnnotatableImageBox(cmpImg, `对比基线 · ${compareRun.trialId}${compareRun.isLocked ? ' (已锁定)' : ''}`, false),
+        buildAnnotatableImageBox(curImg, `当前试跑 · ${curRun.trialId}（可拖框批注）`, true)
+      );
+      canvasWrap.append(grid);
+    } else if (compareMode === 'onion' && cmpImg) {
+      const wrap = el('div', '', 'trial-img-col');
+      wrap.append(el('div', `叠图对比：底图 ${compareRun.trialId} ⇄ 上层 ${curRun.trialId} (${Math.round(alpha * 100)}%)`, 'trial-img-caption'));
+      const onion = el('div', '', 'trial-onion-wrap');
+      const baseImg = document.createElement('img');
+      baseImg.src = cmpImg.data_url || '';
+      baseImg.className = 'onion-base';
+      const topImg = document.createElement('img');
+      topImg.src = curImg.data_url || '';
+      topImg.className = 'onion-top';
+      topImg.style.opacity = String(alpha);
+      onion.append(baseImg, topImg);
+      wrap.append(onion);
+      canvasWrap.append(wrap);
+    } else {
+      canvasWrap.append(buildAnnotatableImageBox(curImg, `在图上按住鼠标拖框，即可把区域坐标与修改意见精准发给 AI（${curRun.trialId}）`, true));
+    }
+    stage.append(canvasWrap);
+
+    // 数值差异条 + 已有批注清单
+    const diff = curRun.diffVsPrev || curRun.diffVsLocked;
+    if (diff && Array.isArray(diff.changes) && diff.changes.length) {
+      const dRow = el('div', '', 'trial-diff-row');
+      dRow.append(el('span', `数值差异 (${diff.changed_count})：`, 'io-tag-lbl'));
+      diff.changes.slice(0, 6).forEach((ch) => {
+        const txt = ch.delta !== undefined && ch.delta !== null
+          ? `${ch.path}: ${ch.before}→${ch.after} (${ch.delta >= 0 ? '+' : ''}${ch.delta})`
+          : `${ch.path}: ${JSON.stringify(ch.before)}→${JSON.stringify(ch.after)}`;
+        dRow.append(el('span', txt, 'io-chip'));
+      });
+      stage.append(dRow);
+    }
+
+    if (annsForImg.length) {
+      const aList = el('div', '', 'trial-ann-list');
+      annsForImg.forEach((a, i) => {
+        const pxStr = a.bbox_px ? `${a.bbox_px.x},${a.bbox_px.y} ${a.bbox_px.w}×${a.bbox_px.h}px` : `${Math.round(a.bbox_norm.x * 100)}%,${Math.round(a.bbox_norm.y * 100)}%`;
+        aList.append(el('span', `#${i + 1} [${a.id} · ${pxStr}] ${a.note}${a.resolved ? ' ✓' : ''}`, `trial-ann-pill${a.resolved ? ' resolved' : ''}`));
+      });
+      stage.append(aList);
+    }
+
+    container.append(stage);
+  }
+
+  function renderUnsanitizedErrorBox(container, curRun) {
+    if (!curRun.isRealTrial || curRun.ok) return;
+    const box = el('div', '', 'trial-err-panel');
+    const head = el('div', '', 'trial-err-head');
+    head.append(
+      el('strong', `✗ 真实报错（未脱敏）· ${curRun.errorCode || 'trial.failed'}`),
+      el('span', `exit=${curRun.exitCode ?? '-'} · ${curRun.elapsedMs}ms`, 'pill')
+    );
+    box.append(head, el('pre', curRun.errorMessage || '执行失败', 'trial-err-msg'));
+    const stderrText = curRun.stderrFull || curRun.stderrTail;
+    if (stderrText) {
+      const lbl = curRun.stderrTruncated
+        ? `stderr 尾行（总计 ${curRun.stderrTotalBytes} 字节，已截断；完整日志见 stderr.log）：`
+        : `stderr（${curRun.stderrTotalBytes} 字节）：`;
+      box.append(el('div', lbl, 'trial-err-sub'), el('pre', stderrText, 'trial-stderr-pre'));
+    }
+    container.append(box);
   }
 
   function renderInlineDetailView(container, run, idx, viewMode, stepId, cb, opts = {}) {
@@ -186,11 +497,25 @@
     container.append(view);
   }
 
+  function findCompareRun(runs, curIdx) {
+    const cur = runs[curIdx];
+    if (!cur?.isRealTrial) return null;
+    if (cur.lockedTrialId && cur.lockedTrialId !== cur.trialId) {
+      const hit = runs.find((r) => r.trialId === cur.lockedTrialId && r.images?.length);
+      if (hit) return hit;
+    }
+    if (cur.prevTrialId && cur.prevTrialId !== cur.trialId) {
+      const hit = runs.find((r) => r.trialId === cur.prevTrialId && r.images?.length);
+      if (hit) return hit;
+    }
+    return runs.find((r, i) => i !== curIdx && r.isRealTrial && r.images?.length) || null;
+  }
+
   function renderBottomDock(els, state, cb) {
     const { headLeft, historySelect, runBtn, body } = els;
-    const { selectedStep, stepMeta, stepTests, activeTestIndex, testDetailIdx, testDetailView, testSourceFilter } = state;
+    const { selectedStep, stepMeta, stepTests, activeTestIndex, testDetailIdx, testDetailView, testSourceFilter, trialRunning } = state;
     if (!selectedStep) {
-      headLeft.replaceChildren(el('strong', '🧪 单步试跑与契约台'));
+      headLeft.replaceChildren(el('strong', '🧪 节点试跑实验室'));
       historySelect.classList.add('hidden');
       body.replaceChildren();
       return;
@@ -199,14 +524,19 @@
     const meta = stepMeta?.[selectedStep.id] || {};
     const stepTitle = meta.title || selectedStep.id;
     const runs = stepTests?.[selectedStep.id] || [];
-    const curRun = runs.length ? runs[Math.min(activeTestIndex || 0, runs.length - 1)] : null;
+    const curIdx = Math.min(activeTestIndex || 0, Math.max(0, runs.length - 1));
+    const curRun = runs.length ? runs[curIdx] : null;
+    const compareRun = curRun ? findCompareRun(runs, curIdx) : null;
 
     headLeft.replaceChildren();
     headLeft.append(
-      el('strong', `🧪 契约试跑台 · ${stepTitle}`),
-      el('span', curRun ? `${curRun.time} · ${curRun.summaryTag}` : '尚未探针试跑', 'pill')
+      el('strong', `🧪 节点试跑台 · ${stepTitle}`),
+      el('span', curRun ? `${curRun.time} · ${curRun.summaryTag}` : '草稿隔离 · 免 prepare 随时试跑', 'pill')
     );
-    runBtn.textContent = '▶ 校验并试跑本步';
+    if (runBtn) {
+      runBtn.disabled = Boolean(trialRunning);
+      runBtn.textContent = trialRunning ? '⏳ 正在真实试跑…' : '▶ 真实试跑本步';
+    }
 
     if (runs.length) {
       historySelect.classList.remove('hidden');
@@ -216,7 +546,7 @@
         opt.value = String(idx);
         historySelect.append(opt);
       });
-      historySelect.value = String(Math.min(activeTestIndex || 0, runs.length - 1));
+      historySelect.value = String(curIdx);
     } else {
       historySelect.classList.add('hidden');
     }
@@ -226,13 +556,20 @@
       const empty = el('div', '', 'test-empty');
       const left = el('div');
       left.append(
-        el('strong', `还没有「${stepTitle}」的契约试跑快照`),
-        el('p', '点击右侧试跑按钮，将实时校验当前草稿（C1）并解析本步工具入参、实盘插槽与输出契约。')
+        el('strong', `还没有「${stepTitle}」的真实试跑记录`),
+        el('p', '直接以正式同源沙箱执行本步（免 prepare、不进正式存证库），出图后可在图上拖框批注给 AI，满意后一键转正锁定。')
       );
-      const goBtn = el('button', '▶ 立即校验并试跑本步', 'btn primary');
+      const actions = el('div', '', 'trial-empty-actions');
+      const goBtn = el('button', '▶ 真实试跑本步', 'btn primary');
       goBtn.type = 'button';
+      goBtn.disabled = Boolean(trialRunning);
       goBtn.addEventListener('click', () => cb.onTestSelectedStep());
-      empty.append(left, goBtn);
+      const downBtn = el('button', '⤵ 从本步向下级联试跑', 'btn soft');
+      downBtn.type = 'button';
+      downBtn.disabled = Boolean(trialRunning);
+      downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
+      actions.append(goBtn, downBtn);
+      empty.append(left, actions);
       body.append(empty);
       return;
     }
@@ -243,7 +580,7 @@
     }
 
     const ribbon = el('div', '', 'io-ribbon');
-    ribbon.append(el('span', '本步入参', 'io-tag-lbl'));
+    ribbon.append(el('span', curRun.isRealTrial ? '上游来源' : '本步入参', 'io-tag-lbl'));
     (curRun.inputs || []).forEach((inp) => {
       const isAct = testSourceFilter && testSourceFilter === inp.filterKey;
       const chip = el('span', inp.label, `io-chip${inp.filterKey ? ' clickable' : ''}${isAct ? ' active-filter' : ''}`);
@@ -252,18 +589,26 @@
     });
     ribbon.append(
       el('span', '➔', 'io-arrow'),
-      el('span', stepTitle, 'io-step-pill'),
-      el('span', '➔', 'io-arrow'),
-      el('span', `${curRun.items.length} 项快照`, 'io-out-count')
+      el('span', stepTitle, 'io-step-pill')
     );
+    const downBtn = el('button', '⤵ 向下级联', 'btn sm soft');
+    downBtn.type = 'button';
+    downBtn.disabled = Boolean(trialRunning);
+    downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
+    ribbon.append(downBtn);
     body.append(ribbon);
+
+    renderUnsanitizedErrorBox(body, curRun);
+    if (curRun.isRealTrial && curRun.images?.length) {
+      renderVisualStage(body, curRun, compareRun, state, cb);
+    }
 
     const wrap = el('div', '', 'inline-results-wrap');
     curRun.items.forEach((item, idx) => {
       const dimmed = testSourceFilter && item.sourceKey && item.sourceKey !== testSourceFilter;
       const card = el('article', '', `result-card${dimmed ? ' dimmed' : ''}`);
       makePickAttrs(card, {
-        type: '契约试跑项',
+        type: curRun.isRealTrial ? '真实试跑项' : '契约探针项',
         label: item.title,
         value: item.provenance,
         step: selectedStep.id,
@@ -274,7 +619,7 @@
       top.append(el('span', item.title, 'rc-title'), el('span', item.provenance, 'rc-prov'));
       card.append(top, el('p', item.snippet, 'rc-snippet'));
       const foot = el('div', '', 'rc-foot');
-      foot.append(el('span', item.meta || ''), el('span', '点击查看完整阅读卡 / JSON →', 'rc-open-hint'));
+      foot.append(el('span', item.meta || ''), el('span', '点击查看完整产出 / JSON →', 'rc-open-hint'));
       card.append(foot);
       card.addEventListener('click', () => cb.onOpenTestDetail(idx));
       wrap.append(card);
@@ -288,13 +633,14 @@
     const runs = stepTests?.[selectedStep?.id] || [];
     const curIdx = Math.min(activeTestIndex || 0, Math.max(0, runs.length - 1));
     const curRun = runs[curIdx] || null;
+    const compareRun = curRun ? findCompareRun(runs, curIdx) : null;
 
-    boxEl.append(buildModalHead(`🧪 宽屏三栏契约对比 · ${title}`, `${runs.length} 次历史快照`, cb.closeModal));
+    boxEl.append(buildModalHead(`🧪 宽屏试跑对比与框选批注台 · ${title}`, `${runs.length} 次历史试跑`, cb.closeModal));
     const body = el('div', '', 'modal-body no-pad');
 
     if (!curRun) {
       const empty = el('div', '', 'test-empty');
-      empty.append(el('strong', '暂无试跑快照，先执行一次契约探针即可三栏对比。'));
+      empty.append(el('strong', '暂无试跑记录，先点击「▶ 真实试跑本步」即可在此并排/叠图对比并框选批注。'));
       body.append(empty);
       boxEl.append(body);
       return;
@@ -308,7 +654,7 @@
       const item = el('button', '', `th-item${i === curIdx ? ' active' : ''}`);
       item.type = 'button';
       const top = el('div', '', 'th-item-top');
-      top.append(el('span', `#${runs.length - i}`), el('span', r.time));
+      top.append(el('span', r.trialId || `#${runs.length - i}`), el('span', r.time));
       item.append(top, el('div', r.summaryTag, 'th-item-sub'));
       item.addEventListener('click', () => cb.onSelectTestRunIndex(i));
       thList.append(item);
@@ -316,6 +662,10 @@
     rail.append(thList);
 
     const mid = el('div', '', 'inline-results-wrap');
+    renderUnsanitizedErrorBox(mid, curRun);
+    if (curRun.isRealTrial && curRun.images?.length) {
+      renderVisualStage(mid, curRun, compareRun, state, cb);
+    }
     const selIdx = testDetailIdx !== null && curRun.items[testDetailIdx] ? testDetailIdx : 0;
     curRun.items.forEach((it, idx) => {
       const card = el('article', '', `result-card${idx === selIdx ? ' selected' : ''}`);
@@ -327,7 +677,9 @@
     });
 
     const right = el('div', '', 'modal-detail-col');
-    renderInlineDetailView(right, curRun, selIdx, testDetailView || 'card', selectedStep.id, cb, { hideBack: true });
+    if (curRun.items[selIdx]) {
+      renderInlineDetailView(right, curRun, selIdx, testDetailView || 'card', selectedStep.id, cb, { hideBack: true });
+    }
 
     wb.append(rail, mid, right);
     body.append(wb);
@@ -345,7 +697,7 @@
     });
     resizerEl.addEventListener('pointermove', (ev) => {
       if (startY === null) return;
-      const next = Math.max(150, Math.min(540, startH + (startY - ev.clientY)));
+      const next = Math.max(150, Math.min(580, startH + (startY - ev.clientY)));
       dockEl.style.height = `${Math.round(next)}px`;
     });
     resizerEl.addEventListener('pointerup', (ev) => {
@@ -357,6 +709,7 @@
 
   const exportsObj = {
     buildContractProbeRun,
+    buildRealTrialRun,
     renderBottomDock,
     renderWorkbenchModal,
     bindResizer

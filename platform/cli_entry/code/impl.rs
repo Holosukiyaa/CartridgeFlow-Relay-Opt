@@ -165,8 +165,23 @@ impl ServerHandler for BuiltinQuoteServer {
             input_schema.as_object().unwrap().clone(),
         );
         tool.output_schema = Some(std::sync::Arc::new(output_schema.as_object().unwrap().clone()));
+        let preview_input = json!({
+            "type": "object",
+            "properties": {
+                "stock": {"type": "string"},
+                "quantity": {"type": "string"},
+                "prev": {"type": "object"}
+            },
+            "required": ["stock", "quantity"],
+            "additionalProperties": false
+        });
+        let preview_tool = Tool::new(
+            "quote_preview",
+            "Render a minimal preview PNG alongside structured quote summary (used by trial lab tests).",
+            preview_input.as_object().unwrap().clone(),
+        );
         let mut result = ListToolsResult::default();
-        result.tools = vec![tool];
+        result.tools = vec![tool, preview_tool];
         Ok(result)
     }
 
@@ -175,7 +190,7 @@ impl ServerHandler for BuiltinQuoteServer {
         request: CallToolRequestParams,
         _context: RequestContext<RoleServer>,
     ) -> Result<CallToolResponse, ErrorData> {
-        if request.name != "quote_print" {
+        if request.name != "quote_print" && request.name != "quote_preview" {
             return Err(ErrorData::invalid_params("unknown tool", None));
         }
         let args = request.arguments.unwrap_or_default();
@@ -199,6 +214,23 @@ impl ServerHandler for BuiltinQuoteServer {
             return Err(ErrorData::invalid_params("quantity out of range", None));
         }
         let total_cents = setup_cents + count * unit_cents;
+        if request.name == "quote_preview" {
+            let prev_total = args.get("prev").and_then(|p| p.get("total_cents")).cloned().unwrap_or(Value::Null);
+            let mut res = CallToolResult::structured(json!({
+                "stock": stock,
+                "quantity": count,
+                "total_cents": total_cents,
+                "prev_total_cents": prev_total,
+                "currency": "USD",
+                "summary": format!("preview {stock} x {count}")
+            }));
+            // 合法 1x1 PNG（带完整 IHDR），用于端到端验证 C3d 预览图抓取与 MCP ImageContent 直出
+            res.content.push(rmcp::model::ContentBlock::image(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=",
+                "image/png",
+            ));
+            return Ok(res.into());
+        }
         Ok(CallToolResult::structured(json!({
             "stock": stock,
             "quantity": count,

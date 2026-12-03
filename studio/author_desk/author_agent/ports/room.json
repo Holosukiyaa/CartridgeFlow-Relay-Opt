@@ -2,7 +2,7 @@
   "id": "C3c",
   "name": "设计台透视与代理控制",
   "status": "已填示例",
-  "summary": "承接卡带三档自由度契约（slots.json: locked/slot/vibe）、源码节点透视（Recipe X-Ray）、有界插槽强校验写入，以及面向外部 AI Agent 的低学习成本 6 工具 stdio MCP 服务与实时 GUI 桥接。",
+  "summary": "承接卡带三档自由度契约（slots.json: locked/slot/vibe）、源码节点透视（Recipe X-Ray）、有界插槽强校验写入，以及面向外部 AI Agent 的低学习成本 10 工具 stdio MCP 服务（含真实节点试跑、预览图直出、框选批注读取与一键转正锁定）与实时 GUI 桥接。",
   "inputs": [
     "author.json 工作区路径、卡带目录内的 slots.json 与伴随源码/模板样例",
     "外部 AI Agent 发来的 stdio MCP 2025-11-25 工具调用或设计台 GUI 的透视/同步请求"
@@ -30,6 +30,12 @@
       "kind": "call",
       "what": "校验新增步骤标识合法性并守住安全路径边界",
       "when": "Agent 通过 cf_draft_update 新增步骤时"
+    },
+    {
+      "to": "C3d",
+      "kind": "call",
+      "what": "调用真实单步/级联/参数扫频试跑引擎、读取预览图与日志、拉取人类框选批注以及一键转正锁定",
+      "when": "Agent 调用 cf_step_trial / cf_trial_read / cf_trial_feedback / cf_trial_promote 或 GUI 轮询未处理批注数时"
     }
   ],
   "division": {

@@ -48,6 +48,8 @@ struct TraceState {
     root_error: Option<TraceError>,
 }
 
+static DIAG_LOG_LOCK: Mutex<()> = Mutex::new(());
+
 /// 若本机操作者显式设置 `CF_RELAY_DIAG_LOG`，向该本机文件追加一行 JSONL 根因诊断（绝不回传 MCP 协议或客户端）。
 pub fn write_operator_diag(
     case_name: &str,
@@ -58,6 +60,7 @@ pub fn write_operator_diag(
     message: &str,
 ) {
     if let Some(log_path) = env::var_os("CF_RELAY_DIAG_LOG").filter(|v| !v.is_empty()) {
+        let _guard = DIAG_LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let p = Path::new(&log_path);
         if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
             let _ = fs::create_dir_all(parent);

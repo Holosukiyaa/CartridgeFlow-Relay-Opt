@@ -301,6 +301,15 @@ impl DesktopHost {
         &self.inner.config.runs_root
     }
 
+    pub fn bindings_path(&self) -> Option<std::path::PathBuf> {
+        self.inner
+            .config
+            .bindings
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(std::path::PathBuf::from)
+    }
+
     pub fn subscribe_events(&self) -> broadcast::Receiver<DesktopPushEvent> {
         self.inner.events_tx.subscribe()
     }

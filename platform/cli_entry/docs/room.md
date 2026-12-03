@@ -9,4 +9,4 @@ CLI 参数 ─┬─▶ validate / package inspect / package prepare ─▶ C0 �
           └─▶ demo-traces / prepare-demo ────────────────────▶ 端到端轨迹演练与桌面目录准备
 ```
 
-新增 `author-mcp` 子命令让外部 AI Agent 用 6 个低学习成本工具控制设计台并与打开的桌面窗口零锁冲突实时同步；`demo-traces` 现已覆盖全部 8 个真实端到端轨迹场景（含 `author-agent-xray` 点亮 `C3c`）。参数错误返回退出码 2，校验或服务失败返回退出码 1。
+`author-mcp` 子命令让外部 AI Agent 用 10 个低学习成本工具控制设计台（含真实节点试跑、预览图直出、批注反馈与一键转正锁定）并与打开的桌面窗口零锁冲突实时同步；内置测试服务 `--internal-quote-mcp` 同步提供 `quote_print` 与带 PNG 预览图的 `quote_preview` 供全链路自动化验证。参数错误返回退出码 2，校验或服务失败返回退出码 1。

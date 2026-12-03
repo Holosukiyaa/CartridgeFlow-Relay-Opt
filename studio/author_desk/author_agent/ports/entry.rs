@@ -8,14 +8,16 @@ mod actual;
 
 use crate::{
     author_studio::{self, DraftPackageSpec, DraftViewInput, DraftViewOutput},
+    author_trial::{self, TrialRequest, TrialSweepSpec},
     card_rules::CardStore,
     safe_fs,
 };
 use rmcp::{
     ErrorData, RoleServer, ServerHandler, ServiceExt,
     model::{
-        CallToolRequestParams, CallToolResponse, CallToolResult, Implementation, InitializeResult,
-        ListToolsResult, PaginatedRequestParams, ProtocolVersion, ServerCapabilities,
+        CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation,
+        InitializeResult, ListToolsResult, PaginatedRequestParams, ProtocolVersion,
+        ServerCapabilities,
     },
     service::{QuitReason, RequestContext, ServerInitializeError},
 };
@@ -72,6 +74,9 @@ pub fn read_bridge_status(
         }
     });
     let xray = active_card.map(|c| actual::build_card_xray(cards_root, c));
+    let unresolved_feedback = author_trial::read_trial_feedback(runs_root, None, None, true)["count"]
+        .as_u64()
+        .unwrap_or(0);
     json!({
         "ok": true,
         "revision": state.revision,
@@ -83,10 +88,31 @@ pub fn read_bridge_status(
         "last_export": state.last_export,
         "highlighted_step_id": state.highlighted_step_id,
         "highlighted_slot_id": state.highlighted_slot_id,
+        "latest_trial_id": state.latest_trial_id,
+        "latest_trial_step_id": state.latest_trial_step_id,
+        "unresolved_feedback_count": unresolved_feedback,
         "mcp_config": mcp_config,
         "config_path": cfg_str,
         "xray": xray,
     })
+}
+
+/// 当设计台 GUI 完成试跑、批注或转正时，轻触共享桥接版本号以便外部 Agent 实时感知。
+pub fn notify_bridge_trial_event(
+    runs_root: &Path,
+    trial_id: Option<&str>,
+    step_id: Option<&str>,
+) {
+    let mut state = actual::load_bridge_state(runs_root);
+    if let Some(tid) = trial_id {
+        state.latest_trial_id = Some(tid.to_owned());
+    }
+    if let Some(sid) = step_id {
+        state.latest_trial_step_id = Some(sid.to_owned());
+        state.highlighted_step_id = Some(sid.to_owned());
+    }
+    state.revision = state.revision.saturating_add(1);
+    let _ = actual::save_bridge_state(runs_root, &state);
 }
 
 /// 从设计台 GUI 同步当前草稿到共享桥接文件（便于外部 Agent 看到作者刚做的修改）。
@@ -120,6 +146,7 @@ pub fn upsert_slot_from_desk(
 struct AuthorWorkspace {
     cards_root: PathBuf,
     runs_root: PathBuf,
+    bindings_path: Option<PathBuf>,
     exports_root: PathBuf,
     cards_cfg: Vec<Value>,
 }
@@ -143,6 +170,10 @@ impl AuthorWorkspace {
                 .as_str()
                 .ok_or("作者配置缺少 runs_root")?,
         );
+        let bindings_path = cfg["bindings"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from);
         let cards_cfg = cfg["cards"]
             .as_array()
             .cloned()
@@ -156,6 +187,7 @@ impl AuthorWorkspace {
         Ok(Self {
             cards_root,
             runs_root,
+            bindings_path,
             exports_root,
             cards_cfg,
         })
@@ -248,6 +280,7 @@ impl AuthorWorkspace {
 struct AuthorMcpServer {
     ws: Arc<AuthorWorkspace>,
     client_name: Arc<Mutex<String>>,
+    trial_lock: Arc<tokio::sync::Mutex<()>>,
 }
 
 impl AuthorMcpServer {
@@ -260,6 +293,25 @@ impl AuthorMcpServer {
 
     fn ok_result(payload: Value) -> CallToolResponse {
         CallToolResult::structured(payload).into()
+    }
+
+    fn ok_result_with_images(
+        payload: Value,
+        images: &[author_trial::LoadedPreviewImage],
+        is_error: bool,
+    ) -> CallToolResponse {
+        let mut res = if is_error {
+            CallToolResult::structured_error(payload)
+        } else {
+            CallToolResult::structured(payload)
+        };
+        for img in images {
+            res.content.push(ContentBlock::image(
+                img.base64_data.clone(),
+                img.meta.media_type.clone(),
+            ));
+        }
+        res.into()
     }
 
     fn err_result(code: &str, message: impl Into<String>, next_hint: &str) -> CallToolResponse {
@@ -711,6 +763,264 @@ impl AuthorMcpServer {
             }
         }
     }
+
+    async fn handle_step_trial(&self, args: &serde_json::Map<String, Value>) -> CallToolResponse {
+        let _guard = self.trial_lock.lock().await;
+        let Some(step_id) = args.get("step_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            return Self::err_result(
+                "input.invalid",
+                "Missing required parameter: step_id",
+                "Call cf_desk_overview to list valid step_id values.",
+            );
+        };
+        let Some(bindings_path) = &self.ws.bindings_path else {
+            return Self::err_result(
+                "trial.no_bindings",
+                "Current author.json does not configure `bindings`; cannot launch real step tools.",
+                "Add a valid relay.bindings/1 path to author.json `bindings` field and retry.",
+            );
+        };
+        let card_id = args.get("card_id").and_then(Value::as_str);
+        let mut state = actual::load_bridge_state(&self.ws.runs_root);
+        let draft = match self.ws.load_or_init_draft(&state, card_id) {
+            Ok(d) => d,
+            Err(e) => return Self::err_result("card.not_found", e, "Call cf_desk_overview first."),
+        };
+
+        let mut default_inputs = serde_json::Map::new();
+        for inp in &draft.view_inputs {
+            default_inputs.insert(inp.key.clone(), Value::String(inp.default.clone()));
+        }
+        let overrides = args
+            .get("overrides")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let upstream_overrides = args
+            .get("upstream_overrides")
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
+        let downstream = args.get("downstream").and_then(Value::as_bool).unwrap_or(false);
+        let auto_upstream = args.get("auto_upstream").and_then(Value::as_bool).unwrap_or(false);
+        let sweep = args.get("sweep").and_then(Value::as_object).and_then(|obj| {
+            let param = obj.get("param")?.as_str()?.trim().to_owned();
+            let values = obj.get("values")?.as_array()?.clone();
+            if param.is_empty() || values.len() < 2 {
+                return None;
+            }
+            Some(TrialSweepSpec { param, values })
+        });
+
+        let active_card_id = draft.card["id"].as_str().unwrap_or("").to_owned();
+        let req = TrialRequest {
+            card_id: active_card_id.clone(),
+            step_id: step_id.to_owned(),
+            overrides,
+            upstream_overrides,
+            downstream,
+            auto_upstream,
+            sweep,
+        };
+
+        match author_trial::run_step_trial(
+            &self.ws.cards_root,
+            &self.ws.runs_root,
+            bindings_path,
+            &draft.card,
+            &default_inputs,
+            req,
+        )
+        .await
+        {
+            Ok(exec) => {
+                let rec = &exec.record;
+                let hint = if rec.ok {
+                    if rec.images.is_empty() {
+                        format!(
+                            "Trial {} succeeded ({}ms). Call cf_trial_promote(trial_id=\"{}\", reason=...) when human-approved, or pass downstream=true to test downstream steps.",
+                            rec.trial_id, rec.elapsed_ms, rec.trial_id
+                        )
+                    } else {
+                        format!(
+                            "Trial {} produced {} preview image(s) attached directly to this response. Ask the human to review or annotate in Author Desk, then call cf_trial_feedback(trial_id=\"{}\") or cf_trial_promote(trial_id=\"{}\", reason=...).",
+                            rec.trial_id,
+                            rec.images.len(),
+                            rec.trial_id,
+                            rec.trial_id
+                        )
+                    }
+                } else {
+                    format!(
+                        "Trial {} failed with unsanitized error & stderr tail above. Fix the slot/code directly (no prepare needed!) and re-run cf_step_trial(\"{}\"), or call cf_trial_read(trial_id=\"{}\", include_logs=true) for full stderr.",
+                        rec.trial_id, step_id, rec.trial_id
+                    )
+                };
+                let payload = author_trial::build_compact_trial_payload(rec, &hint);
+
+                state.highlighted_step_id = Some(step_id.to_owned());
+                state.latest_trial_id = Some(rec.trial_id.clone());
+                state.latest_trial_step_id = Some(step_id.to_owned());
+                actual::record_agent_action(
+                    &mut state,
+                    &self.client(),
+                    "cf_step_trial",
+                    rec.ok,
+                    format!(
+                        "真实试跑 {} -> {}（{}ms，{} 张预览图）",
+                        step_id,
+                        rec.trial_id,
+                        rec.elapsed_ms,
+                        rec.images.len()
+                    ),
+                    Some(rec.trial_id.clone()),
+                );
+                let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+                Self::ok_result_with_images(payload, &exec.preview_images, !rec.ok)
+            }
+            Err(err) => {
+                actual::record_agent_action(
+                    &mut state,
+                    &self.client(),
+                    "cf_step_trial",
+                    false,
+                    format!("试跑 {step_id} 未启动：{err}"),
+                    Some(step_id.to_owned()),
+                );
+                let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+                Self::err_result(
+                    "trial.failed",
+                    err,
+                    "Run upstream step first or pass auto_upstream=true / upstream_overrides, then retry cf_step_trial.",
+                )
+            }
+        }
+    }
+
+    fn handle_trial_read(&self, args: &serde_json::Map<String, Value>) -> CallToolResponse {
+        let trial_id = args.get("trial_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        if let Some(tid) = trial_id {
+            let include_logs = args.get("include_logs").and_then(Value::as_bool).unwrap_or(false);
+            let include_output = args.get("include_output").and_then(Value::as_bool).unwrap_or(false);
+            let include_images = args.get("include_images").and_then(Value::as_bool).unwrap_or(false);
+            match author_trial::read_trial_detail(
+                &self.ws.runs_root,
+                tid,
+                include_logs,
+                include_output,
+                include_images,
+            ) {
+                Ok((mut payload, imgs)) => {
+                    if let Some(obj) = payload.as_object_mut() {
+                        obj.insert(
+                            "next_hint".to_owned(),
+                            Value::String(format!(
+                                "Use cf_trial_feedback(trial_id=\"{tid}\") to read human visual annotations, or cf_trial_promote(trial_id=\"{tid}\", reason=...) to lock this result."
+                            )),
+                        );
+                    }
+                    Self::ok_result_with_images(payload, &imgs, false)
+                }
+                Err(err) => Self::err_result("trial.not_found", err, "Call cf_trial_read() without trial_id to list recent trials."),
+            }
+        } else {
+            let step_filter = args.get("step_id").and_then(Value::as_str);
+            let limit = args.get("limit").and_then(Value::as_u64).unwrap_or(15).clamp(1, 50) as usize;
+            let mut list = author_trial::list_trials_summary(&self.ws.runs_root, step_filter, limit);
+            if let Some(obj) = list.as_object_mut() {
+                obj.insert(
+                    "next_hint".to_owned(),
+                    Value::String("Call cf_trial_read(trial_id=\"trial-0001\", include_logs=true) for details, or cf_step_trial(step_id=...) to run a new live trial.".to_owned()),
+                );
+            }
+            Self::ok_result(list)
+        }
+    }
+
+    fn handle_trial_feedback(&self, args: &serde_json::Map<String, Value>) -> CallToolResponse {
+        let mut state = actual::load_bridge_state(&self.ws.runs_root);
+        if let Some(rid) = args.get("resolve_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+            match author_trial::resolve_trial_annotation(&self.ws.runs_root, rid) {
+                Ok(ann) => {
+                    actual::record_agent_action(
+                        &mut state,
+                        &self.client(),
+                        "cf_trial_feedback",
+                        true,
+                        format!("标记批注 {} 已处理（{}）", ann.id, ann.trial_id),
+                        Some(ann.trial_id.clone()),
+                    );
+                    let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+                    return Self::ok_result(json!({
+                        "ok": true,
+                        "resolved": ann,
+                        "next_hint": "Re-run cf_step_trial to produce an updated preview image for the human to verify."
+                    }));
+                }
+                Err(err) => {
+                    return Self::err_result("feedback.not_found", err, "Call cf_trial_feedback() without resolve_id to list annotations.");
+                }
+            }
+        }
+        let trial_id = args.get("trial_id").and_then(Value::as_str);
+        let step_id = args.get("step_id").and_then(Value::as_str);
+        let unresolved_only = args.get("unresolved_only").and_then(Value::as_bool).unwrap_or(true);
+        let mut fb = author_trial::read_trial_feedback(&self.ws.runs_root, trial_id, step_id, unresolved_only);
+        let cnt = fb["count"].as_u64().unwrap_or(0);
+        if let Some(obj) = fb.as_object_mut() {
+            obj.insert(
+                "next_hint".to_owned(),
+                Value::String(if cnt > 0 {
+                    "Address the human's bbox notes by editing slots/code, then re-run cf_step_trial and mark resolved via cf_trial_feedback(resolve_id=...).".to_owned()
+                } else {
+                    "No unresolved visual annotations yet. Ask the human to inspect or box-annotate the latest trial image in Author Desk.".to_owned()
+                }),
+            );
+        }
+        Self::ok_result(fb)
+    }
+
+    fn handle_trial_promote(&self, args: &serde_json::Map<String, Value>) -> CallToolResponse {
+        let Some(trial_id) = args.get("trial_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            return Self::err_result("input.invalid", "Missing required parameter: trial_id", "Call cf_trial_read() to list trial IDs.");
+        };
+        let Some(reason) = args.get("reason").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) else {
+            return Self::err_result("input.invalid", "Missing required parameter: reason", "Provide a clear reason recorded into CHANGELOG.md.");
+        };
+        let step_id = args.get("step_id").and_then(Value::as_str);
+        let approved_by = args.get("approved_by").and_then(Value::as_str).unwrap_or("author");
+        let mut state = actual::load_bridge_state(&self.ws.runs_root);
+        match author_trial::promote_trial_to_locked(
+            &self.ws.cards_root,
+            &self.ws.runs_root,
+            trial_id,
+            step_id,
+            reason,
+            approved_by,
+        ) {
+            Ok(mut res) => {
+                let locked_step = res["promoted"]["step_id"].as_str().unwrap_or("").to_owned();
+                let ver = res["promoted"]["version"].as_u64().unwrap_or(1);
+                actual::record_agent_action(
+                    &mut state,
+                    &self.client(),
+                    "cf_trial_promote",
+                    true,
+                    format!("转正锁定 {locked_step} v{ver}（来自 {trial_id}）"),
+                    Some(trial_id.to_owned()),
+                );
+                let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+                if let Some(obj) = res.as_object_mut() {
+                    obj.insert(
+                        "next_hint".to_owned(),
+                        Value::String("Promoted to locked baseline & recorded in CHANGELOG.md! Downstream cf_step_trial calls will now inherit this locked output automatically; call cf_validate_and_export(export=true) when ready to ship.".to_owned()),
+                    );
+                }
+                Self::ok_result(res)
+            }
+            Err(err) => Self::err_result("trial.promote_failed", err, "Ensure trial_id succeeded and retry cf_trial_promote."),
+        }
+    }
 }
 
 impl ServerHandler for AuthorMcpServer {
@@ -722,7 +1032,7 @@ impl ServerHandler for AuthorMcpServer {
                 env!("CARGO_PKG_VERSION"),
             ))
             .with_instructions(
-                "CartridgeFlow Author Desk MCP: call cf_desk_overview first to inspect the active cartridge, freedom tiers (locked/slot/vibe), and bounded slots; use cf_slot_read/cf_slot_upsert for templates, cf_draft_update for public/fixed boundaries, and cf_validate_and_export to verify & export."
+                "CartridgeFlow Author Desk MCP (10 tools): call cf_desk_overview first; use cf_step_trial to run real live node trials (no prepare, returns MCP ImageContent + unsanitized errors + diff), cf_trial_feedback to read human bbox annotations from Author Desk, cf_trial_promote to lock approved trials with CHANGELOG.md, cf_slot_read/cf_slot_upsert for bounded slots, and cf_validate_and_export to package."
             )
     }
 
@@ -745,7 +1055,7 @@ impl ServerHandler for AuthorMcpServer {
             &self.client(),
             "tools/list",
             true,
-            "外部 Agent 已连接并获取 6 个设计台工具",
+            "外部 Agent 已连接并获取 10 个设计台与试跑工具",
             None,
         );
         let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
@@ -767,10 +1077,14 @@ impl ServerHandler for AuthorMcpServer {
             "cf_slot_upsert" => self.handle_slot_upsert(&args),
             "cf_draft_update" => self.handle_draft_update(&args),
             "cf_validate_and_export" => self.handle_validate_and_export(&args),
+            "cf_step_trial" => self.handle_step_trial(&args).await,
+            "cf_trial_read" => self.handle_trial_read(&args),
+            "cf_trial_feedback" => self.handle_trial_feedback(&args),
+            "cf_trial_promote" => self.handle_trial_promote(&args),
             other => Self::err_result(
                 "tool.unknown",
                 format!("Unknown tool `{other}`"),
-                "Call tools/list to see the 6 available tools.",
+                "Call tools/list to see the 10 available tools.",
             ),
         };
         Ok(resp)
@@ -783,6 +1097,7 @@ pub fn serve_author_mcp(author_config_path: &Path) -> Result<(), String> {
     let server = AuthorMcpServer {
         ws,
         client_name: Arc::new(Mutex::new("External MCP Agent".to_owned())),
+        trial_lock: Arc::new(tokio::sync::Mutex::new(())),
     };
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()

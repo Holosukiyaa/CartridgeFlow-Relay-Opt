@@ -33,8 +33,14 @@
     {
       "to": "R4",
       "kind": "call",
-      "what": "以 Author 角色委托读取卡带目录、查看真实结构(inspect)与发起受控试跑",
+      "what": "以 Author 角色委托读取卡带目录、查看真实结构(inspect)与发起受控试跑，并读取 bindings_path 供 C3d 复用",
       "when": "作者桌面打开或切换卡带、发起试跑时"
+    },
+    {
+      "to": "C3d",
+      "kind": "call",
+      "what": "处理真实单步/级联/扫频试跑(author_step_trial)、历史读取(author_trial_list/read)、图片框选批注(author_trial_annotate)与一键转正锁定(author_trial_promote)",
+      "when": "作者在设计台试跑台点击真实试跑、在预览图上拉框批注或确认转正锁定时"
     }
   ],
   "division": {

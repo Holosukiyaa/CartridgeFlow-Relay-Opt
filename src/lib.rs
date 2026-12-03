@@ -24,6 +24,8 @@ pub mod studio;
 pub mod author_studio;
 #[path = "../studio/author_desk/author_agent/ports/entry.rs"]
 pub mod author_agent;
+#[path = "../studio/author_desk/author_trial/ports/entry.rs"]
+pub mod author_trial;
 #[path = "../studio/author_desk/ports/entry.rs"]
 pub mod author_desk;
 

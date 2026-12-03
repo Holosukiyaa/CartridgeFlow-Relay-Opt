@@ -8,6 +8,7 @@
 
   const port = {
     buildContractProbeRun: impl.buildContractProbeRun,
+    buildRealTrialRun: impl.buildRealTrialRun,
     renderBottomDock: impl.renderBottomDock,
     renderWorkbenchModal: impl.renderWorkbenchModal,
     bindResizer: impl.bindResizer
