@@ -65,7 +65,11 @@ CLI 成功 0、操作拒绝/失败 1、用法错误 2。不要把失败响应或
 只有 `{file:...}` 展开成目标 payload 内绝对路径，literal 原样传入；不经 shell、变量插值或 PATH 搜索。
 `source=file` 还必须在 `bundled_programs` 逐路径批准；通过 Python 解释包内脚本仍须操作者审阅整个包摘要。
 角色工具/环境请求必须全部获 grants 许可，生成 bindings 不带额外授权工具/环境；缺依赖映射/文件拒绝。
+注意：`prepare` 在发布前会直接触发一次 `R1` 绑定自检，因此任何被 `manifest.json` 申请的 `pass_env` 变量在执行 `prepare` 当下就必须在宿主环境中已设置（否则返回 `package.authority`）。
+若存在任意非空 `pass_env`，`prepare` 生成的 `bindings.json` 默认写入 `"timeout_ms": 180000`（合法范围 `100..=300000`）；操作者如需接管 `R3b` 产物保险库，可在准备后为对应角色显式配置 `artifacts_root`（须为已存在且与 `payload`/`runs` 不重叠的绝对目录）。
+若卡带工具在受管子进程（最小化 `R1` 环境变量）内拉起无头 Chrome/Edge 仅渲染本地 SVG/HTML，建议显式传入 `--no-sandbox` 避免 Windows 沙箱初始化崩溃。
 依赖说明不是安装/版本求解规则；本票只核对映射及文件存在，不证明 Python 库或其他工具版本可用。
+操作者排错时可设置 `CF_RELAY_DIAG_LOG=<绝对路径>`，将 `C2a/C2b/R1/R2` 的真实内部失败原因追加写入本机 JSONL，不影响对外脱敏响应。
 角色 cwd 是原 bindings 所在目录；脚本通过 `__file__` 或显式 file 参数找资产，不依赖启动 cwd。
 
 ## 准备结果、失败与信任边界

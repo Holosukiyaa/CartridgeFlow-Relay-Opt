@@ -53,11 +53,13 @@ pub fn package_prepare_traced(
         actual::prepare_core(&input, digest, &local_json, out, &deps)
             .map_err(|e| PackageError::new(e.code, e.internal_reason))
     })();
-    if let Some(t) = trace {
-        match &outcome {
-            Ok(v) => t.exit("C2b", CODE_PATH, json!({"ok": true, "digest": v["digest"]})),
-            Err(e) => t.fail("C2b", CODE_PATH, "C2b", e.code, &e.internal_reason),
+    match &outcome {
+        Ok(v) => {
+            if let Some(t) = trace {
+                t.exit("C2b", CODE_PATH, json!({"ok": true, "digest": v["digest"]}));
+            }
         }
+        Err(e) => crate::telemetry::record_failure(trace, "C2b", CODE_PATH, "C2b", e.code, &e.internal_reason),
     }
     outcome.unwrap_or_else(|e| e.public_response())
 }

@@ -143,15 +143,17 @@ pub async fn execute_steps(
     .await
     .map_err(|e| Failure::new(e.code, e.path, e.detail));
 
-    if let Some(t) = trace {
-        match &outcome {
-            Ok(outputs) => t.exit(
-                "R2c",
-                CODE_PATH,
-                json!({"steps_completed": total_steps, "output_keys": outputs.as_object().map(|m| m.len()).unwrap_or(0)}),
-            ),
-            Err(err) => t.fail("R2c", CODE_PATH, "R2c", err.code, &err.detail),
+    match &outcome {
+        Ok(outputs) => {
+            if let Some(t) = trace {
+                t.exit(
+                    "R2c",
+                    CODE_PATH,
+                    json!({"steps_completed": total_steps, "output_keys": outputs.as_object().map(|m| m.len()).unwrap_or(0)}),
+                );
+            }
         }
+        Err(err) => crate::telemetry::record_failure(trace, "R2c", CODE_PATH, "R2c", err.code, &err.detail),
     }
     outcome
 }

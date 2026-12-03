@@ -3,4 +3,4 @@
 #[path = "../code/impl.rs"]
 mod actual;
 
-pub use actual::{RunEvent, TraceCollector, TraceError, TraceRecord};
+pub use actual::{RunEvent, TraceCollector, TraceError, TraceRecord, record_failure, write_operator_diag};

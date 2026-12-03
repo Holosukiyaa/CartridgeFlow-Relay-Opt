@@ -38,11 +38,13 @@ pub fn import(
     let deps = make_deps(&safe_path);
     let res = actual::import_artifacts_core(source, destination, step, value, files, cancel, &deps);
     if has_manifest {
-        if let Some(t) = trace {
-            match &res {
-                Ok(n) => t.exit("R3b", CODE_PATH, json!({"imported": n})),
-                Err((code, msg)) => t.fail("R3b", CODE_PATH, "R3b", code, msg),
+        match &res {
+            Ok(n) => {
+                if let Some(t) = trace {
+                    t.exit("R3b", CODE_PATH, json!({"imported": n}));
+                }
             }
+            Err((code, msg)) => crate::telemetry::record_failure(trace, "R3b", CODE_PATH, "R3b", code, msg),
         }
     }
     res.map(|_| ())

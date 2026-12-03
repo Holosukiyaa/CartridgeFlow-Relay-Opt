@@ -3,10 +3,12 @@
 use serde::Serialize;
 use serde_json::{Value, json};
 use std::{
-    fs,
+    env,
+    fs::{self, OpenOptions},
+    io::Write,
     path::Path,
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::broadcast;
 
@@ -44,6 +46,56 @@ struct TraceState {
     started: Instant,
     events: Vec<TraceRecord>,
     root_error: Option<TraceError>,
+}
+
+/// 若本机操作者显式设置 `CF_RELAY_DIAG_LOG`，向该本机文件追加一行 JSONL 根因诊断（绝不回传 MCP 协议或客户端）。
+pub fn write_operator_diag(
+    case_name: &str,
+    room_id: &str,
+    root_room_id: &str,
+    code: &str,
+    code_path: &str,
+    message: &str,
+) {
+    if let Some(log_path) = env::var_os("CF_RELAY_DIAG_LOG").filter(|v| !v.is_empty()) {
+        let p = Path::new(&log_path);
+        if let Some(parent) = p.parent().filter(|d| !d.as_os_str().is_empty()) {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(p) {
+            let epoch_secs = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let line = json!({
+                "epoch_secs": epoch_secs,
+                "case": case_name,
+                "room_id": room_id,
+                "root_room_id": root_room_id,
+                "code": code,
+                "code_path": code_path,
+                "message": message,
+            });
+            let _ = writeln!(file, "{line}");
+        }
+    }
+}
+
+/// 统一失败记录：有 TraceCollector 时写入内存轨迹与事件总线，同时（无论有无轨迹）按需写入本机操作者诊断日志。
+pub fn record_failure(
+    trace: Option<&TraceCollector>,
+    room_id: &str,
+    code_path: &str,
+    root_room_id: &str,
+    code: &str,
+    message: impl Into<String>,
+) {
+    let msg = message.into();
+    if let Some(t) = trace {
+        t.fail(room_id, code_path, root_room_id, code, msg);
+    } else {
+        write_operator_diag("runtime", room_id, root_room_id, code, code_path, &msg);
+    }
 }
 
 /// 线程安全的可观测轨迹收集器，同时支持实时事件广播订阅。
@@ -108,25 +160,29 @@ impl TraceCollector {
 
     pub fn fail(&self, room_id: &str, code_path: &str, root_room_id: &str, code: &str, message: impl Into<String>) {
         let message = message.into();
-        let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
-        let err = TraceError {
-            room_id: root_room_id.into(),
-            code: code.into(),
-            message: message.clone(),
+        let case_name = {
+            let mut st = self.state.lock().unwrap_or_else(|e| e.into_inner());
+            let elapsed_ms = (st.started.elapsed().as_secs_f64() * 1000.0 * 10.0).round() / 10.0;
+            let err = TraceError {
+                room_id: root_room_id.into(),
+                code: code.into(),
+                message: message.clone(),
+            };
+            if st.root_error.is_none() {
+                st.root_error = Some(err.clone());
+            }
+            st.events.push(TraceRecord {
+                room_id: room_id.into(),
+                stage: "error".into(),
+                input: Value::Null,
+                output: Value::Null,
+                error: Some(err),
+                code_path: code_path.into(),
+                elapsed_ms,
+            });
+            st.case_name.clone()
         };
-        if st.root_error.is_none() {
-            st.root_error = Some(err.clone());
-        }
-        st.events.push(TraceRecord {
-            room_id: room_id.into(),
-            stage: "error".into(),
-            input: Value::Null,
-            output: Value::Null,
-            error: Some(err),
-            code_path: code_path.into(),
-            elapsed_ms,
-        });
+        write_operator_diag(&case_name, room_id, root_room_id, code, code_path, &message);
         let _ = self.bus.send(RunEvent::RoomFailed {
             room_id: room_id.into(),
             root_room_id: root_room_id.into(),

@@ -1926,3 +1926,29 @@ async fn e2e_three_tier_freedom_author_slot_export_to_client_runtime_and_steward
     );
     assert!(qhost.shutdown().await);
 }
+
+#[test]
+fn operator_diag_log_captures_internal_reason_without_leaking_to_response() {
+    let dir = TempGuard::new("operator-diag-log");
+    let diag_file = dir.path().join("diag.jsonl");
+    let pkg_dir = dir.path().join("pkg");
+    fs::create_dir_all(&pkg_dir).unwrap();
+    fs::write(pkg_dir.join("manifest.json"), "{invalid json").unwrap();
+
+    // SAFETY: 单测显式开关并立即清理本机诊断日志环境变量
+    unsafe { std::env::set_var("CF_RELAY_DIAG_LOG", &diag_file) };
+    let res = cartridgeflow_relay::package_inspect(&pkg_dir);
+    unsafe { std::env::remove_var("CF_RELAY_DIAG_LOG") };
+
+    assert_eq!(res["ok"], false);
+    // 对外响应保持脱敏，绝不泄露本机目录路径
+    let resp_str = res.to_string();
+    assert!(!resp_str.contains("operator-diag-log"), "response must stay sanitized: {resp_str}");
+
+    // 操作者本机诊断文件收到真实根因记录
+    let raw = fs::read_to_string(&diag_file).expect("operator diag log should be written");
+    let last_line = raw.lines().last().expect("diag log should have at least 1 jsonl entry");
+    let entry: Value = serde_json::from_str(last_line).expect("diag line must be valid json");
+    assert_eq!(entry["root_room_id"], "C2a");
+    assert!(!entry["message"].as_str().unwrap_or("").is_empty());
+}

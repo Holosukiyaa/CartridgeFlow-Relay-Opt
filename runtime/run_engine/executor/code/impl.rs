@@ -157,21 +157,33 @@ pub async fn execute_steps_core(
         *inflight = None;
         *local_step = Some(index);
 
-        let adapted = match server_result {
+        let (adapted, raw_tool_err) = match server_result {
             ServerResult::CallToolResult(res) => {
-                adapt_tool_result(&res, cap.output, callbacks.check_value, callbacks.validate_schema)
+                let err_snippet = if res.is_error == Some(true) {
+                    res.content
+                        .iter()
+                        .find_map(|c| c.as_text().map(|t| t.text.chars().take(400).collect::<String>()))
+                } else {
+                    None
+                };
+                (
+                    adapt_tool_result(&res, cap.output, callbacks.check_value, callbacks.validate_schema),
+                    err_snippet,
+                )
             }
-            _ => Err("run.result"),
+            _ => (Err("run.result"), None),
         };
         let value = match adapted {
             Ok(v) => v,
             Err(code) => {
                 report["steps"][index]["status"] = "failed".into();
-                return Err(StepFailure::new(
-                    code,
-                    "$.steps",
-                    format!("步骤 `{step_id}` 返回结果不符合工具输出约定"),
-                ));
+                let detail = match raw_tool_err {
+                    Some(msg) if !msg.trim().is_empty() => {
+                        format!("步骤 `{step_id}` 调用外部工具 `{}` 返回错误：{}", cap.name, msg.trim())
+                    }
+                    _ => format!("步骤 `{step_id}` 返回结果不符合工具输出约定（{code}）"),
+                };
+                return Err(StepFailure::new(code, "$.steps", detail));
             }
         };
 

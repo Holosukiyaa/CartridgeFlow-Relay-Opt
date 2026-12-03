@@ -26,8 +26,8 @@
   },
   "B5": {
     "name": "运行事件与轨迹",
-    "code_sha256": "e4012665898f9daf5f44c5682e0d38808206d34e196098dabac4b54aca03a26b",
-    "docs_sha256": "221c28fd4d4584a30d841f011e14bf00893f3a8fdf4ca32b087d58516309a944"
+    "code_sha256": "6470a836c0611546b3d73f5fd0d8c328484ae7eda494d88c8ce60c3cb172f151",
+    "docs_sha256": "5df797a20499eddb51ed6d237c0558d7de3b994a64292e4026d1aab3af63d08e"
   },
   "C3c": {
     "name": "设计台透视与代理控制",
@@ -81,13 +81,13 @@
   },
   "C2a": {
     "name": "整包检查",
-    "code_sha256": "f6c40bb69ff96224fbb25964760362c834512127e9f6556923082035b8b6b615",
-    "docs_sha256": "ea10d530d69b8d3126045315cbe3018da528f440d001a1eb37d7a5fe1d398706"
+    "code_sha256": "63923cef3aa05b50c543f1e03c22c5bf89b6b2c1a126e4772def3b3244b05186",
+    "docs_sha256": "e271be6f1c0970d24a68bdb329abb71ef4d3f1e47f9136cf27db19b3d490be75"
   },
   "C2b": {
     "name": "本机准备",
-    "code_sha256": "ed349e8b19b359502d2933aa9ae37828c9d797cd7c1e63d577df4e914b67dd6d",
-    "docs_sha256": "bde8150dbb272b30b295b4ec8ac47c01987a374eb1ec9adb007ec8a9f717c202"
+    "code_sha256": "c611a5a44ba40c2cf2c67303cc6fd4668b26944e518f73efb7248c3e727862d6",
+    "docs_sha256": "bf3832903254e103d52564fae79752ab9bb0c62801c610f66b7a7164c50d93b2"
   },
   "C2": {
     "name": "目录卡带管理",
@@ -102,7 +102,7 @@
   "R1": {
     "name": "本机授权与绑定",
     "code_sha256": "9fa963e0f1f2bf945061a0345b3d1b3f1edf52ac33411e2bc4922248a2397a33",
-    "docs_sha256": "a4ceafe9a14f4084a4cd145de58b6a36ebf5242ced8897c6b0a25d0df322d7e8"
+    "docs_sha256": "139e11e3aaa88f8da75c63ecd4d9e0432a9705b11529fa267e144daeef52b7fa"
   },
   "R5b": {
     "name": "长期实例守护台",
@@ -171,8 +171,8 @@
   },
   "R2c": {
     "name": "按步执行器",
-    "code_sha256": "87a06ee433bd81b67abaa596e068e7aaf9a2b504127863429a16371ac934d1b6",
-    "docs_sha256": "df24c1974bc12566250666606a3c234f38f90e8944d2eecce5751c9894fd677e"
+    "code_sha256": "bd8bebfce94f54fa2dab0000391a613c76fa7b7bd22eb6a19505f8f00259810b",
+    "docs_sha256": "c290ceb9db04cac93fb1cc728f82ffe4798ee081d638e5452dac412ac0179254"
   },
   "R2": {
     "name": "单轮执行引擎",
@@ -186,8 +186,8 @@
   },
   "R3b": {
     "name": "文件产物库",
-    "code_sha256": "c172a606d67913b54fdad4fd0077a3fddb2116b5704a3be85b9f68ac57a084cf",
-    "docs_sha256": "f08af5f4378961c555b541e85d0f20ba2a216a0c55787f13275490012d50a716"
+    "code_sha256": "706c05a916a7bac703f9638e0cea6ed89c816f5b15ae592ce283542690d31712",
+    "docs_sha256": "5dadca82acbe480508d2b8e45f0a3c9330f24dbf32aa350954af1121d2f3705d"
   },
   "R3": {
     "name": "持久保险库",

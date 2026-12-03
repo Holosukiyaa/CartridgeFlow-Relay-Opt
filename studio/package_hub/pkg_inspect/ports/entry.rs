@@ -58,11 +58,13 @@ pub fn load_snapshot(root: &Path, trace: Option<&TraceCollector>) -> Result<Pack
         };
         actual::load_snapshot_core(canonical, dir, strict_json::MAX_CARD_BYTES, &deps)
     })();
-    if let Some(t) = trace {
-        match &outcome {
-            Ok(snap) => t.exit("C2a", CODE_PATH, json!({"digest": snap.digest, "files": snap.files.len()})),
-            Err(e) => t.fail("C2a", CODE_PATH, "C2a", e.code, &e.internal_reason),
+    match &outcome {
+        Ok(snap) => {
+            if let Some(t) = trace {
+                t.exit("C2a", CODE_PATH, json!({"digest": snap.digest, "files": snap.files.len()}));
+            }
         }
+        Err(e) => crate::telemetry::record_failure(trace, "C2a", CODE_PATH, "C2a", e.code, &e.internal_reason),
     }
     outcome
 }
