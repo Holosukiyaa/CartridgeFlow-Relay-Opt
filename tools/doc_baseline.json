@@ -41,8 +41,8 @@
   },
   "C3d": {
     "name": "节点试跑实验室",
-    "code_sha256": "24b8cbf08cc16b22881fc0cce7d8040f3f415f81513af08d84a25f520896402a",
-    "docs_sha256": "6f9e0039b56e3937b722b534b0393cdd1a05dd6204fb9d51c9c52d9317ffe59f"
+    "code_sha256": "45776fd88b07dbc5d1c1db9e50554e8349936d7771388a2b97245d71fa2965d2",
+    "docs_sha256": "45e6640cb3e09fb2fe55fb67fbeb62ef20ec51f468b66ca02b0209798ea3201c"
   },
   "C3b1": {
     "name": "蓝图自由画布",
@@ -91,8 +91,8 @@
   },
   "C2b": {
     "name": "本机准备",
-    "code_sha256": "c611a5a44ba40c2cf2c67303cc6fd4668b26944e518f73efb7248c3e727862d6",
-    "docs_sha256": "bf3832903254e103d52564fae79752ab9bb0c62801c610f66b7a7164c50d93b2"
+    "code_sha256": "5852b09bc97e973265ad5c01d2f4ab99f084856f9dab43023776252505f9903e",
+    "docs_sha256": "12558d04ba1d84cb8979e512484995d4ef3b4860d9715b3f3dfe86a02384b41a"
   },
   "C2": {
     "name": "目录卡带管理",

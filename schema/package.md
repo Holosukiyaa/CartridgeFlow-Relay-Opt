@@ -39,7 +39,7 @@ cartridgeflow-relay package prepare <package-root> --digest <digest> --local <ab
 
 `package_inspect(&Path) -> serde_json::Value`、`package_prepare(&Path, &str, &Path, &Path) -> Value` 从根库导出；模块私有。
 inspect 成功返回 `ok=true,schema=relay.package-inspection/1,digest,card_digest,files,dependencies,roles`。
-prepare 成功返回 `ok=true,schema=relay.package-prepared/1,digest,author_config,runtime_config`，后两项为绝对本机路径。
+prepare 成功返回 `ok=true,schema=relay.package-prepared/1,digest,author_config,runtime_config,mcp_config`，后三项为绝对本机路径。
 失败为 `{"ok":false,"error":{"code":"package.*","path":"$...","message":"固定脱敏说明"}}`；
 CLI 成功 0、操作拒绝/失败 1、用法错误 2。不要把失败响应或仅静态检查当作成功部署/执行。
 
@@ -66,7 +66,7 @@ CLI 成功 0、操作拒绝/失败 1、用法错误 2。不要把失败响应或
 `source=file` 还必须在 `bundled_programs` 逐路径批准；通过 Python 解释包内脚本仍须操作者审阅整个包摘要。
 角色工具/环境请求必须全部获 grants 许可，生成 bindings 不带额外授权工具/环境；缺依赖映射/文件拒绝。
 注意：`prepare` 在发布前会直接触发一次 `R1` 绑定自检，因此任何被 `manifest.json` 申请的 `pass_env` 变量在执行 `prepare` 当下就必须在宿主环境中已设置（否则返回 `package.authority`）。
-若存在任意非空 `pass_env`，`prepare` 生成的 `bindings.json` 默认写入 `"timeout_ms": 180000`（合法范围 `100..=300000`）；操作者如需接管 `R3b` 产物保险库，可在准备后为对应角色显式配置 `artifacts_root`（须为已存在且与 `payload`/`runs` 不重叠的绝对目录）。
+若存在任意非空 `pass_env`，`prepare` 生成的 `bindings.json` 默认写入 `"timeout_ms": 180000`（合法范围 `100..=300000`）；操作者也可直接在 `local.json` 顶层显式声明可选 `"timeout_ms"`（`100..=300000`），并在对应角色 grant 下声明可选 `"artifacts_root"`（`"auto"` 表示在目标目录内自动创建与 `payload`/`runs` 隔离的 `stage-artifacts/`，或填写已存在的绝对目录），由 `prepare` 在发布前统一经 `R1` 校验生成，无需手改 `bindings.json`。
 若卡带工具在受管子进程（最小化 `R1` 环境变量）内拉起无头 Chrome/Edge 仅渲染本地 SVG/HTML，建议显式传入 `--no-sandbox` 避免 Windows 沙箱初始化崩溃。
 依赖说明不是安装/版本求解规则；本票只核对映射及文件存在，不证明 Python 库或其他工具版本可用。
 操作者排错时可设置 `CF_RELAY_DIAG_LOG=<绝对路径>`，将 `C2a/C2b/R1/R2` 的真实内部失败原因追加写入本机 JSONL，不影响对外脱敏响应。
@@ -75,7 +75,7 @@ CLI 成功 0、操作拒绝/失败 1、用法错误 2。不要把失败响应或
 ## 准备结果、失败与信任边界
 
 完整校验摘要、成员、card、view、映射和授权后才写新目标；拒绝已有目标与源包内目标，不改作者源包。
-结果为 `payload/` 快照（含 manifest）、`bindings.json`、`author-runs/`、`runtime-runs/`、`author.json`、`runtime.json`。
+结果为 `payload/` 快照（含 manifest）、`bindings.json`、`author-runs/`、`runtime-runs/`、`author.json`、`runtime.json`、`.mcp.json`（以及启用 `"artifacts_root": "auto"` 时的 `stage-artifacts/`）。其中 `.mcp.json` 仅供本机外部 AI 客户端一键挂载 `author-mcp`（含 `C3d` 试跑台）与 `serve`，不透传给客户运行台。
 两运行根独立；title/id/card digest 从已校验 card 派生；配置与 bindings 沿用原格式。
 成功后用 `relay-author.exe --config <目标/author.json>` / `relay-runtime.exe --config <目标/runtime.json>` 启动。
 本机配置含绝对路径，不是可直接换机器的分发物；搬包后重新 inspect/授权/prepare。

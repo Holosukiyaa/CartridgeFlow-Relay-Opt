@@ -11,6 +11,7 @@ runs_root/
 workspace/
 
 # === 编译与缓存产物 ===
+bin/
 target/
 desktop/target/
 desktop/ui/

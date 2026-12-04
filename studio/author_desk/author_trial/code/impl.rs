@@ -974,7 +974,23 @@ fn sanitize_label_slug(s: &str) -> String {
     }
 }
 
+fn image_label_priority(label: &str) -> u8 {
+    let lower = label.to_ascii_lowercase();
+    if matches!(
+        lower.as_str(),
+        "preview_path" | "storyboard_path" | "cover_path" | "preview" | "image_path"
+    ) {
+        0
+    } else if !lower.contains('.') {
+        1
+    } else {
+        2
+    }
+}
+
 /// 抽取工具结果里的预览图（兼容 MCP 原生 ImageContent 与 JSON 中的图片路径），拷贝落盘并编码 Base64。
+/// 优先采纳主预览图（preview_path / storyboard_path / cover_path），并按单步配额与总上限截断，
+/// 避免上游中间底图挤占目标步骤的回传名额。
 #[allow(clippy::too_many_arguments)]
 fn harvest_step_images(
     trial_dir: &Path,
@@ -987,13 +1003,16 @@ fn harvest_step_images(
     metas: &mut Vec<TrialImageMeta>,
     loaded: &mut Vec<LoadedPreviewImage>,
     seen_hashes: &mut BTreeSet<String>,
+    max_for_step: usize,
+    total_cap: usize,
 ) {
     let previews_dir = trial_dir.join("previews");
     let _ = fs::create_dir_all(&previews_dir);
+    let mut added_here = 0usize;
 
     // 1. 先检查 MCP 工具是否直接返回了原生 ImageContent
     for (ci, block) in raw_res.content.iter().enumerate() {
-        if metas.len() >= MAX_PREVIEW_IMAGES {
+        if metas.len() >= total_cap || added_here >= max_for_step {
             return;
         }
         if let Some(img) = block.as_image() {
@@ -1042,14 +1061,16 @@ fn harvest_step_images(
                 meta,
                 base64_data: img.data.clone(),
             });
+            added_here += 1;
         }
     }
 
-    // 2. 再扫描 JSON 输出里的图片路径（preview_path / cover_path / relay_artifacts / 等）
+    // 2. 再扫描 JSON 输出里的图片路径（主预览字段优先，嵌套中间图层靠后）
     let mut cands = Vec::new();
     collect_image_candidates(parsed_output, "", &mut cands);
+    cands.sort_by_key(|(lbl, _)| image_label_priority(lbl));
     for (lbl_raw, path_str) in cands {
-        if metas.len() >= MAX_PREVIEW_IMAGES {
+        if metas.len() >= total_cap || added_here >= max_for_step {
             return;
         }
         let Some(src) = resolve_candidate_file(&path_str, search_dirs) else {
@@ -1112,6 +1133,7 @@ fn harvest_step_images(
             meta,
             base64_data: encode_base64(&bytes),
         });
+        added_here += 1;
     }
 }
 
@@ -1536,6 +1558,8 @@ pub async fn run_trial_core(
                     &mut image_metas,
                     &mut loaded_images,
                     &mut seen_img_hashes,
+                    1,
+                    MAX_PREVIEW_IMAGES.saturating_sub(1),
                 );
                 let first_rel = image_metas.get(before_imgs).map(|m| m.rel_path.clone());
                 pins.latest.insert(
@@ -1630,6 +1654,8 @@ pub async fn run_trial_core(
                             &mut image_metas,
                             &mut loaded_images,
                             &mut seen_img_hashes,
+                            1,
+                            MAX_PREVIEW_IMAGES,
                         );
                         step_outcomes.push(TrialStepOutcome {
                             step_id: req.step_id.clone(),
@@ -1692,6 +1718,7 @@ pub async fn run_trial_core(
                     Ok((role, tool_name, parsed, raw_res, elapsed_ms)) => {
                         let digest = sha256_hex(serde_json::to_string(&parsed).unwrap_or_default().as_bytes());
                         let before_imgs = image_metas.len();
+                        let per_step_cap = if selected_steps.len() > 1 { 2 } else { MAX_PREVIEW_IMAGES };
                         harvest_step_images(
                             &trial_dir,
                             &store_root,
@@ -1703,6 +1730,8 @@ pub async fn run_trial_core(
                             &mut image_metas,
                             &mut loaded_images,
                             &mut seen_img_hashes,
+                            per_step_cap,
+                            MAX_PREVIEW_IMAGES,
                         );
                         let first_rel = image_metas.get(before_imgs).map(|m| m.rel_path.clone());
                         pins.latest.insert(

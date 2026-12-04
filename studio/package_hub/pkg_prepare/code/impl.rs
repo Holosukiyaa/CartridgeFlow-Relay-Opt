@@ -36,15 +36,25 @@ pub struct PrepareDeps<'a> {
     pub write_new_synced: &'a dyn Fn(&Path, &[u8]) -> Result<(), String>,
     pub atomic_publish_dir: &'a dyn Fn(&Path, &Path) -> Result<(), String>,
     pub verify_bindings: &'a dyn Fn(&Path, &Path, &Path) -> Result<(), String>,
+    pub relay_exe: &'a Path,
     pub max_json_bytes: usize,
 }
 
 fn exact<'a>(v: &'a Value, fields: &[&str]) -> Result<&'a Map<String, Value>, PrepareError> {
+    exact_opt(v, fields, &[])
+}
+
+fn exact_opt<'a>(v: &'a Value, required: &[&str], optional: &[&str]) -> Result<&'a Map<String, Value>, PrepareError> {
     let Some(map) = v.as_object() else {
         return Err(PrepareError::new("package.shape", "期望是 JSON 对象"));
     };
-    if map.len() != fields.len() || fields.iter().any(|k| !map.contains_key(*k)) {
-        return Err(PrepareError::new("package.shape", format!("字段必须精确匹配 {fields:?}")));
+    if required.iter().any(|k| !map.contains_key(*k))
+        || map.keys().any(|k| !required.contains(&k.as_str()) && !optional.contains(&k.as_str()))
+    {
+        return Err(PrepareError::new(
+            "package.shape",
+            format!("字段必须匹配必选 {required:?} 与可选 {optional:?}"),
+        ));
     }
     Ok(map)
 }
@@ -86,9 +96,14 @@ fn check_permissions(v: &Value, is_env: bool, is_ident: &dyn Fn(&str, bool) -> b
 }
 
 fn verify_authority(input: &PrepareInput<'_>, local: &Value, is_ident: &dyn Fn(&str, bool) -> bool) -> Result<(), PrepareError> {
-    exact(local, &["schema", "programs", "grants", "bundled_programs"])?;
+    exact_opt(local, &["schema", "programs", "grants", "bundled_programs"], &["timeout_ms"])?;
     if local["schema"] != "relay.package-local/1" {
         return Err(PrepareError::new("package.shape", "local.schema 必须为 relay.package-local/1"));
+    }
+    if let Some(t) = local.get("timeout_ms") {
+        t.as_u64()
+            .filter(|n| (100..=300_000).contains(n))
+            .ok_or_else(|| PrepareError::new("package.limit", "local.timeout_ms 必须在 100..=300000 毫秒之间"))?;
     }
     let programs = named(&local["programs"], is_ident)?;
     for (dep_name, prog) in programs {
@@ -106,10 +121,25 @@ fn verify_authority(input: &PrepareInput<'_>, local: &Value, is_ident: &dyn Fn(&
     }
 
     let grants = named(&local["grants"], is_ident)?;
-    for grant in grants.values() {
-        exact(grant, &["tools", "pass_env"])?;
+    for (grant_role, grant) in grants {
+        exact_opt(grant, &["tools", "pass_env"], &["artifacts_root"])?;
         check_permissions(&grant["tools"], false, is_ident)?;
         check_permissions(&grant["pass_env"], true, is_ident)?;
+        if let Some(art) = grant.get("artifacts_root") {
+            let s = art
+                .as_str()
+                .filter(|v| !v.is_empty() && v.len() <= 32768 && !v.contains('\0'))
+                .ok_or_else(|| PrepareError::new("package.shape", format!("角色 `{grant_role}` 的 artifacts_root 必须是非空字符串")))?;
+            if s != "auto" {
+                let p = Path::new(s);
+                if !p.is_absolute() || !p.is_dir() {
+                    return Err(PrepareError::new(
+                        "package.authority",
+                        format!("角色 `{grant_role}` 的 artifacts_root 必须为 \"auto\" 或已存在的绝对目录路径"),
+                    ));
+                }
+            }
+        }
     }
 
     let bundled = strings(&local["bundled_programs"], 0, 64)?;
@@ -178,19 +208,43 @@ fn build_bindings(input: &PrepareInput<'_>, local: &Value, root: &Path) -> Resul
         if args.len() > 64 {
             return Err(PrepareError::new("package.limit", "展开后的参数数量超过 64"));
         }
-        roles.insert(
-            name.clone(),
-            json!({"command": command, "args": args, "tools": role["tools"], "pass_env": role["pass_env"]}),
-        );
+        let mut role_spec = json!({
+            "command": command,
+            "args": args,
+            "tools": role["tools"],
+            "pass_env": role["pass_env"]
+        });
+        if let Some(art) = local["grants"][name].get("artifacts_root").and_then(Value::as_str) {
+            let resolved_art = if art == "auto" {
+                root.join("stage-artifacts")
+            } else {
+                PathBuf::from(art)
+            };
+            let art_str = resolved_art
+                .to_str()
+                .ok_or_else(|| PrepareError::new("package.output", "artifacts_root 不是合法 UTF-8"))?;
+            role_spec["artifacts_root"] = json!(art_str);
+        }
+        roles.insert(name.clone(), role_spec);
     }
     let has_external_env = roles
         .values()
         .any(|r| r["pass_env"].as_array().is_some_and(|a| !a.is_empty()));
-    if has_external_env {
+    if let Some(timeout_ms) = local.get("timeout_ms").and_then(Value::as_u64) {
+        Ok(json!({"schema": "relay.bindings/1", "timeout_ms": timeout_ms, "roles": roles}))
+    } else if has_external_env {
         Ok(json!({"schema": "relay.bindings/1", "timeout_ms": 180_000, "roles": roles}))
     } else {
         Ok(json!({"schema": "relay.bindings/1", "roles": roles}))
     }
+}
+
+fn needs_auto_artifacts_dir(input: &PrepareInput<'_>, local: &Value) -> bool {
+    input.manifest["roles"]
+        .as_object()
+        .is_some_and(|roles| {
+            roles.keys().any(|name| local["grants"][name].get("artifacts_root").and_then(Value::as_str) == Some("auto"))
+        })
 }
 
 fn check_destination(source_root: &Path, out: &Path, path_is_within: &dyn Fn(&Path, &Path) -> bool) -> Result<PathBuf, PrepareError> {
@@ -270,9 +324,36 @@ pub fn prepare_core(
         desktop_configs.push((format!("{name}.json"), encode_bounded(&cfg, deps.max_json_bytes)?));
     }
 
+    let mcp_cfg = json!({
+        "mcpServers": {
+            "cf-author": {
+                "command": deps.relay_exe,
+                "args": ["author-mcp", "--config", out.join("author.json")]
+            },
+            "cf-relay": {
+                "command": deps.relay_exe,
+                "args": [
+                    "serve",
+                    "--cards-root", out.join("payload"),
+                    "--bindings", out.join("bindings.json"),
+                    "--runs-root", out.join("author-runs")
+                ]
+            }
+        }
+    });
+    let mcp_bytes = serde_json::to_vec_pretty(&mcp_cfg)
+        .map_err(|_| PrepareError::new("package.shape", "MCP 配置序列化失败"))?;
+    if mcp_bytes.len() > deps.max_json_bytes {
+        return Err(PrepareError::new("package.limit", "生成的 MCP 配置超过体积上限"));
+    }
+
     fs::create_dir(&stage).map_err(|e| PrepareError::new("package.output", format!("创建暂存目录失败：{e}")))?;
     for sub in ["payload", "author-runs", "runtime-runs"] {
         fs::create_dir(stage.join(sub)).map_err(|e| PrepareError::new("package.io", format!("创建子目录失败：{e}")))?;
+    }
+    if needs_auto_artifacts_dir(input, local) {
+        fs::create_dir(stage.join("stage-artifacts"))
+            .map_err(|e| PrepareError::new("package.io", format!("创建产物暂存目录失败：{e}")))?;
     }
     for (rel, bytes) in input.files {
         let dest_file = stage.join("payload").join(rel);
@@ -295,6 +376,8 @@ pub fn prepare_core(
     for (name, bytes) in desktop_configs {
         (deps.write_new_synced)(&stage.join(name), &bytes).map_err(|e| PrepareError::new("package.io", e))?;
     }
+    (deps.write_new_synced)(&stage.join(".mcp.json"), &mcp_bytes)
+        .map_err(|e| PrepareError::new("package.io", e))?;
     (deps.atomic_publish_dir)(&stage, &target).map_err(|e| PrepareError::new("package.output", e))?;
 
     Ok(json!({
@@ -302,6 +385,7 @@ pub fn prepare_core(
         "schema": "relay.package-prepared/1",
         "digest": input.package_digest,
         "author_config": out.join("author.json"),
-        "runtime_config": out.join("runtime.json")
+        "runtime_config": out.join("runtime.json"),
+        "mcp_config": out.join(".mcp.json")
     }))
 }

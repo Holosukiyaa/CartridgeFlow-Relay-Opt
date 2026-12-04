@@ -2201,3 +2201,113 @@ async fn c3d_live_trial_isolation_upstream_sweep_feedback_and_promote() {
 
     assert!(desk.shutdown().await);
 }
+
+#[test]
+fn c2b_local_json_optional_timeout_artifacts_and_mcp_json_generation() {
+    let work = temp_dir("c2b-greenlight");
+    let pkg = Path::new(env!("CARGO_MANIFEST_DIR")).join("examples/packages/print-quote");
+    let insp = package_inspect(&pkg);
+    assert_eq!(insp["ok"], true, "inspect failed: {insp}");
+    let digest = insp["digest"].as_str().unwrap().to_owned();
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+
+    // 1. local.json 显式声明 timeout_ms + artifacts_root="auto" -> 自动生成 stage-artifacts/、bindings.json 与 .mcp.json
+    let local_ok = work.join("local-ok.json");
+    fs::write(
+        &local_ok,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "timeout_ms": 240000,
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {
+                    "tools": ["quote_print"],
+                    "pass_env": [],
+                    "artifacts_root": "auto"
+                }
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let out_ok = work.join("prepared-ok");
+    let prep = package_prepare(&pkg, &digest, &local_ok, &out_ok);
+    assert_eq!(prep["ok"], true, "prepare with timeout_ms + artifacts_root=auto failed: {prep}");
+    assert!(out_ok.join("stage-artifacts").is_dir(), "stage-artifacts must be auto-created");
+
+    let bindings: Value = serde_json::from_str(&fs::read_to_string(out_ok.join("bindings.json")).unwrap()).unwrap();
+    assert_eq!(bindings["timeout_ms"], 240000);
+    assert_eq!(
+        PathBuf::from(bindings["roles"]["printer"]["artifacts_root"].as_str().unwrap()),
+        out_ok.join("stage-artifacts")
+    );
+
+    let mcp_path = PathBuf::from(prep["mcp_config"].as_str().unwrap());
+    assert_eq!(mcp_path, out_ok.join(".mcp.json"));
+    let mcp: Value = serde_json::from_str(&fs::read_to_string(&mcp_path).unwrap()).unwrap();
+    assert_eq!(mcp["mcpServers"]["cf-author"]["args"][0], "author-mcp");
+    assert_eq!(mcp["mcpServers"]["cf-author"]["args"][1], "--config");
+    assert_eq!(
+        PathBuf::from(mcp["mcpServers"]["cf-author"]["args"][2].as_str().unwrap()),
+        out_ok.join("author.json")
+    );
+    assert_eq!(mcp["mcpServers"]["cf-relay"]["args"][0], "serve");
+
+    // 2. 越界 timeout_ms (> 300000) 必须被拒绝（守住 R1 上限铁律）
+    let local_bad_timeout = work.join("local-bad-timeout.json");
+    fs::write(
+        &local_bad_timeout,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "timeout_ms": 999999,
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {"tools": ["quote_print"], "pass_env": []}
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let bad_t = package_prepare(&pkg, &digest, &local_bad_timeout, &work.join("prepared-bad-t"));
+    assert_eq!(bad_t["ok"], false);
+    assert_eq!(bad_t["error"]["code"], "package.limit");
+
+    // 3. 不存在的 artifacts_root 路径必须被拒绝
+    let local_bad_art = work.join("local-bad-art.json");
+    fs::write(
+        &local_bad_art,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {
+                    "tools": ["quote_print"],
+                    "pass_env": [],
+                    "artifacts_root": work.join("nonexistent-dir-xyz")
+                }
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let bad_a = package_prepare(&pkg, &digest, &local_bad_art, &work.join("prepared-bad-a"));
+    assert_eq!(bad_a["ok"], false);
+    assert_eq!(bad_a["error"]["code"], "package.authority");
+
+    // 4. 守住 C2b 铁律：对已有 prepared-ok 再次 prepare 必须拒绝覆盖
+    let dup = package_prepare(&pkg, &digest, &local_ok, &out_ok);
+    assert_eq!(dup["ok"], false);
+    assert_eq!(dup["error"]["code"], "package.output");
+
+    let _ = fs::remove_dir_all(&work);
+}

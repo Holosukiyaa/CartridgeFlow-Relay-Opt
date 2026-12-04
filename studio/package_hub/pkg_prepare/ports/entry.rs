@@ -10,9 +10,32 @@ use crate::{
     telemetry::TraceCollector,
 };
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const CODE_PATH: &str = "studio/package_hub/pkg_prepare/code/impl.rs";
+
+fn resolve_relay_exe() -> PathBuf {
+    let cur = std::env::current_exe().ok();
+    if let Some(ref p) = cur {
+        let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+        if stem.eq_ignore_ascii_case("cartridgeflow-relay") {
+            return p.clone();
+        }
+    }
+    let bin_name = if cfg!(windows) { "cartridgeflow-relay.exe" } else { "cartridgeflow-relay" };
+    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
+    for ancestor in manifest_dir.ancestors().skip(1).take(2) {
+        let cand = ancestor.join("cf-relay-bin").join(bin_name);
+        if cand.is_file() {
+            return cand;
+        }
+    }
+    let fixed = manifest_dir.join("bin").join(bin_name);
+    if fixed.is_file() {
+        return fixed;
+    }
+    cur.unwrap_or_else(|| PathBuf::from(bin_name))
+}
 
 pub fn package_prepare(source: &Path, digest: &str, local: &Path, out: &Path) -> Value {
     package_prepare_traced(source, digest, local, out, None)
@@ -42,12 +65,14 @@ pub fn package_prepare_traced(
         let verify_bindings = |b: &Path, c: &Path, r: &Path| {
             Bindings::load_with_artifacts(b, c, r).map(|_| ())
         };
+        let relay_exe = resolve_relay_exe();
         let deps = actual::PrepareDeps {
             is_ident: &safe_fs::is_valid_identifier,
             path_is_within: &safe_fs::path_is_within,
             write_new_synced: &safe_fs::write_new_synced_path,
             atomic_publish_dir: &safe_fs::atomic_publish_dir_no_replace,
             verify_bindings: &verify_bindings,
+            relay_exe: &relay_exe,
             max_json_bytes: strict_json::MAX_CARD_BYTES,
         };
         actual::prepare_core(&input, digest, &local_json, out, &deps)
