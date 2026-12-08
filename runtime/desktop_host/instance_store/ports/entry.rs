@@ -14,6 +14,14 @@ pub use actual::{
 
 const CODE_PATH: &str = "runtime/desktop_host/instance_store/code/impl.rs";
 
+/// R4b 直接以实例 ID 拼接目录名（不做 SHA-256 哈希），因此必须严禁 `.`/`..`/尾点空格及 Windows 保留设备名。
+fn is_safe_instance_id(id: &str) -> bool {
+    safe_fs::is_valid_request_id(id)
+        && !matches!(id, "." | "..")
+        && !id.ends_with(['.', ' '])
+        && !safe_fs::is_windows_device_name(id)
+}
+
 pub struct InstanceStore {
     core: actual::InstanceStoreCore,
 }
@@ -29,7 +37,7 @@ impl InstanceStore {
         if let Some(t) = trace {
             t.enter("R4b", CODE_PATH, json!({"action": "create", "instance_id": record.id}));
         }
-        let res = self.core.create(record, &safe_fs::is_valid_request_id);
+        let res = self.core.create(record, &is_safe_instance_id);
         if let Some(t) = trace {
             match &res {
                 Ok(()) => t.exit("R4b", CODE_PATH, json!({"created": record.id})),
@@ -40,22 +48,22 @@ impl InstanceStore {
     }
 
     pub fn save(&self, record: &InstanceRecord) -> Result<(), String> {
-        self.core.save(record, &safe_fs::is_valid_request_id)
+        self.core.save(record, &is_safe_instance_id)
     }
 
     pub fn update<F>(&self, id: &str, mutate: F) -> Result<InstanceRecord, String>
     where
         F: FnOnce(&mut InstanceRecord),
     {
-        self.core.update(id, &safe_fs::is_valid_request_id, mutate)
+        self.core.update(id, &is_safe_instance_id, mutate)
     }
 
     pub fn load(&self, id: &str) -> Result<InstanceRecord, String> {
-        self.core.load(id, &safe_fs::is_valid_request_id)
+        self.core.load(id, &is_safe_instance_id)
     }
 
     pub fn load_all(&self) -> Result<Vec<InstanceRecord>, String> {
-        self.core.load_all(&safe_fs::is_valid_request_id)
+        self.core.load_all(&is_safe_instance_id)
     }
 
     pub fn stage_hot_update(
@@ -67,7 +75,7 @@ impl InstanceStore {
         if let Some(t) = trace {
             t.enter("R4b", CODE_PATH, json!({"action": "hot_update_stage", "instance_id": id}));
         }
-        let res = self.core.stage_hot_update(id, new_inputs, &safe_fs::is_valid_request_id);
+        let res = self.core.stage_hot_update(id, new_inputs, &is_safe_instance_id);
         if let Some(t) = trace {
             match &res {
                 Ok(_) => t.exit("R4b", CODE_PATH, json!({"staged_for_next_round": true})),
@@ -85,7 +93,7 @@ impl InstanceStore {
         if let Some(t) = trace {
             t.enter("R4b", CODE_PATH, json!({"action": "commit_round_inputs", "instance_id": id}));
         }
-        let res = self.core.commit_inputs_for_round(id, &safe_fs::is_valid_request_id);
+        let res = self.core.commit_inputs_for_round(id, &is_safe_instance_id);
         if let Some(t) = trace {
             match &res {
                 Ok((_, _, applied)) => t.exit("R4b", CODE_PATH, json!({"hot_update_applied": applied})),
@@ -96,7 +104,7 @@ impl InstanceStore {
     }
 
     pub fn read_memory(&self, id: &str) -> Result<InstanceMemory, String> {
-        self.core.read_memory(id, &safe_fs::is_valid_request_id)
+        self.core.read_memory(id, &is_safe_instance_id)
     }
 
     pub fn append_memory_round(
@@ -111,7 +119,7 @@ impl InstanceStore {
         }
         let res = self
             .core
-            .append_memory_round(id, entry, max_entries, &safe_fs::is_valid_request_id);
+            .append_memory_round(id, entry, max_entries, &is_safe_instance_id);
         if let Some(t) = trace {
             match &res {
                 Ok(m) => t.exit("R4b", CODE_PATH, json!({"memory_rounds": m.rounds.len()})),
@@ -122,10 +130,10 @@ impl InstanceStore {
     }
 
     pub fn append_log(&self, id: &str, kind: &str, message: &str) -> Result<(), String> {
-        self.core.append_log(id, kind, message, &safe_fs::is_valid_request_id)
+        self.core.append_log(id, kind, message, &is_safe_instance_id)
     }
 
     pub fn read_recent_logs(&self, id: &str, limit: usize) -> Result<Vec<InstanceLogEntry>, String> {
-        self.core.read_recent_logs(id, limit, &safe_fs::is_valid_request_id)
+        self.core.read_recent_logs(id, limit, &is_safe_instance_id)
     }
 }

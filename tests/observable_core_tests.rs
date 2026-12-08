@@ -3155,3 +3155,125 @@ for raw in sys.stdin:
 
     assert!(author.shutdown().await);
 }
+
+#[test]
+fn r4b_and_r2e_security_and_concurrency_hardening() {
+    use cartridgeflow_relay::instance_store::{
+        InstanceRecord, MemoryRoundEntry, PolicyOverrideSnap, TriggerSpec, now_epoch_secs,
+    };
+
+    let work = TempGuard::new("r4b-r2e-hardening");
+    let runs_root = work.path().join("runs");
+    fs::create_dir_all(&runs_root).unwrap();
+    let store = Arc::new(InstanceStore::open(&runs_root).unwrap());
+
+    let make_record = |id: &str| InstanceRecord {
+        schema: "relay.instance/1".into(),
+        id: id.to_owned(),
+        name: format!("实例-{id}"),
+        card_id: "print-quote".into(),
+        card_digest: "sha256:0000".into(),
+        status: InstanceStatus::Active,
+        trigger: TriggerSpec {
+            kind: TriggerKind::Manual,
+            interval_secs: None,
+            last_run_at_epoch: None,
+            next_due_epoch: None,
+        },
+        active_inputs: Map::new(),
+        pending_inputs: None,
+        policy_overrides: PolicyOverrideSnap::default(),
+        missed_pending_count: 0,
+        total_rounds: 0,
+        last_round_id: None,
+        last_round_status: None,
+        notice: None,
+        created_at_epoch: now_epoch_secs(),
+        updated_at_epoch: now_epoch_secs(),
+    };
+
+    // 1. R4b 实例 ID 安全闸门：严禁路径穿越、尾点/尾空格与 Windows 保留设备名
+    for bad_id in [".", "..", "CON", "nul", "AUX.txt", "foo.", "foo ", "../escape"] {
+        assert!(
+            store.create(&make_record(bad_id), None).is_err(),
+            "R4b create 必须拦截非法实例 ID `{bad_id}`"
+        );
+        assert!(
+            store.load(bad_id).is_err(),
+            "R4b load 必须拦截非法实例 ID `{bad_id}`"
+        );
+        assert!(
+            store.stage_hot_update(bad_id, Map::new(), None).is_err(),
+            "R4b stage_hot_update 必须拦截非法实例 ID `{bad_id}`"
+        );
+        assert!(
+            store.read_memory(bad_id).is_err(),
+            "R4b read_memory 必须拦截非法实例 ID `{bad_id}`"
+        );
+        assert!(
+            store.append_log(bad_id, "test", "msg").is_err(),
+            "R4b append_log 必须拦截非法实例 ID `{bad_id}`"
+        );
+    }
+
+    // 2. R4b 多线程并发读写、热更新登记/提交、记忆追加与日志写入：零 NotFound / 解析失败 / 丢轮
+    let inst_id = "inst-concurrent-01";
+    store.create(&make_record(inst_id), None).unwrap();
+
+    let mut handles = Vec::new();
+    for worker in 0..6usize {
+        let st = Arc::clone(&store);
+        handles.push(std::thread::spawn(move || {
+            for iter in 0..10usize {
+                let mut map = Map::new();
+                map.insert("worker".into(), json!(worker));
+                map.insert("iter".into(), json!(iter));
+                st.stage_hot_update(inst_id, map.clone(), None).unwrap();
+                let (_rec, _inputs, _applied) = st.commit_inputs_for_round(inst_id, None).unwrap();
+                let loaded = st.load(inst_id).unwrap();
+                assert_eq!(loaded.id, inst_id);
+                st.append_memory_round(
+                    inst_id,
+                    MemoryRoundEntry {
+                        round_id: format!("w{worker}-r{iter}"),
+                        timestamp_epoch: now_epoch_secs(),
+                        trigger_reason: "concurrent_test".into(),
+                        status: "succeeded".into(),
+                        inputs_used: map,
+                        outputs_summary: json!({"ok": true}),
+                        note: None,
+                        integrity: Some("verified".into()),
+                        record_path: None,
+                    },
+                    100,
+                    None,
+                )
+                .unwrap();
+                st.append_log(inst_id, "tick", &format!("w{worker}-{iter}")).unwrap();
+            }
+        }));
+    }
+    for h in handles {
+        h.join().expect("并发工作线程不应 panic");
+    }
+    let mem = store.read_memory(inst_id).unwrap();
+    assert_eq!(mem.rounds.len(), 60, "6 线程 × 10 轮并发写入必须完整保留全部 60 条记忆");
+    let logs = store.read_recent_logs(inst_id, 500).unwrap();
+    assert!(logs.len() >= 60, "并发日志不应损坏或大幅丢失，实际：{}", logs.len());
+
+    // 3. R2e curl_escape_strict：允许常规值并正确转义反斜杠与双引号，严禁 \r/\n/\0 注入
+    assert_eq!(
+        ai_node::curl_escape_strict(r#"https://api.example.com/v1?q="a\b""#).unwrap(),
+        r#"https://api.example.com/v1?q=\"a\\b\""#
+    );
+    for injected in [
+        "Bearer abc\nurl = \"https://evil.example\"",
+        "Bearer abc\r\nheader = \"X-Evil: 1\"",
+        "https://api.example.com/\0evil",
+    ] {
+        assert!(
+            ai_node::curl_escape_strict(injected).is_err(),
+            "R2e curl_escape_strict 必须拦截含控制字符的输入：{injected:?}"
+        );
+    }
+}

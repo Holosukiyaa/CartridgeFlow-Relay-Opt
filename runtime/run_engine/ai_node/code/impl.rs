@@ -372,7 +372,7 @@ pub async fn run_ai_selection_node_core(
 
     let picked = picked_slot
         .lock()
-        .unwrap()
+        .unwrap_or_else(|e| e.into_inner())
         .clone()
         .ok_or_else(|| "AI 节点未产生有效受控选择".to_owned())?;
     Ok(json!({
@@ -427,11 +427,25 @@ impl DeepSeekSearchConfig {
     }
 }
 
-fn curl_escape(value: &str) -> String {
-    value.replace('\\', "\\\\").replace('"', "\\\"")
+/// 严格转义 `curl -K -` 配置值：拒绝任何换行或空字符（防止向 stdin 配置文件注入额外 curl 指令）。
+pub fn curl_escape_strict(value: &str) -> Result<String, String> {
+    if value.contains('\r') || value.contains('\n') || value.contains('\0') {
+        return Err("请求 URL 或 Header 包含非法换行或空字符".into());
+    }
+    Ok(value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-/// 通过本机 curl.exe（Headers 走 stdin `-K -`，Body 走临时文件）安全发 HTTPS POST，密钥绝不出现在进程命令行参数中。
+static HTTP_TMP_SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+struct TempFileGuard(std::path::PathBuf);
+impl Drop for TempFileGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+/// 通过本机 curl.exe（Headers 走 stdin `-K -`，Body 走 PID+序号隔离的临时文件）安全发 HTTPS POST，
+/// 密钥绝不出现在进程命令行参数中，Windows 下静默无黑框。
 async fn post_json_via_curl(
     url: &str,
     headers: &[(&str, &str)],
@@ -439,49 +453,57 @@ async fn post_json_via_curl(
     timeout_secs: u64,
 ) -> Result<Value, String> {
     use std::process::Stdio;
+    use std::sync::atomic::Ordering;
     use tokio::io::AsyncWriteExt;
 
-    let stamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_nanos();
-    let body_path = std::env::temp_dir().join(format!("cf-relay-http-{stamp}.json"));
+    let seq = HTTP_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let body_path = std::env::temp_dir().join(format!(
+        "cf-relay-http-{}-{seq}.json",
+        std::process::id()
+    ));
     let body_bytes = serde_json::to_vec(body).map_err(|e| format!("序列化请求体失败：{e}"))?;
     std::fs::write(&body_path, &body_bytes).map_err(|e| format!("写入临时请求体失败：{e}"))?;
+    let _cleanup = TempFileGuard(body_path.clone());
 
     let mut cfg = String::new();
-    cfg.push_str(&format!("url = \"{}\"\n", curl_escape(url)));
+    cfg.push_str(&format!("url = \"{}\"\n", curl_escape_strict(url)?));
     cfg.push_str("request = \"POST\"\n");
     cfg.push_str(&format!("max-time = {timeout_secs}\n"));
     cfg.push_str("header = \"Content-Type: application/json\"\n");
     for (k, v) in headers {
-        cfg.push_str(&format!("header = \"{}: {}\"\n", curl_escape(k), curl_escape(v)));
+        cfg.push_str(&format!(
+            "header = \"{}: {}\"\n",
+            curl_escape_strict(k)?,
+            curl_escape_strict(v)?
+        ));
     }
     cfg.push_str(&format!(
         "data-binary = \"@{}\"\n",
-        curl_escape(&body_path.to_string_lossy())
+        curl_escape_strict(&body_path.to_string_lossy())?
     ));
 
     let curl_bin = if cfg!(windows) { "curl.exe" } else { "curl" };
-    let mut child = tokio::process::Command::new(curl_bin)
-        .args(["-sS", "-K", "-"])
+    let mut cmd = tokio::process::Command::new(curl_bin);
+    cmd.args(["-sS", "-K", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+
+    let mut child = cmd
         .spawn()
-        .map_err(|e| {
-            let _ = std::fs::remove_file(&body_path);
-            format!("启动 {curl_bin} 失败：{e}")
-        })?;
+        .map_err(|e| format!("启动 {curl_bin} 失败：{e}"))?;
 
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(cfg.as_bytes()).await;
         let _ = stdin.shutdown().await;
     }
 
-    let output = child.wait_with_output().await;
-    let _ = std::fs::remove_file(&body_path);
-    let output = output.map_err(|e| format!("等待网络响应失败：{e}"))?;
+    let output = child
+        .wait_with_output()
+        .await
+        .map_err(|e| format!("等待网络响应失败：{e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         return Err(format!("HTTPS 请求失败：{stderr}"));

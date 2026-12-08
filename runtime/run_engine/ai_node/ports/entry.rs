@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 pub use actual::{
     AgentLoopOutcome, DeepSeekSearchConfig, ExternalLlmConfig, SDK_LICENSE, SDK_NAME, SDK_VERSION,
-    TurnResponder, make_text_content, make_tool_call_content,
+    TurnResponder, curl_escape_strict, make_text_content, make_tool_call_content,
 };
 
 const CODE_PATH: &str = "runtime/run_engine/ai_node/code/impl.rs";

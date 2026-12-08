@@ -9,9 +9,14 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{
+        Mutex,
+        atomic::{AtomicU64, Ordering},
+    },
     time::{SystemTime, UNIX_EPOCH},
 };
+
+static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -138,12 +143,36 @@ impl InstanceStoreCore {
         Ok(self.root.join(id))
     }
 
+    #[cfg(windows)]
+    fn atomic_replace_file(from: &Path, to: &Path) -> Result<(), String> {
+        use std::os::windows::ffi::OsStrExt;
+        const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+        const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        }
+        let src: Vec<u16> = from.as_os_str().encode_wide().chain(Some(0)).collect();
+        let dst: Vec<u16> = to.as_os_str().encode_wide().chain(Some(0)).collect();
+        if unsafe { MoveFileExW(src.as_ptr(), dst.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+            let os_err = std::io::Error::last_os_error();
+            return Err(format!("原子替换落盘失败：{os_err}"));
+        }
+        Ok(())
+    }
+
+    #[cfg(not(windows))]
+    fn atomic_replace_file(from: &Path, to: &Path) -> Result<(), String> {
+        fs::rename(from, to).map_err(|e| format!("原子落盘重命名失败：{e}"))
+    }
+
     fn atomic_write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
         let parent = path.parent().ok_or("缺少父目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
         let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
+        let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let tmp = parent.join(format!(
-            ".{}.tmp-{}",
+            ".{}.tmp-{}-{seq}",
             path.file_name().and_then(|n| n.to_str()).unwrap_or("data"),
             std::process::id()
         ));
@@ -152,10 +181,73 @@ impl InstanceStoreCore {
             f.write_all(&bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
             f.sync_all().map_err(|e| format!("刷盘临时文件失败：{e}"))?;
         }
-        if path.exists() {
-            fs::remove_file(path).map_err(|e| format!("替换旧状态文件失败：{e}"))?;
+        if let Err(err) = Self::atomic_replace_file(&tmp, path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err);
         }
-        fs::rename(&tmp, path).map_err(|e| format!("原子落盘重命名失败：{e}"))?;
+        Ok(())
+    }
+
+    fn load_unlocked(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceRecord, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let raw = fs::read(dir.join("instance.json"))
+            .map_err(|e| format!("读取实例 `{id}` 状态失败：{e}"))?;
+        let rec: InstanceRecord =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例 `{id}` 状态失败：{e}"))?;
+        if rec.schema != "relay.instance/1" || rec.id != id {
+            return Err(format!("实例 `{id}` 档案校验不通过"));
+        }
+        Ok(rec)
+    }
+
+    fn read_memory_unlocked(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceMemory, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let path = dir.join("memory.json");
+        if !path.is_file() {
+            return Ok(InstanceMemory {
+                schema: "relay.instance-memory/1".into(),
+                instance_id: id.to_owned(),
+                rounds: Vec::new(),
+                facts: BTreeMap::new(),
+            });
+        }
+        let raw = fs::read(&path).map_err(|e| format!("读取实例记忆失败：{e}"))?;
+        let mem: InstanceMemory =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例记忆失败：{e}"))?;
+        if mem.instance_id != id {
+            return Err("实例记忆归属 ID 不匹配".into());
+        }
+        Ok(mem)
+    }
+
+    fn append_log_unlocked(
+        &self,
+        id: &str,
+        kind: &str,
+        message: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<(), String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let entry = InstanceLogEntry {
+            timestamp_epoch: now_epoch_secs(),
+            kind: kind.to_owned(),
+            message: message.to_owned(),
+        };
+        let line = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
+        let mut f = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("events.jsonl"))
+            .map_err(|e| format!("写入实例日志失败：{e}"))?;
+        writeln!(f, "{line}").map_err(|e| format!("追加实例日志失败：{e}"))?;
         Ok(())
     }
 
@@ -164,6 +256,7 @@ impl InstanceStoreCore {
         record: &InstanceRecord,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<(), String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.instance_dir(&record.id, valid_id)?;
         if dir.exists() {
             return Err(format!("实例 `{}` 已存在", record.id));
@@ -177,7 +270,7 @@ impl InstanceStoreCore {
             facts: BTreeMap::new(),
         };
         Self::atomic_write_json(&dir.join("memory.json"), &memory)?;
-        self.append_log(&record.id, "created", &format!("创建长期实例「{}」", record.name), valid_id)?;
+        self.append_log_unlocked(&record.id, "created", &format!("创建长期实例「{}」", record.name), valid_id)?;
         Ok(())
     }
 
@@ -209,13 +302,7 @@ impl InstanceStoreCore {
         if !dir.is_dir() {
             return Err(format!("实例 `{id}` 目录不存在"));
         }
-        let raw = fs::read(dir.join("instance.json"))
-            .map_err(|e| format!("读取实例 `{id}` 状态失败：{e}"))?;
-        let mut rec: InstanceRecord =
-            serde_json::from_slice(&raw).map_err(|e| format!("解析实例 `{id}` 状态失败：{e}"))?;
-        if rec.schema != "relay.instance/1" || rec.id != id {
-            return Err(format!("实例 `{id}` 档案校验不通过"));
-        }
+        let mut rec = self.load_unlocked(id, valid_id)?;
         mutate(&mut rec);
         Self::atomic_write_json(&dir.join("instance.json"), &rec)?;
         Ok(rec)
@@ -226,18 +313,12 @@ impl InstanceStoreCore {
         id: &str,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<InstanceRecord, String> {
-        let dir = self.instance_dir(id, valid_id)?;
-        let raw = fs::read(dir.join("instance.json"))
-            .map_err(|e| format!("读取实例 `{id}` 状态失败：{e}"))?;
-        let rec: InstanceRecord =
-            serde_json::from_slice(&raw).map_err(|e| format!("解析实例 `{id}` 状态失败：{e}"))?;
-        if rec.schema != "relay.instance/1" || rec.id != id {
-            return Err(format!("实例 `{id}` 档案校验不通过"));
-        }
-        Ok(rec)
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.load_unlocked(id, valid_id)
     }
 
     pub fn load_all(&self, valid_id: &dyn Fn(&str) -> bool) -> Result<Vec<InstanceRecord>, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let mut out = Vec::new();
         let entries = fs::read_dir(&self.root).map_err(|e| format!("读取实例目录失败：{e}"))?;
         for entry in entries {
@@ -251,7 +332,7 @@ impl InstanceStoreCore {
             if !valid_id(&name) || !entry.path().join("instance.json").is_file() {
                 continue;
             }
-            if let Ok(rec) = self.load(&name, valid_id) {
+            if let Ok(rec) = self.load_unlocked(&name, valid_id) {
                 out.push(rec);
             }
         }
@@ -259,34 +340,38 @@ impl InstanceStoreCore {
         Ok(out)
     }
 
-    /// 登记参数热更新草稿（不干扰当前运行中的轮次，下一轮开始时自动生效）。
+    /// 登记参数热更新草稿（全流程在互斥锁内完成，不干扰当前运行中的轮次，下一轮开始时自动生效）。
     pub fn stage_hot_update(
         &self,
         id: &str,
         new_inputs: Map<String, Value>,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<InstanceRecord, String> {
-        let mut rec = self.load(id, valid_id)?;
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        let mut rec = self.load_unlocked(id, valid_id)?;
         rec.pending_inputs = Some(new_inputs);
         rec.updated_at_epoch = now_epoch_secs();
         rec.notice = Some("已保存参数热更新，将在下一轮执行时自动生效。".into());
-        self.save(&rec, valid_id)?;
-        self.append_log(id, "hot_update_staged", "已登记公开参数热更新（下一轮生效）", valid_id)?;
+        Self::atomic_write_json(&dir.join("instance.json"), &rec)?;
+        self.append_log_unlocked(id, "hot_update_staged", "已登记公开参数热更新（下一轮生效）", valid_id)?;
         Ok(rec)
     }
 
-    /// 在新一轮启动瞬间把待生效热更新提交为本轮生效参数，并返回本轮实际使用的 inputs 与是否发生了热更新。
+    /// 在新一轮启动瞬间在互斥锁内原子提交待生效热更新，返回本轮实际使用的 inputs 与是否发生了热更新。
     pub fn commit_inputs_for_round(
         &self,
         id: &str,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<(InstanceRecord, Map<String, Value>, bool), String> {
-        let mut rec = self.load(id, valid_id)?;
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        let mut rec = self.load_unlocked(id, valid_id)?;
         let hot_applied = if let Some(pending) = rec.pending_inputs.take() {
             rec.active_inputs = pending;
             rec.updated_at_epoch = now_epoch_secs();
-            self.save(&rec, valid_id)?;
-            self.append_log(id, "hot_update_applied", "待生效的参数热更新已在本轮自动生效", valid_id)?;
+            Self::atomic_write_json(&dir.join("instance.json"), &rec)?;
+            self.append_log_unlocked(id, "hot_update_applied", "待生效的参数热更新已在本轮自动生效", valid_id)?;
             true
         } else {
             false
@@ -300,23 +385,8 @@ impl InstanceStoreCore {
         id: &str,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<InstanceMemory, String> {
-        let dir = self.instance_dir(id, valid_id)?;
-        let path = dir.join("memory.json");
-        if !path.is_file() {
-            return Ok(InstanceMemory {
-                schema: "relay.instance-memory/1".into(),
-                instance_id: id.to_owned(),
-                rounds: Vec::new(),
-                facts: BTreeMap::new(),
-            });
-        }
-        let raw = fs::read(&path).map_err(|e| format!("读取实例记忆失败：{e}"))?;
-        let mem: InstanceMemory =
-            serde_json::from_slice(&raw).map_err(|e| format!("解析实例记忆失败：{e}"))?;
-        if mem.instance_id != id {
-            return Err("实例记忆归属 ID 不匹配".into());
-        }
-        Ok(mem)
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.read_memory_unlocked(id, valid_id)
     }
 
     pub fn append_memory_round(
@@ -326,8 +396,9 @@ impl InstanceStoreCore {
         max_entries: usize,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<InstanceMemory, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.instance_dir(id, valid_id)?;
-        let mut mem = self.read_memory(id, valid_id)?;
+        let mut mem = self.read_memory_unlocked(id, valid_id)?;
         mem.schema = "relay.instance-memory/1".into();
         mem.instance_id = id.to_owned();
         mem.facts.insert("last_round_id".into(), Value::String(entry.round_id.clone()));
@@ -350,20 +421,8 @@ impl InstanceStoreCore {
         message: &str,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<(), String> {
-        let dir = self.instance_dir(id, valid_id)?;
-        let entry = InstanceLogEntry {
-            timestamp_epoch: now_epoch_secs(),
-            kind: kind.to_owned(),
-            message: message.to_owned(),
-        };
-        let line = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(dir.join("events.jsonl"))
-            .map_err(|e| format!("写入实例日志失败：{e}"))?;
-        writeln!(f, "{line}").map_err(|e| format!("追加实例日志失败：{e}"))?;
-        Ok(())
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.append_log_unlocked(id, kind, message, valid_id)
     }
 
     pub fn read_recent_logs(
@@ -372,6 +431,7 @@ impl InstanceStoreCore {
         limit: usize,
         valid_id: &dyn Fn(&str) -> bool,
     ) -> Result<Vec<InstanceLogEntry>, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         let dir = self.instance_dir(id, valid_id)?;
         let path = dir.join("events.jsonl");
         if !path.is_file() {

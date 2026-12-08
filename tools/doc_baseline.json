@@ -136,8 +136,8 @@
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "204851523e8f11fb51a7fca80aa12c195722dd9202de3fb1a2b7c461dbac268f",
-    "docs_sha256": "47a2b559f9209d3252943dfc2c716f6dbb166f140d2e80ada5f9c4380ba4c08f"
+    "code_sha256": "b9082b9b05e7976b01d3fc0df2d2328a449372e874129e34945fb642c789163a",
+    "docs_sha256": "2d00907540d31b7167163a4c9caa65f0617ee0827258b0e0302f05c872221162"
   },
   "R4a": {
     "name": "轻量策略层",
@@ -176,8 +176,8 @@
   },
   "R2e": {
     "name": "AI节点适配器",
-    "code_sha256": "bc7ddb7afcf9b43b6559b54c43c77814da8b1b5fc17b2218ddb74eebe48b367e",
-    "docs_sha256": "0dbec991dd475ce82ff96e35095d97fcbe278fe03c38e3041ba9bc12464dfd46"
+    "code_sha256": "00a55292d8a671fb2e0f782b5ecb349570993b2a323f12f25be5d466d4209f83",
+    "docs_sha256": "9ba78d32a57562da53e54410c9f98ccc2c6468abc304745b87603f4a0bab3028"
   },
   "R2d": {
     "name": "取消与有界清理",
