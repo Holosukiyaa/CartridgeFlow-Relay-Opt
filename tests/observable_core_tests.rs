@@ -2707,3 +2707,451 @@ fn ai_daily_broadcast_package_passes_static_inspection_and_slots_contract() {
         assert!(tpl["accent_quote"].is_array(), "missing accent_quote in {tpl_name}");
     }
 }
+
+
+#[tokio::test]
+async fn c3e_driver_registry_custom_sdk_handoff_and_zero_pollution_cli() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3e-drivers");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, digest, &local_path, &prepared_dir)["ok"], true);
+
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+
+    // 1. 列出内置预设驱动（仅 1 套内置默认兜底 + 主流外部 CLI）
+    let drv_res = author
+        .handle_request("author", json!({"op": "agent_drivers_list"}))
+        .await
+        .unwrap();
+    assert_eq!(drv_res["ok"], true);
+    let drivers = drv_res["drivers"].as_array().unwrap();
+    assert!(drivers.iter().any(|d| d["manifest"]["id"] == "cf-builtin" && d["available"] == true));
+    assert!(drivers.iter().any(|d| d["manifest"]["id"] == "antigravity"));
+    assert!(drivers.iter().any(|d| d["manifest"]["id"] == "claude-code"));
+    assert!(drivers.iter().any(|d| d["manifest"]["id"] == "codex"));
+
+    // 2. 非法驱动 ID（目录穿越、Windows 设备名、覆盖内置默认）均被安全门禁拦截
+    for bad_id in ["../evil", "CON", "cf-builtin"] {
+        let bad = author
+            .handle_request(
+                "author",
+                json!({
+                    "op": "agent_driver_save_custom",
+                    "driver": {
+                        "schema": "relay.agent-driver/1",
+                        "id": bad_id,
+                        "name": "Bad Driver",
+                        "vendor": "Test",
+                        "description": "bad",
+                        "kind": "acp",
+                        "executable": "python"
+                    }
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(bad["ok"], false, "bad_id={bad_id} must be rejected: {bad}");
+    }
+
+    // 3. 启动 cf-builtin 默认会话，发送带拾取上下文的消息并切换权限档位
+    let started = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "cf-builtin",
+                "permission_profile": "card_dev",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(started["ok"], true, "{started}");
+    assert_eq!(started["cf_index"]["schema"], "relay.cf-agent-index/1");
+    assert_eq!(started["cf_index"]["card_id"], "print-quote");
+    let sid = started["session"]["session_id"].as_str().unwrap().to_owned();
+
+    let perm = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_set_permission",
+                "session_id": sid,
+                "permission_profile": "safe_tune"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(perm["ok"], true);
+    assert_eq!(perm["session"]["permission_profile"], "safe_tune");
+
+    let sent = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "帮我检查报价步骤契约",
+                "picked_context": {"type": "步骤节点", "label": "quote", "json": "{\"id\":\"quote\"}"}
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sent["ok"], true, "{sent}");
+    assert!(sent["message"]["text"].as_str().unwrap().contains("print-quote")
+        || sent["message"]["text"].as_str().unwrap().contains("报价")
+        || sent["message"]["text"].as_str().unwrap().contains("离线兜底"));
+
+    // 验证会话账本落在 <runs_root>-sessions/，与 R3a author-runs/ 物理隔离
+    assert!(prepared_dir.join("author-runs-sessions").join("sessions.json").is_file());
+    assert!(!prepared_dir.join("author-runs").join("sessions.json").exists());
+
+    // 4. 验证零污染外弹 CLI 启动规格生成（绝不改写用户全局配置）
+    let cli = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_terminal_launch",
+                "card_id": "print-quote",
+                "driver_id": "antigravity",
+                "permission_profile": "safe_tune",
+                "spawn_window": false
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cli["ok"], true, "{cli}");
+    assert_eq!(cli["launched"], false);
+    let settings_file = Path::new(cli["terminal_spec"]["settings_path"].as_str().unwrap());
+    assert!(settings_file.is_file());
+    let settings_raw = fs::read_to_string(settings_file).unwrap();
+    assert!(settings_raw.contains("cartridgeflow-author"));
+    assert!(settings_raw.contains("author-mcp"));
+    assert!(cli["terminal_spec"]["command_line"].as_str().unwrap().contains("--settings"));
+    assert!(cli["terminal_spec"]["command_line"].as_str().unwrap().contains("--sandbox"));
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3e_acp_end_to_end_streaming_image_permission_fork_and_resume() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3e-acp-e2e");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, digest, &local_path, &prepared_dir)["ok"], true);
+
+    // 写入自包含离线 Mock ACP v1 stdio 服务端（模拟 agy acp 全部核心能力）
+    let mock_acp = work.join("mock_acp.py");
+    fs::write(
+        &mock_acp,
+        r#"import json, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+session_meta = {}
+seq = 0
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    rid = msg.get("id")
+    method = msg.get("method")
+    params = msg.get("params") or {}
+
+    if method == "initialize":
+        send({
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {
+                "protocolVersion": 1,
+                "agentCapabilities": {
+                    "loadSession": True,
+                    "promptCapabilities": {"image": True, "embeddedContext": True},
+                    "sessionCapabilities": {"resume": {}, "load": {}, "fork": {}, "list": {}}
+                },
+                "agentInfo": {"name": "Mock ACP Server", "version": "1.0.0"}
+            }
+        })
+    elif method == "session/new":
+        seq += 1
+        sid = f"acp-native-{seq}"
+        mcp_names = [m.get("name") for m in (params.get("mcpServers") or [])]
+        append_prompt = (((params.get("_meta") or {}).get("antigravity") or {}).get("systemPrompt") or {}).get("append", "")
+        session_meta[sid] = {"mcp_names": mcp_names, "has_index": "relay.cf-agent-index/1" in append_prompt}
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method in ("session/resume", "session/load"):
+        sid = params.get("sessionId", "acp-resumed")
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid, "resumed": True}})
+    elif method == "session/fork":
+        seq += 1
+        sid = f"acp-forked-{seq}"
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method == "session/prompt":
+        sid = params.get("sessionId", "")
+        blocks = params.get("prompt") or []
+        has_image = any(b.get("type") == "image" and b.get("mimeType") == "image/png" and len(b.get("data", "")) > 8 for b in blocks)
+        meta = session_meta.get(sid, {})
+
+        # 1. 发送流式思考块与工具调用事件
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": sid,
+            "update": {"sessionUpdate": "agent_thought_chunk", "content": {"type": "text", "text": "先核对 CF 索引与附带截图"}}
+        }})
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": sid,
+            "update": {"sessionUpdate": "tool_call", "toolCallId": "tc-1", "title": "cf_step_trial", "kind": "mcp", "status": "completed"}
+        }})
+
+        # 2. 发起交互式权限确认请求并等待宿主答复
+        send({"jsonrpc": "2.0", "id": 9001, "method": "session/request_permission", "params": {
+            "sessionId": sid,
+            "toolCall": {"title": "写入模板插槽", "name": "cf_slot_upsert"},
+            "options": [
+                {"optionId": "allow_once", "name": "允许本次", "kind": "allow_once"},
+                {"optionId": "reject_once", "name": "拒绝", "kind": "reject_once"}
+            ]
+        }})
+        perm_line = sys.stdin.readline().strip()
+        perm_resp = json.loads(perm_line) if perm_line else {}
+        chosen = ((perm_resp.get("result") or {}).get("outcome") or {}).get("optionId", "none")
+
+        reply = f"ACP_OK mcp={meta.get('mcp_names')} index={meta.get('has_index')} image={has_image} perm={chosen}"
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": sid,
+            "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": reply}}
+        }})
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+"#,
+    )
+    .unwrap();
+
+    // 写入一张最小合法 PNG 用于测试原生图片直传
+    let png_path = work.join("ref_frame.png");
+    let png_bytes: [u8; 33] = [
+        0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a,
+        0x00, 0x00, 0x00, 0x0d, b'I', b'H', b'D', b'R',
+        0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+        0x08, 0x02, 0x00, 0x00, 0x00, 0x90, 0x77, 0x53, 0xde,
+    ];
+    fs::write(&png_path, png_bytes).unwrap();
+
+    let python_exe = if cfg!(windows) { "python" } else { "python3" };
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+    let mut rx = author.subscribe_agent_events();
+
+    // 1. 通过开放 Driver SDK 注册自定义 ACP 驱动
+    let saved = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_driver_save_custom",
+                "driver": {
+                    "schema": "relay.agent-driver/1",
+                    "id": "mock_acp",
+                    "name": "Mock ACP Agent",
+                    "vendor": "Test",
+                    "description": "离线验证 ACP v1 双向流与权限审批",
+                    "kind": "acp",
+                    "executable": python_exe,
+                    "acp_args": ["-u", mock_acp.to_string_lossy()],
+                    "mcp_injection": "acp_native",
+                    "system_prompt_mode": "acp_meta_append",
+                    "supports_resume": true,
+                    "supports_fork": true,
+                    "supports_image": true,
+                    "supports_terminal": true
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["ok"], true, "{saved}");
+
+    // 2. 启动 ACP 会话
+    let started = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "mock_acp",
+                "permission_profile": "card_dev",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(started["ok"], true, "{started}");
+    let sid = started["session"]["session_id"].as_str().unwrap().to_owned();
+    let native_id = started["session"]["native_session_id"].as_str().unwrap().to_owned();
+    assert_eq!(native_id, "acp-native-1");
+
+    // 3. 并发监听实时流事件并在收到 PermissionRequested 时批准，验证思考/工具/图片/审批全链路
+    let author_for_perm = author.clone();
+    let sid_for_perm = sid.clone();
+    let collector = tokio::spawn(async move {
+        let mut saw_thinking = false;
+        let mut saw_tool = false;
+        let mut saw_perm = false;
+        let mut saw_done = false;
+        let deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(10);
+        while tokio::time::Instant::now() < deadline {
+            match tokio::time::timeout(std::time::Duration::from_secs(5), rx.recv()).await {
+                Ok(Ok(ev)) => match ev {
+                    cartridgeflow_relay::AgentUiEvent::MessageDelta { channel, .. } if channel == "thinking" => {
+                        saw_thinking = true;
+                    }
+                    cartridgeflow_relay::AgentUiEvent::ToolCallUpdate { title, .. } if title == "cf_step_trial" => {
+                        saw_tool = true;
+                    }
+                    cartridgeflow_relay::AgentUiEvent::PermissionRequested { request_id, .. } => {
+                        saw_perm = true;
+                        let r = author_for_perm
+                            .handle_request(
+                                "author",
+                                json!({
+                                    "op": "agent_permission_reply",
+                                    "session_id": sid_for_perm,
+                                    "request_id": request_id,
+                                    "option_id": "allow_once"
+                                }),
+                            )
+                            .await
+                            .unwrap();
+                        assert_eq!(r["resolved"], true);
+                    }
+                    cartridgeflow_relay::AgentUiEvent::TurnCompleted { .. } => {
+                        saw_done = true;
+                        break;
+                    }
+                    _ => {}
+                },
+                _ => break,
+            }
+        }
+        (saw_thinking, saw_tool, saw_perm, saw_done)
+    });
+
+    let prompt_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "请按参考图微调版式",
+                "attachments": [{"path": png_path.to_string_lossy(), "label": "ref_frame.png"}]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(prompt_res["ok"], true, "{prompt_res}");
+    let reply_text = prompt_res["message"]["text"].as_str().unwrap();
+    assert!(reply_text.contains("cartridgeflow-author"), "expected auto-mounted author-mcp: {reply_text}");
+    assert!(reply_text.contains("index=True"), "expected CF 1-hop JSON index in systemPrompt.append: {reply_text}");
+    assert!(reply_text.contains("image=True"), "expected native PNG Base64 image block: {reply_text}");
+    assert!(reply_text.contains("perm=allow_once"), "expected interactive permission approval: {reply_text}");
+    assert_eq!(prompt_res["message"]["thinking"].as_str().unwrap(), "先核对 CF 索引与附带截图");
+
+    let (saw_thinking, saw_tool, saw_perm, saw_done) = collector.await.unwrap();
+    assert!(saw_thinking && saw_tool && saw_perm && saw_done);
+
+    // 4. 原生 ACP session/fork 分支分叉
+    let forked = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_fork",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "branch_id": "exp-visual"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(forked["ok"], true, "{forked}");
+    assert_eq!(forked["session"]["branch_id"], "exp-visual");
+    assert_eq!(forked["session"]["native_session_id"], "acp-forked-2");
+
+    // 5. 模拟断线/停止后一键断点续接（session/resume）
+    let stopped = author
+        .handle_request("author", json!({"op": "agent_session_stop", "session_id": sid}))
+        .await
+        .unwrap();
+    assert_eq!(stopped["ok"], true);
+    let resumed = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_resume",
+                "card_id": "print-quote",
+                "session_id": sid
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resumed["ok"], true, "{resumed}");
+    assert_eq!(resumed["session"]["native_session_id"], native_id);
+    assert!(resumed["messages"].as_array().unwrap().len() >= 3);
+
+    // 6. 跨引擎切换（mock_acp -> cf-builtin）自动带入交接单
+    let switched = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_switch_driver",
+                "card_id": "print-quote",
+                "from_session_id": sid,
+                "driver_id": "cf-builtin",
+                "permission_profile": "card_dev"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(switched["ok"], true, "{switched}");
+    assert_eq!(switched["session"]["driver_id"], "cf-builtin");
+    assert_eq!(switched["session"]["handoff_from_session"], sid);
+    assert!(switched["messages"][0]["text"].as_str().unwrap().contains("跨引擎交接单"));
+
+    assert!(author.shutdown().await);
+}

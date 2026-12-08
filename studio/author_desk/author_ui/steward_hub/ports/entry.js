@@ -7,11 +7,15 @@
     : global.CFAuthorStewardHubImpl;
 
   const port = {
+    renderDriverSelect: impl.renderDriverSelect,
+    renderSessionBar: impl.renderSessionBar,
+    renderAgentTimeline: impl.renderAgentTimeline,
+    renderCliPanel: impl.renderCliPanel,
     renderChatList: impl.renderChatList,
     renderComposerChips: impl.renderComposerChips,
     renderPickedSlot: impl.renderPickedSlot,
-    createGlobalPicker: impl.createGlobalPicker,
-    requestRelayLlm: impl.requestRelayLlm
+    renderAttachmentsSlot: impl.renderAttachmentsSlot,
+    createGlobalPicker: impl.createGlobalPicker
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = port;

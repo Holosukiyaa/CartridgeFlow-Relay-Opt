@@ -20,7 +20,7 @@
 </head>
 <body>
   <div id="picker-banner" class="picker-banner hidden">
-    <span>🎯 拾取模式已开启：点击界面任意节点、选项、插槽、干预口或契约快照，直接发给 AI 管家</span>
+    <span>🎯 拾取模式已开启：点击界面任意节点、选项、插槽、干预口或契约快照，直接送入当前 AI 代理会话</span>
     <kbd>Esc</kbd>
     <button id="picker-cancel-btn" type="button">退出拾取</button>
   </div>
@@ -28,38 +28,61 @@
   <div id="picker-tag" class="picker-tag hidden"></div>
 
   <div class="app-shell">
-    <!-- 左侧栏（C3b5 AI 协同与全局拾取器） -->
-    <aside class="left-steward" aria-label="协同管家与外部 MCP 中枢">
+    <!-- 左侧栏（C3b5 AI 原生代理工作区：默认 Agent 视图 + 可插拔驱动切换 + CLI 终端模式 + 全局拾取） -->
+    <aside class="left-steward" aria-label="AI 原生代理协同中枢">
       <div class="brand-bar">
         <div class="brand">
           <span class="brand-icon" aria-hidden="true">C</span>
           <div>
             <strong>CartridgeFlow</strong>
-            <small>设计台 · AUTHOR C3</small>
+            <small>AI 原生设计台 · AUTHOR C3</small>
           </div>
         </div>
-        <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开协同日志">⤢</button>
-      </div>
-
-      <div class="steward-head">
-        <div class="seg" id="steward-channel" role="tablist" aria-label="联动频道过滤">
-          <button type="button" class="active" data-ch="all">全部联动</button>
-          <button type="button" data-ch="dsh">协同管家</button>
-          <button type="button" data-ch="mcp">外部 MCP</button>
+        <div class="brand-acts">
+          <button id="left-conn-btn" type="button" class="conn-mini" title="查看宿主、代理驱动与外部 MCP 状态">
+            <i id="conn-dot" class="dot"></i>
+            <span id="conn-label">连接中…</span>
+          </button>
+          <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开完整会话记录">⤢</button>
         </div>
-        <button id="left-conn-btn" type="button" class="conn-mini" title="查看宿主与外部 MCP 接入状态">
-          <i id="conn-dot" class="dot"></i>
-          <span id="conn-label">连接中…</span>
-        </button>
       </div>
 
+      <!-- 引擎切换 + 权限档位 + 视图切换 -->
+      <div class="agent-engine-bar">
+        <div class="agent-engine-row">
+          <select id="agent-driver-select" class="agent-driver-select" aria-label="选择或更换 AI 代理引擎/SDK" title="一键切换内置默认引擎或本机外部 Agent CLI/SDK（自动交接上下文）"></select>
+          <button id="agent-perm-btn" type="button" class="perm-pill is-dev" title="点击切换权限档位：卡带开发档 / 安全微调档">🛠 卡带开发</button>
+        </div>
+        <div class="agent-mode-row">
+          <div class="seg" id="agent-view-tabs" role="tablist" aria-label="交互视图切换">
+            <button type="button" class="active" data-view="agent">✨ Agent 视图</button>
+            <button type="button" data-view="cli">⌨ CLI 终端</button>
+          </div>
+          <div class="agent-mini-acts">
+            <button id="agent-pop-cli-btn" type="button" class="mini-act-btn" title="零污染挂载 author-mcp 并一键弹出原生终端窗口">↗ 外弹 CLI</button>
+            <button id="agent-drivers-btn" type="button" class="mini-act-btn" title="管理驱动与导入自定义 Agent SDK">更换 SDK</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 会话状态与断线续接条 -->
+      <div id="agent-session-bar" class="agent-session-bar"></div>
+      <div id="agent-disconnect-banner" class="disconnect-banner hidden"></div>
+
+      <!-- 默认主区：Agent 风格流式对话 -->
       <div id="chat-scroll" class="chat-scroll"></div>
 
-      <div class="chat-composer">
+      <!-- 进阶主区：特调 CLI 终端启动与会话挂载面板 -->
+      <div id="cli-view-pane" class="cli-view-pane hidden"></div>
+
+      <!-- 统一输入区（支持拾取元素、待处理 BBox 批注与参考图片/视频附件） -->
+      <div id="chat-composer" class="chat-composer">
         <div id="picked-composer-slot" class="hidden"></div>
+        <div id="attach-composer-slot" class="hidden"></div>
         <div id="composer-chips" class="composer-chips"></div>
         <div class="composer-row">
-          <input id="chat-input" class="ctrl" placeholder="输入指令调整边界或干预口，或点顶部「🎯 拾取发给 AI」…">
+          <button id="chat-attach-btn" type="button" class="icon-btn sm-attach" title="附加本地参考截图/参考视频路径，或带入未解决批注">📎</button>
+          <input id="chat-input" class="ctrl" placeholder="描述卡带修改需求，或点「🎯 拾取发给 AI」…">
           <button id="chat-send" type="button" class="btn primary">发送</button>
         </div>
       </div>
@@ -91,7 +114,7 @@
           data-pick-hint="实时映出交付给使用者后的公开选项与暂停干预口。">
           👁 运行台视角
         </button>
-        <button id="btn-picker" type="button" class="btn picker-toggle" title="开启后鼠标变靶心，点击任意界面元素提取上下文发给 AI">
+        <button id="btn-picker" type="button" class="btn picker-toggle" title="开启后鼠标变靶心，点击任意界面元素提取上下文发给当前 AI 代理">
           🎯 拾取发给 AI
         </button>
         <button id="btn-export" type="button" class="btn primary"
@@ -100,7 +123,7 @@
           data-pick-hint="调用 C1 规则校验与 C2a 整包复验，导出便携卡带包。">
           打包导出
         </button>
-        <button id="btn-settings" type="button" class="icon-btn" title="设置（模型中转站 / 外部 MCP / 外观 / 分支策略）">⚙</button>
+        <button id="btn-settings" type="button" class="icon-btn" title="设置（代理驱动 SDK / 默认兜底引擎 / 外部 MCP / 外观 / 分支）">⚙</button>
       </div>
     </header>
 

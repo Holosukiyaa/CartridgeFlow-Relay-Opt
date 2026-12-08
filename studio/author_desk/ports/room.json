@@ -41,6 +41,12 @@
       "kind": "call",
       "what": "处理真实单步/级联/扫频试跑(author_step_trial)、历史读取(author_trial_list/read)、图片框选批注(author_trial_annotate)与一键转正锁定(author_trial_promote)",
       "when": "作者在设计台试跑台点击真实试跑、在预览图上拉框批注或确认转正锁定时"
+    },
+    {
+      "to": "C3e",
+      "kind": "call",
+      "what": "托管 AI 原生可插拔代理驱动(agent_drivers_list/save/delete)、会话启停/断点续接/分叉/跨引擎交接、实时流事件(relay:agent_event)与外弹特调 CLI 启动",
+      "when": "作者在设计台切换 Agent SDK/CLI、发起对话、续接断线会话、审批权限或一键启动特调终端时"
     }
   ],
   "division": {

@@ -302,18 +302,22 @@
     boxEl.append(body);
   }
 
-  // 3. 双栏设置浮层
+  // 3. 双栏设置浮层（含可插拔代理驱动 SDK 管理）
   function renderSettingsModal(boxEl, state, cb) {
-    const { settings, settingsTab, providerPresets, agentStatus } = state;
-    const activeTab = settingsTab || 'llm';
+    const { settings, settingsTab, providerPresets, agentStatus, agentDrivers, activeDriverId } = state;
+    const activeTab = settingsTab || 'drivers';
 
-    boxEl.append(buildModalHead('⚙ 设计台设置', '本机持久化生效', cb.closeModal));
+    boxEl.append(buildModalHead('⚙ 设计台设置与代理 SDK', '本机持久化生效', cb.closeModal));
     const body = el('div', '', 'modal-body no-pad');
     const split = el('div', '', 'split-pane-modal');
 
     const nav = el('nav', '', 'sp-nav');
-    nav.append(el('div', 'AI 与外部协同', 'sp-nav-group'));
-    [['llm', '🤖 大模型与中转站'], ['mcp', '🔌 外部 Agent MCP']].forEach(([k, label]) => {
+    nav.append(el('div', 'AI 原生代理与驱动', 'sp-nav-group'));
+    [
+      ['drivers', '🧩 代理驱动 / 更换 SDK'],
+      ['llm', '🤖 默认兜底引擎 API'],
+      ['mcp', '🔌 外部 MCP 桥接中心']
+    ].forEach(([k, label]) => {
       const b = el('button', label, `sp-nav-btn${activeTab === k ? ' active' : ''}`);
       b.type = 'button';
       b.addEventListener('click', () => cb.onSetSettingsTab(k));
@@ -328,7 +332,137 @@
     });
 
     const content = el('div', '', 'sp-content');
-    if (activeTab === 'llm') {
+    if (activeTab === 'drivers') {
+      content.append(
+        el('h4', '可插拔 AI 代理驱动（relay.agent-driver/1）', 'sp-section-title'),
+        el('p', '只保留 1 套内置默认兜底引擎，随时一键热切换本机 Antigravity (agy) / Claude Code / Codex / 自定义 CLI 或 SDK，切换时自动附带跨引擎交接单且零污染全局配置。', 'sp-section-desc')
+      );
+
+      const listCard = el('div', '', 'set-card');
+      const headRow = el('div', '', 'tl-branch-bar');
+      headRow.append(el('h4', '1. 已探测驱动清单'));
+      const refBtn = el('button', '↻ 重新探测本机 CLI', 'btn xs soft');
+      refBtn.type = 'button';
+      refBtn.addEventListener('click', () => cb.onRefreshDrivers());
+      headRow.append(refBtn);
+      listCard.append(headRow);
+
+      const dGrid = el('div', '', 'driver-list-grid');
+      (agentDrivers || []).forEach((item) => {
+        const m = item.manifest || {};
+        const isCurrent = m.id === activeDriverId;
+        const card = el('div', '', `driver-card${isCurrent ? ' is-current' : ''}${item.available ? '' : ' is-missing'}`);
+        const top = el('div', '', 'driver-card-top');
+        const titleBox = el('div');
+        titleBox.append(
+          el('strong', `${m.name || m.id} `),
+          el('span', m.vendor || '', 'opt-help')
+        );
+        const badges = el('div', '', 'driver-badges');
+        badges.append(el('span', String(m.kind || '').toUpperCase(), 'pill'));
+        if (m.supports_image) badges.append(el('span', '图片直传', 'pill'));
+        if (m.supports_resume) badges.append(el('span', '断点续接', 'pill'));
+        if (m.supports_fork) badges.append(el('span', '分支分叉', 'pill'));
+        if (m.supports_terminal) badges.append(el('span', 'CLI终端', 'pill'));
+        top.append(titleBox, badges);
+
+        card.append(
+          top,
+          el('div', m.description || '', 'opt-help'),
+          el('div', item.resolved_path ? `${item.status_hint} · ${item.resolved_path}` : item.status_hint, 'mono-break driver-path')
+        );
+
+        const acts = el('div', '', 'driver-card-acts');
+        const useBtn = el('button', isCurrent ? '✓ 当前正在使用' : '切换为此驱动（带交接单）', `btn xs ${isCurrent ? 'soft' : 'primary'}`);
+        useBtn.type = 'button';
+        useBtn.disabled = isCurrent || !item.available;
+        useBtn.addEventListener('click', () => cb.onSwitchDriver(m.id));
+        acts.append(useBtn);
+
+        if (item.is_custom) {
+          const delBtn = el('button', '删除自定义驱动', 'btn xs soft');
+          delBtn.type = 'button';
+          delBtn.addEventListener('click', () => cb.onDeleteCustomDriver(m.id));
+          acts.append(delBtn);
+        }
+        card.append(acts);
+        dGrid.append(card);
+      });
+      listCard.append(dGrid);
+      content.append(listCard);
+
+      // 2. 开放自定义 Driver SDK 注册表单
+      const customCard = el('div', '', 'set-card');
+      customCard.append(
+        el('h4', '2. 接入自定义代理 CLI / SDK（开放 Driver SDK 规范）'),
+        el('p', '填写任意支持 ACP / stream-json / PTY 的代理 CLI 或 Python SDK Sidecar，保存后立刻持久化至 <runs_root>-sessions/drivers/ 并可一键切换。', 'opt-help')
+      );
+      const fg = el('div', '', 'field-grid');
+      const mkField = (label, placeholder, defaultVal, full) => {
+        const f = el('div', '', `field${full ? ' full' : ''}`);
+        f.append(el('label', label));
+        const input = document.createElement('input');
+        input.className = 'ctrl';
+        input.placeholder = placeholder;
+        input.value = defaultVal || '';
+        f.append(input);
+        fg.append(f);
+        return input;
+      };
+      const idIn = mkField('驱动 ID（英文标识）', 'my_opencode', '');
+      const nameIn = mkField('显示名称', 'OpenCode / 自建 Agent SDK', '');
+      const kindField = el('div', '', 'field');
+      kindField.append(el('label', '接入协议类型'));
+      const kindSel = document.createElement('select');
+      kindSel.className = 'ctrl';
+      [
+        ['acp', 'ACP v1（双向 stdio JSON-RPC，推荐）'],
+        ['stream_json', 'NDJSON 流式（stream-json）'],
+        ['pty_only', '纯 CLI 终端（外弹原生终端）'],
+        ['sdk_sidecar', '自定义语言 SDK Sidecar']
+      ].forEach(([v, l]) => { const o = el('option', l); o.value = v; kindSel.append(o); });
+      kindField.append(kindSel);
+      fg.append(kindField);
+      const exeIn = mkField('可执行程序名或绝对路径', 'opencode 或 C:\\path\\to\\agent.exe', '');
+      const argsIn = mkField('协议启动参数（空格分隔）', 'acp --stdio', 'acp --stdio', true);
+      const resumeIn = mkField('续接参数名（可选）', '--resume', '--resume', false);
+      const descIn = mkField('简短说明', '自定义卡带设计代理', '', false);
+      customCard.append(fg);
+
+      const saveRow = el('div', '', 'ping-bar');
+      const saveBtn = el('button', '+ 保存自定义驱动并探测', 'btn sm primary');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', () => {
+        const splitArgs = (s) => s.trim() ? s.trim().split(/\s+/) : [];
+        const k = kindSel.value;
+        cb.onSaveCustomDriver({
+          schema: 'relay.agent-driver/1',
+          id: idIn.value.trim(),
+          name: nameIn.value.trim() || idIn.value.trim(),
+          vendor: 'Custom SDK',
+          description: descIn.value.trim() || '用户自定义可插拔代理驱动',
+          kind: k,
+          executable: exeIn.value.trim(),
+          fallback_paths: [],
+          acp_args: k === 'acp' ? splitArgs(argsIn.value) : [],
+          stream_args: k === 'stream_json' ? splitArgs(argsIn.value) : [],
+          pty_args: k === 'pty_only' ? splitArgs(argsIn.value) : [],
+          resume_flag: resumeIn.value.trim() || null,
+          system_prompt_flag: null,
+          mcp_injection: k === 'acp' ? 'acp_native' : 'mcp_config_file',
+          system_prompt_mode: k === 'acp' ? 'acp_meta_append' : 'bootstrap_turn',
+          supports_resume: Boolean(resumeIn.value.trim()),
+          supports_fork: k === 'acp',
+          supports_image: k === 'acp',
+          supports_terminal: true,
+          safe_tune_extra_args: [],
+          card_dev_extra_args: []
+        });
+      });
+      saveRow.append(el('span', '符合 relay.agent-driver/1 契约，支持零污染会话挂载。', 'opt-help'), saveBtn);
+      customCard.append(saveRow);
+      content.append(customCard);
+    } else if (activeTab === 'llm') {
       content.append(
         el('h4', '大模型接口与中转站配置', 'sp-section-title'),
         el('p', '支持 OpenAI 兼容中转站、DeepSeek、Anthropic、本地 Ollama 或自定义接口。', 'sp-section-desc')

@@ -26,6 +26,8 @@ pub mod author_studio;
 pub mod author_agent;
 #[path = "../studio/author_desk/author_trial/ports/entry.rs"]
 pub mod author_trial;
+#[path = "../studio/author_desk/agent_host/ports/entry.rs"]
+pub mod agent_host;
 #[path = "../studio/author_desk/ports/entry.rs"]
 pub mod author_desk;
 
@@ -78,6 +80,7 @@ pub mod cli_entry;
 pub mod platform_hub;
 
 // === 对外保持与原 cartridgeflow-relay 兼容的顶层导出 ===
+pub use agent_host::{AgentDriverManifest, AgentHost, AgentUiEvent};
 pub use author_desk::AuthorDesk;
 pub use bindings_room::Bindings;
 pub use card_rules::{CardStore, ValidatedCard, validate_bytes, validate_file};

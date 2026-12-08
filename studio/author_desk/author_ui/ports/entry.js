@@ -1,6 +1,6 @@
 /* C3b 设计台前端总装 · 连接入口
- * 职责：唯一持有 Tauri 宿主 IPC 桥（desktop_request）与 2.5s 外部 MCP 轮询，
- * 从大门装配 5 间子房：C3b1 自由画布、C3b2 双渠道检查器、C3b3 单步试跑台、C3b4 独立浮层、C3b5 AI协同与拾取器。 */
+ * 职责：唯一持有 Tauri 宿主 IPC 桥（desktop_request）与实时流事件监听（relay:agent_event），
+ * 从大门装配 5 间子房：C3b1 自由画布、C3b2 双渠道检查器、C3b3 单步试跑台、C3b4 独立浮层、C3b5 AI原生代理与拾取器。 */
 (function (global) {
   'use strict';
 
@@ -66,10 +66,22 @@
 
     let rightTab = 'design';
     let focusOptionKey = null;
-    let stewardChannel = 'all';
     let activeModal = null;
-    let settingsTab = 'llm';
+    let settingsTab = 'drivers';
     let settings = loadSettings();
+
+    // C3e AI 原生代理与会话状态
+    let agentDrivers = [];
+    let activeDriverId = 'cf-builtin';
+    let permissionProfile = 'card_dev'; // 默认「🛠 卡带开发档」
+    let agentViewMode = 'agent'; // 默认「✨ Agent 视图」
+    let sessionsList = [];
+    let activeSession = null;
+    let terminalSpec = null;
+    let liveTurn = null;
+    let pendingPermissions = [];
+    let pendingAttachments = [];
+    let pendingAnnotationIds = [];
 
     let stepTests = {};
     let activeTestIndex = {};
@@ -100,7 +112,7 @@
       t.textContent = msg;
       t.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
+      toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
     }
 
     function applyAppearance() {
@@ -115,6 +127,11 @@
       const id = canvas.getSelectedId();
       if (!draftState?.card?.steps?.length) return null;
       return draftState.card.steps.find((s) => s.id === id) || draftState.card.steps[0];
+    };
+    const getActiveDriver = () => agentDrivers.find((d) => d.manifest?.id === activeDriverId) || agentDrivers[0] || null;
+    const getActiveBranchName = () => {
+      const br = branchStore?.branches?.find((b) => b.id === branchStore.activeBranchId);
+      return br?.name || 'main';
     };
 
     function pushDraftToBridge() {
@@ -148,17 +165,93 @@
       return res;
     }
 
-    function addChatMessage({ channel, sender, text, cls, stepId, rollbackRef }) {
+    function syncPermissionButton() {
+      const btn = $('agent-perm-btn');
+      if (!btn) return;
+      const isDev = permissionProfile === 'card_dev';
+      btn.textContent = isDev ? '🛠 卡带开发' : '🔒 安全微调';
+      btn.classList.toggle('is-dev', isDev);
+      btn.classList.toggle('is-safe', !isDev);
+      btn.title = isDev
+        ? '当前为「卡带开发档」：允许读写当前卡带目录并试跑，禁碰平台底座（点击切换安全微调档）'
+        : '当前为「安全微调档」：仅开放 author-mcp 改插槽与边界（点击切换卡带开发档）';
+    }
+
+    function syncSendButton() {
+      const btn = $('chat-send');
+      if (!btn) return;
+      if (liveTurn) {
+        btn.textContent = '■ 停止';
+        btn.classList.add('is-stop');
+      } else {
+        btn.textContent = '发送';
+        btn.classList.remove('is-stop');
+      }
+    }
+
+    function renderAgentPane() {
+      stewardPort.renderDriverSelect($('agent-driver-select'), agentDrivers, activeDriverId);
+      syncPermissionButton();
+      syncSendButton();
+
+      const showCli = agentViewMode === 'cli';
+      $('chat-scroll')?.classList.toggle('hidden', showCli);
+      $('cli-view-pane')?.classList.toggle('hidden', !showCli);
+      for (const b of $('agent-view-tabs')?.querySelectorAll('button[data-view]') || []) {
+        b.classList.toggle('active', b.dataset.view === agentViewMode);
+      }
+
+      stewardPort.renderSessionBar(
+        $('agent-session-bar'),
+        $('agent-disconnect-banner'),
+        {
+          session: activeSession,
+          activeDriver: getActiveDriver(),
+          pendingTurn: Boolean(liveTurn),
+          sessionsCount: sessionsList.length
+        },
+        agentCallbacks
+      );
+
+      if (showCli) {
+        stewardPort.renderCliPanel(
+          $('cli-view-pane'),
+          { activeDriver: getActiveDriver(), session: activeSession, terminalSpec },
+          agentCallbacks
+        );
+      } else {
+        stewardPort.renderAgentTimeline(
+          $('chat-scroll'),
+          { messages: chatMessages, liveTurn, pendingPermissions },
+          agentCallbacks
+        );
+      }
+
+      stewardPort.renderAttachmentsSlot(
+        $('attach-composer-slot'),
+        { attachments: pendingAttachments, annotationIds: pendingAnnotationIds },
+        {
+          onRemoveAttachment: (idx) => { pendingAttachments.splice(idx, 1); renderAgentPane(); },
+          onRemoveAnnotation: (aid) => { pendingAnnotationIds = pendingAnnotationIds.filter((x) => x !== aid); renderAgentPane(); }
+        }
+      );
+    }
+
+    function addLocalSystemMessage({ sender, text, cls, stepId, trialId, rollbackRef }) {
       chatMessages.push({
         id: `m-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        channel: channel || 'dsh', sender, text, cls: cls || '',
-        time: shortTime(), stepId: stepId || null, rollbackRef: rollbackRef || null
+        role: 'system',
+        sender: sender || 'CF 宿主',
+        driver_id: activeDriverId,
+        text,
+        cls: cls || '',
+        time: shortTime(),
+        step_id: stepId || null,
+        trial_id: trialId || null,
+        rollback_ref: rollbackRef || null
       });
-      if (chatMessages.length > 60) chatMessages.shift();
-      stewardPort.renderChatList($('chat-scroll'), chatMessages, stewardChannel, {
-        onFocusStep: (sid) => canvas.select(sid),
-        onRollback: rollbackToCommit
-      });
+      if (chatMessages.length > 100) chatMessages.shift();
+      renderAgentPane();
     }
 
     function rollbackToCommit(branchId, commitId) {
@@ -173,6 +266,262 @@
       markDirty();
       refreshAll({ keepPositions: true });
       showToast(`已恢复到 ${br.name} · ${cm.id}`);
+    }
+
+    function cardContextParams() {
+      return {
+        card_id: draftState?.card?.id || loadedInspect?.card?.id || '',
+        card: draftState?.card || loadedInspect?.card || null,
+        active_step_id: getSelectedStep()?.id || '',
+        branch_name: getActiveBranchName()
+      };
+    }
+
+    async function loadDriversFromHost() {
+      if (!transport.connected) return;
+      try {
+        const res = await transport.invoke({ op: 'agent_drivers_list' });
+        if (res?.ok && Array.isArray(res.drivers)) {
+          agentDrivers = res.drivers;
+          if (!activeSession && res.recommended_driver_id) {
+            activeDriverId = res.recommended_driver_id;
+          }
+          renderAgentPane();
+          if (activeModal === 'settings') renderActiveModal();
+        }
+      } catch {}
+    }
+
+    async function loadCardSessionsFromHost(cardId) {
+      if (!transport.connected || !cardId) return;
+      try {
+        const res = await transport.invoke({ op: 'agent_session_list', card_id: cardId });
+        if (!res?.ok) return;
+        sessionsList = res.sessions || [];
+        const found = sessionsList.find((s) => s.session_id === res.active_session_id) || sessionsList[0] || null;
+        activeSession = found;
+        if (found) {
+          activeDriverId = found.driver_id || activeDriverId;
+          permissionProfile = found.permission_profile || permissionProfile;
+          chatMessages = Array.isArray(res.messages) ? res.messages : [];
+        } else {
+          chatMessages = [];
+        }
+        terminalSpec = null;
+        renderAgentPane();
+      } catch {}
+    }
+
+    async function ensureSessionStarted() {
+      if (activeSession && activeSession.driver_id === activeDriverId) {
+        if (activeSession.status === 'disconnected' || activeSession.status === 'error') {
+          const resumed = await transport.invoke({
+            op: 'agent_session_resume',
+            session_id: activeSession.session_id,
+            ...cardContextParams()
+          });
+          if (resumed?.ok) {
+            activeSession = resumed.session;
+            chatMessages = resumed.messages || chatMessages;
+            terminalSpec = resumed.terminal_spec || terminalSpec;
+            renderAgentPane();
+            return activeSession;
+          }
+        }
+        return activeSession;
+      }
+      const started = await transport.invoke({
+        op: 'agent_session_start',
+        driver_id: activeDriverId,
+        permission_profile: permissionProfile,
+        branch_id: getActiveBranchName(),
+        ...cardContextParams()
+      });
+      if (!started?.ok) {
+        throw new Error(started?.error?.message || '无法启动代理会话');
+      }
+      activeSession = started.session;
+      sessionsList.unshift(started.session);
+      chatMessages = started.messages || [];
+      terminalSpec = started.terminal_spec || null;
+      renderAgentPane();
+      return activeSession;
+    }
+
+    const agentCallbacks = {
+      onFocusStep: (sid) => canvas.select(sid),
+      onFocusTrial: (tid, sid) => hydrateTrialById(tid, sid),
+      onRollback: rollbackToCommit,
+      onOpenDriversModal: () => { settingsTab = 'drivers'; openModal('settings'); },
+      async onResumeSession(sessionId) {
+        if (!transport.connected || !sessionId) return;
+        showToast('正在断点续接会话…');
+        try {
+          const res = await transport.invoke({
+            op: 'agent_session_resume',
+            session_id: sessionId,
+            ...cardContextParams()
+          });
+          if (res?.ok) {
+            activeSession = res.session;
+            chatMessages = res.messages || chatMessages;
+            terminalSpec = res.terminal_spec || terminalSpec;
+            renderAgentPane();
+            showToast('✓ 会话已无损续接');
+          } else {
+            showToast(`续接失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`续接异常：${err?.message || '请求失败'}`);
+        }
+      },
+      async onForkSession(sessionId) {
+        if (!transport.connected || !sessionId) return;
+        const brName = `exp-${branchStore?.branches?.length || 1}`;
+        recordAutoSnapshot('分支分叉', 'user', `分叉实验分支 ${brName}`, ['⑂ 分叉代理会话'], brName);
+        showToast(`正在为分支 ${brName} 分叉会话…`);
+        try {
+          const res = await transport.invoke({
+            op: 'agent_session_fork',
+            session_id: sessionId,
+            branch_id: brName,
+            ...cardContextParams()
+          });
+          if (res?.ok) {
+            activeSession = res.session;
+            sessionsList.unshift(res.session);
+            chatMessages = res.messages || [];
+            terminalSpec = res.terminal_spec || null;
+            renderAgentPane();
+            showToast(`✓ 已分叉独立会话（${brName}）`);
+          } else {
+            showToast(`分叉失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`分叉异常：${err?.message || '请求失败'}`);
+        }
+      },
+      async onNewSession() {
+        if (!transport.connected || !draftState) return;
+        try {
+          if (activeSession) {
+            await transport.invoke({ op: 'agent_session_stop', session_id: activeSession.session_id }).catch(() => {});
+          }
+          activeSession = null;
+          liveTurn = null;
+          pendingPermissions = [];
+          await ensureSessionStarted();
+          showToast(`已新建 ${getActiveDriver()?.manifest?.name || activeDriverId} 会话`);
+        } catch (err) {
+          showToast(`新建会话失败：${err?.message || '请求失败'}`);
+        }
+      },
+      async onReplyPermission(sessionId, requestId, optionId) {
+        pendingPermissions = pendingPermissions.filter((p) => p.request_id !== requestId);
+        renderAgentPane();
+        if (!transport.connected) return;
+        await transport.invoke({
+          op: 'agent_permission_reply',
+          session_id: sessionId,
+          request_id: requestId,
+          option_id: optionId
+        }).catch(() => {});
+      },
+      async onLaunchExternalTerminal(spawnWindow) {
+        if (!transport.connected || !draftState) return;
+        try {
+          const res = await transport.invoke({
+            op: 'agent_terminal_launch',
+            driver_id: activeDriverId,
+            session_id: activeSession?.session_id || '',
+            permission_profile: permissionProfile,
+            spawn_window: Boolean(spawnWindow),
+            ...cardContextParams()
+          });
+          if (res?.ok) {
+            terminalSpec = res.terminal_spec;
+            if (!activeSession && res.session) activeSession = res.session;
+            renderAgentPane();
+            showToast(res.launched ? '✓ 已弹出零污染特调原生终端' : '已刷新启动命令');
+          } else {
+            showToast(`终端启动失败：${res?.error?.message || '当前驱动不支持 CLI'}`);
+          }
+        } catch (err) {
+          showToast(`终端启动异常：${err?.message || '请求失败'}`);
+        }
+      }
+    };
+
+    function handleIncomingAgentEvent(ev) {
+      if (!ev || typeof ev !== 'object') return;
+      if (ev.kind === 'bridge_updated') {
+        pollAgentBridge(false);
+        if (ev.latest_trial_id && ev.latest_trial_id !== lastSeenTrialId) {
+          lastSeenTrialId = ev.latest_trial_id;
+          hydrateTrialById(ev.latest_trial_id, ev.latest_trial_step_id);
+        }
+        return;
+      }
+      if (ev.kind === 'session_state_changed') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          activeSession.status = ev.status;
+          if (ev.native_session_id) activeSession.native_session_id = ev.native_session_id;
+          activeSession.last_error = ev.error || null;
+          renderAgentPane();
+        }
+        return;
+      }
+      if (ev.kind === 'session_disconnected') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          activeSession.status = 'disconnected';
+          activeSession.last_error = ev.reason;
+          liveTurn = null;
+          renderAgentPane();
+          showToast('⚠ 代理连接意外中断，可点「一键断点续接」');
+        }
+        return;
+      }
+      if (ev.kind === 'message_delta') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          if (!liveTurn) {
+            liveTurn = { sender: getActiveDriver()?.manifest?.name || 'Agent', text: '', thinking: '', tools: [] };
+          }
+          if (ev.channel === 'thinking') liveTurn.thinking += ev.delta || '';
+          else liveTurn.text += ev.delta || '';
+          renderAgentPane();
+        }
+        return;
+      }
+      if (ev.kind === 'tool_call_update') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          if (!liveTurn) {
+            liveTurn = { sender: getActiveDriver()?.manifest?.name || 'Agent', text: '', thinking: '', tools: [] };
+          }
+          const idx = liveTurn.tools.findIndex((t) => t.tool_call_id === ev.tool_call_id);
+          if (idx >= 0) liveTurn.tools[idx] = { ...liveTurn.tools[idx], ...ev };
+          else liveTurn.tools.push(ev);
+          renderAgentPane();
+          if (ev.status === 'completed') pollAgentBridge(false);
+        }
+        return;
+      }
+      if (ev.kind === 'permission_requested') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          pendingPermissions.push(ev);
+          renderAgentPane();
+        }
+        return;
+      }
+      if (ev.kind === 'turn_completed') {
+        if (activeSession && ev.session_id === activeSession.session_id) {
+          liveTurn = null;
+          if (ev.message && !chatMessages.some((m) => m.id === ev.message.id)) {
+            chatMessages.push(ev.message);
+          }
+          renderAgentPane();
+          pollAgentBridge(false);
+        }
+      }
     }
 
     function buildUiState() {
@@ -201,6 +550,8 @@
         settingsTab,
         providerPresets: shellImpl.PROVIDER_PRESETS,
         agentStatus: lastAgentStatus,
+        agentDrivers,
+        activeDriverId,
         lastValidation,
         lastExport,
         chatMessages
@@ -244,10 +595,15 @@
         state,
         uiCallbacks
       );
-      stewardPort.renderComposerChips($('composer-chips'), { step, draftState }, (txt) => {
-        $('chat-input').value = txt;
-        handleChatSend();
-      });
+      stewardPort.renderComposerChips(
+        $('composer-chips'),
+        { step, draftState, unresolvedCount: lastAgentStatus?.unresolved_feedback_count || 0 },
+        (txt) => {
+          $('chat-input').value = txt;
+          handleChatSend();
+        }
+      );
+      renderAgentPane();
       renderActiveModal();
     }
 
@@ -309,7 +665,7 @@
           include_output: true,
           include_images: true
         });
-        if (!detail || detail.ok === false && !detail.trial_id) return;
+        if (!detail || (detail.ok === false && !detail.trial_id)) return;
         const run = testDockPort.buildRealTrialRun(detail);
         const sid = focusStepId || detail.step_id || getSelectedStep()?.id;
         if (!sid) return;
@@ -404,10 +760,10 @@
           trialImageIdx = 0;
           testDetailIdx = null;
           testSourceFilter = null;
-          addChatMessage({
-            channel: 'dsh',
+          addLocalSystemMessage({
             sender: '节点试跑台',
             stepId: step.id,
+            trialId: res.trial_id,
             text: `${res.ok ? '✓' : '✗'} ${res.trial_id}（${step.id}${downstream ? ' 向下级联' : ''}，${res.elapsed_ms ?? 0}ms，${(res.images || []).length} 张预览图）`
           });
           showToast(res.ok ? `${res.trial_id} 真实试跑完成` : `${res.trial_id} 报错（已展示未脱敏详情）`);
@@ -439,52 +795,42 @@
       activeModal = type;
       $('modal-mask').classList.remove('hidden');
       if (type === 'settings' && settingsTab === 'mcp') pollAgentBridge(true);
+      if (type === 'settings' && settingsTab === 'drivers') loadDriversFromHost();
       renderActiveModal();
     }
 
     async function handleChatSend() {
+      if (liveTurn && activeSession) {
+        await transport.invoke({ op: 'agent_prompt_cancel', session_id: activeSession.session_id }).catch(() => {});
+        liveTurn = null;
+        renderAgentPane();
+        showToast('已发送中止信号');
+        return;
+      }
+
       const inp = $('chat-input');
       const text = inp.value.trim();
       if (!text) return;
       inp.value = '';
       const ctx = pickedContext;
+      const atts = [...pendingAttachments];
+      const annIds = [...pendingAnnotationIds];
       pickedContext = null;
+      pendingAttachments = [];
+      pendingAnnotationIds = [];
       stewardPort.renderPickedSlot($('picked-composer-slot'), null, () => {});
-
-      addChatMessage({
-        channel: 'dsh', sender: '我', cls: 'from-user',
-        text: ctx ? `[已拾取 ${ctx.type}：${ctx.label}]\n${text}` : text
-      });
 
       const step = getSelectedStep();
       const prevBranchId = branchStore?.activeBranchId;
       const prevCommitId = branchStore?.activeCommitId;
 
-      if (text.includes('运行台视角') || text.includes('预览交付')) {
+      // 0ms 本地快捷视图/边界动作
+      if (!ctx && !atts.length && !annIds.length && (text.includes('运行台视角') || text.includes('预览交付'))) {
         openModal('runtime-mirror');
-        addChatMessage({ channel: 'dsh', sender: '协同管家', text: '已打开「👁 运行台视角」实时镜像。' });
+        addLocalSystemMessage({ sender: '设计台快捷指令', text: '已打开「👁 运行台视角」实时镜像。' });
         return;
       }
-
-      if (draftState && step && (text.includes('开启') || text.includes('打开')) && text.includes('干预口')) {
-        const g = draftState.gates?.[step.id];
-        if (g) {
-          g.enabled = true;
-          const snap = recordAutoSnapshot('协同管家', 'ai', `开启 ${step.id} 运行期干预口`, [`+ 干预口: ${g.label}`]);
-          markDirty();
-          rightTab = 'gate';
-          syncRightTabButtons();
-          refreshAll({ keepPositions: true });
-          addChatMessage({
-            channel: 'dsh', sender: '协同管家', stepId: step.id,
-            text: `已为步骤 ${step.id} 开启运行期干预口（${g.label}）。`,
-            rollbackRef: snap ? { branchId: prevBranchId, commitId: prevCommitId } : null
-          });
-          return;
-        }
-      }
-
-      if (draftState && (text.includes('锁死') || text.includes('开放给运行台'))) {
+      if (!ctx && !atts.length && !annIds.length && draftState && (text.startsWith('锁死参数') || text === '将全部参数改为开放给运行台')) {
         const toPublic = text.includes('开放给运行台');
         const targetInp = (draftState.view_inputs || []).find((v) => text.includes(v.label) || text.includes(v.key));
         let changed = 0;
@@ -493,37 +839,75 @@
             if (Boolean(v.public) !== toPublic) { v.public = toPublic; changed += 1; }
           }
         });
-        const snap = recordAutoSnapshot('协同管家', 'ai', `${toPublic ? '开放' : '锁死'}参数边界`, [`修改 ${changed} 项参数公开状态`]);
+        const snap = recordAutoSnapshot('快捷边界指令', 'ai', `${toPublic ? '开放' : '锁死'}参数边界`, [`修改 ${changed} 项参数公开状态`]);
         markDirty();
         refreshAll({ keepPositions: true });
-        addChatMessage({
-          channel: 'dsh', sender: '协同管家', stepId: step?.id,
+        addLocalSystemMessage({
+          sender: '设计台快捷指令',
+          stepId: step?.id,
           text: `已将 ${changed} 个参数改为「${toPublic ? '开放给运行台' : '作者锁死'}」。`,
           rollbackRef: snap ? { branchId: prevBranchId, commitId: prevCommitId } : null
         });
         return;
       }
 
-      if (settings.baseUrl && settings.apiKey) {
-        try {
-          const reply = await stewardPort.requestRelayLlm(settings, {
-            cardTitle: draftState?.card?.title || '',
-            stepId: step?.id || '',
-            pickedContext: ctx,
-            userText: text
-          });
-          addChatMessage({ channel: 'dsh', sender: `协同管家 (${settings.model})`, text: reply, stepId: step?.id });
-          return;
-        } catch (err) {
-          addChatMessage({ channel: 'dsh', sender: '协同管家', text: `中转接口请求失败（${err?.message || '网络异常'}），请在右上角 ⚙ 检查设置。` });
-          return;
-        }
-      }
-
-      addChatMessage({
-        channel: 'dsh', sender: '协同管家', stepId: step?.id,
-        text: '已收到。你可以直接吩咐我开启/关闭干预口、锁死或开放参数、打开运行台视角，或在 ⚙ 中配置大模型中转站 / 接入外部 MCP。'
+      // 正式路由到 C3e 代理驱动与会话宿主
+      chatMessages.push({
+        id: `u-${Date.now()}`,
+        role: 'user',
+        sender: '我',
+        driver_id: activeDriverId,
+        text: ctx ? `[🎯 ${ctx.type}：${ctx.label}]\n${text}` : text,
+        attachments: atts,
+        time: shortTime()
       });
+      liveTurn = { sender: getActiveDriver()?.manifest?.name || activeDriverId, text: '', thinking: '', tools: [] };
+      agentViewMode = 'agent';
+      renderAgentPane();
+
+      try {
+        const sess = await ensureSessionStarted();
+        const res = await transport.invoke({
+          op: 'agent_prompt_send',
+          session_id: sess.session_id,
+          text,
+          picked_context: ctx,
+          annotation_ids: annIds,
+          attachments: atts,
+          builtin_llm: activeDriverId === 'cf-builtin' && settings.baseUrl && settings.apiKey ? {
+            protocol: settings.protocol,
+            base_url: settings.baseUrl,
+            api_key: settings.apiKey,
+            model: settings.model,
+            temperature: settings.temperature
+          } : null,
+          ...cardContextParams()
+        });
+        liveTurn = null;
+        if (res?.ok) {
+          activeSession = res.session || activeSession;
+          if (res.message && !chatMessages.some((m) => m.id === res.message.id)) {
+            chatMessages.push(res.message);
+          }
+          renderAgentPane();
+          await pollAgentBridge(false);
+        } else {
+          const errMsg = res?.error?.message || '代理执行失败';
+          if (activeSession) {
+            activeSession.status = 'disconnected';
+            activeSession.last_error = errMsg;
+          }
+          addLocalSystemMessage({ sender: '代理宿主告警', text: `⚠ ${errMsg}` });
+        }
+      } catch (err) {
+        liveTurn = null;
+        const msg = err?.message || err?.code || '请求异常';
+        if (activeSession) {
+          activeSession.status = 'disconnected';
+          activeSession.last_error = msg;
+        }
+        addLocalSystemMessage({ sender: '代理宿主告警', text: `⚠ 发送失败：${msg}` });
+      }
     }
 
     const uiCallbacks = {
@@ -621,13 +1005,15 @@
           });
           if (res?.ok) {
             await hydrateTrialById(trialId, res.annotation?.step_id);
-            addChatMessage({
-              channel: 'dsh',
+            const aid = res.annotation?.id;
+            if (aid && !pendingAnnotationIds.includes(aid)) pendingAnnotationIds.push(aid);
+            addLocalSystemMessage({
               sender: '人工框选批注',
               stepId: res.annotation?.step_id,
-              text: `[${trialId} · ${res.annotation?.id}] 已标记区域并写入反馈：“${note}”（AI 调 cf_trial_feedback 即可读取）`
+              trialId,
+              text: `[${trialId} · ${aid}] 已标记区域并自动附到下方输入框：“${note}”`
             });
-            showToast(`已保存批注 ${res.annotation?.id}，AI 可直接读取`);
+            showToast(`已保存批注 ${aid} 并挂入输入框，直接发送即可让 AI 修复`);
           } else {
             showToast(`批注失败：${res?.error?.message || '未知错误'}`);
           }
@@ -651,11 +1037,11 @@
           });
           if (res?.ok) {
             await hydrateTrialById(trialId, stepId);
-            addChatMessage({
-              channel: 'dsh',
+            addLocalSystemMessage({
               sender: '版本转正中心',
               cls: 'from-mcp',
               stepId,
+              trialId,
               text: `🔒 已将 ${trialId} 转正锁定为 ${stepId} v${res.promoted?.version || 1}（原因：${reason.trim()}），已写入 CHANGELOG.md。`
             });
             showToast(`🔒 已锁定 ${stepId} v${res.promoted?.version || 1}`);
@@ -666,10 +1052,7 @@
           showToast(`转正异常：${err?.message || '请求失败'}`);
         }
       },
-      onToggleTestSourceFilter(key) {
-        testSourceFilter = testSourceFilter === key ? null : key;
-        renderPanels();
-      },
+      onToggleTestSourceFilter(key) { testSourceFilter = testSourceFilter === key ? null : key; renderPanels(); },
       onOpenTestDetail(idx) { testDetailIdx = idx; renderPanels(); },
       onCloseTestDetail() { testDetailIdx = null; renderPanels(); },
       onSetTestDetailView(mode) { testDetailView = mode; renderPanels(); },
@@ -714,7 +1097,61 @@
       onSetSettingsTab(tab) {
         settingsTab = tab;
         if (tab === 'mcp') pollAgentBridge(true);
+        if (tab === 'drivers') loadDriversFromHost();
         renderActiveModal();
+      },
+      onRefreshDrivers: loadDriversFromHost,
+      async onSwitchDriver(nextDriverId) {
+        if (!transport.connected || !draftState) return;
+        activeDriverId = nextDriverId;
+        showToast(`正在切换引擎至 ${nextDriverId} 并生成交接单…`);
+        try {
+          const res = await transport.invoke({
+            op: 'agent_session_switch_driver',
+            from_session_id: activeSession?.session_id || '',
+            driver_id: nextDriverId,
+            permission_profile: permissionProfile,
+            ...cardContextParams()
+          });
+          if (res?.ok) {
+            activeSession = res.session;
+            sessionsList.unshift(res.session);
+            chatMessages = res.messages || [];
+            terminalSpec = res.terminal_spec || null;
+            liveTurn = null;
+            pendingPermissions = [];
+            renderAgentPane();
+            if (activeModal === 'settings') renderActiveModal();
+            showToast(`✓ 已切换至 ${getActiveDriver()?.manifest?.name || nextDriverId}（已带入交接单）`);
+          } else {
+            showToast(`切换失败：${res?.error?.message || '驱动不可用'}`);
+          }
+        } catch (err) {
+          showToast(`切换异常：${err?.message || '请求失败'}`);
+        }
+      },
+      async onSaveCustomDriver(manifest) {
+        if (!transport.connected) return;
+        const res = await transport.invoke({ op: 'agent_driver_save_custom', driver: manifest }).catch((e) => ({ ok: false, error: e }));
+        if (res?.ok) {
+          agentDrivers = res.drivers || agentDrivers;
+          renderAgentPane();
+          renderActiveModal();
+          showToast(`✓ 已注册自定义驱动 ${manifest.id}`);
+        } else {
+          showToast(`保存驱动失败：${res?.error?.message || '格式校验未通过'}`);
+        }
+      },
+      async onDeleteCustomDriver(driverId) {
+        if (!transport.connected) return;
+        const res = await transport.invoke({ op: 'agent_driver_delete_custom', driver_id: driverId }).catch(() => null);
+        if (res?.ok) {
+          agentDrivers = res.drivers || agentDrivers;
+          if (activeDriverId === driverId) activeDriverId = 'cf-builtin';
+          renderAgentPane();
+          renderActiveModal();
+          showToast(`已移除自定义驱动 ${driverId}`);
+        }
       },
       onSelectProviderPreset(key) {
         const p = shellImpl.PROVIDER_PRESETS[key];
@@ -786,7 +1223,7 @@
           const res = await transport.invoke({ op: 'author_export_package', draft: payload });
           lastExport = { ok: true, data: res };
           modalsPort.renderExportResult(expBox, true, res);
-          addChatMessage({ channel: 'dsh', sender: '打包导出中心', cls: 'from-mcp', text: `✓ 已导出卡带包：${res.folder_name}（${res.export_dir}）` });
+          addLocalSystemMessage({ sender: '打包导出中心', cls: 'from-mcp', text: `✓ 已导出卡带包：${res.folder_name}（${res.export_dir}）` });
         } catch (err) {
           lastExport = { ok: false, error: err };
           modalsPort.renderExportResult(expBox, false, err);
@@ -864,9 +1301,9 @@
         const revChanged = typeof status.revision === 'number' && status.revision > bridgeRevision;
         lastAgentStatus = status;
 
-        const online = Boolean(status.connected);
+        const online = Boolean(status.connected) || activeSession?.status === 'ready' || activeSession?.status === 'running';
         $('conn-dot').className = `dot ${online ? 'green' : 'indigo'}`;
-        $('conn-label').textContent = online ? `MCP · ${status.agent?.client_name || '已连'}` : '宿主已连';
+        $('conn-label').textContent = status.connected ? `MCP · ${status.agent?.client_name || '已连'}` : '宿主已连';
         $('left-conn-btn').classList.toggle('is-online', online);
 
         if (revChanged || forceRender) {
@@ -882,11 +1319,13 @@
             const toolName = status.agent?.last_tool || 'MCP';
             const summary = status.agent?.last_summary || '更新了当前卡带草稿或插槽';
             const snap = settings.autoBranchOnAi !== false
-              ? recordAutoSnapshot(`外部 MCP · ${status.agent?.client_name || 'Agent'}`, 'mcp', `${toolName}：${summary}`, [`MCP: ${toolName}`])
+              ? recordAutoSnapshot(`MCP · ${status.agent?.client_name || 'Agent'}`, 'mcp', `${toolName}：${summary}`, [`MCP: ${toolName}`])
               : null;
-            addChatMessage({
-              channel: 'mcp', sender: `外部 MCP · ${status.agent?.client_name || 'Agent'}`,
-              text: `[${toolName}] ${summary}`, cls: 'from-mcp', stepId: highlightedStepId,
+            addLocalSystemMessage({
+              sender: `author-mcp · ${status.agent?.client_name || 'Agent'}`,
+              text: `[${toolName}] ${summary}`,
+              cls: 'from-mcp',
+              stepId: highlightedStepId,
               rollbackRef: snap ? { branchId: snap.prevBranchId, commitId: snap.prevCommitId } : null
             });
             refreshAll({ keepPositions: true, selectedId: highlightedStepId || canvas.getSelectedId() });
@@ -917,10 +1356,7 @@
         if (version !== revision) return;
         initDraftFromLoaded();
         refreshAll({ keepPositions: false });
-        addChatMessage({
-          channel: 'dsh', sender: '协同管家',
-          text: `已加载卡带「${draftState.card.title || cardId}」（${(draftState.card.steps || []).length} 步，${(loadedXray?.slots || []).length} 个有界插槽）。`
-        });
+        await loadCardSessionsFromHost(cardId);
         await pollAgentBridge(true);
         await loadRecentTrialsFromDisk();
       } catch (err) {
@@ -938,9 +1374,54 @@
     $('btn-branches').addEventListener('click', () => openModal('branches'));
     $('btn-runtime-mirror').addEventListener('click', () => openModal('runtime-mirror'));
     $('btn-export').addEventListener('click', () => openModal('export'));
-    $('btn-settings').addEventListener('click', () => { settingsTab = 'llm'; openModal('settings'); });
+    $('btn-settings').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
     $('left-conn-btn').addEventListener('click', () => { settingsTab = 'mcp'; openModal('settings'); });
+    $('agent-drivers-btn').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
     $('expand-chat-btn').addEventListener('click', () => openModal('chat-expand'));
+
+    $('agent-driver-select').addEventListener('change', (ev) => {
+      const nextId = ev.target.value;
+      if (nextId && nextId !== activeDriverId) {
+        uiCallbacks.onSwitchDriver(nextId);
+      }
+    });
+
+    $('agent-perm-btn').addEventListener('click', async () => {
+      permissionProfile = permissionProfile === 'card_dev' ? 'safe_tune' : 'card_dev';
+      syncPermissionButton();
+      if (activeSession && transport.connected) {
+        await transport.invoke({
+          op: 'agent_session_set_permission',
+          session_id: activeSession.session_id,
+          permission_profile: permissionProfile
+        }).catch(() => {});
+      }
+      showToast(permissionProfile === 'card_dev' ? '已切换至「🛠 卡带开发档」' : '已切换至「🔒 安全微调档」');
+    });
+
+    $('agent-view-tabs').addEventListener('click', (ev) => {
+      const btn = ev.target?.closest?.('button[data-view]');
+      if (!btn) return;
+      agentViewMode = btn.dataset.view;
+      renderAgentPane();
+      if (agentViewMode === 'cli' && !terminalSpec) {
+        agentCallbacks.onLaunchExternalTerminal(false);
+      }
+    });
+
+    $('agent-pop-cli-btn').addEventListener('click', () => agentCallbacks.onLaunchExternalTerminal(true));
+
+    $('chat-attach-btn').addEventListener('click', () => {
+      const raw = typeof window !== 'undefined' && window.prompt
+        ? window.prompt('输入要附带给当前 AI 的本机参考截图或参考视频绝对路径（支持 PNG/JPG/WebP 原生图片直传 ACP）：', '')
+        : '';
+      if (!raw || !raw.trim()) return;
+      const clean = raw.trim().replace(/^["']|["']$/g, '');
+      const base = clean.split(/[\\/]/).pop() || clean;
+      pendingAttachments.push({ path: clean, label: base });
+      renderAgentPane();
+      showToast(`已附加参考素材：${base}`);
+    });
 
     $('zoom-in').addEventListener('click', () => canvas.zoomBy(0.15));
     $('zoom-out').addEventListener('click', () => canvas.zoomBy(-0.15));
@@ -962,17 +1443,6 @@
       renderPanels();
     });
 
-    $('steward-channel').addEventListener('click', (ev) => {
-      const btn = ev.target?.closest?.('button[data-ch]');
-      if (!btn) return;
-      stewardChannel = btn.dataset.ch;
-      for (const b of $('steward-channel').querySelectorAll('button')) b.classList.toggle('active', b === btn);
-      stewardPort.renderChatList($('chat-scroll'), chatMessages, stewardChannel, {
-        onFocusStep: (sid) => canvas.select(sid),
-        onRollback: rollbackToCommit
-      });
-    });
-
     $('chat-send').addEventListener('click', handleChatSend);
     $('chat-input').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); handleChatSend(); } });
     $('modal-mask').addEventListener('click', (ev) => { if (ev.target === $('modal-mask')) closeModal(); });
@@ -983,6 +1453,13 @@
       }
     });
 
+    // 订阅 Tauri 实时代理流事件（relay:agent_event）
+    if (typeof global.__TAURI__?.event?.listen === 'function') {
+      global.__TAURI__.event.listen('relay:agent_event', (event) => {
+        handleIncomingAgentEvent(event?.payload);
+      }).catch(() => {});
+    }
+
     applyAppearance();
     (async () => {
       $('conn-dot').className = `dot ${transport.connected ? 'indigo' : 'red'}`;
@@ -992,6 +1469,7 @@
         return;
       }
       try {
+        await loadDriversFromHost();
         const catalog = await transport.invoke({ op: 'catalog' });
         if (catalog.role !== 'author') throw { code: 'operation.denied' };
         catalogCache = catalog.cards || [];
@@ -1006,7 +1484,7 @@
         $('card-select').disabled = catalogCache.length === 0;
         if (catalogCache.length) await loadSelectedCard();
         else canvas.clear('暂无已授权卡带', '请在当前工作区放入合法 relay.card/1 文件后刷新。');
-        setInterval(() => pollAgentBridge(false), 2500);
+        setInterval(() => pollAgentBridge(false), 3000);
       } catch (err) {
         $('author-error').textContent = typeof err?.code === 'string' ? err.code : 'operation.failed';
         canvas.clear('无法读取卡带目录', $('author-error').textContent);

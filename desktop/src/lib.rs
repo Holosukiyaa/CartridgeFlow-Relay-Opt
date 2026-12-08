@@ -130,6 +130,8 @@ pub fn run() -> u8 {
     let desk = Arc::new(desk);
     let sched_desk = desk.clone();
     let mut events_rx = desk.subscribe_events();
+    #[cfg(feature = "author")]
+    let mut agent_events_rx = desk.subscribe_agent_events();
     let phase = Arc::new(AtomicU8::new(0));
     let finished = phase.clone();
 
@@ -158,6 +160,15 @@ pub fn run() -> u8 {
                     let _ = handle.emit("relay:event", &ev);
                 }
             });
+            #[cfg(feature = "author")]
+            {
+                let agent_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    while let Ok(ev) = agent_events_rx.recv().await {
+                        let _ = agent_handle.emit("relay:agent_event", &ev);
+                    }
+                });
+            }
             Ok(())
         })
         .build(tauri::generate_context!());

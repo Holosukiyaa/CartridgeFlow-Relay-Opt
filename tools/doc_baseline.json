@@ -34,6 +34,11 @@
     "code_sha256": "13c3ee414180390e4cd090a8c3dc0f0dd1a346e193cbd372c99ceef969419797",
     "docs_sha256": "e5574a2442870411d1a4ca0f7b0a7c33f78843c068827542286ef9a3577c8a40"
   },
+  "C3e": {
+    "name": "代理驱动与会话宿主",
+    "code_sha256": "eb052929e1bbeb2df77618b7418aba0c2df17de0be1f7d30335d0b954b0efed2",
+    "docs_sha256": "8cc12dd4783cdda699118382024c4d7fa79bfe2f73517a047a48439254e99c57"
+  },
   "C3c": {
     "name": "设计台透视与代理控制",
     "code_sha256": "314380cd270bdc63056be6b8a32ef0fb5cbdf0bd3a6de084bdf8ed1626481dde",
@@ -61,18 +66,18 @@
   },
   "C3b4": {
     "name": "版本分支与独立浮层",
-    "code_sha256": "7b0d4645a31744638194dab4c02a2b61009b0140045956606fc9f972d5ff631e",
-    "docs_sha256": "48cff5aebae743b283908684eab13025b4fd4df67686fc42a97dca36ec20ada3"
+    "code_sha256": "0cb2e59a25bc2294cd77bc1990b860ec86312195de9e4a317c1622ea8aa90ea2",
+    "docs_sha256": "762d90dae124c4297144d60b81c47302bd1113d38d76a5a41ae6f9d25f511346"
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "86dacf92e61826d62e8df4da051cd147addb550f1e130ad2d3a7efc6a4492a4f",
-    "docs_sha256": "1a5fc1f6c7fb0a22ba57a4dc773658587754e83bfe53a2ff6919b9d2fecc95ae"
+    "code_sha256": "06deccfff1975a93e74d2d00c1947613e503a419ce3fa91dfe79c693b4f868c5",
+    "docs_sha256": "6d2f8a4b93bec973fcd9c3d6050b9af4965f787d15e5931ee64517952bb50b6b"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
-    "code_sha256": "2938f8b936c2245ea6edeecce63ff058c471b5f1f8bf4957d4f6da1ea4e11ba4",
-    "docs_sha256": "e6dccc96f1aab880c3471d111af90ed706b343efb2409f830903aa3abadc00f6"
+    "code_sha256": "720741b5714cab244484f8cd978a643e573e287048ea5ff14fe8549ee9f8b023",
+    "docs_sha256": "4081d8c67e59c61ac7e0758523f9e9056e0f6acb20298cf5f396887c7b8161d9"
   },
   "C3b3": {
     "name": "单步试跑与契约台",
@@ -81,8 +86,8 @@
   },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "fd558792f97838b4b9c94bde5cb58aa62e7cb922bb7fedba1a292ba7d833c524",
-    "docs_sha256": "204eee70ab74cc63cbacc1b6d708b4420cdc4937b4fd389abafba00e97cd99a6"
+    "code_sha256": "46b6c2dad828973a07a0755c8a4be0f6c86c377154b3ae8d3206bd7f0eef7602",
+    "docs_sha256": "d04751f481fe96c4a28b23dd4ab71de4b59334764eb2d203d293546277565017"
   },
   "C1": {
     "name": "卡带规则校验",
