@@ -1,0 +1,39 @@
+{
+  "id": "B6",
+  "name": "无头运行服务与通知",
+  "status": "已填示例",
+  "summary": "面向 Linux/无界面服务器的常驻运行服务壳：零新增依赖托管现有 R5 运行台网页、SSE 事件流、成片视频流、SQLite 新闻库接口、QQ 邮箱 SMTPS 通知及纯命令行 ctl 客户端。",
+  "inputs": [
+    "runtime.json 配置文件与同目录可选 local.env（含 QQ 邮箱授权码与监听参数）",
+    "本机 HTTP/SSE 请求（来自 Cloudflare Tunnel、SSH 端口转发或 ctl 命令行）"
+  ],
+  "outputs": [
+    "本机 127.0.0.1 HTTP/SSE 面板与 Range 视频流响应",
+    "QQ 邮箱 SMTPS 通知邮件与纯命令行状态表"
+  ],
+  "connections": [
+    {
+      "to": "R5",
+      "kind": "call",
+      "what": "打开客户运行台 ClientDesk、启动定时调度器、分发请求并复用嵌入式 R5 网页静态资源",
+      "when": "无头服务启动、处理前端/ctl 请求或关停排空时"
+    },
+    {
+      "to": "B4",
+      "kind": "data",
+      "what": "复用安全相对路径校验防止成片下载越权访问媒体目录之外的文件",
+      "when": "列举或流式下载成片库文件时"
+    },
+    {
+      "to": "B5",
+      "kind": "data",
+      "what": "在邮件发送失败时按需记录操作者本机诊断日志",
+      "when": "QQ 邮箱 SMTPS 推送失败时"
+    }
+  ],
+  "division": {
+    "为什么要单独拆一间": "无界面服务器运行涉及 HTTP/1.1 协议壳、Range 媒体流、SQLite 新闻库浏览、QQ 邮箱 SMTPS 推送与命令行 ctl 远程交互，与 stdio MCP（B2）和 CLI 路由（B1）职责独立，拆出后即可零侵入替换 Windows Tauri 桌面壳。",
+    "这间房负责什么": "提供 `serve-runtime` 常驻守护进程与 `ctl` 命令行客户端，默认仅监听 127.0.0.1，直接复用 R5 后端与前端，并补充成片播放、新闻库标记和 QQ 邮箱提醒。",
+    "相邻房间负责什么": "B1 负责顶层 CLI 子命令解析并转发给 B6；R5 负责客户运行台权限门禁与网页资源；R4 负责长期实例调度与存证。"
+  }
+}

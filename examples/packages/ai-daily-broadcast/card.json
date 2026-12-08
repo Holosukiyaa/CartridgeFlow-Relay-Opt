@@ -1,0 +1,103 @@
+{
+  "schema": "relay.card/1",
+  "id": "ai-daily-broadcast",
+  "title": "AI 前沿日报广播视频卡带（高规格自媒体版）",
+  "inputs": {
+    "editorial_angle": {
+      "type": "string",
+      "required": true
+    },
+    "template": {
+      "type": "string",
+      "required": true
+    },
+    "aspect": {
+      "type": "string",
+      "required": true
+    },
+    "voice_profile": {
+      "type": "string",
+      "required": true
+    },
+    "story_count": {
+      "type": "string",
+      "required": true
+    },
+    "bgm_mode": {
+      "type": "string",
+      "required": true
+    },
+    "script_override": {
+      "type": "string",
+      "required": true
+    },
+    "mark_used": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "vault_tool": {
+      "role": "broadcast",
+      "name": "select_vault_stories"
+    },
+    "script_tool": {
+      "role": "broadcast",
+      "name": "compose_editorial_script"
+    },
+    "audio_tool": {
+      "role": "broadcast",
+      "name": "synthesize_voice_and_sync"
+    },
+    "video_tool": {
+      "role": "broadcast",
+      "name": "render_broadcast_video"
+    }
+  },
+  "steps": [
+    {
+      "id": "select_stories",
+      "tool": "vault_tool",
+      "args": {
+        "story_count": {"input": "story_count"},
+        "script_override": {"input": "script_override"}
+      }
+    },
+    {
+      "id": "compose_script",
+      "tool": "script_tool",
+      "args": {
+        "editorial_angle": {"input": "editorial_angle"},
+        "story_count": {"input": "story_count"},
+        "script_override": {"input": "script_override"},
+        "vault_bundle": {"step": "select_stories"}
+      }
+    },
+    {
+      "id": "synthesize_audio",
+      "tool": "audio_tool",
+      "args": {
+        "script_data": {"step": "compose_script"},
+        "voice_profile": {"input": "voice_profile"},
+        "bgm_mode": {"input": "bgm_mode"}
+      }
+    },
+    {
+      "id": "render_broadcast",
+      "tool": "video_tool",
+      "args": {
+        "script_data": {"step": "compose_script"},
+        "audio_plan": {"step": "synthesize_audio"},
+        "template": {"input": "template"},
+        "aspect": {"input": "aspect"},
+        "mark_used": {"input": "mark_used"}
+      }
+    }
+  ],
+  "outputs": {
+    "broadcast": {
+      "type": "object",
+      "from": {"step": "render_broadcast"}
+    }
+  }
+}

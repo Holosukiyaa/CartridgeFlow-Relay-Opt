@@ -1,0 +1,126 @@
+{
+  "sources": [
+    {
+      "id": "hn-top",
+      "name": "Hacker News",
+      "adapter": "hn_api",
+      "url": "https://hacker-news.firebaseio.com/v0",
+      "tier": 2,
+      "weight": 2.4,
+      "category": "community",
+      "interval_mins": 30,
+      "max_items": 35,
+      "min_score": 40,
+      "require_ai_match": true
+    },
+    {
+      "id": "hf-daily-papers",
+      "name": "HuggingFace Daily Papers",
+      "adapter": "hf_papers",
+      "url": "https://huggingface.co/api/daily_papers",
+      "tier": 1,
+      "weight": 2.8,
+      "category": "research",
+      "interval_mins": 120,
+      "max_items": 15,
+      "require_ai_match": false
+    },
+    {
+      "id": "github-trending",
+      "name": "GitHub Trending",
+      "adapter": "github_trending",
+      "url": "https://github.com/trending?since=daily",
+      "tier": 1,
+      "weight": 2.6,
+      "category": "opensource",
+      "interval_mins": 120,
+      "max_items": 20,
+      "require_ai_match": true
+    },
+    {
+      "id": "openai-news",
+      "name": "OpenAI Official",
+      "adapter": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "tier": 1,
+      "weight": 3.0,
+      "category": "official",
+      "interval_mins": 60,
+      "max_items": 10,
+      "require_ai_match": false
+    },
+    {
+      "id": "google-ai-blog",
+      "name": "Google AI Blog",
+      "adapter": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "tier": 1,
+      "weight": 2.8,
+      "category": "official",
+      "interval_mins": 90,
+      "max_items": 10,
+      "require_ai_match": false
+    },
+    {
+      "id": "huggingface-blog",
+      "name": "HuggingFace Blog",
+      "adapter": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "tier": 1,
+      "weight": 2.6,
+      "category": "opensource",
+      "interval_mins": 120,
+      "max_items": 10,
+      "require_ai_match": false
+    },
+    {
+      "id": "simon-willison",
+      "name": "Simon Willison",
+      "adapter": "rss",
+      "url": "https://simonwillison.net/atom/everything/",
+      "tier": 2,
+      "weight": 2.3,
+      "category": "engineering",
+      "interval_mins": 60,
+      "max_items": 12,
+      "require_ai_match": true
+    },
+    {
+      "id": "techcrunch-ai",
+      "name": "TechCrunch AI",
+      "adapter": "rss",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "tier": 3,
+      "weight": 1.6,
+      "category": "media",
+      "interval_mins": 90,
+      "max_items": 12,
+      "require_ai_match": false
+    },
+    {
+      "id": "arxiv-cs-ai",
+      "name": "arXiv cs.AI",
+      "adapter": "rss",
+      "url": "https://rss.arxiv.org/rss/cs.AI",
+      "tier": 1,
+      "weight": 2.0,
+      "category": "research",
+      "interval_mins": 240,
+      "max_items": 15,
+      "require_ai_match": true
+    }
+  ],
+  "ai_relevance_keywords": [
+    "ai", "llm", "gpt", "claude", "anthropic", "openai", "gemini", "deepmind",
+    "deepseek", "qwen", "llama", "mistral", "xai", "grok", "huggingface",
+    "agent", "mcp", "model", "inference", "diffusion", "transformer", "cuda",
+    "gpu", "nvidia", "chip", "robot", "robotics", "vlm", "multimodal",
+    "open source", "open-source", "benchmark", "reasoning", "coding",
+    "compiler", "rust", "wasm", "kernel", "pytorch", "vllm", "ollama",
+    "大模型", "开源", "智能体", "算力", "芯片", "机器人", "多模态"
+  ],
+  "noise_keywords": [
+    "is hiring", "who is hiring", "job opening", "sponsored post",
+    "promo code", "coupon", "giveaway", "webinar registration"
+  ]
+}

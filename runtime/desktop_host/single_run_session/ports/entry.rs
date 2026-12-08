@@ -87,13 +87,16 @@ impl SingleRunHub {
         Ok(slot.trigger_cancel())
     }
 
-    /// 读取并复验单次运行状态（优先 R3a 持久记录，其次 R2 内存实时快照，再其次长期实例滚动缓存）。
+    /// 读取并复验单次运行状态（优先主 R3a 持久记录，其次长期实例滚动记录库，再其次 R2 内存快照与缓存）。
+    #[allow(clippy::too_many_arguments)]
     pub async fn read(
         &self,
         card: &SessionCardSpec,
         id: &str,
         manager: Option<&RunManager>,
         records: &Arc<RecordStore>,
+        extra_manager: Option<&RunManager>,
+        extra_records: Option<&Arc<RecordStore>>,
         project: impl Fn(&Value, &str) -> Value,
     ) -> Result<Value, &'static str> {
         let slot = self.find_slot(&card.id, id)?;
@@ -109,6 +112,27 @@ impl SingleRunHub {
             return Ok(project(report, value["integrity"].as_str().unwrap_or("interrupted")));
         }
         if value["error"]["code"] == "record.not_found" {
+            if let Some(extra_rec) = extra_records {
+                let extra_live = extra_manager.and_then(|m| m.snapshot(id));
+                let (extra_arc, extra_id, extra_snap) =
+                    (extra_rec.clone(), id.to_owned(), extra_live);
+                let extra_val =
+                    tokio::task::spawn_blocking(move || extra_arc.read(&extra_id, extra_snap))
+                        .await
+                        .map_err(|_| "record.integrity")?;
+                if let Some(report) = extra_val.pointer("/record/payload/result") {
+                    if report["card_digest"] != card.digest || report["request_id"] != id {
+                        return Err("record.integrity");
+                    }
+                    return Ok(project(
+                        report,
+                        extra_val["integrity"].as_str().unwrap_or("interrupted"),
+                    ));
+                }
+                if extra_val["error"]["code"] != "record.not_found" {
+                    return Err("record.integrity");
+                }
+            }
             if let Some(live) = live.filter(|_| !records.reports().contains_key(id)) {
                 return Ok(project(&live, "pending"));
             }
@@ -184,7 +208,7 @@ impl SingleRunHub {
                     _ => "run.unavailable",
                 });
             }
-            return self.read(card, &id, Some(manager), records, project).await;
+            return self.read(card, &id, Some(manager), records, None, None, project).await;
         }
 
         let (cancel, receiver) = watch::channel(false);
@@ -285,7 +309,7 @@ impl SingleRunHub {
             let result = { slot.result.lock().unwrap_or_else(|e| e.into_inner()).clone() };
             if let Some(report) = result {
                 if records.reports().contains_key(&id) {
-                    return self.read(card, &id, Some(manager), records, project).await;
+                    return self.read(card, &id, Some(manager), records, None, None, project).await;
                 }
                 if report["status"] == "rejected" {
                     return Err(match report["error"]["code"].as_str().unwrap_or("") {

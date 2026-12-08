@@ -2,7 +2,7 @@
   "id": "B1",
   "name": "命令行入口",
   "status": "已填示例",
-  "summary": "解析 validate、package inspect/prepare、serve、demo-traces 子命令并分发到创作台、运行台与 MCP 服务，内置离线报价 MCP 演示工具。",
+  "summary": "解析 validate、package inspect/prepare、serve、serve-runtime、ctl、author-mcp、demo-traces 子命令并分发到创作台、运行台、无头守护服务与 MCP 服务，内置离线报价 MCP 演示工具。",
   "inputs": [
     "进程启动参数（argv）"
   ],
@@ -52,6 +52,12 @@
       "kind": "call",
       "what": "启动 stdio MCP 服务端",
       "when": "用户执行 serve 子命令时"
+    },
+    {
+      "to": "B6",
+      "kind": "call",
+      "what": "启动无界面常驻运行服务（serve-runtime）或通过 ctl 命令行操控后台长期实例",
+      "when": "用户在 Linux/无界面服务器执行 serve-runtime 或 ctl 子命令时"
     },
     {
       "to": "B5",

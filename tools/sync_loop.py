@@ -95,7 +95,7 @@ GENERIC_REASON_SET = {
 
 RUST_TOOLCHAIN_SPEC = "+stable-x86_64-pc-windows-msvc"
 CARGO_BIN_HINT = Path(r"C:\Users\Holo\.cargo\bin")
-DEFAULT_TARGET_DIR = Path(tempfile.gettempdir()) / "cf-relay-obs-target-msvc"
+DEFAULT_TARGET_DIR = Path(tempfile.gettempdir()) / "cf-relay-opt-target-msvc"
 
 
 def run_git(

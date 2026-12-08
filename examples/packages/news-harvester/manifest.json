@@ -1,0 +1,86 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "slots.json",
+    "sources.json",
+    "db_schema.py",
+    "evidence_kit.py",
+    "server.py",
+    "README.md"
+  ],
+  "dependencies": {
+    "python": "Python 3.12+ with mcp, requests, beautifulsoup4, Pillow (optional: playwright or local Chrome/Edge/Chromium for webpage screenshots)"
+  },
+  "roles": {
+    "harvester": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": [
+        "fetch_sources",
+        "cluster_and_trace",
+        "harvest_evidence",
+        "synthesize_dossier"
+      ],
+      "pass_env": [
+        "CF_NEWS_DB",
+        "CF_EVIDENCE_DIR",
+        "CF_LLM_BASE_URL",
+        "CF_LLM_API_KEY",
+        "CF_LLM_MODEL",
+        "CF_BROWSER_BIN",
+        "CF_GITHUB_TOKEN",
+        "CF_HTTP_PROXY"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "focus_keywords",
+        "label": "加权关注关键词（逗号分隔，用于主题加分）",
+        "default": "AI,LLM,Agent,OpenAI,Anthropic,Claude,Gemini,DeepSeek,Qwen,MCP,Rust,CUDA,open-source",
+        "choices": [],
+        "max_chars": 240
+      },
+      {
+        "key": "deep_top_k",
+        "label": "每轮深度扒取证据包条数（出处+截图+原话）",
+        "default": "5",
+        "choices": ["3", "5", "8", "12"],
+        "max_chars": 4
+      },
+      {
+        "key": "capture_screenshots",
+        "label": "无头浏览器实拍一手页面截图",
+        "default": "auto",
+        "choices": ["auto", "off"],
+        "max_chars": 8
+      },
+      {
+        "key": "llm_enrich",
+        "label": "批量 LLM 中文标题与原话精译",
+        "default": "auto",
+        "choices": ["auto", "off"],
+        "max_chars": 8
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "本轮状态摘要", "pointer": "/outputs/harvest/summary"},
+      {"label": "扫描信源数", "pointer": "/outputs/harvest/sources_checked"},
+      {"label": "新入库条目", "pointer": "/outputs/harvest/new_items"},
+      {"label": "活跃事件簇", "pointer": "/outputs/harvest/clusters_updated"},
+      {"label": "扒取证据包数", "pointer": "/outputs/harvest/dossiers_harvested"},
+      {"label": "抓取原话条数", "pointer": "/outputs/harvest/quotes_saved"},
+      {"label": "保存截图与原图数", "pointer": "/outputs/harvest/assets_saved"},
+      {"label": "AI精炼条数", "pointer": "/outputs/harvest/enriched_count"},
+      {"label": "库内总新闻数", "pointer": "/outputs/harvest/total_items"},
+      {"label": "数据库路径", "pointer": "/outputs/harvest/db_path"}
+    ]
+  }
+}

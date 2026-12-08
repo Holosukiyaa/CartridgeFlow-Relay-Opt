@@ -13,42 +13,50 @@
 </head>
 <body>
   <div class="app-root">
-    <!-- 顶栏（单次运行 + 长期实例统一导航） -->
+    <!-- 顶栏：纯通用三段式运行台导航（仅保留平台级通用分区，绝不写死特定业务库） -->
     <header class="topbar">
       <div class="top-brand">
         <span class="brand-icon" aria-hidden="true">▶</span>
         <div>
           <strong>CartridgeFlow</strong>
-          <small>客户运行台 · R5 受控执行</small>
+          <small>通用卡带运行台 · <span id="card-title" class="brand-sub-card">加载中…</span></small>
         </div>
       </div>
 
       <div class="top-center">
-        <h1 id="card-title" class="top-card-title">正在加载运行台…</h1>
-        <span class="mini-badge green">✓ 授权清单已核验</span>
-        <div class="mode-tabs" role="tablist" aria-label="运行模式">
+        <div class="mode-tabs" role="tablist" aria-label="运行台通用分区">
           <button id="tab-single" type="button" class="mode-tab is-active" role="tab" aria-selected="true" data-testid="tab-single">单次运行</button>
           <button id="tab-instances" type="button" class="mode-tab" role="tab" aria-selected="false" data-testid="tab-instances">长期实例</button>
+          <button id="tab-artifacts" type="button" class="mode-tab hidden" role="tab" aria-selected="false" data-testid="tab-artifacts">产物库</button>
         </div>
       </div>
 
       <div class="top-right">
         <nav id="role-navigation" aria-label="返回导航"></nav>
-        <button id="new-run" type="button" class="btn soft" data-testid="new-run" disabled>＋ 新建运行</button>
-        <button id="read-run" type="button" class="btn soft" disabled>刷新状态</button>
-        <button id="cancel-run" type="button" class="btn danger-soft" data-testid="cancel-run" disabled>取消运行</button>
-        <button id="btn-settings" type="button" class="icon-btn" title="运行台外观与偏好设置">⚙</button>
+        <button id="btn-json-index" type="button" class="btn soft sm hidden" title="查看面向 AI/Agent 的结构化 JSON 索引（/api/index）">{ } AI 索引</button>
+        <button id="btn-settings" type="button" class="icon-btn" title="外观与通知设置">⚙</button>
       </div>
     </header>
 
-    <!-- 模式 1：单次运行（饱满三栏满铺桌面布局：左卡带存证 + 中核心执行舞台 + 右实时预览与动态） -->
-    <div id="view-single" class="single-grid">
-      <!-- 左栏：我的卡带 + 本地运行存证历史 -->
-      <aside class="sidebar" aria-label="可用卡带与本地存证历史">
-        <div class="sb-scroll">
-          <div class="sb-sec">
-            <div class="sb-title">
-              <span>我的卡带</span>
+    <!-- 全局运行通知条：空闲完全隐藏，仅执行中/完成/异常时贴顶显示 -->
+    <div id="live-banner" class="live-banner hidden" data-banner="guide" role="status" aria-live="polite">
+      <div class="live-banner-left">
+        <span id="live-spinner" class="live-spinner hidden" aria-hidden="true"></span>
+        <span id="live-banner-text"></span>
+      </div>
+      <div class="live-banner-right">
+        <div id="live-banner-actions" class="live-banner-actions"></div>
+        <button id="live-banner-close" type="button" class="banner-close" title="收起提示">×</button>
+      </div>
+    </div>
+
+    <!-- ==================== 分区 1：单次运行（左卡带/试跑索引 + 右「运行页 / 结果页 / 卡带按需扩展面板」） ==================== -->
+    <div id="view-single" class="pane-shell two-col-layout">
+      <aside class="index-rail" aria-label="卡带与试跑索引">
+        <div class="rail-scroll">
+          <div class="rail-sec">
+            <div class="rail-head">
+              <span>已装载卡带</span>
               <span id="card-count-badge" class="mini-badge muted">0</span>
             </div>
             <label for="card-select" class="sr-only">可用卡带</label>
@@ -56,9 +64,9 @@
             <div id="cart-shelf" class="cart-shelf"></div>
           </div>
 
-          <div class="sb-sec">
-            <div class="sb-title">
-              <span>最近运行存证</span>
+          <div class="rail-sec">
+            <div class="rail-head">
+              <span>历史试跑索引</span>
               <span id="rec-count-badge" class="mini-badge muted">0 条</span>
             </div>
             <label for="run-select" class="sr-only">历史运行单</label>
@@ -66,174 +74,135 @@
             <div id="rec-shelf" class="rec-shelf"></div>
           </div>
         </div>
-
-        <footer class="sb-foot">
-          <div class="vault-row">
-            <span class="muted">本地存证保险库</span>
-            <strong class="vault-ok">✓ 校验完好</strong>
-          </div>
-          <div class="vault-sub">严格遵循 R5 客户角色边界 · 不暴露卡带内部源码</div>
+        <footer class="rail-foot">
+          <span class="mini-badge green">✓ 授权与存证校验开启</span>
         </footer>
       </aside>
 
-      <!-- 中央核心舞台：流程进度条 + 参数配置表单 + 保障提示 + 交付产物 -->
-      <main class="center-stage" aria-label="运行参数与交付产物">
-        <div class="center-scroll">
-          <!-- 1. 顶部安心流程进度卡 -->
-          <section class="progress-card" aria-label="执行状态与步骤进度">
-            <div class="pc-head">
-              <div class="pc-title-row">
-                <strong>执行状态与步骤进度</strong>
-                <span id="run-status" data-testid="run-status" class="status-pill" role="status" aria-live="polite">待运行</span>
-              </div>
-              <span id="request-id" class="request-id"></span>
+      <main class="work-stage" aria-label="单次运行工作区">
+        <div class="stage-scroll">
+          <div class="substage-bar">
+            <div class="subtabs" id="single-subtabs" role="tablist" aria-label="单次运行视图切换">
+              <button id="single-tab-config" type="button" class="subtab is-active" data-stab="config" role="tab" aria-selected="true">运行页 · 参数配置</button>
+              <button id="single-tab-result" type="button" class="subtab" data-stab="result" role="tab" aria-selected="false">结果页 · 交付产物</button>
+              <button id="single-tab-ext" type="button" class="subtab hidden" data-stab="ext" role="tab" aria-selected="false" data-testid="single-tab-ext">卡带数据面板</button>
             </div>
-            <p id="status-note" class="pc-note">填好下方开放参数后点击「开始运行」，或从左侧点选任意历史存证查看。</p>
-            <div id="step-strip" class="stepper" aria-label="步骤进度"></div>
-            <p id="run-error" data-testid="run-error" class="error-banner" role="alert"></p>
-          </section>
+            <div class="substage-actions">
+              <button id="new-run" type="button" class="btn soft sm" data-testid="new-run" disabled>＋ 新建试跑</button>
+              <button id="read-run" type="button" class="btn soft sm" disabled>刷新状态</button>
+              <button id="cancel-run" type="button" class="btn danger-soft sm" data-testid="cancel-run" disabled>取消运行</button>
+            </div>
+          </div>
 
-          <!-- 2. 开放参数配置卡 -->
-          <section class="card" aria-label="填写开放参数">
-            <div class="card-head">
-              <div>
-                <h2 id="form-card-heading">本期运行选项</h2>
-                <p id="form-card-desc">仅展示作者开放给你的选项，其余底层配方与权限边界已锁定护航。</p>
-              </div>
-              <span id="open-opts-badge" class="mini-badge accent">开放选项</span>
-            </div>
-            <form id="run-form" class="run-form">
-              <div id="run-inputs" class="form-2col"></div>
-              <div class="form-submit-row">
-                <span class="muted form-tip">每次运行生成唯一单号并自动落盘本地存证</span>
-                <button id="start-run" data-testid="start-run" class="btn primary lg" type="submit" disabled>▶ 开始运行</button>
-              </div>
-            </form>
-          </section>
+          <!-- 视图 1A：运行页（参数配置 + 上次参数⇒结果对照引导） -->
+          <div id="single-pane-config" class="pane-stack">
+            <section id="last-run-guide" class="guide-compare-card hidden" aria-label="上次试跑参数与结果对照"></section>
 
-          <!-- 3. 交付产物结果区 -->
-          <section id="output-section" class="card" aria-label="结果输出与交付产物">
-            <div class="card-head">
-              <div>
-                <h2>交付产物与核验回执</h2>
-                <p id="output-subtitle">运行完成后将在此展示结构化输出与本地文件路径，支持一键复制。</p>
+            <section class="card card-config" aria-label="填写开放参数">
+              <div class="card-head">
+                <div>
+                  <h2 id="form-card-heading">本期运行选项</h2>
+                  <p id="form-card-desc">调整下方开放选项即可发起一次独立试跑；未改动项将使用卡带默认配置。</p>
+                </div>
+                <span id="open-opts-badge" class="mini-badge accent">开放选项</span>
               </div>
-              <span id="integrity-badge" class="mini-badge muted">等待产出</span>
-            </div>
-            <div id="run-output" data-testid="run-output" class="artifact-grid"></div>
-          </section>
+              <form id="run-form" class="run-form">
+                <div id="run-inputs" class="form-2col"></div>
+                <div class="form-submit-row">
+                  <span class="muted form-tip">提交后自动切换至「结果页」实时跟踪进度并直接呈现产物</span>
+                  <button id="start-run" data-testid="start-run" class="btn primary lg" type="submit" disabled>▶ 开始本次试跑</button>
+                </div>
+              </form>
+            </section>
+          </div>
 
-          <!-- 4. 本机受控运行保障说明卡 -->
-          <section class="expect-grid" aria-label="运行保障说明">
-            <div class="expect-tile">
-              <strong>🔒 权限契约护航</strong>
-              <small>所有工具调用受本机 bindings 白名单约束，严禁越权改文件或读卡带源码。</small>
-            </div>
-            <div class="expect-tile">
-              <strong>⚡ 实时推进与可中断</strong>
-              <small>后台通过事件流实时推送每个步骤状态；需要中断时支持有界清理安全收尾。</small>
-            </div>
-            <div class="expect-tile">
-              <strong>🧾 本地可复核存证</strong>
-              <small>每轮产出自动写入本机存证库并附带完整性校验，随时从左侧历史回看。</small>
-            </div>
-          </section>
+          <!-- 视图 1B：结果页（结果导向：内嵌播放器/图片/KPI/文稿直接展示，免翻文件） -->
+          <div id="single-pane-result" class="pane-stack hidden">
+            <section id="output-section" class="card card-result" aria-label="结果输出与交付产物">
+              <div class="result-top-bar">
+                <div class="result-title-group">
+                  <span id="run-status" data-testid="run-status" class="status-pill" role="status" aria-live="polite">待运行</span>
+                  <strong id="result-headline">尚未选中试跑记录</strong>
+                  <span id="integrity-badge" class="mini-badge muted">等待产出</span>
+                </div>
+                <div class="result-top-actions">
+                  <span id="request-id" class="request-id"></span>
+                  <button id="btn-rerun-with-params" type="button" class="btn soft sm hidden">↻ 用这组参数微调再跑</button>
+                </div>
+              </div>
+
+              <p id="status-note" class="pc-note">点击「开始本次试跑」或在左侧点选任意历史记录，结果会直接展示在这里，无需翻本地目录。</p>
+              <div id="step-strip" class="stepper" aria-label="步骤进度"></div>
+              <p id="run-error" data-testid="run-error" class="error-banner" role="alert"></p>
+
+              <div id="single-param-result-map" class="param-map-strip hidden"></div>
+              <div id="single-result-banner" class="result-callout hidden"></div>
+              <div id="single-rich-deliverables" class="deliverable-showcase"></div>
+
+              <details id="single-tech-fold" class="fold-panel">
+                <summary><span>查看完整字段回执、本地路径与执行轨迹</span></summary>
+                <div class="fold-body">
+                  <p id="output-subtitle" class="muted small-note">结构化字段与可复制路径：</p>
+                  <div id="run-output" data-testid="run-output" class="artifact-grid"></div>
+                  <div class="fold-subhead">执行动态轨迹</div>
+                  <div id="rail-activity-pane" class="feed-timeline"></div>
+                </div>
+              </details>
+            </section>
+          </div>
+
+          <!-- 视图 1C：卡带按需挂载扩展槽（仅当前选中卡带声明了数据扩展时显示） -->
+          <div id="single-pane-ext" class="pane-stack hidden">
+            <div id="single-ext-host"></div>
+          </div>
         </div>
       </main>
-
-      <!-- 右侧伴随栏：实时效果预览 + 执行动态/使用小助手 -->
-      <aside class="right-rail" aria-label="实时效果预览与执行动态">
-        <div class="right-scroll">
-          <div id="live-preview-box" class="live-preview-box"></div>
-
-          <div class="rail-seg" id="right-rail-tabs" role="tablist">
-            <button type="button" class="active" data-rtab="activity" role="tab" aria-selected="true">执行动态</button>
-            <button type="button" data-rtab="helper" role="tab" aria-selected="false">使用小助手</button>
-          </div>
-
-          <div id="rail-activity-pane" class="feed-timeline"></div>
-
-          <div id="rail-helper-pane" class="helper-pane hidden">
-            <div id="helper-chat" class="helper-chat"></div>
-            <div class="inspire-chips" id="helper-chips">
-              <button type="button" class="i-chip" data-q="这张卡带能改哪些选项？">这张卡带能改哪些选项？</button>
-              <button type="button" class="i-chip" data-q="运行记录和产物存在哪里？">运行记录存在哪里？</button>
-              <button type="button" class="i-chip" data-q="单次运行和长期实例有什么区别？">单次 vs 长期实例？</button>
-            </div>
-          </div>
-        </div>
-      </aside>
     </div>
 
-    <!-- 模式 2：长期运行实例（R4a 策略层 + R4b 独立记忆/热更新 + R4c 触发与恢复 + R4d 实例管家） -->
-    <div id="view-instances" class="instance-grid hidden">
-      <aside class="sidebar" aria-label="长期实例列表与创建">
-        <div class="sb-scroll">
-          <div class="sb-sec">
-            <div class="sb-title">
-              <span>已创建的长期实例</span>
-              <span id="inst-count-badge" class="mini-badge muted">0</span>
-            </div>
-            <p class="sb-hint">同一张卡带可建多个独立实例，每个实例拥有专属触发器与互不串扰的独立记忆。</p>
-            <div id="inst-list" class="inst-card-list" data-testid="inst-list"></div>
+    <!-- ==================== 分区 2：长期实例（左纯实例目录 + 右强绑定当前实例子页签） ==================== -->
+    <div id="view-instances" class="pane-shell two-col-layout hidden">
+      <aside class="index-rail" aria-label="长期实例目录">
+        <div class="rail-top-cta">
+          <div class="rail-head">
+            <span>长期实例目录</span>
+            <span id="inst-count-badge" class="mini-badge muted">0</span>
           </div>
-
-          <div class="sb-sec create-inst-box">
-            <div class="sb-title"><span>＋ 新建长期实例</span></div>
-            <form id="inst-create-form" class="stack-form">
-              <div class="form-group">
-                <label for="inst-card-select">所属卡带</label>
-                <select id="inst-card-select" class="ctrl" data-testid="inst-card-select"></select>
-              </div>
-              <div class="form-group">
-                <label for="inst-name">实例名称</label>
-                <input id="inst-name" class="ctrl" data-testid="inst-name" type="text" placeholder="例如：每日AI早报守护实例" required maxlength="80">
-              </div>
-              <div class="form-2col compact">
-                <div class="form-group">
-                  <label for="inst-trigger">触发方式</label>
-                  <select id="inst-trigger" class="ctrl" data-testid="inst-trigger">
-                    <option value="manual">手动 / 接口唤醒</option>
-                    <option value="interval">定时自动触发</option>
-                  </select>
-                </div>
-                <div class="form-group">
-                  <label for="inst-interval">间隔秒数</label>
-                  <input id="inst-interval" class="ctrl" data-testid="inst-interval" type="number" min="5" max="2592000" value="60" disabled>
-                </div>
-              </div>
-              <div class="form-group">
-                <label for="inst-missed-threshold">连续漏跑询问阈值（次）</label>
-                <input id="inst-missed-threshold" class="ctrl" data-testid="inst-missed-threshold" type="number" min="2" max="30" value="3">
-              </div>
-              <div id="inst-create-inputs" class="stack-form"></div>
-              <button id="inst-create-btn" data-testid="inst-create-btn" class="btn primary" type="submit">创建并启用实例</button>
-            </form>
-            <p id="inst-create-error" class="error-banner" role="alert"></p>
-          </div>
+          <button id="inst-open-create-btn" type="button" class="btn primary sm full-btn" data-testid="inst-open-create">＋ 新建长期实例</button>
+        </div>
+        <div class="rail-scroll">
+          <div id="inst-list" class="inst-card-list" data-testid="inst-list"></div>
         </div>
       </aside>
 
-      <main class="center-stage instance-main" aria-label="长期实例守护台">
-        <div class="center-scroll">
-          <div id="inst-empty" class="card">
-            <div class="card-head">
-              <div>
-                <h2>还没有选中的长期实例</h2>
-                <p>在左侧新建一个长期实例，或点击已有实例卡片，即可管理触发计划、下一轮参数热更新、实例管家与独立记忆本。</p>
-              </div>
+      <main class="work-stage" aria-label="当前长期实例工作台">
+        <div class="stage-scroll">
+          <div id="inst-empty" class="card empty-state-card">
+            <h2>请选择或创建一个长期实例</h2>
+            <p class="muted">左侧列出全部长期守护实例；选中任意实例后，右侧所有操作、参数热更新、历史产出和日志均严格归属该实例。</p>
+            <div>
+              <button id="inst-empty-create-btn" type="button" class="btn primary">＋ 创建第一个长期实例</button>
             </div>
           </div>
 
           <div id="inst-detail-wrap" class="inst-detail-stack hidden">
-            <section class="progress-card">
-              <div class="pc-head">
-                <div class="pc-title-row">
-                  <h2 id="inst-title" class="inst-main-title">实例名称</h2>
-                  <span id="inst-status-badge" class="inst-badge" data-testid="inst-status-badge"></span>
+            <section class="inst-identity-card">
+              <div class="inst-id-top">
+                <div class="inst-id-main">
+                  <div class="inst-id-eyebrow">当前选中实例 · 全部操作与记录仅作用于本实例</div>
+                  <div class="inst-id-title-row">
+                    <h2 id="inst-title" class="inst-main-title">实例名称</h2>
+                    <span id="inst-status-badge" class="inst-badge" data-testid="inst-status-badge"></span>
+                    <span id="inst-card-pill" class="mini-badge muted"></span>
+                    <span id="inst-trigger-meta" class="mini-badge accent"></span>
+                  </div>
                 </div>
-                <span id="inst-trigger-meta" class="mini-badge accent"></span>
+                <div class="actions-row inst-head-actions">
+                  <button id="inst-wake-btn" type="button" data-testid="inst-wake-btn" class="btn primary">▶ 立刻跑一轮</button>
+                  <button id="inst-toggle-btn" type="button" data-testid="inst-toggle-btn" class="btn">暂停守护</button>
+                  <button id="inst-refresh-btn" type="button" class="btn soft">刷新</button>
+                </div>
               </div>
+
               <p id="inst-notice" class="pc-note" data-testid="inst-notice"></p>
 
               <div id="inst-attention" class="attention-box hidden" data-testid="inst-attention">
@@ -244,26 +213,78 @@
                 </div>
               </div>
 
-              <div class="actions-row">
-                <button id="inst-wake-btn" type="button" data-testid="inst-wake-btn" class="btn primary">▶ 立刻触发一轮（唤醒）</button>
-                <button id="inst-toggle-btn" type="button" data-testid="inst-toggle-btn" class="btn">暂停守护</button>
-                <button id="inst-refresh-btn" type="button" class="btn soft">刷新详情</button>
+              <div id="inst-live-box" class="inst-live-box hidden">
+                <div class="inst-live-head">
+                  <span id="inst-live-spinner" class="live-spinner hidden" aria-hidden="true"></span>
+                  <strong id="inst-live-title">正在准备执行…</strong>
+                </div>
+                <div id="inst-step-strip" class="stepper" aria-label="长期实例实时步骤进度"></div>
+                <div id="inst-live-summary" class="inst-live-summary"></div>
+                <div id="inst-live-actions" class="actions-row"></div>
               </div>
               <p id="inst-action-error" class="error-banner" role="alert"></p>
+
+              <div class="subtabs inst-subtabs" id="inst-subtabs" role="tablist" aria-label="实例管理分区">
+                <button type="button" class="subtab is-active" data-itab="overview" role="tab" aria-selected="true">概览与历史产出 <span id="inst-mem-count" class="tab-pill" data-testid="inst-mem-count">0</span></button>
+                <button type="button" class="subtab" data-itab="config" role="tab" aria-selected="false">参数热更新与策略 <span id="inst-hot-badge" class="hot-dot hidden" data-testid="inst-hot-badge">待生效</span></button>
+                <button type="button" class="subtab" data-itab="steward" role="tab" aria-selected="false">实例管家</button>
+                <button type="button" class="subtab" data-itab="logs" role="tab" aria-selected="false">运行日志 <span id="inst-log-count" class="tab-pill">0</span></button>
+                <button id="inst-tab-ext" type="button" class="subtab hidden" data-itab="ext" role="tab" aria-selected="false" data-testid="inst-tab-ext">卡带数据面板</button>
+              </div>
             </section>
 
-            <section class="card steward-panel" aria-label="默认实例管家">
+            <section id="inst-pane-overview" class="card">
               <div class="card-head">
                 <div>
-                  <h2>默认实例管家（R4d · MIT rig-agent）</h2>
-                  <p>自然语言 + 按钮双控制；宿主硬闸门严禁读源码、改原卡带、临时写代码或跨实例串记忆。</p>
+                  <h3 id="inst-rounds-heading" class="section-title">本实例历史产出记录</h3>
+                  <p id="inst-rounds-sub" class="muted small-note">点击任意轮次可展开完整输入参数、结构化结果与存证路径。</p>
                 </div>
-                <span class="mini-badge green">仅读公开日志与开放参数</span>
+                <div class="filter-bar">
+                  <div class="seg-mini" id="inst-mem-filter-pills">
+                    <button type="button" class="active" data-mfilter="all">全部</button>
+                    <button type="button" data-mfilter="succeeded">仅成功</button>
+                    <button type="button" data-mfilter="failed">仅异常</button>
+                  </div>
+                  <input id="inst-mem-search" class="ctrl sm-ctrl" type="search" placeholder="筛选轮次号或结果关键词…">
+                </div>
+              </div>
+              <div id="inst-memory-list" class="mem-list" data-testid="inst-memory-list"></div>
+            </section>
+
+            <section id="inst-pane-config" class="card hidden">
+              <div class="card-head">
+                <div>
+                  <h3 id="inst-hot-heading" class="section-title">下轮参数热更新</h3>
+                  <p>修改后不影响正在执行的轮次，从下一轮自动生效；当前仅作用于所选实例。</p>
+                </div>
+              </div>
+              <form id="inst-hot-form" class="stack-form">
+                <div id="inst-hot-inputs" class="form-2col"></div>
+                <div class="form-submit-row">
+                  <span class="muted form-tip">保存后自动记录热更新日志并在下一轮切换生效</span>
+                  <button id="inst-hot-save" data-testid="inst-hot-save" class="btn primary" type="submit">保存热更新（下轮生效）</button>
+                </div>
+              </form>
+              <details class="fold-panel">
+                <summary><span>展开轻量策略三层分工与权限边界（R4a）</span></summary>
+                <div class="fold-body">
+                  <div id="inst-policy-grid" class="policy-grid"></div>
+                </div>
+              </details>
+            </section>
+
+            <section id="inst-pane-steward" class="card steward-panel hidden" aria-label="默认实例管家">
+              <div class="card-head">
+                <div>
+                  <h3 id="inst-steward-heading" class="section-title">本实例专属管家（R4d）</h3>
+                  <p>可用自然语言巡检、热更新、暂停/恢复或诊断失败；受宿主硬闸门约束，绝不越权或跨实例串记忆。</p>
+                </div>
+                <span class="mini-badge green">严格隔离本实例</span>
               </div>
               <div class="inspire-chips" id="steward-chips"></div>
               <form id="steward-form" class="steward-form">
-                <input id="steward-input" class="ctrl" data-testid="steward-input" type="text" placeholder="用自然语言吩咐管家，例如：把份数热更新到 250 / 暂停守护 / 诊断最近失败…" maxlength="500">
-                <button id="steward-send" data-testid="steward-send" class="btn primary" type="submit">发送给管家</button>
+                <input id="steward-input" class="ctrl" data-testid="steward-input" type="text" placeholder="吩咐本实例管家，例如：巡检当前状态 / 暂停守护 / 诊断最近失败…" maxlength="500">
+                <button id="steward-send" data-testid="steward-send" class="btn primary" type="submit">发送</button>
               </form>
               <div id="steward-reply" data-testid="steward-reply" class="steward-reply hidden">
                 <div class="steward-reply-head">
@@ -275,58 +296,179 @@
               </div>
             </section>
 
-            <div class="inst-two-col">
-              <section class="card">
-                <div class="card-head">
-                  <div>
-                    <h2>参数热更新（下一轮生效）</h2>
-                    <p>修改开放字段后不影响正在执行的轮次，下一轮自动生效。</p>
-                  </div>
-                  <span id="inst-hot-badge" class="hot-pill hidden" data-testid="inst-hot-badge">待生效变更</span>
-                </div>
-                <form id="inst-hot-form" class="stack-form">
-                  <div id="inst-hot-inputs" class="stack-form"></div>
-                  <div class="actions-row">
-                    <button id="inst-hot-save" data-testid="inst-hot-save" class="btn primary sm" type="submit">保存热更新（下一轮生效）</button>
-                  </div>
-                </form>
-              </section>
-
-              <section class="card">
-                <div class="card-head">
-                  <div>
-                    <h2>轻量策略三层分工（R4a）</h2>
-                    <p>明确默认配置、本机授权与作者业务边界。</p>
-                  </div>
-                </div>
-                <div id="inst-policy-grid" class="policy-grid"></div>
-              </section>
-            </div>
-
-            <section class="card">
+            <section id="inst-pane-logs" class="card hidden">
               <div class="card-head">
                 <div>
-                  <h2>独立实例记忆（仅属本实例，绝不串扰）</h2>
-                  <p>每轮真实落盘滚动存证校验，附带可复制存证路径。</p>
+                  <h3 id="inst-logs-heading" class="section-title">本实例运行日志</h3>
+                  <p class="muted small-note">默认仅显示最近 25 条关键事件，支持按类型过滤。</p>
                 </div>
-                <span id="inst-mem-count" class="mini-badge accent" data-testid="inst-mem-count">0 轮记录</span>
+                <div class="filter-bar">
+                  <div class="seg-mini" id="inst-log-filter-pills">
+                    <button type="button" class="active" data-lfilter="all">全部</button>
+                    <button type="button" data-lfilter="error">仅异常</button>
+                    <button type="button" data-lfilter="round">仅轮次</button>
+                  </div>
+                  <button id="inst-log-more-btn" type="button" class="btn soft sm">显示全部</button>
+                </div>
               </div>
-              <div id="inst-memory-list" class="mem-list" data-testid="inst-memory-list"></div>
-              <hr class="divider">
-              <h3 class="sub-heading">实例运行日志</h3>
               <div id="inst-log-list" class="log-list" data-testid="inst-log-list"></div>
+            </section>
+
+            <!-- 子页签 5：卡带按需挂载扩展槽（仅本实例所属卡带声明了数据扩展时显示） -->
+            <section id="inst-pane-ext" class="hidden">
+              <div id="inst-ext-host"></div>
             </section>
           </div>
         </div>
       </main>
     </div>
+
+    <!-- ==================== 分区 3：通用产物库（全卡带交付成品、参数血缘追溯、一键微调重跑） ==================== -->
+    <div id="view-artifacts" class="pane-shell two-col-layout media-layout hidden">
+      <aside class="index-rail media-rail" aria-label="交付产物目录">
+        <div class="rail-top-cta">
+          <div class="rail-head">
+            <span>全部卡带产物</span>
+            <button id="media-refresh-btn" type="button" class="link-btn">刷新</button>
+          </div>
+          <select id="artifact-card-filter" class="ctrl sm-select" aria-label="按所属卡带筛选">
+            <option value="">全部卡带产物</option>
+          </select>
+          <div id="media-stats-bar" class="muted small-note">正在扫描产物目录…</div>
+        </div>
+        <div class="rail-scroll">
+          <div id="media-episode-list" class="episode-index-list"></div>
+          <details id="media-raw-files-fold" class="fold-panel raw-files-fold">
+            <summary><span>原始交付文件目录（<span id="media-raw-count">0</span>）</span></summary>
+            <div id="media-raw-files-list" class="raw-files-list"></div>
+          </details>
+        </div>
+      </aside>
+
+      <main class="work-stage" aria-label="产物预览与参数血缘">
+        <div class="stage-scroll">
+          <div id="media-episode-detail" class="pane-stack"></div>
+        </div>
+      </main>
+    </div>
   </div>
 
-  <!-- 偏好设置浮层（主题/字号） -->
+  <!-- 可复用卡带扩展面板模板（按需挂载到对应卡带的「单次运行」或「长期实例」内部，绝不作为平台常驻业务页） -->
+  <div id="ext-datastore-pool" class="hidden">
+    <div id="ext-datastore-widget" class="ext-split-layout">
+      <aside class="ext-tree-col" aria-label="卡带数据分类树">
+        <div class="rail-head">
+          <span>分类与证据索引</span>
+          <button id="news-reset-tree-btn" type="button" class="link-btn">重置</button>
+        </div>
+        <div id="news-tree" class="facet-tree"></div>
+      </aside>
+      <div class="ext-main-col">
+        <section class="card compact-head-card">
+          <div class="card-head">
+            <div>
+              <h3 id="ext-datastore-title" class="section-title">卡带扩展数据面板</h3>
+              <p id="news-stats-bar">正在加载卡带沉淀数据…</p>
+            </div>
+            <div class="actions-row">
+              <button id="news-toggle-all-btn" type="button" class="btn soft sm">展开全部详情</button>
+              <button id="news-refresh-btn" type="button" class="btn soft sm">刷新</button>
+            </div>
+          </div>
+          <form id="news-filter-form" class="vault-toolbar">
+            <input id="news-search-input" class="ctrl" type="search" placeholder="搜索标题、摘要、出处或关键词…">
+            <select id="news-sort-select" class="ctrl sort-select" aria-label="排序策略">
+              <option value="heat">排序：综合权重优先</option>
+              <option value="latest">排序：最新采集优先</option>
+              <option value="quotes">排序：引证原话最多</option>
+              <option value="assets">排序：附件截图最多</option>
+              <option value="mentions">排序：多源交叉印证</option>
+            </select>
+            <button type="submit" class="btn primary sm">检索</button>
+          </form>
+          <div id="news-active-filters" class="active-filter-strip hidden"></div>
+        </section>
+        <div id="news-list" class="news-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 1：新建长期实例 -->
+  <div id="inst-create-modal" class="modal-mask hidden">
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="inst-create-modal-title">
+      <div class="modal-head">
+        <h3 id="inst-create-modal-title">＋ 新建长期守护实例</h3>
+        <button id="inst-create-close" type="button" class="close-x">×</button>
+      </div>
+      <div class="modal-body">
+        <form id="inst-create-form" class="stack-form">
+          <div class="form-2col">
+            <div class="form-group">
+              <label for="inst-card-select">所属卡带</label>
+              <select id="inst-card-select" class="ctrl" data-testid="inst-card-select"></select>
+            </div>
+            <div class="form-group">
+              <label for="inst-name">实例名称</label>
+              <input id="inst-name" class="ctrl" data-testid="inst-name" type="text" placeholder="例如：每日定时守护实例" required maxlength="80">
+            </div>
+          </div>
+          <div class="form-3col">
+            <div class="form-group">
+              <label for="inst-trigger">触发方式</label>
+              <select id="inst-trigger" class="ctrl" data-testid="inst-trigger">
+                <option value="manual">手动 / 接口唤醒</option>
+                <option value="interval">定时自动触发</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="inst-interval">间隔秒数</label>
+              <input id="inst-interval" class="ctrl" data-testid="inst-interval" type="number" min="5" max="2592000" value="3600" disabled>
+            </div>
+            <div class="form-group">
+              <label for="inst-missed-threshold">漏跑询问阈值（次）</label>
+              <input id="inst-missed-threshold" class="ctrl" data-testid="inst-missed-threshold" type="number" min="2" max="30" value="3">
+            </div>
+          </div>
+          <details class="fold-panel" open>
+            <summary><span>初始开放参数（后续可随时热更新）</span></summary>
+            <div class="fold-body">
+              <div id="inst-create-inputs" class="form-2col"></div>
+            </div>
+          </details>
+          <p id="inst-create-error" class="error-banner" role="alert"></p>
+          <div class="modal-foot-inline">
+            <button id="inst-create-cancel" type="button" class="btn soft">取消</button>
+            <button id="inst-create-btn" data-testid="inst-create-btn" class="btn primary" type="submit">创建并启用实例</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：面向 AI / Agent 的结构化 JSON 索引视图（/api/index） -->
+  <div id="json-index-modal" class="modal-mask hidden">
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="json-index-title">
+      <div class="modal-head">
+        <h3 id="json-index-title">{ } AI / Agent 统一 JSON 索引（GET /api/index）</h3>
+        <button id="json-index-close" type="button" class="close-x">×</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small-note">一份精简的结构化全站索引：包含已装载卡带、最近试跑、长期实例、通用产物血缘、卡带扩展挂载点与下钻接口地址，供 AI 助手一跳读取。</p>
+        <div class="actions-row">
+          <button id="json-index-copy" type="button" class="btn primary sm">复制完整 JSON</button>
+          <button id="json-index-refresh" type="button" class="btn soft sm">刷新索引</button>
+          <a id="json-index-raw-link" class="btn soft sm" href="/api/index" target="_blank" rel="noopener noreferrer">↗ 在新标签页打开 /api/index</a>
+        </div>
+        <pre id="json-index-pre" class="json-code-box">正在拉取 /api/index…</pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：外观与通知设置 -->
   <div id="modal-mask" class="modal-mask hidden">
     <div id="modal-box" class="modal-box" role="dialog" aria-modal="true">
       <div class="modal-head">
-        <h3>⚙ 运行台外观偏好</h3>
+        <h3>⚙ 运行台外观与通知</h3>
         <button id="modal-close" type="button" class="close-x">×</button>
       </div>
       <div class="modal-body">
@@ -345,6 +487,13 @@
               <div class="theme-swatch"><div style="background:#1e2028"></div><div style="background:#181920"></div></div>
               <strong>深邃夜间</strong>
             </button>
+          </div>
+        </div>
+        <div id="headless-settings-box" class="form-group hidden">
+          <label>无头服务通知与状态</label>
+          <div class="headless-meta-box">
+            <div id="headless-smtp-status" class="muted">邮件通知：检测中…</div>
+            <button id="btn-notify-test" type="button" class="btn soft sm">发送测试邮件</button>
           </div>
         </div>
       </div>

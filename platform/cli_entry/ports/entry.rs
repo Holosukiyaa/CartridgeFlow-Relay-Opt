@@ -8,6 +8,7 @@ use crate::{
     author_agent,
     author_studio::{self, DraftPackageSpec, DraftViewInput, DraftViewOutput},
     desktop_host::{DesktopHost, DesktopRole},
+    headless_daemon::{self, HeadlessOptions},
     mcp_server::{self, ServeError},
     runtime_desk::RuntimeDesk,
     studio,
@@ -106,6 +107,38 @@ pub fn run_cli() -> ExitCode {
                 return ExitCode::from(1);
             }
             ExitCode::SUCCESS
+        }
+        actual::CliCommand::ServeRuntime {
+            config,
+            listen,
+            data_dir,
+            media_dir,
+            news_db,
+        } => {
+            let opts = HeadlessOptions {
+                config_path: config,
+                listen_addr: listen,
+                data_dir,
+                media_dir,
+                news_db,
+            };
+            if let Err(err) = headless_daemon::serve_runtime_cli(opts) {
+                eprintln!("error: {err}");
+                return ExitCode::from(1);
+            }
+            ExitCode::SUCCESS
+        }
+        actual::CliCommand::Ctl { url, as_json, args } => {
+            match headless_daemon::run_ctl_cli(&url, &args, as_json) {
+                Ok(out) => {
+                    println!("{out}");
+                    ExitCode::SUCCESS
+                }
+                Err(err) => {
+                    eprintln!("error: {err}");
+                    ExitCode::from(1)
+                }
+            }
         }
         actual::CliCommand::UsageError => {
             eprintln!("error: invalid arguments; use --help");

@@ -1,0 +1,81 @@
+{
+  "schema": "relay.card/1",
+  "id": "news-harvester",
+  "title": "AI 前沿 24h 情报与证据包采集卡带",
+  "inputs": {
+    "focus_keywords": {
+      "type": "string",
+      "required": true
+    },
+    "deep_top_k": {
+      "type": "string",
+      "required": true
+    },
+    "capture_screenshots": {
+      "type": "string",
+      "required": true
+    },
+    "llm_enrich": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "discover_tool": {
+      "role": "harvester",
+      "name": "fetch_sources"
+    },
+    "cluster_tool": {
+      "role": "harvester",
+      "name": "cluster_and_trace"
+    },
+    "evidence_tool": {
+      "role": "harvester",
+      "name": "harvest_evidence"
+    },
+    "dossier_tool": {
+      "role": "harvester",
+      "name": "synthesize_dossier"
+    }
+  },
+  "steps": [
+    {
+      "id": "fetch_sources",
+      "tool": "discover_tool",
+      "args": {
+        "focus_keywords": {"input": "focus_keywords"}
+      }
+    },
+    {
+      "id": "cluster_and_trace",
+      "tool": "cluster_tool",
+      "args": {
+        "focus_keywords": {"input": "focus_keywords"},
+        "deep_top_k": {"input": "deep_top_k"},
+        "fetch_report": {"step": "fetch_sources"}
+      }
+    },
+    {
+      "id": "harvest_evidence",
+      "tool": "evidence_tool",
+      "args": {
+        "capture_screenshots": {"input": "capture_screenshots"},
+        "cluster_report": {"step": "cluster_and_trace"}
+      }
+    },
+    {
+      "id": "synthesize_dossier",
+      "tool": "dossier_tool",
+      "args": {
+        "llm_enrich": {"input": "llm_enrich"},
+        "evidence_report": {"step": "harvest_evidence"}
+      }
+    }
+  ],
+  "outputs": {
+    "harvest": {
+      "type": "object",
+      "from": {"step": "synthesize_dossier"}
+    }
+  }
+}

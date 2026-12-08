@@ -1,0 +1,25 @@
+[Unit]
+Description=CartridgeFlow-Relay Headless Runtime Daemon
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=relay
+Group=relay
+WorkingDirectory=/srv/cf-relay/current
+EnvironmentFile=-/srv/cf-relay/config/local.env
+ExecStart=/srv/cf-relay/bin/cartridgeflow-relay serve-runtime \
+  --config /srv/cf-relay/current/runtime.json \
+  --listen 127.0.0.1:18420 \
+  --data-dir /srv/cf-relay/data
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target

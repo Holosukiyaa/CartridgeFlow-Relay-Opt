@@ -1,0 +1,57 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "news-harvester",
+  "summary": "AI 前沿 24h 情报与证据包采集卡带的三档自由度契约：信源清单开放为有界插槽，去重溯源与证据包抓取锁定边界，档案精炼为受控 vibe 口。",
+  "steps": {
+    "fetch_sources": {
+      "freedom": "slot",
+      "label": "有界插槽 · 多层信源与过滤清单",
+      "summary": "按 sources.json 声明的 L1 官方源、L2 社区源与 L3 媒体源，结合 ETag 与源级冷却节拍轻量拉取原始公开数据。",
+      "impl_file": "server.py",
+      "impl_symbol": "fetch_sources",
+      "slot_ids": ["news_sources"],
+      "vibe_guidance": "增减信源、调整刷新间隔或噪音过滤词只需编辑 sources.json，无需修改 Python 抓取器。"
+    },
+    "cluster_and_trace": {
+      "freedom": "locked",
+      "label": "固定配方 · 三级去重、事件聚类与一手溯源",
+      "summary": "执行 URL 规范化去重、72 小时实体相似度事件聚类、一手出处锁定（官方/GitHub/ArXiv）及客观热度排序，挑出 Top K 进入深扒。",
+      "impl_file": "server.py",
+      "impl_symbol": "cluster_and_trace",
+      "slot_ids": [],
+      "vibe_guidance": "固定确定性规则步骤，保障全库去重一致性与零幻觉溯源。"
+    },
+    "harvest_evidence": {
+      "freedom": "locked",
+      "label": "固定配方 · 出处正文、截图原图与人物原话深扒",
+      "summary": "仅对 Top K 热点簇拉取一手正文、高清原图、无头浏览器网页截图，并从正文、GitHub Release 与 Hacker News 评论中扒出带出处的原话。",
+      "impl_file": "server.py",
+      "impl_symbol": "harvest_evidence",
+      "slot_ids": [],
+      "vibe_guidance": "固定证据采集边界：遇反爬验证码或付费墙诚实跳过，不绕过安全校验。"
+    },
+    "synthesize_dossier": {
+      "freedom": "vibe",
+      "label": "AI 现场精炼 · 中文情报档案与原话精译",
+      "summary": "将本轮新扒取的 Top 热点证据包批量打包调用一次 LLM，输出中文标题、核心看点、原话精准中文译文与截图配文；未配置 LLM 时自动降级保留原文。",
+      "impl_file": "server.py",
+      "impl_symbol": "synthesize_dossier",
+      "slot_ids": [],
+      "output_contract": {
+        "required_top_keys": ["summary", "dossiers_harvested", "quotes_saved", "assets_saved", "enriched_count", "total_items", "db_path"]
+      },
+      "vibe_guidance": "允许 AI 提炼中文标题、看点和原话翻译，但必须忠实于已扒取的一手事实与原话，不得虚构发言人或出处。"
+    }
+  },
+  "slots": [
+    {
+      "id": "news_sources",
+      "title": "分层信源与噪音过滤配置（sources.json）",
+      "freedom": "slot",
+      "kind": "single_json",
+      "file": "sources.json",
+      "description": "配置 L1 官方一手源、L2 社区高信噪比源与 L3 媒体源，以及加权关键词和噪音屏蔽词。",
+      "required_keys": ["sources", "noise_keywords", "ai_relevance_keywords"]
+    }
+  ]
+}

@@ -2311,3 +2311,399 @@ fn c2b_local_json_optional_timeout_artifacts_and_mcp_json_generation() {
 
     let _ = fs::remove_dir_all(&work);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn r4_instance_rolling_readback_queue_and_needs_attention_preservation() {
+    use cartridgeflow_relay::instance_store::{InstanceRecord, PolicyOverrideSnap, TriggerSpec};
+
+    // 1. R4c：此前已处 NeedsAttention 的定时实例重启后必须保持 KeepNeedsAttention，绝不静默复活
+    let base = BasePolicyBounds::default();
+    let pol = resolve_policy(&base, &PolicyOverrides::default(), true, &[], None).unwrap();
+    let failed_inst = InstanceRecord {
+        schema: "relay.instance/1".into(),
+        id: "inst-attn".into(),
+        name: "待确认实例".into(),
+        card_id: "print-quote".into(),
+        card_digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000".into(),
+        status: InstanceStatus::NeedsAttention,
+        trigger: TriggerSpec {
+            kind: TriggerKind::Interval,
+            interval_secs: Some(60),
+            next_due_epoch: Some(1500),
+            last_run_at_epoch: Some(1000),
+        },
+        active_inputs: Map::new(),
+        pending_inputs: None,
+        policy_overrides: PolicyOverrideSnap::default(),
+        missed_pending_count: 0,
+        total_rounds: 1,
+        last_round_id: None,
+        last_round_status: Some("failed".into()),
+        notice: Some("上一轮执行失败".into()),
+        created_at_epoch: 900,
+        updated_at_epoch: 1000,
+    };
+    assert!(matches!(
+        evaluate_recovery(&failed_inst, &pol, 2000, None),
+        RecoveryDecision::KeepNeedsAttention
+    ));
+
+    // 2. 跨实例并发唤醒排队（零 run.busy 碰撞）+ 滚动存证库 verified 读回
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("r4-queue-readback");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {"tools": ["quote_print"], "pass_env": []}
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    let prep = package_prepare(pkg, &digest, &local_path, &prepared);
+    assert_eq!(prep["ok"], true, "{prep}");
+
+    let host = DesktopHost::open(&prepared.join("runtime.json"), DesktopRole::Runtime).unwrap();
+    let inst_a = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "实例A",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "flyer", "quantity": "10"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let inst_b = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "实例B",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "poster", "quantity": "5"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 两个不同实例并发唤醒：经 instance_exec_queue 自动排队，两者都应 succeeded（绝不撞 run.busy）
+    let (res_a, res_b) = tokio::join!(
+        host.request(json!({"op": "instance_wake", "instance_id": inst_a, "reason": "concurrent_a"})),
+        host.request(json!({"op": "instance_wake", "instance_id": inst_b, "reason": "concurrent_b"})),
+    );
+    let res_a = res_a.unwrap();
+    let res_b = res_b.unwrap();
+    assert_eq!(res_a["round"]["status"], "succeeded", "{res_a}");
+    assert_eq!(res_b["round"]["status"], "succeeded", "{res_b}");
+
+    // 通过 op="read" 复验读回长期实例轮次：必须从滚动存证库读出 verified + outputs，绝不降级 unknown
+    let round_a_id = res_a["round"]["request_id"].as_str().unwrap().to_owned();
+    let read_a = host
+        .request(json!({"op": "read", "card_id": "print-quote", "request_id": round_a_id}))
+        .await
+        .unwrap();
+    assert_eq!(read_a["status"], "succeeded", "{read_a}");
+    assert_eq!(read_a["integrity"], "verified", "{read_a}");
+    assert!(
+        read_a["outputs"]
+            .as_array()
+            .is_some_and(|arr| !arr.is_empty()),
+        "长期实例读回必须保留结构化输出：{read_a}"
+    );
+    assert!(host.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn b6_headless_daemon_web_media_news_ctl_and_smtp_format() {
+    use cartridgeflow_relay::headless_daemon::{
+        HeadlessOptions, build_mime_message, http_client_json, parse_byte_range, run_ctl_cli,
+        run_news_bridge, start_headless_server,
+    };
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    // 1. MIME 构造（RFC 2047 UTF-8 Base64 中文标题 + CRLF 头部注入过滤）与 Range 字节范围解析
+    let mime = build_mime_message(
+        "CF-Relay\r\nBcc: evil@example.com",
+        "bot@qq.com",
+        "owner@qq.com",
+        "每日 AI 日报出片成功\r\nInjected: bad",
+        "今天选了 3 条新闻。",
+    );
+    assert!(mime.contains("Subject: =?UTF-8?B?"));
+    assert!(!mime.contains("\r\nBcc:"));
+    assert!(!mime.contains("\r\nInjected:"));
+    assert_eq!(parse_byte_range("bytes=0-9", 100), Some((0, 9)));
+    assert_eq!(parse_byte_range("bytes=90-", 100), Some((90, 99)));
+    assert_eq!(parse_byte_range("bytes=-10", 100), Some((90, 99)));
+    assert_eq!(parse_byte_range("bytes=200-300", 100), None);
+
+    // 2. 启动真实 B6 无头运行服务（绑定 127.0.0.1:0 临时端口）
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("b6-headless-e2e");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {"tools": ["quote_print"], "pass_env": []}
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    let prep = package_prepare(pkg, &digest, &local_path, &prepared);
+    assert_eq!(prep["ok"], true, "{prep}");
+
+    let data_dir = work.path().join("data");
+    let media_dir = data_dir.join("media");
+    fs::create_dir_all(&media_dir).unwrap();
+    fs::write(media_dir.join("daily_demo.mp4"), b"0123456789abcdefghij").unwrap();
+    fs::write(
+        media_dir.join("daily_demo.meta.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.episode-provenance/1",
+            "episode_id": "daily_demo",
+            "episode_title": "AI 前沿日报 · 回归测试",
+            "card_id": "ai-daily-broadcast",
+            "created_at": "2026-12-08 08:00:00",
+            "created_epoch": 1796716800,
+            "template_id": "broadcast-obsidian",
+            "aspect": "16x9",
+            "duration_sec": 120.0,
+            "inputs_used": {"template_name": "broadcast-obsidian", "aspect": "16x9"},
+            "files": {"video": "daily_demo.mp4"},
+            "chapters": [{"label": "开场", "start_sec": 0.0}],
+            "sources_used": [{"headline": "Rust 本地工作流引擎发布无头守护版", "source_name": "HackerNews"}]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let news_db = data_dir.join("news.db");
+    let upsert = run_news_bridge(&json!({
+        "action": "upsert",
+        "db_path": news_db.to_string_lossy(),
+        "items": [
+            {
+                "url": "https://example.com/rust-agent",
+                "title": "Rust 本地工作流引擎发布无头守护版",
+                "source": "HackerNews",
+                "category": "ai",
+                "summary": "支持 24h 采集、SQLite 新闻库与 Range 视频播放。"
+            }
+        ]
+    }))
+    .unwrap();
+    assert_eq!(upsert["ok"], true);
+    assert_eq!(upsert["inserted"], 1);
+
+    let (addr, server) = start_headless_server(
+        HeadlessOptions {
+            config_path: prepared.join("runtime.json"),
+            listen_addr: "127.0.0.1:0".into(),
+            data_dir: Some(data_dir),
+            media_dir: Some(media_dir),
+            news_db: Some(news_db),
+        },
+        false,
+    )
+    .unwrap();
+    let base_url = format!("http://{addr}");
+
+    // 3~5. 在阻塞线程池中发起 HTTP / ctl 客户端调用，避免阻塞单线程 Tokio 运行时轮询服务端异步任务
+    let base_url_for_client = base_url.clone();
+    tokio::task::spawn_blocking(move || {
+        // 3. 验证嵌入式 R5 网页静态托管
+        {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .unwrap();
+            let mut html = String::new();
+            s.read_to_string(&mut html).unwrap();
+            assert!(html.starts_with("HTTP/1.1 200 OK"));
+            assert!(html.contains("Cache-Control: no-store"), "{html}");
+            assert!(html.contains("CartridgeFlow · 客户运行台"));
+            assert!(html.contains("tab-artifacts"));
+            assert!(!html.contains("id=\"tab-news\""), "platform topbar must not hardcode a business-specific news tab");
+            assert!(html.contains("single-tab-ext"));
+            assert!(html.contains("btn-json-index"));
+        }
+
+        // 4. 验证 Range 206 视频流分片与目录穿越拦截
+        {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(
+                b"GET /api/media/file/daily_demo.mp4 HTTP/1.1\r\nHost: localhost\r\nRange: bytes=0-9\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+            let mut resp = String::new();
+            s.read_to_string(&mut resp).unwrap();
+            assert!(resp.starts_with("HTTP/1.1 206 Partial Content"), "{resp}");
+            assert!(resp.contains("Content-Range: bytes 0-9/20"), "{resp}");
+            assert!(resp.ends_with("0123456789"), "{resp}");
+
+            let (bad_status, _) = http_client_json(
+                &base_url_for_client,
+                "GET",
+                "/api/media/file/..%2Flocal.json",
+                None,
+                None,
+            )
+            .unwrap();
+            assert_eq!(bad_status, 404);
+        }
+
+        // 5. 验证新闻库分类树/排序检索、成片血缘、AI JSON 索引与 ctl 全链路
+        let (st, news_resp) = http_client_json(
+            &base_url_for_client,
+            "GET",
+            "/api/news?q=Rust&sort=latest",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(st, 200);
+        assert_eq!(news_resp["total"], 1);
+        assert_eq!(news_resp["facets"]["by_flag"]["all"], 1);
+        assert!(!news_resp["facets"]["by_source"].as_array().unwrap().is_empty());
+
+        let (st_media, media_resp) =
+            http_client_json(&base_url_for_client, "GET", "/api/media", None, None).unwrap();
+        assert_eq!(st_media, 200);
+        assert_eq!(media_resp["count"], 1, "raw items must exclude .meta.json: {media_resp}");
+        assert_eq!(media_resp["episode_count"], 1, "{media_resp}");
+        assert_eq!(media_resp["episodes"][0]["inputs_used"]["template_name"], "broadcast-obsidian");
+
+        let (st_idx, idx_resp) =
+            http_client_json(&base_url_for_client, "GET", "/api/index", None, None).unwrap();
+        assert_eq!(st_idx, 200);
+        assert_eq!(idx_resp["schema"], "relay.console-index/1");
+        assert_eq!(idx_resp["artifacts_vault"]["artifact_count"], 1);
+        assert_eq!(idx_resp["media_vault"]["episode_count"], 1);
+        assert!(idx_resp["mounted_extensions"].is_array());
+        // print-quote 既非采集卡带也没有数据库输出，不应凭空挂载新闻数据扩展
+        assert_eq!(idx_resp["mounted_extensions"].as_array().unwrap().len(), 0);
+        assert!(idx_resp["drilldown"]["artifacts_list"].is_string());
+        let item_id = news_resp["items"][0]["id"].as_i64().unwrap();
+        let (st_flag, flag_resp) = http_client_json(
+            &base_url_for_client,
+            "POST",
+            "/api/news/flag",
+            Some(&json!({"id": item_id, "flag": "pinned"})),
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_flag, 200);
+        assert_eq!(flag_resp["ok"], true);
+        assert_eq!(flag_resp["flag"], "pinned");
+
+        let health_out = run_ctl_cli(&base_url_for_client, &["health".into()], true).unwrap();
+        let health_val: Value = serde_json::from_str(&health_out).unwrap();
+        assert_eq!(health_val["mode"], "headless");
+        assert_eq!(health_val["media_count"], 1);
+
+        let (st_create, created) = http_client_json(
+            &base_url_for_client,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({
+                "op": "instance_create",
+                "card_id": "print-quote",
+                "name": "VPS守护测试实例",
+                "trigger_kind": "manual",
+                "inputs": {"stock": "flyer", "quantity": "20"}
+            })),
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_create, 200);
+        let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+
+        let wake_out =
+            run_ctl_cli(&base_url_for_client, &["wake".into(), inst_id.clone()], true).unwrap();
+        let wake_val: Value = serde_json::from_str(&wake_out).unwrap();
+        assert_eq!(wake_val["round"]["status"], "succeeded");
+
+        let ls_table = run_ctl_cli(&base_url_for_client, &["ls".into()], false).unwrap();
+        assert!(ls_table.contains(&inst_id), "{ls_table}");
+
+        let ask_out = run_ctl_cli(
+            &base_url_for_client,
+            &["ask".into(), inst_id, "巡检当前实例状态".into()],
+            true,
+        )
+        .unwrap();
+        let ask_val: Value = serde_json::from_str(&ask_out).unwrap();
+        assert_eq!(ask_val["reply"]["boundary_denied"], false);
+    })
+    .await
+    .unwrap();
+
+    server.shutdown().await.unwrap();
+}
+
+#[test]
+fn news_harvester_package_passes_static_inspection_and_slots_contract() {
+    let pkg = Path::new("examples/packages/news-harvester");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true, "{inspected}");
+    assert_eq!(inspected["roles"]["harvester"]["tools"].as_array().unwrap().len(), 4);
+
+    let slots: Value =
+        serde_json::from_str(&fs::read_to_string(pkg.join("slots.json")).unwrap()).unwrap();
+    assert_eq!(slots["schema"], "relay.slots/1");
+    assert_eq!(slots["card_id"], "news-harvester");
+    assert_eq!(slots["steps"]["fetch_sources"]["freedom"], "slot");
+    assert_eq!(slots["steps"]["harvest_evidence"]["freedom"], "locked");
+    assert_eq!(slots["steps"]["synthesize_dossier"]["freedom"], "vibe");
+}
+
+#[test]
+fn ai_daily_broadcast_package_passes_static_inspection_and_slots_contract() {
+    let pkg = Path::new("examples/packages/ai-daily-broadcast");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true, "{inspected}");
+    assert_eq!(inspected["roles"]["broadcast"]["tools"].as_array().unwrap().len(), 4);
+
+    let card: Value =
+        serde_json::from_str(&fs::read_to_string(pkg.join("card.json")).unwrap()).unwrap();
+    let xray = cartridgeflow_relay::author_agent::inspect_card_xray(pkg, &card);
+    assert_eq!(xray["has_slots_manifest"], true);
+    assert_eq!(xray["steps"]["select_stories"]["freedom"], "locked");
+    assert_eq!(xray["steps"]["compose_script"]["freedom"], "vibe");
+    assert_eq!(xray["steps"]["synthesize_audio"]["freedom"], "locked");
+    assert_eq!(xray["steps"]["render_broadcast"]["freedom"], "slot");
+
+    for tpl_name in ["broadcast-obsidian.json", "editorial-ivory.json", "studio-crimson.json"] {
+        let tpl: Value = serde_json::from_str(
+            &fs::read_to_string(pkg.join("templates").join(tpl_name)).unwrap(),
+        )
+        .unwrap();
+        assert!(tpl["progress_active"].is_array(), "missing progress_active in {tpl_name}");
+        assert!(tpl["accent_quote"].is_array(), "missing accent_quote in {tpl_name}");
+    }
+}

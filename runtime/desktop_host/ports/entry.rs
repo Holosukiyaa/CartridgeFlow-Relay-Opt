@@ -20,7 +20,7 @@ use crate::{
     safe_fs,
     single_run_session::{SessionCardSpec, SessionPushEvent, SingleRunHub},
     strict_json,
-    telemetry::TraceCollector,
+    telemetry::{RunEvent, TraceCollector},
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -62,10 +62,12 @@ struct HostInner {
     config: DesktopConfig,
     cards: Arc<CardStore>,
     records: Arc<RecordStore>,
+    instance_records: Arc<RecordStore>,
     instances: Arc<InstanceStore>,
     base_policy: BasePolicyBounds,
     manager: Option<RunManager>,
     instance_manager: Option<RunManager>,
+    instance_exec_queue: tokio::sync::Mutex<()>,
     sessions: SingleRunHub,
     closed: AtomicBool,
     events_tx: broadcast::Sender<DesktopPushEvent>,
@@ -203,7 +205,9 @@ impl DesktopHost {
                         }
                     };
                     match instance_scheduler::evaluate_recovery(&inst, &eff_policy, now_epoch, trace) {
-                        RecoveryDecision::KeepPaused | RecoveryDecision::ReadyManual => {}
+                        RecoveryDecision::KeepPaused
+                        | RecoveryDecision::KeepNeedsAttention
+                        | RecoveryDecision::ReadyManual => {}
                         RecoveryDecision::HoldUnknownSideEffect { message } => {
                             inst.status = InstanceStatus::NeedsAttention;
                             inst.notice = Some(message.clone());
@@ -274,10 +278,12 @@ impl DesktopHost {
                 config,
                 cards,
                 records,
+                instance_records,
                 instances,
                 base_policy,
                 manager,
                 instance_manager,
+                instance_exec_queue: tokio::sync::Mutex::new(()),
                 sessions,
                 closed: AtomicBool::new(false),
                 events_tx,
@@ -358,6 +364,15 @@ impl DesktopHost {
             let Some((inst_id, reminder)) = next_item else {
                 break;
             };
+            if self
+                .inner
+                .instances
+                .load(&inst_id)
+                .map(|i| i.status != InstanceStatus::Active)
+                .unwrap_or(true)
+            {
+                continue;
+            }
             if self
                 .run_instance_round(&inst_id, "auto_catchup", Some(reminder), now_epoch, trace.clone())
                 .await
@@ -1005,6 +1020,19 @@ impl DesktopHost {
             token,
         };
 
+        // 跨实例串行排队：不同实例同时到点或并发唤醒时按 FIFO 排队依次执行，避免撞底层单活 run.busy 而漏跑；
+        // 排队期间若收到暂停或关闭取消信号，立刻退出且不增加轮次计数。
+        let _exec_slot = tokio::select! {
+            biased;
+            _ = wait_instance_cancel(cancel_rx.clone()) => {
+                return Err(api_error("run.cancelled"));
+            }
+            guard = self.inner.instance_exec_queue.lock() => guard,
+        };
+        if self.inner.closed.load(Ordering::Acquire) {
+            return Err(api_error("run.cancelled"));
+        }
+
         let (inst, active_inputs, hot_applied) = self
             .inner
             .instances
@@ -1034,6 +1062,14 @@ impl DesktopHost {
         let mut report = Value::Null;
         let mut status = String::from("failed");
 
+        let _ = self.inner.events_tx.send(DesktopPushEvent {
+            kind: "instance_running".into(),
+            card_id: card.id.clone(),
+            request_id: instance_id.to_owned(),
+            step_id: None,
+            status: "running".into(),
+        });
+
         for attempt in 0..max_attempts {
             attempts_used = attempt + 1;
             let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -1050,6 +1086,25 @@ impl DesktopHost {
                     round_no, attempts_used
                 ),
             );
+            // 为长期实例单轮执行挂上实时事件转发，使前端/SSE 能实时看到每一步执行进度
+            let live_trace = trace.clone().unwrap_or_else(|| TraceCollector::new(round_id.clone()));
+            let mut step_rx = live_trace.subscribe();
+            let ev_tx = self.inner.events_tx.clone();
+            let card_id_ev = card.id.clone();
+            let inst_id_ev = instance_id.to_owned();
+            let step_forwarder = tokio::spawn(async move {
+                while let Ok(ev) = step_rx.recv().await {
+                    if let RunEvent::StepStatusChanged { step_id, status, .. } = ev {
+                        let _ = ev_tx.send(DesktopPushEvent {
+                            kind: "instance_step".into(),
+                            card_id: card_id_ev.clone(),
+                            request_id: inst_id_ev.clone(),
+                            step_id: Some(step_id),
+                            status,
+                        });
+                    }
+                }
+            });
             let result = manager
                 .call_traced(
                     round_id.clone(),
@@ -1057,10 +1112,11 @@ impl DesktopHost {
                     active_inputs.clone(),
                     Some(card.digest.clone()),
                     wait_instance_cancel(cancel_rx.clone()),
-                    trace.clone(),
+                    Some(live_trace),
                 )
-                .await
-                .map_err(|_| api_error("run.unavailable"))?;
+                .await;
+            step_forwarder.abort();
+            let result = result.map_err(|_| api_error("run.unavailable"))?;
             report = result
                 .structured_content
                 .unwrap_or_else(|| json!({"status": "failed", "error": {"code": "run.unavailable"}}));
@@ -1279,6 +1335,8 @@ impl DesktopHost {
                 id,
                 self.inner.manager.as_ref(),
                 &self.inner.records,
+                self.inner.instance_manager.as_ref(),
+                Some(&self.inner.instance_records),
                 |report, integrity| project_run_report(card, id, report, integrity),
             )
             .await
@@ -1346,20 +1404,22 @@ impl DesktopHost {
         if let Some(handle) = sched {
             let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
         }
-        let single_clean = self
+        let single_fut = self
             .inner
             .sessions
-            .shutdown(self.inner.manager.as_ref())
-            .await;
-        let inst_clean = match &self.inner.instance_manager {
-            Some(m) => {
-                m.notify_eof();
-                tokio::time::timeout(Duration::from_secs(7), m.shutdown())
-                    .await
-                    .unwrap_or(false)
+            .shutdown(self.inner.manager.as_ref());
+        let inst_fut = async {
+            match &self.inner.instance_manager {
+                Some(m) => {
+                    m.notify_eof();
+                    tokio::time::timeout(Duration::from_secs(7), m.shutdown())
+                        .await
+                        .unwrap_or(false)
+                }
+                None => true,
             }
-            None => true,
         };
+        let (single_clean, inst_clean) = tokio::join!(single_fut, inst_fut);
         single_clean && inst_clean
     }
 }

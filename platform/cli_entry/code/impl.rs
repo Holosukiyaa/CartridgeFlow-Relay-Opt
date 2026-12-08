@@ -31,6 +31,18 @@ pub enum CliCommand {
     DemoTraces(PathBuf),
     PrepareDemo(PathBuf),
     AuthorMcp(PathBuf),
+    ServeRuntime {
+        config: PathBuf,
+        listen: String,
+        data_dir: Option<PathBuf>,
+        media_dir: Option<PathBuf>,
+        news_db: Option<PathBuf>,
+    },
+    Ctl {
+        url: String,
+        as_json: bool,
+        args: Vec<String>,
+    },
     InternalQuoteMcp,
     UsageError,
 }
@@ -43,6 +55,8 @@ pub fn help_text() -> String {
                 cartridgeflow-relay package inspect <directory>\n\
                 cartridgeflow-relay package prepare <directory> --digest <hash> --local <file> --out <new-directory>\n\
                 cartridgeflow-relay serve --cards-root <directory> [--bindings <file>] [--runs-root <directory>]\n\
+                cartridgeflow-relay serve-runtime --config <runtime.json> [--listen 127.0.0.1:18420] [--data-dir <dir>] [--media-dir <dir>] [--news-db <file>]\n\
+                cartridgeflow-relay ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail|wake|pause|resume|catchup|skip|ask|logs|media|news|notify-test>\n\
                 cartridgeflow-relay author-mcp --config <author.json>\n\
                 cartridgeflow-relay demo-traces <output-directory>\n\n\
            --help           Show this help and exit\n\
@@ -51,6 +65,8 @@ pub fn help_text() -> String {
            package inspect  Inspect a portable directory package\n\
            package prepare  Verify digest & local authorization and publish a runnable copy\n\
            serve            MCP over stdio; read-only unless --bindings is explicit\n\
+           serve-runtime    Headless Linux/server runtime daemon (scheduler + R5 Web UI + media/news + SMTP)\n\
+           ctl              CLI control client for a running serve-runtime daemon\n\
            author-mcp       Author Desk MCP over stdio for external AI agents (live-synced with GUI)\n\
            demo-traces      Run real end-to-end scenarios and write trace.json files\n\n\
          Exit codes: 0 success/help/version/EOF, 1 validation/service error, 2 usage error.",
@@ -69,6 +85,77 @@ pub fn parse_args(args: &[OsString]) -> CliCommand {
         [cmd, out] if cmd == "prepare-demo" => CliCommand::PrepareDemo(PathBuf::from(out)),
         [cmd, flag, cfg] if cmd == "author-mcp" && flag == "--config" => {
             CliCommand::AuthorMcp(PathBuf::from(cfg))
+        }
+        [cmd, options @ ..] if cmd == "serve-runtime" => {
+            let (mut config, mut listen, mut data_dir, mut media_dir, mut news_db) =
+                (None, "127.0.0.1:18420".to_owned(), None, None, None);
+            for pair in options.chunks(2) {
+                let [flag, value] = pair else {
+                    return CliCommand::UsageError;
+                };
+                if value.to_string_lossy().starts_with("--") {
+                    return CliCommand::UsageError;
+                }
+                match flag.to_str() {
+                    Some("--config") if config.is_none() => config = Some(PathBuf::from(value)),
+                    Some("--listen") => listen = value.to_string_lossy().into_owned(),
+                    Some("--data-dir") if data_dir.is_none() => {
+                        data_dir = Some(PathBuf::from(value))
+                    }
+                    Some("--media-dir") if media_dir.is_none() => {
+                        media_dir = Some(PathBuf::from(value))
+                    }
+                    Some("--news-db") if news_db.is_none() => {
+                        news_db = Some(PathBuf::from(value))
+                    }
+                    _ => return CliCommand::UsageError,
+                }
+            }
+            match config {
+                Some(config) => CliCommand::ServeRuntime {
+                    config,
+                    listen,
+                    data_dir,
+                    media_dir,
+                    news_db,
+                },
+                None => CliCommand::UsageError,
+            }
+        }
+        [cmd, options @ ..] if cmd == "ctl" => {
+            let mut url = std::env::var("CF_RELAY_CTL_URL")
+                .ok()
+                .filter(|s| !s.trim().is_empty())
+                .unwrap_or_else(|| "http://127.0.0.1:18420".to_owned());
+            let mut as_json = false;
+            let mut rest = Vec::new();
+            let mut i = 0;
+            while i < options.len() {
+                let cur = options[i].to_string_lossy();
+                if rest.is_empty() && cur == "--url" {
+                    if i + 1 >= options.len() {
+                        return CliCommand::UsageError;
+                    }
+                    url = options[i + 1].to_string_lossy().into_owned();
+                    i += 2;
+                    continue;
+                }
+                if rest.is_empty() && cur == "--json" {
+                    as_json = true;
+                    i += 1;
+                    continue;
+                }
+                rest.push(cur.into_owned());
+                i += 1;
+            }
+            if rest.is_empty() {
+                return CliCommand::UsageError;
+            }
+            CliCommand::Ctl {
+                url,
+                as_json,
+                args: rest,
+            }
         }
         [cmd, action, root] if cmd == "package" && action == "inspect" => {
             CliCommand::PackageInspect(PathBuf::from(root))

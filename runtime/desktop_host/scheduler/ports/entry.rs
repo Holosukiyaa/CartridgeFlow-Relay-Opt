@@ -33,6 +33,7 @@ pub fn evaluate_recovery(
     }
     let input = actual::RecoveryInput {
         is_paused: instance.status == InstanceStatus::Paused,
+        is_needs_attention: instance.status == InstanceStatus::NeedsAttention,
         is_interval: instance.trigger.kind == TriggerKind::Interval,
         interval_secs: instance.trigger.interval_secs,
         next_due_epoch: instance.trigger.next_due_epoch,

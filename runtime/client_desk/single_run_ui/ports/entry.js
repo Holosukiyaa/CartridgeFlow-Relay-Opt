@@ -10,6 +10,8 @@
     isFilePathValue: impl.isFilePathValue,
     makeCopyButton: impl.makeCopyButton,
     buildInputControls: impl.buildInputControls,
+    renderLastRunGuide: impl.renderLastRunGuide,
+    renderParamResultMap: impl.renderParamResultMap,
     renderLivePreview: impl.renderLivePreview,
     renderCartShelf: impl.renderCartShelf,
     renderRunShelf: impl.renderRunShelf,

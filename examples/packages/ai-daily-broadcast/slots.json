@@ -1,0 +1,120 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "ai-daily-broadcast",
+  "summary": "高规格自媒体 AI 日报广播视频卡带：直读 news-harvester 证据库，支持严肃又灵活的新闻口播写稿、跨平台神经主播配音、真实截图 Ken Burns 展窗与全局分段进度条索引。",
+  "steps": {
+    "select_stories": {
+      "freedom": "locked",
+      "label": "固定配方 · 证据库选材与防脏图校验",
+      "summary": "优先读取 news.db 中用户标星（⭐ 进明日日报）与高热未出片事件簇，自动加载一手出处、人物原话与 Pillow 核验后的本地高清截图。",
+      "impl_file": "server.py",
+      "impl_symbol": "select_vault_stories",
+      "slot_ids": [],
+      "vibe_guidance": "固定配方步骤：如需人工定题，请在运行台「专属新闻库」点 ⭐ 进明日日报，或通过 script_override 指定精修稿 JSON。"
+    },
+    "compose_script": {
+      "freedom": "vibe",
+      "label": "AI 现场编采口 · 严肃又灵活的新闻广播稿",
+      "summary": "支持精修稿直出或大模型按反 AI 腔新闻室规范撰写分镜脚本，严格携带一手出处、人物原话引证、编辑部判断与进度条短标题。",
+      "impl_file": "server.py",
+      "impl_symbol": "compose_editorial_script",
+      "slot_ids": [],
+      "output_contract": {
+        "required_top_keys": ["episode_title", "date_label", "opening_hook", "outro_cta", "items"],
+        "item_keys": ["index", "index_label", "tag", "headline", "source_name", "source_url", "fact_bullets", "quote", "verdict", "narration_fact", "narration_take"]
+      },
+      "vibe_guidance": "允许调整播报口吻、转场承接与点评深度，但必须保证所有数据、原话与出处来自真实素材且每个章节具备 4~8 字的进度条索引短标 index_label。"
+    },
+    "synthesize_audio": {
+      "freedom": "locked",
+      "label": "固定配方 · 跨平台神经主播配音与混音",
+      "summary": "通过 edge-tts 神经主播音色生成分段音频并提取毫秒级 SentenceBoundary 字幕时间戳，叠加广播转场提示音与自动闪避低电平氛围底噪。",
+      "impl_file": "tts_engine.py",
+      "impl_symbol": "synthesize_broadcast_audio",
+      "slot_ids": [],
+      "vibe_guidance": "固定配方步骤：通过公开参数 voice_profile 与 bgm_mode 切换音色与音效包，无需修改混音母带边界。"
+    },
+    "render_broadcast": {
+      "freedom": "slot",
+      "label": "有界插槽 · 广播级动效模板与进度条索引",
+      "summary": "渲染 1080p 30FPS 动效成片：全程顶部/底部分段式章节进度条索引（高亮当前播报位置与发光游标）、浏览器相框实证截图 Ken Burns 动效、原话引证卡与音频频谱。",
+      "impl_file": "server.py",
+      "impl_symbol": "render_broadcast_video",
+      "slot_ids": ["broadcast_template"],
+      "vibe_guidance": "可参考 templates/broadcast-obsidian.json 自由创作新广播动效皮肤并写入 templates/<id>.json。"
+    }
+  },
+  "slots": [
+    {
+      "id": "broadcast_template",
+      "title": "广播级动效皮肤（templates/*.json）",
+      "freedom": "slot",
+      "kind": "directory_json",
+      "dir": "templates",
+      "input_key": "template",
+      "sample_files": [
+        "templates/broadcast-obsidian.json",
+        "templates/editorial-ivory.json",
+        "templates/studio-crimson.json"
+      ],
+      "description": "定义演播室暗/亮基底、氛围光晕、进度条索引配色、实证相框描边、人物原话卡与编辑部判断条配色及动效风格。",
+      "required_keys": [
+        "id",
+        "display_name",
+        "brand_badge",
+        "bg_top",
+        "bg_bottom",
+        "orb_a",
+        "orb_b",
+        "grid_color",
+        "surface_card",
+        "surface_elevated",
+        "card_border",
+        "accent_primary",
+        "accent_quote",
+        "accent_live",
+        "text_primary",
+        "text_secondary",
+        "text_muted",
+        "progress_track",
+        "progress_done",
+        "progress_active",
+        "subtitle_bg",
+        "subtitle_text",
+        "is_light",
+        "motion_style"
+      ],
+      "rgb_keys": [
+        "bg_top",
+        "bg_bottom",
+        "orb_a",
+        "orb_b",
+        "grid_color",
+        "surface_card",
+        "surface_elevated",
+        "card_border",
+        "accent_primary",
+        "accent_quote",
+        "accent_live",
+        "text_primary",
+        "text_secondary",
+        "text_muted",
+        "progress_track",
+        "progress_done",
+        "progress_active",
+        "subtitle_bg",
+        "subtitle_text"
+      ],
+      "enum_values": {
+        "motion_style": ["precision_glide", "editorial_press", "newsroom_snap"]
+      },
+      "field_hints": {
+        "accent_primary": "主视觉强调色：一手事实标签、进度条高亮与游标（RGB）",
+        "accent_quote": "人物原话与金句强调色（RGB）",
+        "accent_live": "直播指示点、编辑部判断与突发标签色（RGB）",
+        "progress_active": "进度条索引当前播报章节的填充高亮色（RGB）"
+      },
+      "vibe_guidance": "新增皮肤时确保 id 与文件名一致，is_light 标明亮/暗模式以便自动适配阴影与按钮文字对比度。"
+    }
+  ]
+}

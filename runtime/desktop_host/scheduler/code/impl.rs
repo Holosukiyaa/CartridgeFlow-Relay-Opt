@@ -12,6 +12,8 @@ use serde::Serialize;
 pub enum RecoveryDecision {
     /// 用户主动暂停的实例，重开后保持暂停。
     KeepPaused,
+    /// 此前已因故障或待确认挂起的实例，重开后保持待确认，绝不静默复活。
+    KeepNeedsAttention,
     /// 手动/接口唤醒实例处于就绪态，无需定时补偿。
     ReadyManual,
     /// 上一轮存在未知外部副作用（unknown），绝不自动重放，交由用户/管家核查。
@@ -34,6 +36,7 @@ pub enum RecoveryDecision {
 
 pub struct RecoveryInput<'a> {
     pub is_paused: bool,
+    pub is_needs_attention: bool,
     pub is_interval: bool,
     pub interval_secs: Option<u64>,
     pub next_due_epoch: Option<u64>,
@@ -54,6 +57,9 @@ pub fn evaluate_recovery_core(input: &RecoveryInput<'_>) -> RecoveryDecision {
         return RecoveryDecision::HoldUnknownSideEffect {
             message: "上一轮运行状态为未知（外部工具可能已产生副作用），重开后已自动挂起，绝不盲目重放，请先核查后再决定是否发起新单。".into(),
         };
+    }
+    if input.is_needs_attention {
+        return RecoveryDecision::KeepNeedsAttention;
     }
     if !input.is_interval {
         return RecoveryDecision::ReadyManual;

@@ -3,5 +3,5 @@
 #[path = "../code/impl.rs"]
 mod actual;
 
-pub use crate::{cli_entry, mcp_server, safe_fs, strict_json, telemetry};
+pub use crate::{cli_entry, headless_daemon, mcp_server, safe_fs, strict_json, telemetry};
 pub use actual::platform_summary;

@@ -1,0 +1,118 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "slots.json",
+    "server.py",
+    "tts_engine.py",
+    "motion_engine.py",
+    "templates/broadcast-obsidian.json",
+    "templates/editorial-ivory.json",
+    "templates/studio-crimson.json",
+    "README.md"
+  ],
+  "dependencies": {
+    "python": "Python 3.12 with mcp, Pillow, numpy, edge-tts, requests and ffmpeg (Windows & Linux)"
+  },
+  "roles": {
+    "broadcast": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": [
+        "select_vault_stories",
+        "compose_editorial_script",
+        "synthesize_voice_and_sync",
+        "render_broadcast_video"
+      ],
+      "pass_env": [
+        "CF_NEWS_DB",
+        "CF_EVIDENCE_DIR",
+        "CF_MEDIA_DIR",
+        "CF_FFMPEG_BIN",
+        "CF_LLM_BASE_URL",
+        "CF_LLM_API_KEY",
+        "CF_LLM_MODEL",
+        "CF_HTTP_PROXY",
+        "TEMP"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "editorial_angle",
+        "label": "编辑部视角与口径（高密度快节奏新闻）",
+        "default": "三分钟高密度前沿速报：一手出处与实拍截图核验，快节奏精炼事实 + 观点直接对照",
+        "choices": [],
+        "max_chars": 160
+      },
+      {
+        "key": "template",
+        "label": "广播动效皮肤（可热替换插槽）",
+        "default": "broadcast-obsidian",
+        "choices": ["broadcast-obsidian", "editorial-ivory", "studio-crimson"],
+        "max_chars": 32
+      },
+      {
+        "key": "aspect",
+        "label": "画幅规格",
+        "default": "landscape-16x9",
+        "choices": ["landscape-16x9", "vertical-9x16"],
+        "max_chars": 24
+      },
+      {
+        "key": "voice_profile",
+        "label": "神经主播音色（跨平台 edge-tts）",
+        "default": "yunyang-news",
+        "choices": ["yunyang-news", "yunjian-host", "yunxi-talk", "xiaoxiao-anchor"],
+        "max_chars": 24
+      },
+      {
+        "key": "story_count",
+        "label": "每期精选条数（高密度三分钟推荐 12 条）",
+        "default": "12",
+        "choices": ["6", "8", "10", "12"],
+        "max_chars": 4
+      },
+      {
+        "key": "bgm_mode",
+        "label": "演播厅音频包装（转场提示音 + 低电平氛围底）",
+        "default": "studio-ambient",
+        "choices": ["studio-ambient", "chime-only", "voice-only"],
+        "max_chars": 20
+      },
+      {
+        "key": "script_override",
+        "label": "定制精修稿路径（填 auto 自动读库写稿，或填精修 JSON 文件名/路径）",
+        "default": "auto",
+        "choices": [],
+        "max_chars": 200
+      },
+      {
+        "key": "mark_used",
+        "label": "出片后回写 news.db 标记已播报",
+        "default": "no",
+        "choices": ["no", "yes"],
+        "max_chars": 8
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "本期标题", "pointer": "/outputs/broadcast/episode_title"},
+      {"label": "动效皮肤", "pointer": "/outputs/broadcast/template_name"},
+      {"label": "成片时长(秒)", "pointer": "/outputs/broadcast/duration_sec"},
+      {"label": "分辨率与帧率", "pointer": "/outputs/broadcast/video_spec"},
+      {"label": "主播音色", "pointer": "/outputs/broadcast/voice_engine"},
+      {"label": "章节索引数", "pointer": "/outputs/broadcast/chapter_count"},
+      {"label": "实证截图数", "pointer": "/outputs/broadcast/evidence_image_count"},
+      {"label": "成片视频路径", "pointer": "/outputs/broadcast/video_path"},
+      {"label": "封面图路径", "pointer": "/outputs/broadcast/cover_path"},
+      {"label": "完整文稿与时间轴", "pointer": "/outputs/broadcast/script_path"},
+      {"label": "进度条章节摘要", "pointer": "/outputs/broadcast/chapters_summary"}
+    ]
+  }
+}

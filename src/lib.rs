@@ -67,9 +67,11 @@ pub mod desktop_host;
 #[path = "../runtime/client_desk/ports/entry.rs"]
 pub mod client_desk;
 
-// === 对外接口（B1 / B2 / B0） ===
+// === 对外接口（B1 / B2 / B6 / B0） ===
 #[path = "../platform/mcp_server/ports/entry.rs"]
 pub mod mcp_server;
+#[path = "../platform/headless_daemon/ports/entry.rs"]
+pub mod headless_daemon;
 #[path = "../platform/cli_entry/ports/entry.rs"]
 pub mod cli_entry;
 #[path = "../platform/ports/entry.rs"]
