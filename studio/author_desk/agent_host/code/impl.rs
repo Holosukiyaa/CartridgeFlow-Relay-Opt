@@ -151,6 +151,16 @@ pub struct AgentDriverManifest {
     pub safe_tune_extra_args: Vec<String>,
     #[serde(default)]
     pub card_dev_extra_args: Vec<String>,
+    #[serde(default)]
+    pub usage_args: Vec<String>,
+    #[serde(default)]
+    pub login_args: Vec<String>,
+    #[serde(default)]
+    pub logout_args: Vec<String>,
+    #[serde(default)]
+    pub auth_status_args: Vec<String>,
+    #[serde(default)]
+    pub list_sessions_args: Vec<String>,
 }
 
 fn default_mcp_mode() -> McpInjectionMode {
@@ -222,6 +232,8 @@ pub struct AgentMessageEntry {
     pub attachments: Vec<PromptAttachment>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rollback_ref: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rich_card: Option<Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -326,6 +338,10 @@ pub enum AgentUiEvent {
         latest_trial_id: Option<String>,
         latest_trial_step_id: Option<String>,
     },
+    SessionMetaUpdated {
+        session_id: String,
+        meta: Value,
+    },
 }
 
 /// 注入当前卡带上下文的快照包（由 ports/entry.rs 从 C3c / C3d 拼装后传入）。
@@ -379,6 +395,11 @@ pub fn builtin_drivers() -> Vec<AgentDriverManifest> {
             supports_terminal: false,
             safe_tune_extra_args: Vec::new(),
             card_dev_extra_args: Vec::new(),
+            usage_args: Vec::new(),
+            login_args: Vec::new(),
+            logout_args: Vec::new(),
+            auth_status_args: Vec::new(),
+            list_sessions_args: Vec::new(),
         },
         AgentDriverManifest {
             schema: DRIVER_SCHEMA.into(),
@@ -411,6 +432,11 @@ pub fn builtin_drivers() -> Vec<AgentDriverManifest> {
             supports_terminal: true,
             safe_tune_extra_args: vec!["--sandbox".into()],
             card_dev_extra_args: Vec::new(),
+            usage_args: vec!["usage".into(), "--json".into()],
+            login_args: vec!["acp".into(), "--login".into()],
+            logout_args: Vec::new(), // 原生走 ACP `logout` RPC
+            auth_status_args: Vec::new(),
+            list_sessions_args: vec!["conversations".into(), "list".into()],
         },
         AgentDriverManifest {
             schema: DRIVER_SCHEMA.into(),
@@ -442,6 +468,11 @@ pub fn builtin_drivers() -> Vec<AgentDriverManifest> {
             supports_terminal: true,
             safe_tune_extra_args: vec!["--permission-mode".into(), "plan".into()],
             card_dev_extra_args: vec!["--permission-mode".into(), "acceptEdits".into()],
+            usage_args: Vec::new(),
+            login_args: vec!["auth".into(), "login".into()],
+            logout_args: vec!["auth".into(), "logout".into()],
+            auth_status_args: vec!["auth".into(), "status".into()],
+            list_sessions_args: Vec::new(),
         },
         AgentDriverManifest {
             schema: DRIVER_SCHEMA.into(),
@@ -468,6 +499,11 @@ pub fn builtin_drivers() -> Vec<AgentDriverManifest> {
             supports_terminal: true,
             safe_tune_extra_args: vec!["-s".into(), "read-only".into()],
             card_dev_extra_args: vec!["-s".into(), "workspace-write".into()],
+            usage_args: Vec::new(),
+            login_args: vec!["login".into()],
+            logout_args: vec!["logout".into()],
+            auth_status_args: vec!["login".into(), "status".into()],
+            list_sessions_args: Vec::new(),
         },
         AgentDriverManifest {
             schema: DRIVER_SCHEMA.into(),
@@ -494,6 +530,11 @@ pub fn builtin_drivers() -> Vec<AgentDriverManifest> {
             supports_terminal: true,
             safe_tune_extra_args: Vec::new(),
             card_dev_extra_args: Vec::new(),
+            usage_args: Vec::new(),
+            login_args: Vec::new(),
+            logout_args: Vec::new(),
+            auth_status_args: Vec::new(),
+            list_sessions_args: Vec::new(),
         },
     ]
 }
@@ -1166,11 +1207,47 @@ struct PendingPermission {
     reply_tx: oneshot::Sender<Value>,
 }
 
+/// ACP 会话期间实时采集的驱动元数据（订阅等级、可用模型/思考深度/模式、动态原生斜杠命令、上下文 Token 占用与认证能力）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct AcpLiveMeta {
+    #[serde(default)]
+    pub agent_name: Option<String>,
+    #[serde(default)]
+    pub agent_version: Option<String>,
+    #[serde(default)]
+    pub tier_name: Option<String>,
+    #[serde(default)]
+    pub tier_id: Option<String>,
+    #[serde(default)]
+    pub auth_methods: Vec<Value>,
+    #[serde(default)]
+    pub supports_logout: bool,
+    #[serde(default)]
+    pub supports_list_sessions: bool,
+    #[serde(default)]
+    pub available_models: Vec<Value>,
+    #[serde(default)]
+    pub current_model_id: Option<String>,
+    #[serde(default)]
+    pub available_modes: Vec<Value>,
+    #[serde(default)]
+    pub current_mode_id: Option<String>,
+    #[serde(default)]
+    pub config_options: Vec<Value>,
+    #[serde(default)]
+    pub available_commands: Vec<Value>,
+    #[serde(default)]
+    pub context_used: u64,
+    #[serde(default)]
+    pub context_size: u64,
+}
+
 pub struct AcpLiveSession {
     pub native_session_id: Mutex<Option<String>>,
     pub supports_image: AtomicBool,
     pub supports_fork: AtomicBool,
     pub alive: Arc<AtomicBool>,
+    pub meta: Arc<Mutex<AcpLiveMeta>>,
     stdin: Arc<tokio::sync::Mutex<ChildStdin>>,
     child: Arc<tokio::sync::Mutex<Child>>,
     pending_rpc: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>,
@@ -1227,6 +1304,7 @@ impl AcpLiveSession {
         let pending_perms: Arc<Mutex<HashMap<String, PendingPermission>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let alive = Arc::new(AtomicBool::new(true));
+        let meta_arc = Arc::new(Mutex::new(AcpLiveMeta::default()));
         let active_turn_msg_id = Arc::new(Mutex::new(None::<String>));
         let active_text_buf = Arc::new(Mutex::new(String::new()));
         let active_thinking_buf = Arc::new(Mutex::new(String::new()));
@@ -1237,6 +1315,7 @@ impl AcpLiveSession {
             supports_image: AtomicBool::new(driver.manifest.supports_image),
             supports_fork: AtomicBool::new(driver.manifest.supports_fork),
             alive: alive.clone(),
+            meta: meta_arc.clone(),
             stdin: stdin_arc.clone(),
             child: Arc::new(tokio::sync::Mutex::new(child)),
             pending_rpc: pending_rpc.clone(),
@@ -1298,6 +1377,7 @@ impl AcpLiveSession {
                         &active_turn_msg_id,
                         &active_text_buf,
                         &active_thinking_buf,
+                        &meta_arc,
                         &ev_tx,
                     );
                     continue;
@@ -1424,6 +1504,19 @@ impl AcpLiveSession {
                 .get("fork")
                 .is_some();
         live.supports_fork.store(has_fork, Ordering::Release);
+        {
+            let mut m = live.meta.lock().unwrap_or_else(|e| e.into_inner());
+            m.agent_name = init_res["agentInfo"]["name"].as_str().map(str::to_owned);
+            m.agent_version = init_res["agentInfo"]["version"].as_str().map(str::to_owned);
+            m.auth_methods = init_res["authMethods"].as_array().cloned().unwrap_or_default();
+            m.supports_logout = init_res["agentCapabilities"]["auth"].get("logout").is_some();
+            m.supports_list_sessions = init_res["agentCapabilities"]["sessionCapabilities"]
+                .get("list")
+                .is_some()
+                || init_res["agentCapabilities"]["session_capabilities"]
+                    .get("list")
+                    .is_some();
+        }
 
         // 2. 构造零污染会话级 author-mcp + CF 特调追加指令
         let cfg_str = ctx
@@ -1452,7 +1545,7 @@ impl AcpLiveSession {
 
         // 3. 按需恢复旧会话（session/resume -> session/load）或新建会话（session/new）
         let cwd_str = ctx.cards_root.to_string_lossy().into_owned();
-        let final_native_id = if let Some(old_id) = resume_native_id.filter(|s| !s.trim().is_empty()) {
+        let session_payload = if let Some(old_id) = resume_native_id.filter(|s| !s.trim().is_empty()) {
             let resume_params = json!({
                 "sessionId": old_id,
                 "cwd": cwd_str,
@@ -1464,46 +1557,73 @@ impl AcpLiveSession {
                 Err(_) => live.rpc_call("session/load", resume_params, Duration::from_secs(25)).await,
             };
             match loaded {
-                Ok(val) => val["sessionId"]
-                    .as_str()
-                    .map(str::to_owned)
-                    .unwrap_or_else(|| old_id.to_owned()),
+                Ok(val) => val,
                 Err(_) => {
-                    // 远端会话若已清理，自动平滑重建新会话并附带交接单
-                    let created = live
-                        .rpc_call(
-                            "session/new",
-                            json!({
-                                "cwd": cwd_str,
-                                "mcpServers": mcp_servers,
-                                "_meta": meta,
-                            }),
-                            Duration::from_secs(25),
-                        )
-                        .await?;
-                    created["sessionId"]
-                        .as_str()
-                        .ok_or("ACP session/new 未返回 sessionId")?
-                        .to_owned()
+                    live.rpc_call(
+                        "session/new",
+                        json!({
+                            "cwd": cwd_str,
+                            "mcpServers": mcp_servers,
+                            "_meta": meta,
+                        }),
+                        Duration::from_secs(25),
+                    )
+                    .await?
                 }
             }
         } else {
-            let created = live
-                .rpc_call(
-                    "session/new",
-                    json!({
-                        "cwd": cwd_str,
-                        "mcpServers": mcp_servers,
-                        "_meta": meta,
-                    }),
-                    Duration::from_secs(25),
-                )
-                .await?;
-            created["sessionId"]
-                .as_str()
-                .ok_or("ACP session/new 未返回 sessionId")?
-                .to_owned()
+            live.rpc_call(
+                "session/new",
+                json!({
+                    "cwd": cwd_str,
+                    "mcpServers": mcp_servers,
+                    "_meta": meta,
+                }),
+                Duration::from_secs(25),
+            )
+            .await?
         };
+        let final_native_id = session_payload["sessionId"]
+            .as_str()
+            .or(resume_native_id)
+            .ok_or("ACP session/new 未返回 sessionId")?
+            .to_owned();
+
+        // 提取模型、思考深度、模式、订阅等级等实时元数据
+        {
+            let mut m = live.meta.lock().unwrap_or_else(|e| e.into_inner());
+            if let Some(models) = session_payload.get("models") {
+                if let Some(arr) = models["availableModels"].as_array() {
+                    m.available_models = arr.clone();
+                }
+                if let Some(cur) = models["currentModelId"].as_str() {
+                    m.current_model_id = Some(cur.to_owned());
+                }
+            }
+            if let Some(modes) = session_payload.get("modes") {
+                if let Some(arr) = modes["availableModes"].as_array() {
+                    m.available_modes = arr.clone();
+                }
+                if let Some(cur) = modes["currentModeId"].as_str() {
+                    m.current_mode_id = Some(cur.to_owned());
+                }
+            }
+            if let Some(opts) = session_payload["configOptions"].as_array() {
+                m.config_options = opts.clone();
+            }
+            if let Some(tier) = session_payload.pointer("/_meta/antigravity/tier") {
+                if let Some(name) = tier["name"].as_str() {
+                    m.tier_name = Some(name.to_owned());
+                }
+                if let Some(id) = tier["id"].as_str() {
+                    m.tier_id = Some(id.to_owned());
+                }
+            }
+        }
+        let _ = events_tx.send(AgentUiEvent::SessionMetaUpdated {
+            session_id,
+            meta: live.meta_snapshot(),
+        });
 
         *live.native_session_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(final_native_id);
         Ok(live)
@@ -1693,6 +1813,92 @@ impl AcpLiveSession {
         p.reply_tx.send(payload).is_ok()
     }
 
+    pub fn meta_snapshot(&self) -> Value {
+        let m = self.meta.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        serde_json::to_value(m).unwrap_or(Value::Null)
+    }
+
+    pub async fn set_model(&self, model_id: &str) -> Result<Value, String> {
+        let native_id = self
+            .native_session_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or("当前会话无原生会话 ID")?;
+        let res = self
+            .rpc_call(
+                "session/set_model",
+                json!({ "sessionId": native_id, "modelId": model_id }),
+                Duration::from_secs(15),
+            )
+            .await?;
+        self.meta
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .current_model_id = Some(model_id.to_owned());
+        Ok(res)
+    }
+
+    pub async fn set_mode(&self, mode_id: &str) -> Result<Value, String> {
+        let native_id = self
+            .native_session_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or("当前会话无原生会话 ID")?;
+        let res = self
+            .rpc_call(
+                "session/set_mode",
+                json!({ "sessionId": native_id, "modeId": mode_id }),
+                Duration::from_secs(15),
+            )
+            .await?;
+        self.meta
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .current_mode_id = Some(mode_id.to_owned());
+        Ok(res)
+    }
+
+    pub async fn set_config_option(&self, config_id: &str, value: &str) -> Result<Value, String> {
+        let native_id = self
+            .native_session_id
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or("当前会话无原生会话 ID")?;
+        let res = self
+            .rpc_call(
+                "session/set_config_option",
+                json!({ "sessionId": native_id, "configId": config_id, "value": value }),
+                Duration::from_secs(15),
+            )
+            .await?;
+        if let Some(opts) = res.get("configOptions").and_then(Value::as_array) {
+            self.meta
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .config_options = opts.clone();
+        }
+        Ok(res)
+    }
+
+    pub async fn list_native_sessions(&self, cwd: &Path) -> Result<Vec<Value>, String> {
+        let res = self
+            .rpc_call(
+                "session/list",
+                json!({ "cwd": cwd.to_string_lossy() }),
+                Duration::from_secs(15),
+            )
+            .await?;
+        Ok(res["sessions"].as_array().cloned().unwrap_or_default())
+    }
+
+    pub async fn logout(&self) -> Result<Value, String> {
+        self.rpc_call("logout", json!({}), Duration::from_secs(15))
+            .await
+    }
+
     pub async fn shutdown(&self) {
         self.alive.store(false, Ordering::Release);
         self.cancel_turn().await;
@@ -1730,6 +1936,7 @@ fn handle_acp_session_update(
     active_msg_id: &Arc<Mutex<Option<String>>>,
     text_buf: &Arc<Mutex<String>>,
     thinking_buf: &Arc<Mutex<String>>,
+    meta_arc: &Arc<Mutex<AcpLiveMeta>>,
     events_tx: &broadcast::Sender<AgentUiEvent>,
 ) {
     let update = params.get("update").unwrap_or(params);
@@ -1802,6 +2009,61 @@ fn handle_acp_session_update(
                 step_id,
                 trial_id,
             });
+        }
+        "available_commands_update" => {
+            if let Some(cmds) = update["availableCommands"].as_array() {
+                let snap = {
+                    let mut m = meta_arc.lock().unwrap_or_else(|e| e.into_inner());
+                    m.available_commands = cmds.clone();
+                    serde_json::to_value(m.clone()).unwrap_or(Value::Null)
+                };
+                let _ = events_tx.send(AgentUiEvent::SessionMetaUpdated {
+                    session_id: session_id.to_owned(),
+                    meta: snap,
+                });
+            }
+        }
+        "usage_update" => {
+            let snap = {
+                let mut m = meta_arc.lock().unwrap_or_else(|e| e.into_inner());
+                if let Some(used) = update["used"].as_u64() {
+                    m.context_used = used;
+                }
+                if let Some(size) = update["size"].as_u64() {
+                    m.context_size = size;
+                }
+                serde_json::to_value(m.clone()).unwrap_or(Value::Null)
+            };
+            let _ = events_tx.send(AgentUiEvent::SessionMetaUpdated {
+                session_id: session_id.to_owned(),
+                meta: snap,
+            });
+        }
+        "current_mode_update" => {
+            if let Some(mode_id) = update["currentModeId"].as_str() {
+                let snap = {
+                    let mut m = meta_arc.lock().unwrap_or_else(|e| e.into_inner());
+                    m.current_mode_id = Some(mode_id.to_owned());
+                    serde_json::to_value(m.clone()).unwrap_or(Value::Null)
+                };
+                let _ = events_tx.send(AgentUiEvent::SessionMetaUpdated {
+                    session_id: session_id.to_owned(),
+                    meta: snap,
+                });
+            }
+        }
+        "config_option_update" => {
+            if let Some(opts) = update["configOptions"].as_array() {
+                let snap = {
+                    let mut m = meta_arc.lock().unwrap_or_else(|e| e.into_inner());
+                    m.config_options = opts.clone();
+                    serde_json::to_value(m.clone()).unwrap_or(Value::Null)
+                };
+                let _ = events_tx.send(AgentUiEvent::SessionMetaUpdated {
+                    session_id: session_id.to_owned(),
+                    meta: snap,
+                });
+            }
         }
         _ => {}
     }
@@ -2215,4 +2477,315 @@ fn guess_media_mime(path: &Path) -> Option<String> {
         }
         .to_owned(),
     )
+}
+
+// ==================== 原生 `/` 斜杠命令路由、用量查询、账号认证与原生会话枚举 ====================
+
+/// 解析用户输入中的斜杠命令（返回 `(小写命令名不含斜杠, 剩余参数)`）。
+pub fn parse_slash_input(raw: &str) -> Option<(String, String)> {
+    let trimmed = raw.trim();
+    let rest = trimmed.strip_prefix('/')?;
+    if rest.is_empty() {
+        return None;
+    }
+    let mut parts = rest.splitn(2, char::is_whitespace);
+    let name = parts.next()?.trim().to_ascii_lowercase();
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_')) {
+        return None;
+    }
+    let arg = parts.next().unwrap_or("").trim().to_owned();
+    Some((name, arg))
+}
+
+/// 判断该斜杠命令是否应由宿主本地拦截执行（零 LLM Token 消耗，不发给模型瞎回复）。
+pub fn is_host_slash_command(name: &str) -> bool {
+    matches!(
+        name,
+        "usage" | "quota" | "sessions" | "resume" | "model" | "mode" | "login" | "logout" | "status" | "clear" | "new" | "help"
+    )
+}
+
+/// 根据当前驱动声明的能力动态生成宿主侧斜杠命令目录（与 ACP `available_commands_update` 合并展示）。
+pub fn host_slash_commands(driver: &DriverProbeStatus, acp_supports_logout: bool) -> Vec<Value> {
+    let m = &driver.manifest;
+    let has_usage = !m.usage_args.is_empty();
+    let has_login = !m.login_args.is_empty();
+    let has_logout = !m.logout_args.is_empty() || acp_supports_logout || m.kind == DriverKind::Acp;
+    let is_acp = m.kind == DriverKind::Acp;
+
+    vec![
+        json!({
+            "name": "usage",
+            "scope": "host",
+            "icon": "📊",
+            "description": if has_usage { "查看订阅等级、5小时/周剩余配额与上下文占用（零 Token）" } else { "查看当前会话上下文与驱动用量状态" },
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "sessions",
+            "scope": "host",
+            "icon": "🗂",
+            "description": "查看本卡带与驱动原生的全部历史会话，支持一键续接",
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "model",
+            "scope": "host",
+            "icon": "🧠",
+            "description": if is_acp { "查看并实时切换当前会话模型与思考深度（无需重启）" } else { "查看当前驱动模型配置" },
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "mode",
+            "scope": "host",
+            "icon": "🎛",
+            "description": if is_acp { "切换执行模式（Default / Accept edits / Plan）" } else { "查看当前权限档位" },
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "login",
+            "scope": "host",
+            "icon": "🔐",
+            "description": if has_login { format!("唤起 {} 官方账号 OAuth 登入（浏览器认证）", m.name) } else { "查看当前引擎认证方式".to_owned() },
+            "takes_arg": false,
+            "supported": has_login
+        }),
+        json!({
+            "name": "logout",
+            "scope": "host",
+            "icon": "🚪",
+            "description": if has_logout { format!("登出当前 {} 账号并断开活跃会话", m.name) } else { "当前内置引擎无需登出".to_owned() },
+            "takes_arg": false,
+            "supported": has_logout
+        }),
+        json!({
+            "name": "status",
+            "scope": "host",
+            "icon": "🩺",
+            "description": "汇总当前驱动、订阅等级、模型、MCP 桥接与上下文窗口状态",
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "clear",
+            "scope": "host",
+            "icon": "✨",
+            "description": "开启一条全新干净的代理会话",
+            "takes_arg": false,
+            "supported": true
+        }),
+        json!({
+            "name": "help",
+            "scope": "host",
+            "icon": "❓",
+            "description": "列出当前驱动全部可用的宿主命令与原生 Agent 斜杠命令",
+            "takes_arg": false,
+            "supported": true
+        }),
+    ]
+}
+
+/// 静默执行驱动的只读工具子命令（如 `agy usage --json`、`agy conversations list`、`claude auth status`、`claude auth logout`）。
+pub async fn run_driver_cli_utility(
+    driver: &DriverProbeStatus,
+    args: &[String],
+    cwd: &Path,
+    timeout_secs: u64,
+) -> Result<(String, Option<Value>), String> {
+    if args.is_empty() {
+        return Err(format!("驱动 `{}` 未声明该命令参数", driver.manifest.name));
+    }
+    let exe = driver
+        .resolved_path
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("未在本机检测到 `{}` 可执行文件", driver.manifest.name))?;
+
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("启动 `{exe}` 失败：{e}"))?;
+    let out = tokio::time::timeout(
+        Duration::from_secs(timeout_secs.clamp(5, 45)),
+        child.wait_with_output(),
+    )
+    .await
+    .map_err(|_| format!("执行 `{} {}` 超时", driver.manifest.executable, args.join(" ")))?
+    .map_err(|e| format!("读取命令输出失败：{e}"))?;
+
+    let stdout = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr).trim().to_owned();
+    if !out.status.success() {
+        let msg = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(if msg.is_empty() {
+            format!("命令退出码 {:?}", out.status.code())
+        } else {
+            msg
+        });
+    }
+    let parsed_json = serde_json::from_str::<Value>(&stdout).ok();
+    Ok((stdout, parsed_json))
+}
+
+/// 为需要浏览器 OAuth 交互的 `/login` 弹出干净的原生终端（CF 绝不接触或拦截用户密码与 Cookie）。
+pub fn spawn_driver_auth_terminal(
+    driver: &DriverProbeStatus,
+    args: &[String],
+    cwd: &Path,
+    spawn_window: bool,
+) -> Result<Value, String> {
+    if args.is_empty() {
+        return Err(format!("驱动 `{}` 未声明交互登录命令", driver.manifest.name));
+    }
+    let exe = driver
+        .resolved_path
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("未在本机检测到 `{}` 可执行文件", driver.manifest.name))?;
+    let cmd_line = std::iter::once(quote_shell_arg(exe))
+        .chain(args.iter().map(|a| quote_shell_arg(a)))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let spec = json!({
+        "executable": exe,
+        "args": args,
+        "cwd": cwd.to_string_lossy(),
+        "command_line": cmd_line,
+    });
+    let mut launched = false;
+    let mut launch_error = None;
+    if spawn_window {
+        match spawn_external_terminal(&spec) {
+            Ok(()) => launched = true,
+            Err(e) => launch_error = Some(e),
+        }
+    }
+    Ok(json!({
+        "launched": launched,
+        "launch_error": launch_error,
+        "command_line": cmd_line,
+        "driver_name": driver.manifest.name,
+    }))
+}
+
+/// 当尚未建立活跃 ACP 会话时，拉起一次性 ACP 握手并执行原生 `logout` RPC 后安全退出。
+pub async fn run_ephemeral_acp_logout(driver: &DriverProbeStatus, cwd: &Path) -> Result<Value, String> {
+    let exe = driver
+        .resolved_path
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("未在本机检测到 `{}` 可执行文件", driver.manifest.name))?;
+    let mut cmd = Command::new(exe);
+    cmd.args(&driver.manifest.acp_args)
+        .current_dir(cwd)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+
+    let mut child = cmd.spawn().map_err(|e| format!("启动 ACP 登出进程失败：{e}"))?;
+    let mut stdin = child.stdin.take().ok_or("无法打开 ACP stdin")?;
+    let stdout = child.stdout.take().ok_or("无法打开 ACP stdout")?;
+    let mut lines = BufReader::new(stdout).lines();
+
+    async fn rpc(
+        stdin: &mut ChildStdin,
+        lines: &mut tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+        id: u64,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, String> {
+        let mut line = serde_json::to_string(&json!({"jsonrpc":"2.0","id":id,"method":method,"params":params}))
+            .map_err(|e| e.to_string())?;
+        line.push('\n');
+        stdin.write_all(line.as_bytes()).await.map_err(|e| e.to_string())?;
+        stdin.flush().await.map_err(|e| e.to_string())?;
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+        loop {
+            let rem = deadline.saturating_duration_since(tokio::time::Instant::now());
+            if rem.is_zero() {
+                return Err(format!("ACP `{method}` 超时"));
+            }
+            let next = tokio::time::timeout(rem, lines.next_line())
+                .await
+                .map_err(|_| format!("ACP `{method}` 超时"))?
+                .map_err(|e| e.to_string())?;
+            let Some(raw) = next else {
+                return Err("ACP 进程提前退出".into());
+            };
+            let Ok(v) = serde_json::from_str::<Value>(raw.trim()) else {
+                continue;
+            };
+            if v.get("id").and_then(Value::as_u64) == Some(id) {
+                if let Some(err) = v.get("error") {
+                    return Err(err["message"].as_str().unwrap_or("ACP 返回错误").to_owned());
+                }
+                return Ok(v.get("result").cloned().unwrap_or(Value::Null));
+            }
+        }
+    }
+
+    let res = async {
+        let init = rpc(
+            &mut stdin,
+            &mut lines,
+            1,
+            "initialize",
+            json!({"protocolVersion":1,"clientCapabilities":{},"clientInfo":{"name":"cf-relay-auth","version":"1.0.0"}}),
+        )
+        .await?;
+        if init["agentCapabilities"]["auth"].get("logout").is_none() {
+            return Err("当前 ACP 驱动未声明 auth.logout 能力".into());
+        }
+        rpc(&mut stdin, &mut lines, 2, "logout", json!({})).await
+    }
+    .await;
+
+    let _ = child.kill().await;
+    let _ = child.wait().await;
+    res
+}
+
+/// 解析 `agy conversations list` 纯文本表格输出（当未连入活跃 ACP 会话时的只读降级枚举）。
+pub fn parse_conversations_list_text(raw: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let t = line.trim();
+        if t.is_empty()
+            || t.starts_with("Saved conversations:")
+            || t.starts_with("ID ")
+            || t.starts_with("ID\t")
+        {
+            continue;
+        }
+        let cols: Vec<&str> = t.split_whitespace().collect();
+        if cols.len() >= 6 && cols[0].len() >= 16 && cols[0].contains('-') {
+            let id = cols[0];
+            let updated = format!("{} {}", cols[3], cols[4]);
+            let status = cols[5];
+            let title = if cols.len() > 6 { cols[6..].join(" ") } else { "(untitled)".into() };
+            out.push(json!({
+                "sessionId": id,
+                "title": title,
+                "updatedAt": updated,
+                "status": status,
+                "size": format!("{} {}", cols[1], cols[2]),
+            }));
+        }
+    }
+    out
 }

@@ -472,6 +472,58 @@ impl AuthorDesk {
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "terminal.launch_failed", "message": msg}})),
                 }
             }
+            Some("agent_commands_list") => {
+                let driver_id = raw["driver_id"].as_str().unwrap_or("cf-builtin");
+                let session_id = raw["session_id"].as_str().filter(|s| !s.is_empty());
+                match self.agent_host.list_commands_and_meta(session_id, driver_id).await {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.commands_failed", "message": msg}})),
+                }
+            }
+            Some("agent_slash_exec") => {
+                let driver_id = raw["driver_id"].as_str().unwrap_or("cf-builtin");
+                let session_id = raw["session_id"].as_str().filter(|s| !s.is_empty());
+                let command = raw["command"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let spawn_window = raw["spawn_window"].as_bool().unwrap_or(true);
+                let ctx = self.resolve_card_context(&raw, None).await?;
+                match self
+                    .agent_host
+                    .exec_slash_command(session_id, driver_id, command, ctx, spawn_window)
+                    .await
+                {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.slash_failed", "message": msg}})),
+                }
+            }
+            Some("agent_session_set_config") => {
+                let session_id = raw["session_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let kind = raw["kind"].as_str().unwrap_or("model");
+                let config_id = raw["config_id"].as_str().filter(|s| !s.is_empty());
+                let value = raw["value"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match self
+                    .agent_host
+                    .set_session_config(session_id, kind, config_id, value)
+                    .await
+                {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.config_failed", "message": msg}})),
+                }
+            }
+            Some("agent_session_attach_native") => {
+                let driver_id = raw["driver_id"].as_str().unwrap_or("antigravity");
+                let native_id = raw["native_session_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let profile = PermissionProfile::from_str_opt(raw["permission_profile"].as_str());
+                let title = raw["title"].as_str().filter(|s| !s.is_empty());
+                let ctx = self.resolve_card_context(&raw, None).await?;
+                match self
+                    .agent_host
+                    .attach_native_session(ctx, driver_id, native_id, profile, title)
+                    .await
+                {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.attach_failed", "message": msg}})),
+                }
+            }
             _ => self.host.request(raw).await,
         }
     }

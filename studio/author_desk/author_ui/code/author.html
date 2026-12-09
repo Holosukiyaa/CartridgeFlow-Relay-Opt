@@ -63,6 +63,11 @@
             <button id="agent-drivers-btn" type="button" class="mini-act-btn" title="管理驱动与导入自定义 Agent SDK">更换 SDK</button>
           </div>
         </div>
+        <div id="agent-sdk-meta-row" class="agent-sdk-meta-row">
+          <select id="agent-model-select" class="agent-model-select" aria-label="实时切换当前会话模型" title="已连入 ACP 会话时可免重启实时切换模型"></select>
+          <button id="agent-usage-btn" type="button" class="mini-act-btn" title="查看当前驱动官方订阅额度、上下文占用与账号登入/登出（/usage）">📊 额度/账号</button>
+          <button id="agent-slash-btn" type="button" class="mini-act-btn" title="打开 / 原生斜杠指令面板">/ 指令</button>
+        </div>
       </div>
 
       <!-- 会话状态与断线续接条 -->
@@ -75,14 +80,15 @@
       <!-- 进阶主区：特调 CLI 终端启动与会话挂载面板 -->
       <div id="cli-view-pane" class="cli-view-pane hidden"></div>
 
-      <!-- 统一输入区（支持拾取元素、待处理 BBox 批注与参考图片/视频附件） -->
+      <!-- 统一输入区（支持 / 原生斜杠命令菜单、拾取元素、待处理 BBox 批注与参考图片/视频附件） -->
       <div id="chat-composer" class="chat-composer">
+        <div id="slash-palette" class="slash-palette hidden" role="listbox" aria-label="原生斜杠命令面板"></div>
         <div id="picked-composer-slot" class="hidden"></div>
         <div id="attach-composer-slot" class="hidden"></div>
         <div id="composer-chips" class="composer-chips"></div>
         <div class="composer-row">
           <button id="chat-attach-btn" type="button" class="icon-btn sm-attach" title="附加本地参考截图/参考视频路径，或带入未解决批注">📎</button>
-          <input id="chat-input" class="ctrl" placeholder="描述卡带修改需求，或点「🎯 拾取发给 AI」…">
+          <input id="chat-input" class="ctrl" placeholder="输入需求，或敲 / 调出用量、会话、账号、模型与驱动命令…">
           <button id="chat-send" type="button" class="btn primary">发送</button>
         </div>
       </div>

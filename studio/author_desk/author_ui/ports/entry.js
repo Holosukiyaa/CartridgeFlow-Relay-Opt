@@ -82,6 +82,10 @@
     let pendingPermissions = [];
     let pendingAttachments = [];
     let pendingAnnotationIds = [];
+    let sessionMeta = null;
+    let slashCommandsCache = { host: [], agent: [] };
+    let slashPaletteItems = [];
+    let slashSelectedIdx = 0;
 
     let stepTests = {};
     let activeTestIndex = {};
@@ -191,6 +195,12 @@
 
     function renderAgentPane() {
       stewardPort.renderDriverSelect($('agent-driver-select'), agentDrivers, activeDriverId);
+      stewardPort.renderSdkMetaBar(
+        $('agent-sdk-meta-row'),
+        $('agent-model-select'),
+        $('agent-usage-btn'),
+        { sessionMeta, activeDriver: getActiveDriver() }
+      );
       syncPermissionButton();
       syncSendButton();
 
@@ -287,6 +297,7 @@
             activeDriverId = res.recommended_driver_id;
           }
           renderAgentPane();
+          void refreshSlashCommands();
           if (activeModal === 'settings') renderActiveModal();
         }
       } catch {}
@@ -309,7 +320,131 @@
         }
         terminalSpec = null;
         renderAgentPane();
+        void refreshSlashCommands();
       } catch {}
+    }
+
+    async function refreshSlashCommands() {
+      if (!transport.connected) return;
+      try {
+        const res = await transport.invoke({
+          op: 'agent_commands_list',
+          driver_id: activeDriverId,
+          session_id: activeSession?.session_id || ''
+        });
+        if (res?.ok) {
+          slashCommandsCache = {
+            host: res.host_commands || [],
+            agent: res.agent_commands || []
+          };
+          if (res.session_meta) sessionMeta = res.session_meta;
+          stewardPort.renderSdkMetaBar(
+            $('agent-sdk-meta-row'),
+            $('agent-model-select'),
+            $('agent-usage-btn'),
+            { sessionMeta, activeDriver: getActiveDriver() }
+          );
+        }
+      } catch {}
+    }
+
+    function closeSlashPalette() {
+      slashPaletteItems = [];
+      slashSelectedIdx = 0;
+      stewardPort.renderSlashPalette($('slash-palette'), { items: [], selectedIdx: 0 }, () => {});
+    }
+
+    function updateSlashPaletteFromInput(forceOpen = false) {
+      const val = ($('chat-input')?.value || '');
+      const trimmed = val.trimStart();
+      if (!forceOpen && !trimmed.startsWith('/')) {
+        closeSlashPalette();
+        return;
+      }
+      if (!forceOpen && /\s/.test(trimmed)) {
+        closeSlashPalette();
+        return;
+      }
+      const query = trimmed.startsWith('/') ? trimmed.slice(1).toLowerCase() : '';
+      const combined = [...(slashCommandsCache.host || []), ...(slashCommandsCache.agent || [])];
+      const filtered = combined.filter((c) => {
+        if (!c?.name) return false;
+        if (!query) return true;
+        return c.name.toLowerCase().includes(query) || String(c.description || '').toLowerCase().includes(query);
+      });
+      slashPaletteItems = filtered;
+      if (slashSelectedIdx >= filtered.length) slashSelectedIdx = 0;
+      stewardPort.renderSlashPalette($('slash-palette'), { items: filtered, selectedIdx: slashSelectedIdx }, (item) => {
+        pickSlashCommand(item);
+      });
+    }
+
+    function pickSlashCommand(item) {
+      closeSlashPalette();
+      if (!item?.name) return;
+      const inp = $('chat-input');
+      if (item.scope === 'host' && !item.takes_arg) {
+        if (inp) inp.value = '';
+        void runSlashCommand(`/${item.name}`);
+      } else {
+        if (inp) {
+          inp.value = `/${item.name} `;
+          inp.focus();
+        }
+      }
+    }
+
+    async function runSlashCommand(rawCmd) {
+      const cmdText = String(rawCmd || '').trim();
+      if (!cmdText.startsWith('/')) return false;
+      closeSlashPalette();
+      agentViewMode = 'agent';
+      if (!transport.connected || !draftState) {
+        addLocalSystemMessage({ sender: '指令提示', text: '请先连接 Tauri 作者宿主并加载卡带后再执行 `/` 命令。' });
+        return true;
+      }
+      try {
+        const res = await transport.invoke({
+          op: 'agent_slash_exec',
+          driver_id: activeDriverId,
+          session_id: activeSession?.session_id || '',
+          command: cmdText,
+          spawn_window: true,
+          ...cardContextParams()
+        });
+        if (!res?.ok) {
+          addLocalSystemMessage({ sender: '指令提示', text: `⚠ ${res?.error?.message || '命令执行失败'}` });
+          return true;
+        }
+        if (res.forward_to_agent) {
+          return false; // 交给 Agent 原生会话执行（如 /plan /compact /goal /boost）
+        }
+        if (res.session_replaced) {
+          const payload = res.started || res.attached;
+          if (payload?.session) {
+            activeSession = payload.session;
+            chatMessages = payload.messages || [];
+            terminalSpec = payload.terminal_spec || null;
+            if (payload.session_meta) sessionMeta = payload.session_meta;
+            await refreshSlashCommands();
+            renderAgentPane();
+            showToast(res.command === 'resume' ? '✓ 已接管并续接原生会话' : '✓ 已开启全新代理会话');
+          }
+          return true;
+        }
+        if (res.session_meta) sessionMeta = res.session_meta;
+        if (res.session_action === 'stopped' && activeSession) {
+          activeSession.status = 'stopped';
+        }
+        if (res.message) {
+          chatMessages.push(res.message);
+        }
+        renderAgentPane();
+        return true;
+      } catch (err) {
+        addLocalSystemMessage({ sender: '指令提示', text: `⚠ 命令执行异常：${err?.message || err?.code || '请求失败'}` });
+        return true;
+      }
     }
 
     async function ensureSessionStarted() {
@@ -324,7 +459,9 @@
             activeSession = resumed.session;
             chatMessages = resumed.messages || chatMessages;
             terminalSpec = resumed.terminal_spec || terminalSpec;
+            if (resumed.session_meta) sessionMeta = resumed.session_meta;
             renderAgentPane();
+            void refreshSlashCommands();
             return activeSession;
           }
         }
@@ -344,7 +481,9 @@
       sessionsList.unshift(started.session);
       chatMessages = started.messages || [];
       terminalSpec = started.terminal_spec || null;
+      if (started.session_meta) sessionMeta = started.session_meta;
       renderAgentPane();
+      void refreshSlashCommands();
       return activeSession;
     }
 
@@ -353,6 +492,59 @@
       onFocusTrial: (tid, sid) => hydrateTrialById(tid, sid),
       onRollback: rollbackToCommit,
       onOpenDriversModal: () => { settingsTab = 'drivers'; openModal('settings'); },
+      onRunSlash: (cmd) => { void runSlashCommand(cmd); },
+      onPickSlashCommand: (item) => pickSlashCommand(item),
+      async onSetSessionConfig(kind, configId, value) {
+        if (!transport.connected || !activeSession) {
+          showToast('请先建立活跃 ACP 会话后再切换');
+          return;
+        }
+        try {
+          const res = await transport.invoke({
+            op: 'agent_session_set_config',
+            session_id: activeSession.session_id,
+            kind,
+            config_id: configId || '',
+            value
+          });
+          if (res?.ok) {
+            if (res.session_meta) sessionMeta = res.session_meta;
+            renderAgentPane();
+            showToast(`✓ 已实时切换 ${kind === 'model' ? '模型' : kind === 'mode' ? '模式' : (configId || '选项')} → ${value}`);
+          } else {
+            showToast(`切换失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`切换异常：${err?.message || '请求失败'}`);
+        }
+      },
+      async onAttachNativeSession(driverId, nativeSessionId, title) {
+        if (!transport.connected || !draftState || !nativeSessionId) return;
+        showToast('正在接管并续接原生历史会话…');
+        try {
+          const res = await transport.invoke({
+            op: 'agent_session_attach_native',
+            driver_id: driverId || activeDriverId,
+            native_session_id: nativeSessionId,
+            permission_profile: permissionProfile,
+            title: title || '',
+            ...cardContextParams()
+          });
+          if (res?.ok) {
+            activeSession = res.session;
+            chatMessages = res.messages || [];
+            terminalSpec = res.terminal_spec || null;
+            if (res.session_meta) sessionMeta = res.session_meta;
+            await refreshSlashCommands();
+            renderAgentPane();
+            showToast('✓ 已成功接管原生历史会话');
+          } else {
+            showToast(`接管失败：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`接管异常：${err?.message || '请求失败'}`);
+        }
+      },
       async onResumeSession(sessionId) {
         if (!transport.connected || !sessionId) return;
         showToast('正在断点续接会话…');
@@ -366,7 +558,9 @@
             activeSession = res.session;
             chatMessages = res.messages || chatMessages;
             terminalSpec = res.terminal_spec || terminalSpec;
+            if (res.session_meta) sessionMeta = res.session_meta;
             renderAgentPane();
+            void refreshSlashCommands();
             showToast('✓ 会话已无损续接');
           } else {
             showToast(`续接失败：${res?.error?.message || '未知错误'}`);
@@ -509,6 +703,28 @@
         if (activeSession && ev.session_id === activeSession.session_id) {
           pendingPermissions.push(ev);
           renderAgentPane();
+        }
+        return;
+      }
+      if (ev.kind === 'session_meta_updated') {
+        if (activeSession && ev.session_id === activeSession.session_id && ev.meta) {
+          sessionMeta = ev.meta;
+          if (Array.isArray(ev.meta.available_commands)) {
+            slashCommandsCache.agent = ev.meta.available_commands.map((c) => ({
+              name: c.name || '',
+              scope: 'agent',
+              icon: '⚡',
+              description: c.description || '驱动原生 Agent 斜杠命令',
+              takes_arg: true,
+              supported: true
+            }));
+          }
+          stewardPort.renderSdkMetaBar(
+            $('agent-sdk-meta-row'),
+            $('agent-model-select'),
+            $('agent-usage-btn'),
+            { sessionMeta, activeDriver: getActiveDriver() }
+          );
         }
         return;
       }
@@ -811,6 +1027,7 @@
       const inp = $('chat-input');
       const text = inp.value.trim();
       if (!text) return;
+      closeSlashPalette();
       inp.value = '';
       const ctx = pickedContext;
       const atts = [...pendingAttachments];
@@ -819,6 +1036,12 @@
       pendingAttachments = [];
       pendingAnnotationIds = [];
       stewardPort.renderPickedSlot($('picked-composer-slot'), null, () => {});
+
+      // 原生 `/` 宿主命令本地拦截（/usage /sessions /model /mode /login /logout /status /clear /help /resume），零 Token 消耗
+      if (!ctx && !atts.length && !annIds.length && text.startsWith('/')) {
+        const handledLocally = await runSlashCommand(text);
+        if (handledLocally) return;
+      }
 
       const step = getSelectedStep();
       const prevBranchId = branchStore?.activeBranchId;
@@ -1118,9 +1341,11 @@
             sessionsList.unshift(res.session);
             chatMessages = res.messages || [];
             terminalSpec = res.terminal_spec || null;
+            sessionMeta = res.session_meta || null;
             liveTurn = null;
             pendingPermissions = [];
             renderAgentPane();
+            void refreshSlashCommands();
             if (activeModal === 'settings') renderActiveModal();
             showToast(`✓ 已切换至 ${getActiveDriver()?.manifest?.name || nextDriverId}（已带入交接单）`);
           } else {
@@ -1410,6 +1635,20 @@
     });
 
     $('agent-pop-cli-btn').addEventListener('click', () => agentCallbacks.onLaunchExternalTerminal(true));
+    $('agent-usage-btn')?.addEventListener('click', () => void runSlashCommand('/usage'));
+    $('agent-slash-btn')?.addEventListener('click', async () => {
+      if (slashPaletteItems.length) {
+        closeSlashPalette();
+      } else {
+        await refreshSlashCommands();
+        updateSlashPaletteFromInput(true);
+        $('chat-input')?.focus();
+      }
+    });
+    $('agent-model-select')?.addEventListener('change', (ev) => {
+      const val = ev.target.value;
+      if (val) void agentCallbacks.onSetSessionConfig('model', null, val);
+    });
 
     $('chat-attach-btn').addEventListener('click', () => {
       const raw = typeof window !== 'undefined' && window.prompt
@@ -1444,7 +1683,35 @@
     });
 
     $('chat-send').addEventListener('click', handleChatSend);
-    $('chat-input').addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); handleChatSend(); } });
+    $('chat-input').addEventListener('input', () => updateSlashPaletteFromInput(false));
+    $('chat-input').addEventListener('blur', () => setTimeout(() => closeSlashPalette(), 140));
+    $('chat-input').addEventListener('keydown', (ev) => {
+      if (slashPaletteItems.length) {
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          slashSelectedIdx = (slashSelectedIdx + 1) % slashPaletteItems.length;
+          stewardPort.renderSlashPalette($('slash-palette'), { items: slashPaletteItems, selectedIdx: slashSelectedIdx }, pickSlashCommand);
+          return;
+        }
+        if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          slashSelectedIdx = (slashSelectedIdx - 1 + slashPaletteItems.length) % slashPaletteItems.length;
+          stewardPort.renderSlashPalette($('slash-palette'), { items: slashPaletteItems, selectedIdx: slashSelectedIdx }, pickSlashCommand);
+          return;
+        }
+        if (ev.key === 'Tab' || (ev.key === 'Enter' && !ev.shiftKey)) {
+          ev.preventDefault();
+          pickSlashCommand(slashPaletteItems[slashSelectedIdx] || slashPaletteItems[0]);
+          return;
+        }
+        if (ev.key === 'Escape') {
+          ev.preventDefault();
+          closeSlashPalette();
+          return;
+        }
+      }
+      if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); handleChatSend(); }
+    });
     $('modal-mask').addEventListener('click', (ev) => { if (ev.target === $('modal-mask')) closeModal(); });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {

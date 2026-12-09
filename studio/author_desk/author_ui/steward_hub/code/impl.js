@@ -156,6 +156,11 @@
         card.append(body);
       }
 
+      if (m.rich_card && typeof m.rich_card === 'object') {
+        const rc = renderRichCard(m.rich_card, cb);
+        if (rc) card.append(rc);
+      }
+
       if (Array.isArray(m.attachments) && m.attachments.length) {
         const attRow = el('div', '', 'msg-att-row');
         m.attachments.forEach((a) => {
@@ -448,6 +453,316 @@
     };
   }
 
+  function renderRichCard(rc, cb) {
+    const kind = rc?.kind;
+    if (!kind) return null;
+    const box = el('div', '', 'rich-card');
+
+    if (kind === 'usage_card') {
+      const head = el('div', '', 'rich-card-head');
+      head.append(el('strong', `📊 ${rc.driver_name || rc.driver_id || '驱动'} · 配额与订阅`));
+      if (rc.tier_name) head.append(el('span', rc.tier_name, 'rich-tier-pill'));
+      box.append(head);
+
+      if (rc.error) {
+        box.append(el('div', `⚠ ${rc.error}`, 'opt-help'));
+      }
+      if (rc.note) {
+        box.append(el('div', rc.note, 'opt-help'));
+      }
+
+      const groups = Array.isArray(rc.groups) ? rc.groups : [];
+      groups.forEach((g) => {
+        const grp = el('div', '', 'quota-group');
+        grp.append(el('div', g.name || 'Model Group', 'quota-group-name'));
+        (g.buckets || []).forEach((b) => {
+          const frac = typeof b.remaining_fraction === 'number' ? Math.max(0, Math.min(1, b.remaining_fraction)) : 1;
+          const pct = Math.round(frac * 100);
+          const tone = pct <= 20 ? 'is-low' : (pct <= 55 ? 'is-mid' : 'is-high');
+          const bEl = el('div', '', 'quota-bucket');
+          const row = el('div', '', 'quota-bucket-row');
+          row.append(el('span', b.name || b.window || 'Quota'), el('strong', `${pct}% 剩余`));
+          const track = el('div', '', 'quota-bar-track');
+          const fill = el('div', '', `quota-bar-fill ${tone}`);
+          fill.style.width = `${pct}%`;
+          track.append(fill);
+          bEl.append(row, track);
+          if (b.description) bEl.append(el('div', b.description, 'quota-reset'));
+          grp.append(bEl);
+        });
+        box.append(grp);
+      });
+
+      if (rc.context_size > 0) {
+        const usedPct = Math.min(100, Math.round((rc.context_used / rc.context_size) * 100));
+        const grp = el('div', '', 'quota-group');
+        grp.append(el('div', '当前会话上下文窗口', 'quota-group-name'));
+        const row = el('div', '', 'quota-bucket-row');
+        row.append(
+          el('span', `${Number(rc.context_used).toLocaleString()} / ${Number(rc.context_size).toLocaleString()} tokens`),
+          el('strong', `${usedPct}% 已用`)
+        );
+        const track = el('div', '', 'quota-bar-track');
+        const fill = el('div', '', `quota-bar-fill ${usedPct > 80 ? 'is-low' : 'is-high'}`);
+        fill.style.width = `${usedPct}%`;
+        track.append(fill);
+        grp.append(row, track);
+        box.append(grp);
+      }
+
+      const acts = el('div', '', 'rich-actions');
+      const refBtn = el('button', '🔄 刷新额度', 'mini-act-btn');
+      refBtn.type = 'button';
+      refBtn.addEventListener('click', () => cb.onRunSlash?.('/usage'));
+      acts.append(refBtn);
+      if (rc.can_login) {
+        const loginBtn = el('button', '🔐 登入/切号', 'mini-act-btn');
+        loginBtn.type = 'button';
+        loginBtn.addEventListener('click', () => cb.onRunSlash?.('/login'));
+        acts.append(loginBtn);
+      }
+      if (rc.can_logout) {
+        const outBtn = el('button', '🚪 登出账号', 'mini-act-btn');
+        outBtn.type = 'button';
+        outBtn.addEventListener('click', () => cb.onRunSlash?.('/logout'));
+        acts.append(outBtn);
+      }
+      box.append(acts);
+      return box;
+    }
+
+    if (kind === 'sessions_card') {
+      const head = el('div', '', 'rich-card-head');
+      head.append(el('strong', `🗂 会话历史 · ${rc.driver_name || ''}`));
+      box.append(head);
+
+      const cfList = Array.isArray(rc.cf_sessions) ? rc.cf_sessions : [];
+      if (cfList.length) {
+        box.append(el('div', `本卡带 CF 会话（${cfList.length}）`, 'config-group-lbl'));
+        const listBox = el('div', '', 'sess-list-box');
+        cfList.forEach((s) => {
+          const row = el('div', '', 'sess-row-item');
+          const info = el('div', '', 'sess-row-info');
+          info.append(
+            el('div', s.title || s.session_id, 'sess-row-title'),
+            el('div', `${s.driver_id} · ${s.status} · ${s.message_count || 0} 条`, 'sess-row-meta')
+          );
+          const btn = el('button', s.session_id === rc.active_session_id ? '当前' : '↺ 续接', `mini-act-btn ${s.session_id === rc.active_session_id ? '' : 'accent'}`);
+          btn.type = 'button';
+          btn.disabled = s.session_id === rc.active_session_id;
+          btn.addEventListener('click', () => cb.onResumeSession?.(s.session_id));
+          row.append(info, btn);
+          listBox.append(row);
+        });
+        box.append(listBox);
+      }
+
+      const natList = Array.isArray(rc.native_sessions) ? rc.native_sessions : [];
+      if (natList.length) {
+        box.append(el('div', `驱动原生历史会话（${natList.length}）`, 'config-group-lbl'));
+        const listBox = el('div', '', 'sess-list-box');
+        natList.forEach((s) => {
+          const nid = s.sessionId || s.id || '';
+          const row = el('div', '', 'sess-row-item');
+          const info = el('div', '', 'sess-row-info');
+          info.append(
+            el('div', s.title || '(untitled)', 'sess-row-title'),
+            el('div', `${String(nid).slice(0, 12)}… · ${s.updatedAt || ''}`, 'sess-row-meta')
+          );
+          const btn = el('button', '↺ 接管续接', 'mini-act-btn accent');
+          btn.type = 'button';
+          btn.addEventListener('click', () => cb.onAttachNativeSession?.(rc.driver_id, nid, s.title || ''));
+          row.append(info, btn);
+          listBox.append(row);
+        });
+        box.append(listBox);
+      }
+      return box;
+    }
+
+    if (kind === 'config_card') {
+      const meta = rc.session_meta || {};
+      const head = el('div', '', 'rich-card-head');
+      head.append(el('strong', `🧠 ${rc.driver_name || ''} · 实时模型与模式切换`));
+      if (meta.tier_name) head.append(el('span', meta.tier_name, 'rich-tier-pill'));
+      box.append(head);
+      if (rc.note) box.append(el('div', rc.note, 'opt-help'));
+
+      const models = Array.isArray(meta.available_models) ? meta.available_models : [];
+      if (models.length) {
+        const grp = el('div', '', 'config-group');
+        grp.append(el('div', `模型（当前：${meta.current_model_id || '默认'}）`, 'config-group-lbl'));
+        const row = el('div', '', 'config-pills-row');
+        models.forEach((m) => {
+          const mid = m.modelId || m.value || '';
+          const b = el('button', m.name || mid, `config-pill-btn${mid === meta.current_model_id ? ' active' : ''}`);
+          b.type = 'button';
+          b.addEventListener('click', () => cb.onSetSessionConfig?.('model', null, mid));
+          row.append(b);
+        });
+        grp.append(row);
+        box.append(grp);
+      }
+
+      const thoughtOpt = (meta.config_options || []).find((o) => o.id === 'thought_level');
+      if (thoughtOpt && Array.isArray(thoughtOpt.options)) {
+        const grp = el('div', '', 'config-group');
+        grp.append(el('div', `思考深度（当前：${thoughtOpt.currentValue || ''}）`, 'config-group-lbl'));
+        const row = el('div', '', 'config-pills-row');
+        thoughtOpt.options.forEach((o) => {
+          const b = el('button', o.name || o.value, `config-pill-btn${o.value === thoughtOpt.currentValue ? ' active' : ''}`);
+          b.type = 'button';
+          b.addEventListener('click', () => cb.onSetSessionConfig?.('config', 'thought_level', o.value));
+          row.append(b);
+        });
+        grp.append(row);
+        box.append(grp);
+      }
+
+      const modes = Array.isArray(meta.available_modes) ? meta.available_modes : [];
+      if (modes.length) {
+        const grp = el('div', '', 'config-group');
+        grp.append(el('div', `执行模式（当前：${meta.current_mode_id || 'default'}）`, 'config-group-lbl'));
+        const row = el('div', '', 'config-pills-row');
+        modes.forEach((m) => {
+          const b = el('button', m.name || m.id, `config-pill-btn${m.id === meta.current_mode_id ? ' active' : ''}`);
+          b.type = 'button';
+          b.title = m.description || '';
+          b.addEventListener('click', () => cb.onSetSessionConfig?.('mode', null, m.id));
+          row.append(b);
+        });
+        grp.append(row);
+        box.append(grp);
+      }
+      return box;
+    }
+
+    if (kind === 'auth_card') {
+      const head = el('div', '', 'rich-card-head');
+      head.append(el('strong', `${rc.action === 'login' ? '🔐 官方账号登入' : '🚪 账号登出'} · ${rc.driver_name || ''}`));
+      box.append(head);
+      if (rc.detail) box.append(el('div', rc.detail, 'opt-help'));
+      if (rc.note) box.append(el('div', rc.note, 'opt-help'));
+      if (rc.launch_error) box.append(el('div', `⚠ ${rc.launch_error}`, 'opt-help'));
+      if (rc.command_line) box.append(el('pre', rc.command_line, 'cli-cmd-pre'));
+      const acts = el('div', '', 'rich-actions');
+      if (rc.action === 'logout' && rc.can_login) {
+        const b = el('button', '🔐 重新登入账号', 'mini-act-btn accent');
+        b.type = 'button';
+        b.addEventListener('click', () => cb.onRunSlash?.('/login'));
+        acts.append(b);
+      }
+      const uBtn = el('button', '📊 查看额度 (/usage)', 'mini-act-btn');
+      uBtn.type = 'button';
+      uBtn.addEventListener('click', () => cb.onRunSlash?.('/usage'));
+      acts.append(uBtn);
+      box.append(acts);
+      return box;
+    }
+
+    if (kind === 'status_card') {
+      const meta = rc.session_meta || {};
+      const head = el('div', '', 'rich-card-head');
+      head.append(el('strong', `🩺 ${rc.driver_name || ''} · 状态总览`));
+      if (meta.tier_name) head.append(el('span', meta.tier_name, 'rich-tier-pill'));
+      box.append(head);
+      const lines = [
+        `驱动类型：${rc.driver_kind || ''} · 卡带：${rc.card_id || ''} (${rc.branch_name || 'main'})`,
+        meta.current_model_id ? `当前模型：${meta.current_model_id}` : null,
+        meta.current_mode_id ? `执行模式：${meta.current_mode_id}` : null,
+        meta.context_size > 0 ? `上下文窗口：${Number(meta.context_used || 0).toLocaleString()} / ${Number(meta.context_size).toLocaleString()} tokens` : null,
+        rc.auth_status_text ? `认证状态：${rc.auth_status_text}` : null
+      ].filter(Boolean);
+      box.append(el('div', lines.join('\n'), 'chat-text'));
+      return box;
+    }
+
+    if (kind === 'help_card') {
+      box.append(el('strong', `❓ ${rc.driver_name || ''} · 全部可用 / 指令`));
+      const all = [...(rc.host_commands || []), ...(rc.agent_commands || [])];
+      const row = el('div', '', 'config-pills-row');
+      all.forEach((c) => {
+        const b = el('button', `${c.icon || '/'} /${c.name}`, 'config-pill-btn');
+        b.type = 'button';
+        b.title = c.description || '';
+        b.addEventListener('click', () => cb.onPickSlashCommand?.(c));
+        row.append(b);
+      });
+      box.append(row);
+      return box;
+    }
+    return null;
+  }
+
+  function renderSlashPalette(elBox, { items, selectedIdx }, onPick) {
+    if (!elBox) return;
+    const list = Array.isArray(items) ? items : [];
+    if (!list.length) {
+      elBox.classList.add('hidden');
+      elBox.replaceChildren();
+      return;
+    }
+    elBox.classList.remove('hidden');
+    elBox.replaceChildren();
+
+    let lastScope = null;
+    list.forEach((item, idx) => {
+      if (item.scope !== lastScope) {
+        lastScope = item.scope;
+        elBox.append(el(
+          'div',
+          item.scope === 'host' ? '⚙ 宿主直执行命令（零 Token · 额度/账号/会话/模型）' : '⚡ 驱动原生 Agent 命令（走当前会话）',
+          'slash-group-hdr'
+        ));
+      }
+      const btn = el('button', '', `slash-item${idx === selectedIdx ? ' is-active' : ''}`);
+      btn.type = 'button';
+      btn.setAttribute('role', 'option');
+      btn.append(el('span', item.icon || '/', 'slash-item-ico'));
+      const body = el('div', '', 'slash-item-body');
+      const top = el('div', '', 'slash-item-top');
+      top.append(
+        el('span', `/${item.name}`, 'slash-item-cmd'),
+        el('span', item.scope === 'host' ? '本地直执行' : 'Agent 原生', 'slash-item-tag')
+      );
+      body.append(top, el('span', item.description || '', 'slash-item-desc'));
+      btn.append(body);
+      btn.addEventListener('mousedown', (ev) => {
+        ev.preventDefault();
+        if (onPick) onPick(item);
+      });
+      elBox.append(btn);
+    });
+  }
+
+  function renderSdkMetaBar(rowEl, modelSelectEl, usageBtnEl, { sessionMeta, activeDriver }) {
+    if (!rowEl || !modelSelectEl) return;
+    const models = Array.isArray(sessionMeta?.available_models) ? sessionMeta.available_models : [];
+    const cur = sessionMeta?.current_model_id || '';
+    modelSelectEl.replaceChildren();
+    if (models.length) {
+      modelSelectEl.disabled = false;
+      models.forEach((m) => {
+        const opt = document.createElement('option');
+        opt.value = m.modelId || m.value || '';
+        opt.textContent = m.name || opt.value;
+        modelSelectEl.append(opt);
+      });
+      if (cur) modelSelectEl.value = cur;
+    } else {
+      modelSelectEl.disabled = true;
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = activeDriver?.manifest?.kind === 'acp'
+        ? '模型：发消息/新建会话后加载'
+        : `模型：由 ${activeDriver?.manifest?.name || '当前引擎'} 托管`;
+      modelSelectEl.append(opt);
+    }
+    if (usageBtnEl) {
+      usageBtnEl.textContent = sessionMeta?.tier_name ? `📊 ${sessionMeta.tier_name}` : '📊 额度/账号';
+    }
+  }
+
   function renderChatList(scrollEl, messages, _channelFilter, cb) {
     renderAgentTimeline(scrollEl, { messages, liveTurn: null, pendingPermissions: [] }, cb);
   }
@@ -456,6 +771,9 @@
     renderDriverSelect,
     renderSessionBar,
     renderAgentTimeline,
+    renderRichCard,
+    renderSlashPalette,
+    renderSdkMetaBar,
     renderCliPanel,
     renderChatList,
     renderComposerChips,

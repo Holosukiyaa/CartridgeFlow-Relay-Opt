@@ -3717,3 +3717,346 @@ for raw in sys.stdin:
 
     assert!(host.shutdown().await);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn c3e_slash_commands_quota_sessions_model_config_and_acp_auth() {
+    let work = TempGuard::new("c3e-slash-acp");
+    let cfg_path = rolling_fixture_config(work.path());
+    let author_cfg = cfg_path.parent().unwrap().join("author.json");
+
+    // 编写模拟驱动脚本：既支持 ACP v1（含 tier / models / modes / configOptions / available_commands_update / usage_update / session/list / set_model / set_mode / set_config_option / logout），
+    // 也支持 CLI 子命令 `usage --json`，用于验证零 Token 本地斜杠拦截。
+    let mock_cli = work.path().join("mock_agy_slash.py");
+    fs::write(
+        &mock_cli,
+        r#"import json, sys
+
+if len(sys.argv) >= 2 and sys.argv[1] == "usage":
+    print(json.dumps({
+        "status": "SUCCESS",
+        "response": "Gemini Models\tWeekly\t96%",
+        "command": {
+            "name": "usage",
+            "data": {
+                "groups": [
+                    {
+                        "name": "Gemini Models",
+                        "buckets": [
+                            {"id": "gemini-weekly", "name": "Weekly Limit Remaining", "remaining_fraction": 0.96, "description": "Refreshes in 3 days"}
+                        ]
+                    }
+                ]
+            }
+        }
+    }))
+    sys.exit(0)
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+current_model = "gemini-4-neon-high"
+current_mode = "default"
+prompt_count = 0
+
+for raw in sys.stdin:
+    raw = raw.strip()
+    if not raw:
+        continue
+    msg = json.loads(raw)
+    mid = msg.get("id")
+    method = msg.get("method")
+    params = msg.get("params", {})
+    if method == "initialize":
+        send({
+            "jsonrpc": "2.0", "id": mid,
+            "result": {
+                "protocolVersion": 1,
+                "agentInfo": {"name": "Mock AGY ACP", "version": "1.5.25"},
+                "agentCapabilities": {
+                    "promptCapabilities": {"image": True},
+                    "sessionCapabilities": {"resume": {}, "fork": {}, "list": {}},
+                    "auth": {"logout": {}}
+                },
+                "authMethods": [{"id": "oauth-personal", "name": "Log in with Google"}]
+            }
+        })
+    elif method in ("session/new", "session/resume", "session/load"):
+        sid = params.get("sessionId") or "native-sess-1"
+        send({
+            "jsonrpc": "2.0", "id": mid,
+            "result": {
+                "sessionId": sid,
+                "models": {
+                    "currentModelId": current_model,
+                    "availableModels": [
+                        {"modelId": "gemini-4-neon-high", "name": "Gemini 4 Neon (High)"},
+                        {"modelId": "claude-opus-5-5-high", "name": "Claude Opus 5.5 (High)"}
+                    ]
+                },
+                "modes": {
+                    "currentModeId": current_mode,
+                    "availableModes": [
+                        {"id": "default", "name": "Default"},
+                        {"id": "plan", "name": "Plan"}
+                    ]
+                },
+                "configOptions": [
+                    {
+                        "id": "thought_level",
+                        "name": "Thinking Level",
+                        "currentValue": "high",
+                        "options": [{"value": "low", "name": "Low"}, {"value": "high", "name": "High"}]
+                    }
+                ],
+                "_meta": {"antigravity": {"tier": {"name": "Google AI Ultra", "id": "g1-ultra-tier"}}}
+            }
+        })
+        send({
+            "jsonrpc": "2.0", "method": "session/update",
+            "params": {
+                "sessionId": sid,
+                "update": {
+                    "sessionUpdate": "available_commands_update",
+                    "availableCommands": [
+                        {"name": "plan", "description": "Plan before coding"},
+                        {"name": "compact", "description": "Compact history"}
+                    ]
+                }
+            }
+        })
+        send({
+            "jsonrpc": "2.0", "method": "session/update",
+            "params": {"sessionId": sid, "update": {"sessionUpdate": "usage_update", "used": 12345, "size": 1048576}}
+        })
+    elif method == "session/list":
+        send({
+            "jsonrpc": "2.0", "id": mid,
+            "result": {
+                "sessions": [
+                    {"sessionId": "native-hist-99", "title": "上次历史调优会话", "updatedAt": "2026-12-09T01:00:00Z"}
+                ]
+            }
+        })
+    elif method == "session/set_model":
+        current_model = params.get("modelId", current_model)
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif method == "session/set_mode":
+        current_mode = params.get("modeId", current_mode)
+        send({"jsonrpc": "2.0", "id": mid, "result": {}})
+    elif method == "session/set_config_option":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": [{"id": "thought_level", "currentValue": params.get("value")}]}})
+    elif method == "logout":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"loggedOut": True}})
+    elif method == "session/prompt":
+        prompt_count += 1
+        send({
+            "jsonrpc": "2.0", "method": "session/update",
+            "params": {
+                "sessionId": params.get("sessionId"),
+                "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": f"LLM_PROMPT_COUNT={prompt_count}"}}
+            }
+        })
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+"#,
+    )
+    .unwrap();
+
+    let author = AuthorDesk::open(&author_cfg).unwrap();
+    let reg = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_driver_save_custom",
+                "driver": {
+                    "schema": "relay.agent-driver/1",
+                    "id": "mock_agy_slash",
+                    "name": "Mock AGY Slash",
+                    "vendor": "Test",
+                    "description": "mock acp + slash driver",
+                    "kind": "acp",
+                    "executable": "python",
+                    "acp_args": ["-u", mock_cli.to_string_lossy()],
+                    "usage_args": ["-u", mock_cli.to_string_lossy(), "usage", "--json"],
+                    "login_args": ["-u", mock_cli.to_string_lossy(), "acp", "--login"],
+                    "supports_resume": true,
+                    "supports_fork": true,
+                    "supports_image": true,
+                    "supports_terminal": true
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reg["ok"], true, "{reg}");
+
+    // 1. 启动 ACP 会话：验证 tier / models / modes / configOptions 立即回传
+    let started = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "permission_profile": "card_dev"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(started["ok"], true, "{started}");
+    let sid = started["session"]["session_id"].as_str().unwrap().to_owned();
+    assert_eq!(started["session_meta"]["tier_name"], "Google AI Ultra");
+    assert_eq!(started["session_meta"]["current_model_id"], "gemini-4-neon-high");
+
+    // 稍等后台读取到 available_commands_update + usage_update
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    let cmds = author
+        .handle_request(
+            "author",
+            json!({"op": "agent_commands_list", "driver_id": "mock_agy_slash", "session_id": sid}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cmds["ok"], true);
+    assert!(cmds["host_commands"].as_array().unwrap().iter().any(|c| c["name"] == "usage"));
+    assert!(cmds["agent_commands"].as_array().unwrap().iter().any(|c| c["name"] == "plan"));
+    assert_eq!(cmds["session_meta"]["context_used"], 12345);
+
+    // 2. 执行 `/usage`（经 agent_prompt_send 兜底拦截）：绝不发给 LLM，直接返回结构化配额卡片！
+    let usage_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "/usage"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(usage_res["ok"], true, "{usage_res}");
+    assert_eq!(usage_res["handled"], true);
+    assert_eq!(usage_res["rich_card"]["kind"], "usage_card");
+    assert_eq!(usage_res["rich_card"]["tier_name"], "Google AI Ultra");
+    assert_eq!(usage_res["rich_card"]["groups"][0]["name"], "Gemini Models");
+
+    // 3. 驱动原生 Agent 命令 `/plan` 经 agent_slash_exec 返回 forward_to_agent=true，绝不误拦
+    let plan_chk = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_slash_exec",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "session_id": sid,
+                "command": "/plan 优化步骤"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(plan_chk["forward_to_agent"], true, "{plan_chk}");
+
+    // 4. `/sessions` 拉取原生 ACP session/list + 一键接管原生历史会话
+    let sess_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_slash_exec",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "session_id": sid,
+                "command": "/sessions"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sess_res["rich_card"]["kind"], "sessions_card");
+    assert_eq!(sess_res["rich_card"]["native_sessions"][0]["sessionId"], "native-hist-99");
+
+    // 5. 实时切模型 / 模式 / 思考深度
+    let set_m = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_set_config",
+                "session_id": sid,
+                "kind": "model",
+                "value": "claude-opus-5-5-high"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(set_m["ok"], true, "{set_m}");
+    assert_eq!(set_m["session_meta"]["current_model_id"], "claude-opus-5-5-high");
+
+    let set_mode = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_set_config",
+                "session_id": sid,
+                "kind": "mode",
+                "value": "plan"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(set_mode["ok"], true);
+    assert_eq!(set_mode["session_meta"]["current_mode_id"], "plan");
+
+    // 6. `/login`（测试模式下不弹真实窗口）与 `/logout`（走 ACP 原生 logout RPC 并安全断开会话）
+    let login_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_slash_exec",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "session_id": sid,
+                "command": "/login",
+                "spawn_window": false
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(login_res["rich_card"]["kind"], "auth_card");
+    assert!(login_res["rich_card"]["command_line"].as_str().unwrap().contains("--login"));
+
+    let logout_res = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_slash_exec",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "session_id": sid,
+                "command": "/logout"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(logout_res["ok"], true, "{logout_res}");
+    assert_eq!(logout_res["rich_card"]["kind"], "auth_card");
+    assert_eq!(logout_res["rich_card"]["ok"], true);
+    assert_eq!(logout_res["session_action"], "stopped");
+
+    // 7. 接管原生历史会话 `native-hist-99`
+    let attached = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_attach_native",
+                "card_id": "print-quote",
+                "driver_id": "mock_agy_slash",
+                "native_session_id": "native-hist-99",
+                "title": "上次历史调优会话"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(attached["ok"], true, "{attached}");
+    assert_eq!(attached["session"]["native_session_id"], "native-hist-99");
+
+    assert!(author.shutdown().await);
+}
