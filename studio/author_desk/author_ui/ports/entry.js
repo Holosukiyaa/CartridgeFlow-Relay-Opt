@@ -12,6 +12,11 @@
   const stewardPort = typeof require === 'function' ? require('../steward_hub/ports/entry.js') : global.CFAuthorStewardHub;
 
   const SETTINGS_KEY = 'cf.author.settings.v1';
+  const LEFT_WIDTH_KEY = 'cf.author.leftWidth.v1';
+  const LEFT_COLLAPSED_KEY = 'cf.author.leftCollapsed.v1';
+  const DEFAULT_LEFT_WIDTH = 390;
+  const MIN_LEFT_WIDTH = 290;
+  const WIDE_LEFT_THRESHOLD = 540;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {
@@ -103,6 +108,19 @@
     let chatMessages = [];
     let toastTimer = null;
 
+    // 左侧 AI 工作区布局状态（无级拉伸 / 折叠 / 沉浸式全屏）
+    let leftWidth = (() => {
+      try {
+        const saved = Number(localStorage.getItem(LEFT_WIDTH_KEY));
+        if (Number.isFinite(saved) && saved >= MIN_LEFT_WIDTH) return Math.round(saved);
+      } catch {}
+      return DEFAULT_LEFT_WIDTH;
+    })();
+    let agentCollapsed = (() => {
+      try { return localStorage.getItem(LEFT_COLLAPSED_KEY) === '1'; } catch { return false; }
+    })();
+    let agentFullscreen = false;
+
     const el = (tag, text, cls) => {
       const n = document.createElement(tag);
       if (text) n.textContent = text;
@@ -123,6 +141,109 @@
       document.documentElement.dataset.theme = settings.theme || 'warm';
       document.documentElement.style.setProperty('--base-size', settings.fontSize || '13px');
       $('canvas-area')?.classList.toggle('no-grid', settings.showCanvasGrid === false);
+    }
+
+    function clampLeftWidth(px) {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const maxW = Math.max(MIN_LEFT_WIDTH + 60, Math.min(780, Math.floor(vw * 0.65)));
+      return Math.max(MIN_LEFT_WIDTH, Math.min(maxW, Math.round(px)));
+    }
+
+    function updateAgentContextSubtitle() {
+      const sub = $('agent-fs-context');
+      if (!sub) return;
+      const cardTitle = draftState?.card?.title || loadedInspect?.card?.title || '';
+      const br = getActiveBranchName();
+      sub.textContent = cardTitle ? `${cardTitle} · ${br}` : 'AI 原生设计台';
+    }
+
+    function applyAgentLayout() {
+      const clamped = clampLeftWidth(leftWidth);
+      leftWidth = clamped;
+      document.documentElement.style.setProperty('--left-w', `${clamped}px`);
+      document.body.classList.toggle('agent-collapsed', Boolean(agentCollapsed) && !agentFullscreen);
+      document.body.classList.toggle('agent-fullscreen', Boolean(agentFullscreen));
+      document.body.classList.toggle('agent-wide', !agentCollapsed && !agentFullscreen && clamped >= WIDE_LEFT_THRESHOLD);
+
+      const fsBtn = $('agent-fullscreen-btn');
+      if (fsBtn) {
+        fsBtn.textContent = agentFullscreen ? '◧ 退出全屏' : '⛶';
+        fsBtn.classList.toggle('is-active', Boolean(agentFullscreen));
+        fsBtn.title = agentFullscreen ? '退出沉浸式全屏 Agent 画面（Esc）' : '进入沉浸式全屏 Agent 画面（Esc 退出）';
+      }
+      const reopenBtn = $('agent-reopen-btn');
+      if (reopenBtn) {
+        reopenBtn.classList.toggle('hidden', !agentCollapsed || agentFullscreen);
+      }
+      updateAgentContextSubtitle();
+    }
+
+    function setAgentCollapsed(next) {
+      agentCollapsed = Boolean(next);
+      if (agentCollapsed) agentFullscreen = false;
+      try { localStorage.setItem(LEFT_COLLAPSED_KEY, agentCollapsed ? '1' : '0'); } catch {}
+      applyAgentLayout();
+    }
+
+    function setAgentFullscreen(next) {
+      agentFullscreen = Boolean(next);
+      if (agentFullscreen) agentCollapsed = false;
+      applyAgentLayout();
+      autoResizeChatInput();
+      if (agentFullscreen && agentViewMode === 'agent') {
+        $('chat-input')?.focus();
+      }
+    }
+
+    function autoResizeChatInput() {
+      const inp = $('chat-input');
+      if (!inp) return;
+      const minH = agentFullscreen ? 54 : 44;
+      const maxH = agentFullscreen ? 200 : 160;
+      inp.style.height = 'auto';
+      inp.style.height = `${Math.min(Math.max(inp.scrollHeight, minH), maxH)}px`;
+    }
+
+    function bindLeftResizer() {
+      const handle = $('left-resizer');
+      if (!handle) return;
+      let dragging = false;
+      let startX = 0;
+      let startW = leftWidth;
+
+      handle.addEventListener('mousedown', (ev) => {
+        if (ev.button !== 0 || agentFullscreen || agentCollapsed) return;
+        ev.preventDefault();
+        dragging = true;
+        startX = ev.clientX;
+        startW = leftWidth;
+        document.body.classList.add('is-resizing-left');
+      });
+
+      document.addEventListener('mousemove', (ev) => {
+        if (!dragging) return;
+        leftWidth = clampLeftWidth(startW + (ev.clientX - startX));
+        applyAgentLayout();
+      });
+
+      document.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove('is-resizing-left');
+        try { localStorage.setItem(LEFT_WIDTH_KEY, String(leftWidth)); } catch {}
+      });
+
+      handle.addEventListener('dblclick', () => {
+        if (agentFullscreen) return;
+        leftWidth = DEFAULT_LEFT_WIDTH;
+        try { localStorage.setItem(LEFT_WIDTH_KEY, String(leftWidth)); } catch {}
+        applyAgentLayout();
+        showToast('已恢复默认 AI 栏宽度');
+      });
+
+      window.addEventListener('resize', () => {
+        applyAgentLayout();
+      });
     }
 
     const getStepMeta = () => (draftState ? shellImpl.buildStepMeta(draftState.card, loadedXray) : {});
@@ -158,6 +279,7 @@
       $('branch-btn-text').textContent = `${br.isMain ? '🌿' : '↳'} ${br.name}`;
       $('branch-btn-ver').textContent = branchStore.activeCommitId || 'v1';
       $('btn-branches').classList.toggle('on-ai-branch', !br.isMain);
+      updateAgentContextSubtitle();
     }
 
     function recordAutoSnapshot(actor, actorKind, title, changes, forkName) {
@@ -173,7 +295,7 @@
       const btn = $('agent-perm-btn');
       if (!btn) return;
       const isDev = permissionProfile === 'card_dev';
-      btn.textContent = isDev ? '🛠 卡带开发' : '🔒 安全微调';
+      btn.textContent = isDev ? '🛠 开发' : '🔒 微调';
       btn.classList.toggle('is-dev', isDev);
       btn.classList.toggle('is-safe', !isDev);
       btn.title = isDev
@@ -188,7 +310,7 @@
         btn.textContent = '■ 停止';
         btn.classList.add('is-stop');
       } else {
-        btn.textContent = '发送';
+        btn.textContent = '发送 ↵';
         btn.classList.remove('is-stop');
       }
     }
@@ -196,7 +318,7 @@
     function renderAgentPane() {
       stewardPort.renderDriverSelect($('agent-driver-select'), agentDrivers, activeDriverId);
       stewardPort.renderSdkMetaBar(
-        $('agent-sdk-meta-row'),
+        null,
         $('agent-model-select'),
         $('agent-usage-btn'),
         { sessionMeta, activeDriver: getActiveDriver() }
@@ -339,7 +461,7 @@
           };
           if (res.session_meta) sessionMeta = res.session_meta;
           stewardPort.renderSdkMetaBar(
-            $('agent-sdk-meta-row'),
+            null,
             $('agent-model-select'),
             $('agent-usage-btn'),
             { sessionMeta, activeDriver: getActiveDriver() }
@@ -384,11 +506,15 @@
       if (!item?.name) return;
       const inp = $('chat-input');
       if (item.scope === 'host' && !item.takes_arg) {
-        if (inp) inp.value = '';
+        if (inp) {
+          inp.value = '';
+          autoResizeChatInput();
+        }
         void runSlashCommand(`/${item.name}`);
       } else {
         if (inp) {
           inp.value = `/${item.name} `;
+          autoResizeChatInput();
           inp.focus();
         }
       }
@@ -720,7 +846,7 @@
             }));
           }
           stewardPort.renderSdkMetaBar(
-            $('agent-sdk-meta-row'),
+            null,
             $('agent-model-select'),
             $('agent-usage-btn'),
             { sessionMeta, activeDriver: getActiveDriver() }
@@ -811,14 +937,7 @@
         state,
         uiCallbacks
       );
-      stewardPort.renderComposerChips(
-        $('composer-chips'),
-        { step, draftState, unresolvedCount: lastAgentStatus?.unresolved_feedback_count || 0 },
-        (txt) => {
-          $('chat-input').value = txt;
-          handleChatSend();
-        }
-      );
+      updateAgentContextSubtitle();
       renderAgentPane();
       renderActiveModal();
     }
@@ -1029,6 +1148,7 @@
       if (!text) return;
       closeSlashPalette();
       inp.value = '';
+      autoResizeChatInput();
       const ctx = pickedContext;
       const atts = [...pendingAttachments];
       const annIds = [...pendingAnnotationIds];
@@ -1392,6 +1512,9 @@
         settings[key] = val;
         saveSettings(settings);
         applyAppearance();
+    applyAgentLayout();
+    bindLeftResizer();
+    autoResizeChatInput();
         if (rerender) renderActiveModal();
       },
       async onTestLlmConnection() {
@@ -1602,7 +1725,9 @@
     $('btn-settings').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
     $('left-conn-btn').addEventListener('click', () => { settingsTab = 'mcp'; openModal('settings'); });
     $('agent-drivers-btn').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
-    $('expand-chat-btn').addEventListener('click', () => openModal('chat-expand'));
+    $('agent-fullscreen-btn')?.addEventListener('click', () => setAgentFullscreen(!agentFullscreen));
+    $('agent-collapse-btn')?.addEventListener('click', () => setAgentCollapsed(true));
+    $('agent-reopen-btn')?.addEventListener('click', () => setAgentCollapsed(false));
 
     $('agent-driver-select').addEventListener('change', (ev) => {
       const nextId = ev.target.value;
@@ -1683,7 +1808,10 @@
     });
 
     $('chat-send').addEventListener('click', handleChatSend);
-    $('chat-input').addEventListener('input', () => updateSlashPaletteFromInput(false));
+    $('chat-input').addEventListener('input', () => {
+      autoResizeChatInput();
+      updateSlashPaletteFromInput(false);
+    });
     $('chat-input').addEventListener('blur', () => setTimeout(() => closeSlashPalette(), 140));
     $('chat-input').addEventListener('keydown', (ev) => {
       if (slashPaletteItems.length) {
@@ -1714,9 +1842,17 @@
     });
     $('modal-mask').addEventListener('click', (ev) => { if (ev.target === $('modal-mask')) closeModal(); });
     document.addEventListener('keydown', (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && ev.key.toLowerCase() === 'b') {
+        ev.preventDefault();
+        if (agentFullscreen) setAgentFullscreen(false);
+        else setAgentCollapsed(!agentCollapsed);
+        return;
+      }
       if (ev.key === 'Escape') {
         if (picker.isActive()) picker.setActive(false);
+        else if (slashPaletteItems.length) closeSlashPalette();
         else if (activeModal) closeModal();
+        else if (agentFullscreen) setAgentFullscreen(false);
       }
     });
 
@@ -1728,6 +1864,9 @@
     }
 
     applyAppearance();
+    applyAgentLayout();
+    bindLeftResizer();
+    autoResizeChatInput();
     (async () => {
       $('conn-dot').className = `dot ${transport.connected ? 'indigo' : 'red'}`;
       $('conn-label').textContent = transport.label;

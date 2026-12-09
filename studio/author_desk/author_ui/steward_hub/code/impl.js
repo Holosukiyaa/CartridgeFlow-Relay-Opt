@@ -56,28 +56,39 @@
       const left = el('div', '', 'session-bar-left');
       left.append(
         el('i', '', `dot ${st.dot}`),
-        el('span', session ? `${st.label}` : `${activeDriver?.manifest?.name || 'CF 默认引擎'} · 首次发送自动启动`, 'session-status-txt')
+        el('span', session ? `${st.label}` : '就绪', 'session-status-txt')
       );
       if (session?.native_session_id) {
-        const shortId = String(session.native_session_id).slice(0, 8);
-        left.append(el('code', `#${shortId}`, 'session-id-pill'));
+        const shortId = String(session.native_session_id).slice(0, 7);
+        const idBtn = el('button', `#${shortId}`, 'session-id-pill');
+        idBtn.type = 'button';
+        idBtn.title = '查看或切换历史会话 (/sessions)';
+        idBtn.addEventListener('click', () => cb.onRunSlash?.('/sessions'));
+        left.append(idBtn);
       }
 
       const right = el('div', '', 'session-bar-acts');
+      const histBtn = el('button', `🗂 ${sessionsCount || 0}`, 'mini-act-btn');
+      histBtn.type = 'button';
+      histBtn.title = '查看本卡带与驱动原生历史会话 (/sessions)';
+      histBtn.addEventListener('click', () => cb.onRunSlash?.('/sessions'));
+      right.append(histBtn);
+
       if (session) {
         if (session.status === 'disconnected' || session.status === 'error' || session.status === 'stopped') {
-          const rBtn = el('button', '↺ 续接', 'mini-act-btn accent');
+          const rBtn = el('button', '↺', 'mini-act-btn accent');
           rBtn.type = 'button';
+          rBtn.title = '断点续接当前会话';
           rBtn.addEventListener('click', () => cb.onResumeSession(session.session_id));
           right.append(rBtn);
         }
-        const forkBtn = el('button', '⑂ 分叉', 'mini-act-btn');
+        const forkBtn = el('button', '⑂', 'mini-act-btn');
         forkBtn.type = 'button';
         forkBtn.title = '结合当前实验分支分叉一条独立代理会话';
         forkBtn.addEventListener('click', () => cb.onForkSession(session.session_id));
         right.append(forkBtn);
       }
-      const newBtn = el('button', '+ 新会话', 'mini-act-btn');
+      const newBtn = el('button', '＋', 'mini-act-btn');
       newBtn.type = 'button';
       newBtn.title = `使用当前引擎新建会话（共 ${sessionsCount || 0} 条记录）`;
       newBtn.addEventListener('click', () => cb.onNewSession());
@@ -119,7 +130,7 @@
       const empty = el('div', '', 'agent-empty-state');
       empty.append(
         el('strong', '✨ AI 原生卡带设计台已就绪'),
-        el('p', '直接输入需求，或点顶部「🎯 拾取发给 AI」选中任意节点/插槽/批注；顶部下拉栏可随时零丢上下文切换 Antigravity (agy) / Claude Code / Codex / 内置默认引擎。')
+        el('p', '直接输入需求，或敲 / 调出额度、会话、账号、模型与驱动命令；底部操控栏可随时免重启切换驱动与模型，支持拖拽右缘调宽、折叠或一键全屏沉浸对话。')
       );
       scrollEl.append(empty);
       return;
@@ -735,8 +746,8 @@
     });
   }
 
-  function renderSdkMetaBar(rowEl, modelSelectEl, usageBtnEl, { sessionMeta, activeDriver }) {
-    if (!rowEl || !modelSelectEl) return;
+  function renderSdkMetaBar(_rowEl, modelSelectEl, usageBtnEl, { sessionMeta, activeDriver }) {
+    if (!modelSelectEl) return;
     const models = Array.isArray(sessionMeta?.available_models) ? sessionMeta.available_models : [];
     const cur = sessionMeta?.current_model_id || '';
     modelSelectEl.replaceChildren();
@@ -759,7 +770,7 @@
       modelSelectEl.append(opt);
     }
     if (usageBtnEl) {
-      usageBtnEl.textContent = sessionMeta?.tier_name ? `📊 ${sessionMeta.tier_name}` : '📊 额度/账号';
+      usageBtnEl.textContent = sessionMeta?.tier_name ? `📊 ${sessionMeta.tier_name.replace('Google AI ', '')}` : '📊 额度';
     }
   }
 

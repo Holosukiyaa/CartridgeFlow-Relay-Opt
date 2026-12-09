@@ -28,14 +28,14 @@
   <div id="picker-tag" class="picker-tag hidden"></div>
 
   <div class="app-shell">
-    <!-- 左侧栏（C3b5 AI 原生代理工作区：默认 Agent 视图 + 可插拔驱动切换 + CLI 终端模式 + 全局拾取） -->
-    <aside class="left-steward" aria-label="AI 原生代理协同中枢">
+    <!-- 左侧栏（C3b5 AI 原生代理工作区：可拉伸 / 可折叠 / 沉浸全屏；上区会话与视图，下区高频 SDK/模型/斜杠操控台） -->
+    <aside id="left-steward" class="left-steward" aria-label="AI 原生代理协同中枢">
       <div class="brand-bar">
         <div class="brand">
           <span class="brand-icon" aria-hidden="true">C</span>
-          <div>
+          <div class="brand-titles">
             <strong>CartridgeFlow</strong>
-            <small>AI 原生设计台 · AUTHOR C3</small>
+            <small id="agent-fs-context">AI 原生设计台</small>
           </div>
         </div>
         <div class="brand-acts">
@@ -43,60 +43,60 @@
             <i id="conn-dot" class="dot"></i>
             <span id="conn-label">连接中…</span>
           </button>
-          <button id="expand-chat-btn" type="button" class="expand-ico" title="居中展开完整会话记录">⤢</button>
+          <button id="agent-fullscreen-btn" type="button" class="layout-ico-btn" title="进入沉浸式全屏 Agent 画面（Esc 退出）">⛶</button>
+          <button id="agent-collapse-btn" type="button" class="layout-ico-btn" title="折叠左侧 AI 栏以最大化画布（Ctrl+B）">◧</button>
         </div>
       </div>
 
-      <!-- 引擎切换 + 权限档位 + 视图切换 -->
-      <div class="agent-engine-bar">
-        <div class="agent-engine-row">
-          <select id="agent-driver-select" class="agent-driver-select" aria-label="选择或更换 AI 代理引擎/SDK" title="一键切换内置默认引擎或本机外部 Agent CLI/SDK（自动交接上下文）"></select>
-          <button id="agent-perm-btn" type="button" class="perm-pill is-dev" title="点击切换权限档位：卡带开发档 / 安全微调档">🛠 卡带开发</button>
+      <!-- 顶部精简会话与视图栏（低频切换与会话管理放上方，给对话区最大呼吸感） -->
+      <div class="agent-top-strip">
+        <div class="seg seg-compact" id="agent-view-tabs" role="tablist" aria-label="交互视图切换">
+          <button type="button" class="active" data-view="agent">✨ Agent</button>
+          <button type="button" data-view="cli">⌨ CLI</button>
         </div>
-        <div class="agent-mode-row">
-          <div class="seg" id="agent-view-tabs" role="tablist" aria-label="交互视图切换">
-            <button type="button" class="active" data-view="agent">✨ Agent 视图</button>
-            <button type="button" data-view="cli">⌨ CLI 终端</button>
-          </div>
-          <div class="agent-mini-acts">
-            <button id="agent-pop-cli-btn" type="button" class="mini-act-btn" title="零污染挂载 author-mcp 并一键弹出原生终端窗口">↗ 外弹 CLI</button>
-            <button id="agent-drivers-btn" type="button" class="mini-act-btn" title="管理驱动与导入自定义 Agent SDK">更换 SDK</button>
-          </div>
-        </div>
-        <div id="agent-sdk-meta-row" class="agent-sdk-meta-row">
-          <select id="agent-model-select" class="agent-model-select" aria-label="实时切换当前会话模型" title="已连入 ACP 会话时可免重启实时切换模型"></select>
-          <button id="agent-usage-btn" type="button" class="mini-act-btn" title="查看当前驱动官方订阅额度、上下文占用与账号登入/登出（/usage）">📊 额度/账号</button>
-          <button id="agent-slash-btn" type="button" class="mini-act-btn" title="打开 / 原生斜杠指令面板">/ 指令</button>
-        </div>
+        <div id="agent-session-bar" class="agent-session-bar"></div>
       </div>
-
-      <!-- 会话状态与断线续接条 -->
-      <div id="agent-session-bar" class="agent-session-bar"></div>
       <div id="agent-disconnect-banner" class="disconnect-banner hidden"></div>
 
-      <!-- 默认主区：Agent 风格流式对话 -->
+      <!-- 中央开阔区：Agent 流式对话 / 交互卡片 / CLI 终端 -->
       <div id="chat-scroll" class="chat-scroll"></div>
-
-      <!-- 进阶主区：特调 CLI 终端启动与会话挂载面板 -->
       <div id="cli-view-pane" class="cli-view-pane hidden"></div>
 
-      <!-- 统一输入区（支持 / 原生斜杠命令菜单、拾取元素、待处理 BBox 批注与参考图片/视频附件） -->
+      <!-- 底部高频工作台：统一现代输入框 + 顺手 SDK/模型/权限/配额/斜杠操控栏 -->
       <div id="chat-composer" class="chat-composer">
         <div id="slash-palette" class="slash-palette hidden" role="listbox" aria-label="原生斜杠命令面板"></div>
         <div id="picked-composer-slot" class="hidden"></div>
         <div id="attach-composer-slot" class="hidden"></div>
-        <div id="composer-chips" class="composer-chips"></div>
-        <div class="composer-row">
-          <button id="chat-attach-btn" type="button" class="icon-btn sm-attach" title="附加本地参考截图/参考视频路径，或带入未解决批注">📎</button>
-          <input id="chat-input" class="ctrl" placeholder="输入需求，或敲 / 调出用量、会话、账号、模型与驱动命令…">
-          <button id="chat-send" type="button" class="btn primary">发送</button>
+        <div class="composer-box">
+          <textarea id="chat-input" class="composer-textarea" rows="2" placeholder="输入需求，或敲 / 调出用量、会话、账号、模型与驱动命令… (Enter 发送 · Shift+Enter 换行)"></textarea>
+          <div class="composer-sdk-dock">
+            <div class="composer-sdk-primary">
+              <select id="agent-driver-select" class="dock-select dock-driver" aria-label="选择或更换 AI 代理引擎/SDK" title="一键切换内置默认引擎或本机外部 Agent CLI/SDK（自动交接上下文）"></select>
+              <select id="agent-model-select" class="dock-select dock-model" aria-label="实时切换当前会话模型" title="已连入 ACP 会话时可免重启实时切换模型"></select>
+              <button id="agent-perm-btn" type="button" class="perm-pill is-dev" title="点击切换权限档位：卡带开发档 / 安全微调档">🛠 开发</button>
+            </div>
+            <div class="composer-sdk-actions">
+              <div class="dock-icon-cluster">
+                <button id="agent-slash-btn" type="button" class="dock-ico-btn" title="打开 / 原生斜杠指令面板">/</button>
+                <button id="agent-usage-btn" type="button" class="dock-ico-btn" title="查看当前驱动订阅额度、上下文占用与账号登入/登出（/usage）">📊 额度</button>
+                <button id="chat-attach-btn" type="button" class="dock-ico-btn" title="附加本地参考截图/参考视频路径，或带入未解决批注">📎</button>
+                <button id="agent-pop-cli-btn" type="button" class="dock-ico-btn" title="零污染挂载 author-mcp 并一键弹出原生终端窗口">↗ CLI</button>
+                <button id="agent-drivers-btn" type="button" class="dock-ico-btn" title="管理驱动与导入自定义 Agent SDK">⚙ SDK</button>
+              </div>
+              <button id="chat-send" type="button" class="btn primary sm composer-send-btn">发送 ↵</button>
+            </div>
+          </div>
         </div>
       </div>
+
+      <!-- 右缘拉伸手柄（左右拖拽无级调宽，双击复原） -->
+      <div id="left-resizer" class="left-resizer" role="separator" aria-orientation="vertical" title="左右拖拽拉伸 AI 栏宽度（双击恢复默认）"></div>
     </aside>
 
     <!-- 顶栏 -->
     <header class="topbar">
       <div class="top-left">
+        <button id="agent-reopen-btn" type="button" class="btn soft agent-reopen-btn hidden" title="展开左侧 AI 代理工作区 (Ctrl+B)">✨ 展开 AI</button>
         <label for="card-select" class="sr-only">选择卡带项目</label>
         <select id="card-select" class="project-dropdown" disabled aria-label="切换卡带项目"></select>
 

@@ -71,13 +71,13 @@
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "a41c7cfdd5aa5cc6d85d414b85b933a0cf14009ce7f46c3994e0f6a6626913e8",
-    "docs_sha256": "286f21a7ab42532f0c67cf047d06916144930667f913a63144b9e31a92d0cf89"
+    "code_sha256": "5573630cb9e8afe03c45cdb5cadcb55bcb4e622da9328012f2d9b9ded846ee90",
+    "docs_sha256": "e8472108fa8cbee1d5587cb1b460b789866629d791d0830998ecbdf0544fb3f7"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
-    "code_sha256": "8eb7cc2edf4085efaa59358164ed70a24d294798266a3992c45358c0f04fe7e8",
-    "docs_sha256": "a55d3441656a3e4c852a36630256e54e33b3bf4f99cd458f0677e4355c3254ec"
+    "code_sha256": "5b45207ef0e5399778e1e76b8875c2fb7709e417bfc8030dd4484b2c5ed6e3ef",
+    "docs_sha256": "c6987e0203d50bd70ebe8dfb1173d92f4566ed336287b73ce41b5c314678ecb3"
   },
   "C3b3": {
     "name": "单步试跑与契约台",
