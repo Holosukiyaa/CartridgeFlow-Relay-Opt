@@ -333,13 +333,20 @@ pub fn send_smtp_email(
     Ok(())
 }
 
-/// 判断是否应发送邮件提醒：失败/未知/待确认必发；成功时若开启全量通知或产出含视频/成片路径也发。
+/// 判断是否应发送邮件提醒：失败/未知/待确认必发（排除纯管家聊天/已读/调度修改等交互事件防刷屏）；
+/// 成功时若开启全量通知或产出含视频/成片路径也发。
 pub fn should_notify_instance_event(
     cfg: &SmtpNotifyConfig,
     status: &str,
     inst_status: &str,
     has_media_output: bool,
 ) -> bool {
+    if matches!(
+        status,
+        "steward_reply" | "steward_denied" | "steward_proposed" | "briefing_ack" | "trigger_updated" | "hot_update"
+    ) {
+        return false;
+    }
     if matches!(status, "failed" | "unknown") || inst_status == "needs_attention" {
         return true;
     }
@@ -347,6 +354,58 @@ pub fn should_notify_instance_event(
         return true;
     }
     false
+}
+
+/// 将 R4d 生成的结构化值班诊断简报 JSON 格式化为 QQ 邮箱纯文本段落（供 B6 告警邮件直接复用）。
+pub fn format_briefing_email_section(briefing: &Value) -> Option<String> {
+    if !briefing.is_object() {
+        return None;
+    }
+    let summary = briefing.get("summary").and_then(Value::as_str)?.trim();
+    if summary.is_empty() {
+        return None;
+    }
+    let severity = briefing
+        .get("severity")
+        .and_then(Value::as_str)
+        .unwrap_or("info");
+    let error_code = briefing
+        .get("error_code")
+        .and_then(Value::as_str)
+        .unwrap_or("unknown");
+    let trigger_event = briefing
+        .get("trigger_event")
+        .and_then(Value::as_str)
+        .unwrap_or("round_failed");
+    let attempts = briefing
+        .get("attempts_used")
+        .and_then(Value::as_u64)
+        .unwrap_or(1);
+    let recommended = briefing
+        .get("recommended_action")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let boundary = briefing
+        .get("fallback_boundary_note")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let detail_line = if trigger_event == "missed_threshold" {
+        format!("触发事件：离线漏跑达确认阈值（{error_code}）")
+    } else {
+        let retries = attempts.saturating_sub(1);
+        if retries == 0 {
+            format!("错误码：{error_code}（尝试 {attempts} 次，未触发自动重试）")
+        } else {
+            format!("错误码：{error_code}（共尝试 {attempts} 次，其中自动重试 {retries} 次）")
+        }
+    };
+    Some(format!(
+        "【实例管家值班诊断简报 · {severity}】\n\
+         {detail_line}\n\
+         诊断结论：{summary}\n\
+         处理建议：{recommended}\n\
+         安全边界：{boundary}"
+    ))
 }
 
 // ==================== HTTP/1.1 极薄解析与写出 ====================
@@ -494,7 +553,9 @@ pub fn write_http_response(
     head.push_str("\r\n");
     stream.write_all(head.as_bytes())?;
     stream.write_all(body)?;
-    stream.flush()
+    stream.flush()?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    Ok(())
 }
 
 pub fn write_json_response(stream: &mut TcpStream, status_code: u16, payload: &Value) -> std::io::Result<()> {
@@ -652,7 +713,9 @@ pub fn stream_file_response(
             remaining -= n as u64;
         }
     }
-    stream.flush()
+    stream.flush()?;
+    let _ = stream.shutdown(std::net::Shutdown::Write);
+    Ok(())
 }
 
 // ==================== 成片库枚举与磁盘统计 ====================

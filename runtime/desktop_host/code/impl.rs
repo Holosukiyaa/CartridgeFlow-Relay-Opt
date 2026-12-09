@@ -139,10 +139,41 @@ pub enum DesktopRequest {
     InstanceDetail {
         instance_id: String,
     },
+    InstanceUpdateTrigger {
+        instance_id: String,
+        trigger_kind: String,
+        interval_secs: Option<u64>,
+    },
     StewardAsk {
         instance_id: String,
         message: String,
+        #[serde(default)]
+        confirm_policy: Option<String>,
     },
+    StewardHistory {
+        instance_id: String,
+    },
+    StewardConfirmProposal {
+        scope: String,
+        #[serde(default)]
+        instance_id: Option<String>,
+        proposal_id: String,
+        decision: String,
+    },
+    StewardAckBriefing {
+        instance_id: String,
+    },
+    FleetOverview {},
+    FleetAsk {
+        message: String,
+        #[serde(default)]
+        confirm_policy: Option<String>,
+    },
+    StewardEngineGet {},
+    StewardEngineSave {
+        config: Value,
+    },
+    StewardEngineTest {},
 }
 
 #[derive(Debug, Clone, Serialize)]

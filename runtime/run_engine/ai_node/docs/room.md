@@ -7,5 +7,8 @@
 ```
 
 1. **卡带内 AI 节点**：在作者预先开放的范围内做有界选择或汇总，绝不越出白名单。
-2. **给默认实例管家（R4d）提供推理循环**：SDK 给出的任何工具调用都只是候选请求，必须过宿主闸门才执行；内部状态锁已防锁中毒连锁 panic。
+2. **给默认实例管家与总控调度 AI（R4d）提供推理引擎与有界循环**：
+   - `rig-agent` 有界循环把守所有候选工具调用（内部状态锁防中毒）。
+   - 支持多轮外部模型直连（`call_external_llm_messages` + `ping_external_llm`，兼容 OpenAI-Compatible 与 Anthropic 协议，适配 DeepSeek / 中转站 / OpenAI / Anthropic / 本地 Ollama）。
+   - 支持可选**空目录只读沙箱外部 Agent CLI 驱动**（`probe_runtime_agent_drivers` / `call_sandboxed_agent_driver`，支持 `agy` ACP v1、`claude-code`、`codex`、`gemini-cli` 与自定义命令）：固定在空沙箱目录执行、零 MCP 挂载、ACP 协议层自动拒绝一切 `session/request_permission` 越权申请并计数。
 3. **可选外部 HTTPS 调用加固**：密钥与 Header 仅通过 `curl -K -` 标准输入传入，并经 `curl_escape_strict` 严格拦截 `\r`/`\n`/`\0` 防止配置指令注入；请求体写入 PID + 原子序号隔离的临时文件并在作用域结束时 RAII 自动清理；Windows 下使用 `CREATE_NO_WINDOW` 静默执行不闪黑框。

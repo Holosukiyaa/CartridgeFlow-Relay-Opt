@@ -24,8 +24,9 @@ use std::{
 use tokio::sync::{mpsc, oneshot};
 
 pub use actual::{
-    HeadlessOptions, SmtpNotifyConfig, build_mime_message, format_instances_table,
-    http_client_json, load_local_env_file, parse_byte_range, run_news_bridge, send_smtp_email,
+    HeadlessOptions, SmtpNotifyConfig, build_mime_message, format_briefing_email_section,
+    format_instances_table, http_client_json, load_local_env_file, parse_byte_range,
+    run_news_bridge, send_smtp_email, should_notify_instance_event,
 };
 
 const CODE_PATH: &str = "platform/headless_daemon/code/impl.rs";
@@ -275,15 +276,23 @@ pub fn start_headless_server(
                 continue;
             }
             let cfg_clone = mail_cfg.clone();
+            let briefing_block = detail
+                .as_ref()
+                .and_then(|d| d.get("latest_briefing"))
+                .and_then(actual::format_briefing_email_section);
             let subject = format!("[CF-Relay] {inst_name} · {round_status}");
-            let body = format!(
+            let mut body = format!(
                 "实例名称：{inst_name} ({inst_id})\n\
                  本轮状态：{round_status}（实例状态：{inst_status}）\n\
                  摘要说明：{notice}\n\
-                 输出摘要：{out_str}\n\
-                 远程运行台：{}\n",
-                cfg_clone.public_url
+                 输出摘要：{out_str}\n"
             );
+            if let Some(ref block) = briefing_block {
+                body.push('\n');
+                body.push_str(block);
+                body.push('\n');
+            }
+            body.push_str(&format!("\n远程运行台：{}\n", cfg_clone.public_url));
             tokio::task::spawn_blocking(move || {
                 if let Err(err) = actual::send_smtp_email(&cfg_clone, &subject, &body) {
                     telemetry::record_failure(
@@ -517,6 +526,7 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
             // 面向 AI / Agent 的通用轻量化结构化 JSON 索引层：一跳获取全部已装载卡带、试跑、长期实例、通用产物血缘与按需挂载扩展
             let cat = dispatch_desktop_request(&state.cmd_tx, json!({"op": "catalog"})).unwrap_or_else(|_| json!({}));
             let insts = dispatch_desktop_request(&state.cmd_tx, json!({"op": "instance_list"})).unwrap_or_else(|_| json!({}));
+            let fleet_ov = dispatch_desktop_request(&state.cmd_tx, json!({"op": "fleet_overview"})).unwrap_or_else(|_| json!({}));
             let media = actual::list_media_files(&state.paths.media_dir, &|p| {
                 safe_fs::is_safe_relative_path(p, false, false, Some(240))
             });
@@ -641,12 +651,37 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                 news_summary = summary_obj;
             }
 
+            let fleet_alerts: Vec<Value> = fleet_ov["fleet"]["instances"]
+                .as_array()
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|i| {
+                            i["has_active_briefing"].as_bool() == Some(true)
+                                || i["status"].as_str() == Some("needs_attention")
+                                || i["missed_pending_count"].as_u64().unwrap_or(0) > 0
+                        })
+                        .map(|i| {
+                            json!({
+                                "instance_id": i["id"],
+                                "instance_name": i["name"],
+                                "status": i["status"],
+                                "missed_pending_count": i["missed_pending_count"],
+                                "briefing_severity": i["briefing_severity"],
+                                "briefing_summary": i["briefing_summary"],
+                            })
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+
             let index_payload = json!({
                 "schema": "relay.console-index/1",
                 "public_url": state.paths.public_url,
                 "cards": cards_idx,
                 "recent_runs": runs_idx,
                 "instances": inst_idx,
+                "fleet_summary": fleet_ov["summary"],
+                "fleet_alerts": fleet_alerts,
                 "artifacts_vault": {
                     "artifact_count": media["artifact_count"],
                     "raw_file_count": media["count"],
@@ -663,6 +698,8 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                 "drilldown": {
                     "run_detail": "POST /api/desktop_request {op:'read', card_id, request_id}",
                     "instance_detail": "POST /api/desktop_request {op:'instance_detail', instance_id}",
+                    "fleet_overview": "POST /api/desktop_request {op:'fleet_overview'}",
+                    "fleet_ask": "POST /api/desktop_request {op:'fleet_ask', message}",
                     "artifacts_list": "GET /api/media",
                     "datastore_query": "GET /api/news?q=&flag=&origin_type=&evidence=&source=&sort=heat|latest|quotes|assets|mentions",
                 }
@@ -864,6 +901,39 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             Some(&json!({"op": "steward_ask", "instance_id": id, "message": rest.join(" ")})),
             tok_ref,
         )?,
+        ["fleet-status"] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({"op": "fleet_overview"})),
+            tok_ref,
+        )?,
+        ["fleet", rest @ ..] if !rest.is_empty() => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({"op": "fleet_ask", "message": rest.join(" ")})),
+            tok_ref,
+        )?,
+        ["schedule", id, "manual"] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({"op": "instance_update_trigger", "instance_id": id, "trigger_kind": "manual", "interval_secs": null})),
+            tok_ref,
+        )?,
+        ["schedule", id, "interval", secs_str] => {
+            let secs: u64 = secs_str
+                .parse()
+                .map_err(|_| format!("非法间隔秒数 `{secs_str}`"))?;
+            actual::http_client_json(
+                base_url,
+                "POST",
+                "/api/desktop_request",
+                Some(&json!({"op": "instance_update_trigger", "instance_id": id, "trigger_kind": "interval", "interval_secs": secs})),
+                tok_ref,
+            )?
+        }
         ["logs", id] => actual::http_client_json(
             base_url,
             "POST",
@@ -895,7 +965,7 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             actual::http_client_json(base_url, "POST", "/api/notify/test", Some(&json!({})), tok_ref)?
         }
         _ => {
-            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|ask <id> <消息>|logs <id>|media|news [关键词]|notify-test>".into());
+            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|schedule <id> <manual|interval <secs>>|ask <id> <消息>|fleet-status|fleet <消息>|logs <id>|media|news [关键词]|notify-test>".into());
         }
     };
 

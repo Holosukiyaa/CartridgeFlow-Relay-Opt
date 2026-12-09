@@ -8,8 +8,9 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 pub use actual::{
-    InstanceLogEntry, InstanceMemory, InstanceRecord, InstanceStatus, MemoryRoundEntry,
-    PolicyOverrideSnap, TriggerKind, TriggerSpec, now_epoch_secs,
+    FleetStewardDiskState, InstanceLogEntry, InstanceMemory, InstanceRecord, InstanceStatus,
+    InstanceStewardDiskState, MemoryRoundEntry, PolicyOverrideSnap, TriggerKind, TriggerSpec,
+    now_epoch_secs,
 };
 
 const CODE_PATH: &str = "runtime/desktop_host/instance_store/code/impl.rs";
@@ -135,5 +136,40 @@ impl InstanceStore {
 
     pub fn read_recent_logs(&self, id: &str, limit: usize) -> Result<Vec<InstanceLogEntry>, String> {
         self.core.read_recent_logs(id, limit, &is_safe_instance_id)
+    }
+
+    pub fn steward_sandbox_dir(&self) -> std::path::PathBuf {
+        self.core.steward_sandbox_dir()
+    }
+
+    pub fn read_steward_state(&self, id: &str) -> Result<InstanceStewardDiskState, String> {
+        self.core.read_steward_state(id, &is_safe_instance_id)
+    }
+
+    pub fn update_steward_state<F>(&self, id: &str, mutate: F) -> Result<InstanceStewardDiskState, String>
+    where
+        F: FnOnce(&mut InstanceStewardDiskState),
+    {
+        self.core
+            .update_steward_state(id, &is_safe_instance_id, mutate)
+    }
+
+    pub fn read_fleet_steward_state(&self) -> Result<FleetStewardDiskState, String> {
+        self.core.read_fleet_steward_state()
+    }
+
+    pub fn update_fleet_steward_state<F>(&self, mutate: F) -> Result<FleetStewardDiskState, String>
+    where
+        F: FnOnce(&mut FleetStewardDiskState),
+    {
+        self.core.update_fleet_steward_state(mutate)
+    }
+
+    pub fn read_steward_engine_raw(&self) -> Result<Option<Value>, String> {
+        self.core.read_steward_engine_raw()
+    }
+
+    pub fn save_steward_engine_raw(&self, val: &Value) -> Result<(), String> {
+        self.core.save_steward_engine_raw(val)
     }
 }

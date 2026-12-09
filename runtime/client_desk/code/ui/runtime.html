@@ -167,6 +167,10 @@
             <span>长期实例目录</span>
             <span id="inst-count-badge" class="mini-badge muted">0</span>
           </div>
+          <button id="inst-fleet-nav-btn" type="button" class="fleet-nav-btn" data-testid="inst-fleet-nav">
+            <span>🌐 总控调度 AI（全局）</span>
+            <span id="inst-fleet-alert-pill" class="mini-badge muted hidden">0</span>
+          </button>
           <button id="inst-open-create-btn" type="button" class="btn primary sm full-btn" data-testid="inst-open-create">＋ 新建长期实例</button>
         </div>
         <div class="rail-scroll">
@@ -179,9 +183,53 @@
           <div id="inst-empty" class="card empty-state-card">
             <h2>请选择或创建一个长期实例</h2>
             <p class="muted">左侧列出全部长期守护实例；选中任意实例后，右侧所有操作、参数热更新、历史产出和日志均严格归属该实例。</p>
-            <div>
+            <div class="actions-row">
               <button id="inst-empty-create-btn" type="button" class="btn primary">＋ 创建第一个长期实例</button>
+              <button id="inst-empty-fleet-btn" type="button" class="btn soft">🌐 打开总控调度 AI</button>
             </div>
+          </div>
+
+          <!-- 总控调度 AI 工作台（跨实例只读脱敏总览 + 新建实例 / 路由操作确认卡片） -->
+          <div id="fleet-workspace" class="inst-detail-stack hidden" data-testid="fleet-workspace">
+            <section class="inst-identity-card">
+              <div class="inst-id-top">
+                <div class="inst-id-main">
+                  <div class="inst-id-eyebrow">运行台总控层 · 仅读跨实例公开摘要，物理隔绝单实例私有记忆本与源码</div>
+                  <div class="inst-id-title-row">
+                    <h2 class="inst-main-title">🌐 总控调度 AI（全部实例）</h2>
+                    <span id="fleet-engine-pill" class="mini-badge accent">轻量模型直连</span>
+                    <span class="mini-badge green">零跨实例串记忆</span>
+                  </div>
+                </div>
+                <div class="actions-row inst-head-actions">
+                  <select id="fleet-confirm-policy" class="ctrl sm-select" title="操作确认策略">
+                    <option value="confirm_high_risk">高风险需确认（推荐）</option>
+                    <option value="confirm_all">全部变更先确认</option>
+                  </select>
+                  <button id="fleet-open-engine-btn" type="button" class="btn soft sm">⚙ 管家引擎</button>
+                  <button id="fleet-refresh-btn" type="button" class="btn soft sm">刷新</button>
+                </div>
+              </div>
+              <div id="fleet-summary-grid" class="fleet-summary-grid"></div>
+              <div id="fleet-inst-chips" class="fleet-inst-chips"></div>
+            </section>
+
+            <section class="card steward-panel" aria-label="运行台总控调度 AI 对话">
+              <div class="card-head">
+                <div>
+                  <h3 class="section-title">总控调度对话</h3>
+                  <p class="muted small-note">可一键巡检全局健康、定位异常或漏跑实例、用自然语言新建实例，或把操作路由到指定实例（执行前自动走目标实例硬闸门与确认卡片）。</p>
+                </div>
+              </div>
+              <div class="inspire-chips" id="fleet-chips"></div>
+              <div id="fleet-proposals-box" class="proposal-stack hidden" data-testid="fleet-proposals"></div>
+              <div id="fleet-chat-stream" class="steward-chat-stream" data-testid="fleet-chat-stream"></div>
+              <form id="fleet-form" class="steward-form">
+                <input id="fleet-input" class="ctrl" data-testid="fleet-input" type="text" placeholder="吩咐总控调度 AI，例如：汇总异常和漏跑实例 / 用 print-quote 新建实例 每日报价 每 30 分钟 / 暂停 某个实例…" maxlength="1000">
+                <button id="fleet-send" data-testid="fleet-send" class="btn primary" type="submit">发送</button>
+              </form>
+              <p id="fleet-error" class="error-banner" role="alert"></p>
+            </section>
           </div>
 
           <div id="inst-detail-wrap" class="inst-detail-stack hidden">
@@ -265,6 +313,20 @@
                   <button id="inst-hot-save" data-testid="inst-hot-save" class="btn primary" type="submit">保存热更新（下轮生效）</button>
                 </div>
               </form>
+              <form id="inst-trigger-form" class="trigger-inline-form">
+                <div class="form-group">
+                  <label for="inst-edit-trigger">触发方式</label>
+                  <select id="inst-edit-trigger" class="ctrl">
+                    <option value="manual">手动 / 接口唤醒</option>
+                    <option value="interval">定时自动触发</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="inst-edit-interval">间隔秒数（受 R4a 策略校验）</label>
+                  <input id="inst-edit-interval" class="ctrl" type="number" min="5" max="2592000" value="3600">
+                </div>
+                <button id="inst-trigger-save" type="submit" class="btn soft">更新触发计划</button>
+              </form>
               <details class="fold-panel">
                 <summary><span>展开轻量策略三层分工与权限边界（R4a）</span></summary>
                 <div class="fold-body">
@@ -277,13 +339,24 @@
               <div class="card-head">
                 <div>
                   <h3 id="inst-steward-heading" class="section-title">本实例专属管家（R4d）</h3>
-                  <p>可用自然语言巡检、热更新、暂停/恢复或诊断失败；受宿主硬闸门约束，绝不越权或跨实例串记忆。</p>
+                  <p>按当前卡带公开契约动态理解自然语言：支持巡检、热更新、改定时频率、暂停/恢复、唤醒与诊断；受宿主硬闸门约束，绝不越权或跨实例串记忆。</p>
                 </div>
-                <span class="mini-badge green">严格隔离本实例</span>
+                <div class="actions-row">
+                  <span id="steward-engine-pill" class="mini-badge accent">轻量模型直连</span>
+                  <select id="steward-confirm-policy" class="ctrl sm-select" title="本实例操作确认策略">
+                    <option value="confirm_high_risk">高风险需确认</option>
+                    <option value="confirm_all">全部变更先确认</option>
+                  </select>
+                  <button id="steward-open-engine-btn" type="button" class="btn soft sm">⚙ 管家引擎</button>
+                  <span class="mini-badge green">严格隔离本实例</span>
+                </div>
               </div>
+              <div id="steward-briefing-banner" class="briefing-banner hidden" data-testid="steward-briefing"></div>
               <div class="inspire-chips" id="steward-chips"></div>
+              <div id="steward-proposals-box" class="proposal-stack hidden" data-testid="steward-proposals"></div>
+              <div id="steward-chat-stream" class="steward-chat-stream" data-testid="steward-chat-stream"></div>
               <form id="steward-form" class="steward-form">
-                <input id="steward-input" class="ctrl" data-testid="steward-input" type="text" placeholder="吩咐本实例管家，例如：巡检当前状态 / 暂停守护 / 诊断最近失败…" maxlength="500">
+                <input id="steward-input" class="ctrl" data-testid="steward-input" type="text" placeholder="吩咐本实例管家，例如：巡检状态 / 把参数热更新 / 改成每 30 分钟定时 / 诊断最近失败…" maxlength="1000">
                 <button id="steward-send" data-testid="steward-send" class="btn primary" type="submit">发送</button>
               </form>
               <div id="steward-reply" data-testid="steward-reply" class="steward-reply hidden">
@@ -499,6 +572,113 @@
       </div>
       <div class="modal-foot">
         <button id="modal-done" type="button" class="btn primary">完成</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 4：运行台实例管家引擎设置（默认轻量模型直连 + 可选外部 Agent 空沙箱） -->
+  <div id="steward-engine-modal" class="modal-mask hidden">
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="steward-engine-title">
+      <div class="modal-head">
+        <h3 id="steward-engine-title">⚙ 运行台管家 AI 引擎配置（R4d / R2e）</h3>
+        <button id="se-close" type="button" class="close-x">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-group">
+          <label>推理引擎模式（均受宿主硬权限闸门保护，绝不暴露源码与私钥）</label>
+          <div class="engine-mode-cards" id="se-mode-picker">
+            <button type="button" class="engine-mode-card active" data-se-mode="api_direct">
+              <strong>⚡ 轻量模型直连（默认推荐）</strong>
+              <span class="muted small-note">DeepSeek / 中转站 / OpenAI / Anthropic / 本地 Ollama；未填密钥时零付费离线契约兜底</span>
+            </button>
+            <button type="button" class="engine-mode-card" data-se-mode="agent_driver">
+              <strong>🧪 外部 Agent 沙箱驱动（可选）</strong>
+              <span class="muted small-note">在物理空沙箱目录内运行 agy / claude / codex / gemini，零 MCP、协议层自动拒绝一切文件与命令权限</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="se-api-panel" class="stack-form">
+          <div class="form-2col">
+            <div class="form-group">
+              <label for="se-provider">服务商预设</label>
+              <select id="se-provider" class="ctrl"></select>
+            </div>
+            <div class="form-group">
+              <label for="se-protocol">接口协议</label>
+              <select id="se-protocol" class="ctrl">
+                <option value="openai_chat">OpenAI Compatible (/chat/completions)</option>
+                <option value="anthropic">Anthropic 原生 (/messages)</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-2col">
+            <div class="form-group">
+              <label for="se-base-url">Base URL</label>
+              <input id="se-base-url" class="ctrl" type="text" placeholder="https://api.deepseek.com/v1">
+            </div>
+            <div class="form-group">
+              <label for="se-model">模型名称</label>
+              <input id="se-model" class="ctrl" type="text" list="se-model-list" placeholder="deepseek-chat">
+              <datalist id="se-model-list"></datalist>
+            </div>
+          </div>
+          <div class="form-2col">
+            <div class="form-group">
+              <label for="se-api-key">模型 API Key（留空保留已存密钥或回退环境变量）</label>
+              <input id="se-api-key" class="ctrl" type="password" autocomplete="off" placeholder="sk-...">
+            </div>
+            <div class="form-group">
+              <label for="se-search-key">DeepSeek 联网搜索专用 Key（可选，留空回退 CF_SEARCH_API_KEY）</label>
+              <input id="se-search-key" class="ctrl" type="password" autocomplete="off" placeholder="可选 · 仅用于只读联网检索">
+            </div>
+          </div>
+        </div>
+
+        <div id="se-agent-panel" class="stack-form hidden">
+          <div class="sandbox-notice-box">
+            <strong>🔒 运行台沙箱铁律：</strong>
+            外部 Agent 仅在空白沙箱目录内运行，不挂载 author-mcp，不暴露任何卡带目录或运行库；ACP 驱动发起的一切文件/Shell 权限申请均由宿主协议层自动拒绝，输出动作仍须过宿主硬权限闸门。
+          </div>
+          <div id="se-driver-list" class="driver-probe-grid"></div>
+          <div id="se-custom-driver-box" class="form-3col hidden">
+            <div class="form-group">
+              <label for="se-custom-cmd">自定义可执行命令</label>
+              <input id="se-custom-cmd" class="ctrl" type="text" placeholder="例如：agy.exe 或 python">
+            </div>
+            <div class="form-group">
+              <label for="se-custom-args">启动参数（空格分隔）</label>
+              <input id="se-custom-args" class="ctrl" type="text" placeholder="例如：acp --stdio">
+            </div>
+            <div class="form-group">
+              <label for="se-custom-proto">通信协议</label>
+              <select id="se-custom-proto" class="ctrl">
+                <option value="cli_text">纯文本 stdin/stdout</option>
+                <option value="acp">ACP v1 JSON-RPC 沙箱</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-2col">
+          <div class="form-group">
+            <label for="se-confirm-policy">默认变更确认策略</label>
+            <select id="se-confirm-policy" class="ctrl">
+              <option value="confirm_high_risk">高风险操作先出确认卡片（唤醒/补跑/改定时/建实例需确认，推荐）</option>
+              <option value="confirm_all">所有变更一律先出确认卡片（最严格）</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="se-timeout">单次推理超时（秒）</label>
+            <input id="se-timeout" class="ctrl" type="number" min="5" max="120" value="45">
+          </div>
+        </div>
+        <p id="se-test-status" class="muted small-note"></p>
+      </div>
+      <div class="modal-foot">
+        <button id="se-test-btn" type="button" class="btn soft">测试连接</button>
+        <button id="se-cancel-btn" type="button" class="btn soft">取消</button>
+        <button id="se-save-btn" type="button" class="btn primary">保存引擎设置</button>
       </div>
     </div>
   </div>

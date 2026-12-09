@@ -1,11 +1,15 @@
-# 实例管家（R4d）
+# 实例管家与总控调度 AI（R4d）
 
-每一个长期运行实例一创建出来，就默认配有这间通用小管家，支持自然语言与按钮双控制：
+运行台采用**双层隔离 + 100% 契约驱动**的 AI 实例管理架构，零业务关键词写死：
 
 ```
-自然语言指令 ─▶ 仅组装公开视野(StewardPublicView) ─▶ R2e(MIT rig-agent) ─▶ 宿主硬权限闸门 ─▶ 执行或红牌拦截
+单实例指令 / 总控指令 ─▶ 脱敏视野(StewardPublicView / FleetPublicView) ─▶ 大脑(默认轻量直连 API / 离线契约 / 可选空沙箱外部 Agent)
+                                                                                 └─▶ R2e(MIT rig-agent) ─▶ 宿主硬权限闸门 ─▶ 直执行 / 待确认操作卡片 / 红牌拦截
 ```
 
-1. **只看公开账本**：物理上看不见卡带源码、私有提示词和本机密钥，绝不跨实例串记忆。
-2. **绝不越界造能力**：读源码、改卡带、写代码、装依赖会被宿主闸门红牌拦截（`steward.boundary_denied`）。
-3. **兜底不撒谎与自定义插槽热更新**：通过 `diagnose_failure_with_attempts` 按实际执行次数（`attempts_used`）生成中文诊断，明确区分未触发自动重试的不可重试错误（如 `run.storage` / `run.capacity` / `run.inputs` / `run.card_changed`）与真实重试耗尽后的失败；自然语言热更新支持作者或外部 Agent 扩展的任意自定义动效模板 ID（如 `warm-paper-editorial`）；`unknown` 态坚决不盲目重放；内部审批槽锁已做防中毒保护。
+1. **双层严格隔离**：
+   - **单实例专属管家**：只看当前实例的公开字段契约（`PublicInputSpec`：`key`/`label`/`choices`/`default`/`max_chars`）、公开日志、独立记忆摘要与本实例独立对话流；物理隔绝源码、私有提示词、本机密钥与其他实例记忆。
+   - **运行台总控调度 AI**：仅读跨实例脱敏公开状态摘要（`FleetPublicView`）与卡带公开目录，绝不接触任何单实例记忆本或私密对话；支持全局健康巡检、按契约新建实例（`CreateInstance`）以及把写操作路由到目标实例（`RouteToInstance`，仍须过目标实例硬权限闸门）。
+2. **双模式大脑 + 宿主硬闸门**：默认采用轻量模型直连（DeepSeek / OpenAI 兼容中转站 / Anthropic / 本地 Ollama，未填密钥时自动降级为零付费离线契约解析器）；高级用户可选切换至空目录只读沙箱外部 Agent CLI（`agy`/`claude`/`codex`/`gemini`/自定义）。无论使用哪种大脑，前置红线检测与宿主硬闸门一律强制生效。
+3. **操作风险分级与二次确认卡片**：只读查询与诊断直出；高风险/结构性操作（唤醒跑一轮、补跑漏跑、修改定时频率 `UpdateTriggerSchedule`、新建实例 `CreateInstance`）默认生成待确认提案卡片（支持切换为“全部变更先确认”），并在用户点击确认瞬间基于实例最新状态**二次复验硬闸门**（防止 `unknown` 态过期提案绕过）。
+4. **主动值班诊断简报（`OnDutyBriefing`）**：失败重试耗尽、`unknown` 态或离线漏跑达阈值时自动生成结构化中文简报（严守实际 `attempts_used` 不虚报重试），置顶到实例对话流并复用给 `B6` QQ 邮箱告警与 `/api/index`。

@@ -10,7 +10,10 @@ use crate::{
     card_rules::{self, CardStore},
     instance_policy::{self, BasePolicyBounds, PolicyOverrides},
     instance_scheduler::{self, RecoveryDecision},
-    instance_steward::{self, StewardAction},
+    instance_steward::{
+        self, FleetCardCatalogItem, FleetInstanceDigest, FleetPublicView, OnDutyBriefing,
+        PendingStewardProposal, PublicInputSpec, StewardAction, StewardEngineConfig,
+    },
     instance_store::{
         InstanceRecord, InstanceStatus, InstanceStore, MemoryRoundEntry, PolicyOverrideSnap,
         TriggerKind, TriggerSpec, now_epoch_secs,
@@ -50,6 +53,19 @@ fn card_spec(card: &DesktopCard) -> SessionCardSpec {
         path: card.path.clone(),
         digest: card.digest.clone(),
     }
+}
+
+fn card_public_input_specs(card: &DesktopCard) -> Vec<PublicInputSpec> {
+    card.inputs
+        .iter()
+        .map(|i| PublicInputSpec {
+            key: i.key.clone(),
+            label: i.label.clone(),
+            default: i.default.clone(),
+            choices: i.choices.clone(),
+            max_chars: i.max_chars,
+        })
+        .collect()
 }
 
 #[derive(Clone)]
@@ -252,6 +268,47 @@ impl DesktopHost {
                             inst.updated_at_epoch = now_epoch;
                             save_inst(&inst);
                             let _ = instances.append_log(&inst.id, "recovery_ask_user", &prompt);
+                            // 自动生成漏跑值班诊断简报并置顶到本实例管家对话流
+                            let mem_snap = instances.read_memory(&inst.id).unwrap_or_default();
+                            let log_snap = instances.read_recent_logs(&inst.id, 10).unwrap_or_default();
+                            let input_specs: Vec<PublicInputSpec> = config
+                                .cards
+                                .iter()
+                                .find(|c| c.id == inst.card_id)
+                                .map(card_public_input_specs)
+                                .unwrap_or_default();
+                            let view = instance_steward::build_public_view_with_contract(
+                                &inst,
+                                &eff_policy,
+                                &open_keys,
+                                &input_specs,
+                                &mem_snap,
+                                &log_snap,
+                                None,
+                                base_policy.min_interval_secs,
+                                base_policy.max_interval_secs,
+                                None,
+                            );
+                            let briefing = instance_steward::build_on_duty_briefing(
+                                &view,
+                                "missed_threshold",
+                                "missed_threshold",
+                                0,
+                                now_epoch,
+                            );
+                            if let Ok(b_val) = serde_json::to_value(&briefing) {
+                                let _ = instances.update_steward_state(&inst.id, |st| {
+                                    st.latest_briefing = Some(b_val.clone());
+                                    st.messages.push(json!({
+                                        "id": format!("msg-brief-{now_epoch}"),
+                                        "role": "assistant",
+                                        "kind": "briefing",
+                                        "timestamp_epoch": now_epoch,
+                                        "text": format!("【自动值班简报】{} {}", briefing.summary, briefing.recommended_action),
+                                        "briefing": b_val,
+                                    }));
+                                });
+                            }
                         }
                     }
                 }
@@ -449,11 +506,20 @@ impl DesktopHost {
                 | "instance_list"
                 | "instance_create"
                 | "instance_update_inputs"
+                | "instance_update_trigger"
                 | "instance_toggle"
                 | "instance_wake"
                 | "instance_resolve_missed"
                 | "instance_detail"
                 | "steward_ask"
+                | "steward_history"
+                | "steward_confirm_proposal"
+                | "steward_ack_briefing"
+                | "fleet_overview"
+                | "fleet_ask"
+                | "steward_engine_get"
+                | "steward_engine_save"
+                | "steward_engine_test"
         );
         let allowed = match self.inner.role {
             DesktopRole::Author => common_ops || op == "inspect",
@@ -537,11 +603,61 @@ impl DesktopHost {
             actual::DesktopRequest::InstanceDetail { instance_id } => {
                 self.instance_detail(&instance_id, trace.as_ref())
             }
+            actual::DesktopRequest::InstanceUpdateTrigger {
+                instance_id,
+                trigger_kind,
+                interval_secs,
+            } => self.instance_update_trigger(&instance_id, &trigger_kind, interval_secs),
             actual::DesktopRequest::StewardAsk {
                 instance_id,
                 message,
-            } => self.steward_ask(&instance_id, &message, trace).await,
+                confirm_policy,
+            } => {
+                self.steward_ask(&instance_id, &message, confirm_policy.as_deref(), trace)
+                    .await
+            }
+            actual::DesktopRequest::StewardHistory { instance_id } => {
+                self.steward_history(&instance_id)
+            }
+            actual::DesktopRequest::StewardConfirmProposal {
+                scope,
+                instance_id,
+                proposal_id,
+                decision,
+            } => {
+                self.steward_confirm_proposal(
+                    &scope,
+                    instance_id.as_deref(),
+                    &proposal_id,
+                    &decision,
+                    trace,
+                )
+                .await
+            }
+            actual::DesktopRequest::StewardAckBriefing { instance_id } => {
+                self.steward_ack_briefing(&instance_id)
+            }
+            actual::DesktopRequest::FleetOverview {} => self.fleet_overview(trace.as_ref()),
+            actual::DesktopRequest::FleetAsk {
+                message,
+                confirm_policy,
+            } => self.fleet_ask(&message, confirm_policy.as_deref(), trace).await,
+            actual::DesktopRequest::StewardEngineGet {} => self.steward_engine_get(),
+            actual::DesktopRequest::StewardEngineSave { config } => {
+                self.steward_engine_save(&config)
+            }
+            actual::DesktopRequest::StewardEngineTest {} => self.steward_engine_test().await,
         }
+    }
+
+    fn load_steward_engine(&self) -> StewardEngineConfig {
+        self.inner
+            .instances
+            .read_steward_engine_raw()
+            .ok()
+            .flatten()
+            .and_then(|v| serde_json::from_value::<StewardEngineConfig>(v).ok())
+            .unwrap_or_default()
     }
 
     fn serialize_instance_view(&self, inst: &InstanceRecord) -> Value {
@@ -550,6 +666,20 @@ impl DesktopHost {
             .instances
             .read_memory(&inst.id)
             .map(|m| m.rounds.len())
+            .unwrap_or(0);
+        let st = self.inner.instances.read_steward_state(&inst.id).ok();
+        let has_active_briefing = st
+            .as_ref()
+            .and_then(|s| s.latest_briefing.as_ref())
+            .is_some_and(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
+        let pending_proposal_count = st
+            .as_ref()
+            .map(|s| {
+                s.pending_proposals
+                    .iter()
+                    .filter(|p| p.get("status").and_then(Value::as_str) == Some("pending"))
+                    .count()
+            })
             .unwrap_or(0);
         json!({
             "id": inst.id,
@@ -565,6 +695,8 @@ impl DesktopHost {
             "last_round_id": inst.last_round_id,
             "last_round_status": inst.last_round_status,
             "memory_count": mem_count,
+            "has_active_briefing": has_active_briefing,
+            "pending_proposal_count": pending_proposal_count,
             "notice": inst.notice,
             "policy_overrides": inst.policy_overrides,
             "updated_at_epoch": inst.updated_at_epoch,
@@ -856,11 +988,19 @@ impl DesktopHost {
             .instances
             .read_recent_logs(instance_id, 50)
             .map_err(|_| api_error("run.unavailable"))?;
+        let steward_state = self
+            .inner
+            .instances
+            .read_steward_state(instance_id)
+            .unwrap_or_default();
+        let latest_briefing = steward_state.latest_briefing.clone();
         Ok(json!({
             "instance": self.serialize_instance_view(&inst),
             "policy": eff_policy,
             "memory": memory,
             "logs": logs,
+            "steward_state": steward_state,
+            "latest_briefing": latest_briefing,
             "rolling_vault": {
                 "enabled": self.inner.instance_manager.is_some(),
                 "max_slots": crate::records_vault::MAX_SLOTS,
@@ -868,16 +1008,62 @@ impl DesktopHost {
         }))
     }
 
-    async fn steward_ask(
+    fn instance_update_trigger(
         &self,
         instance_id: &str,
-        message: &str,
-        trace: Option<TraceCollector>,
+        trigger_kind: &str,
+        interval_secs: Option<u64>,
     ) -> Result<Value, ApiError> {
-        let trimmed = message.trim();
-        if trimmed.is_empty() || trimmed.chars().count() > 2000 {
-            return Err(api_error("input.invalid"));
-        }
+        let now = now_epoch_secs();
+        let new_trigger = match trigger_kind {
+            "manual" => TriggerSpec {
+                kind: TriggerKind::Manual,
+                interval_secs: None,
+                last_run_at_epoch: None,
+                next_due_epoch: None,
+            },
+            "interval" => {
+                let secs = interval_secs.ok_or_else(|| api_error("input.invalid"))?;
+                instance_policy::validate_interval_secs(&self.inner.base_policy, secs)
+                    .map_err(|_| api_error("input.invalid"))?;
+                TriggerSpec {
+                    kind: TriggerKind::Interval,
+                    interval_secs: Some(secs),
+                    last_run_at_epoch: None,
+                    next_due_epoch: Some(instance_scheduler::compute_next_due_after(now, secs)),
+                }
+            }
+            _ => return Err(api_error("input.invalid")),
+        };
+        let desc = match new_trigger.kind {
+            TriggerKind::Manual => "手动触发".to_owned(),
+            TriggerKind::Interval => format!("每 {} 秒自动触发", new_trigger.interval_secs.unwrap_or(60)),
+        };
+        let updated = self
+            .inner
+            .instances
+            .update(instance_id, |latest| {
+                let prev_last = latest.trigger.last_run_at_epoch;
+                latest.trigger = new_trigger.clone();
+                latest.trigger.last_run_at_epoch = prev_last;
+                latest.notice = Some(format!("触发计划已更新为：{desc}。"));
+                latest.updated_at_epoch = now;
+            })
+            .map_err(|_| api_error("run.unavailable"))?;
+        let _ = self.inner.instances.append_log(
+            instance_id,
+            "trigger_updated",
+            &format!("更新触发计划为：{desc}"),
+        );
+        self.emit_instance_updated(&updated.card_id, &updated.id, "trigger_updated");
+        Ok(json!({ "instance": self.serialize_instance_view(&updated) }))
+    }
+
+    fn build_instance_public_view(
+        &self,
+        instance_id: &str,
+        trace: Option<&TraceCollector>,
+    ) -> Result<(InstanceRecord, DesktopCard, instance_steward::StewardPublicView), ApiError> {
         let inst = self
             .inner
             .instances
@@ -885,6 +1071,7 @@ impl DesktopHost {
             .map_err(|_| api_error("run.unavailable"))?;
         let card = self.find_card(&inst.card_id)?.clone();
         let open_keys: Vec<String> = card.inputs.iter().map(|i| i.key.clone()).collect();
+        let open_inputs = card_public_input_specs(&card);
         let overrides = PolicyOverrides {
             max_auto_retries: inst.policy_overrides.max_auto_retries,
             missed_ask_threshold: inst.policy_overrides.missed_ask_threshold,
@@ -895,7 +1082,7 @@ impl DesktopHost {
             &overrides,
             self.inner.manager.is_some(),
             &open_keys,
-            trace.as_ref(),
+            trace,
         )
         .map_err(|_| api_error("run.unavailable"))?;
         let memory = self
@@ -908,63 +1095,179 @@ impl DesktopHost {
             .instances
             .read_recent_logs(instance_id, 50)
             .map_err(|_| api_error("run.unavailable"))?;
-
-        let public_view = instance_steward::build_public_view(
+        let latest_briefing = self
+            .inner
+            .instances
+            .read_steward_state(instance_id)
+            .ok()
+            .and_then(|s| s.latest_briefing)
+            .and_then(|v| serde_json::from_value::<OnDutyBriefing>(v).ok());
+        let view = instance_steward::build_public_view_with_contract(
             &inst,
             &eff_policy,
             &open_keys,
+            &open_inputs,
             &memory,
             &logs,
             None,
+            self.inner.base_policy.min_interval_secs,
+            self.inner.base_policy.max_interval_secs,
+            latest_briefing,
         );
-        let (reply, approved_action) =
-            instance_steward::handle_natural_language(&public_view, trimmed, trace.as_ref())
-                .await
-                .map_err(|_| api_error("run.unavailable"))?;
+        Ok((inst, card, view))
+    }
 
+    async fn execute_approved_instance_action(
+        &self,
+        instance_id: &str,
+        action: StewardAction,
+        trace: Option<TraceCollector>,
+    ) -> Result<Option<Value>, ApiError> {
+        match action {
+            StewardAction::PauseInstance => Ok(Some(self.instance_toggle(instance_id, "pause")?)),
+            StewardAction::ResumeInstance => Ok(Some(self.instance_toggle(instance_id, "resume")?)),
+            StewardAction::StagePublicHotUpdate { updates } => Ok(Some(
+                self.instance_update_inputs(instance_id, updates, trace.as_ref())
+                    .await?,
+            )),
+            StewardAction::UpdateTriggerSchedule {
+                trigger_kind,
+                interval_secs,
+            } => Ok(Some(self.instance_update_trigger(
+                instance_id,
+                &trigger_kind,
+                interval_secs,
+            )?)),
+            StewardAction::WakeRound => Ok(Some(
+                self.run_instance_round(
+                    instance_id,
+                    "steward_wake",
+                    None,
+                    now_epoch_secs(),
+                    trace,
+                )
+                .await?,
+            )),
+            StewardAction::ResolveMissedCatchUp => Ok(Some(
+                self.instance_resolve_missed(instance_id, "catch_up_once", trace)
+                    .await?,
+            )),
+            StewardAction::ResolveMissedSkip => Ok(Some(
+                self.instance_resolve_missed(instance_id, "skip_to_next", trace)
+                    .await?,
+            )),
+            StewardAction::InspectPublicStatus
+            | StewardAction::LimitedFallback { .. }
+            | StewardAction::SearchWebMaterial { .. }
+            | StewardAction::InspectFleetStatus { .. }
+            | StewardAction::CreateInstance { .. }
+            | StewardAction::RouteToInstance { .. }
+            | StewardAction::RefuseForbidden { .. } => Ok(None),
+        }
+    }
+
+    async fn steward_ask(
+        &self,
+        instance_id: &str,
+        message: &str,
+        confirm_policy_override: Option<&str>,
+        trace: Option<TraceCollector>,
+    ) -> Result<Value, ApiError> {
+        let trimmed = message.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > 2000 {
+            return Err(api_error("input.invalid"));
+        }
+        let (inst, _card, public_view) = self.build_instance_public_view(instance_id, trace.as_ref())?;
+        let st_before = self
+            .inner
+            .instances
+            .read_steward_state(instance_id)
+            .unwrap_or_default();
+        let engine = self.load_steward_engine();
+        let sandbox_dir = self.inner.instances.steward_sandbox_dir();
+        let (mut reply, approved_action) = instance_steward::handle_natural_language_with_engine(
+            &public_view,
+            trimmed,
+            &st_before.messages,
+            &engine,
+            &sandbox_dir,
+            trace.as_ref(),
+        )
+        .await
+        .map_err(|_| api_error("run.unavailable"))?;
+
+        let confirm_policy = confirm_policy_override
+            .filter(|s| matches!(*s, "confirm_high_risk" | "confirm_all" | "auto_approved"))
+            .unwrap_or(engine.confirm_policy.as_str());
+        let now = now_epoch_secs();
+
+        let mut created_proposal: Option<PendingStewardProposal> = None;
         if let Some(action) = approved_action {
-            match action {
-                StewardAction::PauseInstance => {
-                    let _ = self.instance_toggle(instance_id, "pause")?;
+            if instance_steward::should_require_confirmation(&action, confirm_policy) {
+                let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+                let proposal = instance_steward::build_proposal_card(
+                    format!("prop-{now}-{seq}"),
+                    now,
+                    "instance",
+                    Some(inst.id.clone()),
+                    Some(inst.name.clone()),
+                    &action,
+                    Some(&inst.active_inputs),
+                    Some(&public_view.trigger_summary),
+                );
+                reply.executed_action = "pending_confirmation".into();
+                reply.pending_proposal = Some(proposal.clone());
+                if !reply.answer.contains("确认") {
+                    reply.answer = format!("{}（请点击下方操作卡片确认执行）", reply.answer);
                 }
-                StewardAction::ResumeInstance => {
-                    let _ = self.instance_toggle(instance_id, "resume")?;
-                }
-                StewardAction::StagePublicHotUpdate { updates } => {
-                    let _ = self
-                        .instance_update_inputs(instance_id, updates, trace.as_ref())
-                        .await?;
-                }
-                StewardAction::WakeRound => {
-                    let _ = self
-                        .run_instance_round(
-                            instance_id,
-                            "steward_wake",
-                            None,
-                            now_epoch_secs(),
-                            trace.clone(),
-                        )
-                        .await?;
-                }
-                StewardAction::ResolveMissedCatchUp => {
-                    let _ = self
-                        .instance_resolve_missed(instance_id, "catch_up_once", trace.clone())
-                        .await?;
-                }
-                StewardAction::ResolveMissedSkip => {
-                    let _ = self
-                        .instance_resolve_missed(instance_id, "skip_to_next", trace.clone())
-                        .await?;
-                }
-                StewardAction::InspectPublicStatus
-                | StewardAction::LimitedFallback { .. }
-                | StewardAction::SearchWebMaterial { .. }
-                | StewardAction::RefuseForbidden { .. } => {}
+                created_proposal = Some(proposal);
+            } else {
+                let _ = self
+                    .execute_approved_instance_action(instance_id, action, trace.clone())
+                    .await?;
             }
         }
 
+        let seq_msg = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let reply_json = serde_json::to_value(&reply).unwrap_or(Value::Null);
+        let proposal_val = created_proposal
+            .as_ref()
+            .and_then(|p| serde_json::to_value(p).ok());
+        let updated_state = self
+            .inner
+            .instances
+            .update_steward_state(instance_id, |st| {
+                st.messages.push(json!({
+                    "id": format!("u-{now}-{seq_msg}"),
+                    "role": "user",
+                    "timestamp_epoch": now,
+                    "text": trimmed,
+                }));
+                st.messages.push(json!({
+                    "id": format!("a-{now}-{seq_msg}"),
+                    "role": "assistant",
+                    "timestamp_epoch": now,
+                    "text": reply.answer,
+                    "sdk": reply.sdk,
+                    "license": reply.license,
+                    "turns_used": reply.turns_used,
+                    "executed_action": reply.executed_action,
+                    "boundary_denied": reply.boundary_denied,
+                    "denied_code": reply.denied_code,
+                    "diagnosis": reply.diagnosis,
+                    "sandbox_note": reply.sandbox_note,
+                    "proposal_id": created_proposal.as_ref().map(|p| p.proposal_id.clone()),
+                }));
+                if let Some(pv) = proposal_val {
+                    st.pending_proposals.push(pv);
+                }
+            })
+            .unwrap_or_default();
+
         let log_kind = if reply.boundary_denied {
             "steward_denied"
+        } else if created_proposal.is_some() {
+            "steward_proposed"
         } else {
             "steward_reply"
         };
@@ -980,9 +1283,574 @@ impl DesktopHost {
             .map_err(|_| api_error("run.unavailable"))?;
         self.emit_instance_updated(&latest.card_id, &latest.id, log_kind);
         Ok(json!({
-            "reply": reply,
+            "reply": reply_json,
             "instance": self.serialize_instance_view(&latest),
+            "steward_state": updated_state,
         }))
+    }
+
+    fn steward_history(&self, instance_id: &str) -> Result<Value, ApiError> {
+        let inst = self
+            .inner
+            .instances
+            .load(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        let state = self
+            .inner
+            .instances
+            .read_steward_state(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        Ok(json!({
+            "instance_id": inst.id,
+            "steward_state": state,
+        }))
+    }
+
+    fn steward_ack_briefing(&self, instance_id: &str) -> Result<Value, ApiError> {
+        let inst = self
+            .inner
+            .instances
+            .load(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        let st = self
+            .inner
+            .instances
+            .update_steward_state(instance_id, |s| {
+                if let Some(ref mut b) = s.latest_briefing
+                    && let Some(obj) = b.as_object_mut()
+                {
+                    obj.insert("acknowledged".into(), Value::Bool(true));
+                }
+            })
+            .map_err(|_| api_error("run.unavailable"))?;
+        self.emit_instance_updated(&inst.card_id, &inst.id, "briefing_ack");
+        Ok(json!({
+            "ok": true,
+            "instance": self.serialize_instance_view(&inst),
+            "steward_state": st,
+        }))
+    }
+
+    fn build_fleet_public_view(&self) -> Result<(FleetPublicView, Vec<(String, instance_steward::StewardPublicView)>), ApiError> {
+        let all = self
+            .inner
+            .instances
+            .load_all()
+            .map_err(|_| api_error("run.unavailable"))?;
+        let mut digests = Vec::new();
+        let mut target_views = Vec::new();
+        for inst in all {
+            if !self.inner.config.cards.iter().any(|c| c.id == inst.card_id) {
+                continue;
+            }
+            let st = self.inner.instances.read_steward_state(&inst.id).ok();
+            let briefing = st
+                .as_ref()
+                .and_then(|s| s.latest_briefing.as_ref())
+                .and_then(|v| serde_json::from_value::<OnDutyBriefing>(v.clone()).ok());
+            let active_briefing = briefing.as_ref().filter(|b| !b.acknowledged);
+            let trigger_kind = match inst.trigger.kind {
+                TriggerKind::Manual => "manual".to_owned(),
+                TriggerKind::Interval => "interval".to_owned(),
+            };
+            let trigger_summary = match inst.trigger.kind {
+                TriggerKind::Manual => "手动 / 外部接口唤醒".to_owned(),
+                TriggerKind::Interval => format!("每 {} 秒自动触发", inst.trigger.interval_secs.unwrap_or(60)),
+            };
+            digests.push(FleetInstanceDigest {
+                id: inst.id.clone(),
+                name: inst.name.clone(),
+                card_id: inst.card_id.clone(),
+                status: format!("{:?}", inst.status).to_lowercase(),
+                trigger_kind,
+                interval_secs: inst.trigger.interval_secs,
+                trigger_summary,
+                total_rounds: inst.total_rounds,
+                last_round_status: inst.last_round_status.clone(),
+                has_pending_hot_update: inst.pending_inputs.is_some(),
+                missed_pending_count: inst.missed_pending_count,
+                has_active_briefing: active_briefing.is_some(),
+                briefing_severity: active_briefing.map(|b| b.severity.clone()),
+                briefing_summary: active_briefing.map(|b| b.summary.clone()),
+                notice: inst.notice.clone(),
+            });
+            if let Ok((_, _, view)) = self.build_instance_public_view(&inst.id, None) {
+                target_views.push((inst.id.clone(), view));
+            }
+        }
+        let available_cards: Vec<FleetCardCatalogItem> = self
+            .inner
+            .config
+            .cards
+            .iter()
+            .map(|c| FleetCardCatalogItem {
+                id: c.id.clone(),
+                title: c.title.clone(),
+                inputs: card_public_input_specs(c),
+            })
+            .collect();
+        Ok((
+            FleetPublicView {
+                instances: digests,
+                available_cards,
+                execution_authorized: self.inner.manager.is_some(),
+                min_interval_secs: self.inner.base_policy.min_interval_secs,
+                max_interval_secs: self.inner.base_policy.max_interval_secs,
+            },
+            target_views,
+        ))
+    }
+
+    fn fleet_overview(&self, _trace: Option<&TraceCollector>) -> Result<Value, ApiError> {
+        let (fleet, _) = self.build_fleet_public_view()?;
+        let fleet_state = self
+            .inner
+            .instances
+            .read_fleet_steward_state()
+            .unwrap_or_default();
+        let active_briefings_count = fleet
+            .instances
+            .iter()
+            .filter(|i| i.has_active_briefing)
+            .count();
+        let attention_count = fleet
+            .instances
+            .iter()
+            .filter(|i| i.status == "needs_attention" || i.has_active_briefing || i.missed_pending_count > 0)
+            .count();
+        let pending_fleet_proposals = fleet_state
+            .pending_proposals
+            .iter()
+            .filter(|p| p.get("status").and_then(Value::as_str) == Some("pending"))
+            .count();
+        Ok(json!({
+            "fleet": fleet,
+            "fleet_state": fleet_state,
+            "summary": {
+                "total": fleet.instances.len(),
+                "active": fleet.instances.iter().filter(|i| i.status == "active").count(),
+                "paused": fleet.instances.iter().filter(|i| i.status == "paused").count(),
+                "attention": attention_count,
+                "active_briefings": active_briefings_count,
+                "pending_proposals": pending_fleet_proposals,
+            }
+        }))
+    }
+
+    async fn fleet_ask(
+        &self,
+        message: &str,
+        confirm_policy_override: Option<&str>,
+        trace: Option<TraceCollector>,
+    ) -> Result<Value, ApiError> {
+        let trimmed = message.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > 2000 {
+            return Err(api_error("input.invalid"));
+        }
+        let (fleet, target_views) = self.build_fleet_public_view()?;
+        let st_before = self
+            .inner
+            .instances
+            .read_fleet_steward_state()
+            .unwrap_or_default();
+        let engine = self.load_steward_engine();
+        let sandbox_dir = self.inner.instances.steward_sandbox_dir();
+        let (mut reply, approved_action) = instance_steward::handle_fleet_natural_language(
+            &fleet,
+            &target_views,
+            trimmed,
+            &st_before.messages,
+            &engine,
+            &sandbox_dir,
+            trace.as_ref(),
+        )
+        .await
+        .map_err(|_| api_error("run.unavailable"))?;
+
+        let confirm_policy = confirm_policy_override
+            .filter(|s| matches!(*s, "confirm_high_risk" | "confirm_all" | "auto_approved"))
+            .unwrap_or(engine.confirm_policy.as_str());
+        let now = now_epoch_secs();
+        let mut created_proposal: Option<PendingStewardProposal> = None;
+        let mut created_instance: Option<Value> = None;
+
+        if let Some(action) = approved_action {
+            if instance_steward::should_require_confirmation(&action, confirm_policy) {
+                let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+                let (target_id, target_name, active_inp, cur_trig) = match &action {
+                    StewardAction::RouteToInstance { instance_id, .. } => {
+                        let tv = target_views.iter().find(|(id, _)| id == instance_id).map(|(_, v)| v);
+                        (
+                            Some(instance_id.clone()),
+                            tv.map(|v| v.instance_name.clone()),
+                            tv.map(|v| v.active_public_inputs.clone()),
+                            tv.map(|v| v.trigger_summary.clone()),
+                        )
+                    }
+                    _ => (None, None, None, None),
+                };
+                let proposal = instance_steward::build_proposal_card(
+                    format!("fprop-{now}-{seq}"),
+                    now,
+                    "fleet",
+                    target_id,
+                    target_name,
+                    &action,
+                    active_inp.as_ref(),
+                    cur_trig.as_deref(),
+                );
+                reply.executed_action = "pending_confirmation".into();
+                reply.pending_proposal = Some(proposal.clone());
+                if !reply.answer.contains("确认") {
+                    reply.answer = format!("{}（请在下方操作卡片中确认执行）", reply.answer);
+                }
+                created_proposal = Some(proposal);
+            } else {
+                match action {
+                    StewardAction::CreateInstance {
+                        card_id,
+                        name,
+                        trigger_kind,
+                        interval_secs,
+                        inputs,
+                        missed_ask_threshold,
+                    } => {
+                        let res = self
+                            .instance_create(
+                                &card_id,
+                                &name,
+                                &trigger_kind,
+                                interval_secs,
+                                inputs,
+                                missed_ask_threshold,
+                                trace.as_ref(),
+                            )
+                            .await?;
+                        created_instance = Some(res["instance"].clone());
+                    }
+                    StewardAction::RouteToInstance { instance_id, inner } => {
+                        let _ = self
+                            .execute_approved_instance_action(&instance_id, *inner, trace.clone())
+                            .await?;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let seq_msg = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
+        let reply_json = serde_json::to_value(&reply).unwrap_or(Value::Null);
+        let proposal_val = created_proposal
+            .as_ref()
+            .and_then(|p| serde_json::to_value(p).ok());
+        let updated_fleet_state = self
+            .inner
+            .instances
+            .update_fleet_steward_state(|st| {
+                st.messages.push(json!({
+                    "id": format!("fu-{now}-{seq_msg}"),
+                    "role": "user",
+                    "timestamp_epoch": now,
+                    "text": trimmed,
+                }));
+                st.messages.push(json!({
+                    "id": format!("fa-{now}-{seq_msg}"),
+                    "role": "assistant",
+                    "timestamp_epoch": now,
+                    "text": reply.answer,
+                    "sdk": reply.sdk,
+                    "license": reply.license,
+                    "turns_used": reply.turns_used,
+                    "executed_action": reply.executed_action,
+                    "boundary_denied": reply.boundary_denied,
+                    "denied_code": reply.denied_code,
+                    "diagnosis": reply.diagnosis,
+                    "sandbox_note": reply.sandbox_note,
+                    "proposal_id": created_proposal.as_ref().map(|p| p.proposal_id.clone()),
+                }));
+                if let Some(pv) = proposal_val {
+                    st.pending_proposals.push(pv);
+                }
+            })
+            .unwrap_or_default();
+
+        let (fresh_fleet, _) = self.build_fleet_public_view()?;
+        Ok(json!({
+            "reply": reply_json,
+            "fleet": fresh_fleet,
+            "fleet_state": updated_fleet_state,
+            "created_instance": created_instance,
+        }))
+    }
+
+    async fn steward_confirm_proposal(
+        &self,
+        scope: &str,
+        instance_id: Option<&str>,
+        proposal_id: &str,
+        decision: &str,
+        trace: Option<TraceCollector>,
+    ) -> Result<Value, ApiError> {
+        if !matches!(scope, "instance" | "fleet") || !matches!(decision, "confirm" | "reject") {
+            return Err(api_error("input.invalid"));
+        }
+        let now = now_epoch_secs();
+
+        // 1. 取出并校验提案仍处于 pending
+        let proposal: PendingStewardProposal = if scope == "instance" {
+            let inst_id = instance_id.ok_or_else(|| api_error("input.invalid"))?;
+            let st = self
+                .inner
+                .instances
+                .read_steward_state(inst_id)
+                .map_err(|_| api_error("run.unavailable"))?;
+            st.pending_proposals
+                .iter()
+                .filter_map(|v| serde_json::from_value::<PendingStewardProposal>(v.clone()).ok())
+                .find(|p| p.proposal_id == proposal_id && p.status == "pending")
+                .ok_or_else(|| api_error("input.invalid"))?
+        } else {
+            let st = self
+                .inner
+                .instances
+                .read_fleet_steward_state()
+                .map_err(|_| api_error("run.unavailable"))?;
+            st.pending_proposals
+                .iter()
+                .filter_map(|v| serde_json::from_value::<PendingStewardProposal>(v.clone()).ok())
+                .find(|p| p.proposal_id == proposal_id && p.status == "pending")
+                .ok_or_else(|| api_error("input.invalid"))?
+        };
+
+        let mark_status = |proposals: &mut Vec<Value>, new_status: &str| {
+            for item in proposals.iter_mut() {
+                if item.get("proposal_id").and_then(Value::as_str) == Some(proposal_id)
+                    && let Some(obj) = item.as_object_mut()
+                {
+                    obj.insert("status".into(), Value::String(new_status.to_owned()));
+                }
+            }
+        };
+
+        if decision == "reject" {
+            let note = format!("已取消操作提案：{}", proposal.title);
+            if scope == "instance" {
+                let inst_id = instance_id.unwrap();
+                let st = self
+                    .inner
+                    .instances
+                    .update_steward_state(inst_id, |s| {
+                        mark_status(&mut s.pending_proposals, "rejected");
+                        s.messages.push(json!({
+                            "id": format!("rej-{now}"),
+                            "role": "assistant",
+                            "timestamp_epoch": now,
+                            "text": note,
+                            "executed_action": "proposal_rejected",
+                        }));
+                    })
+                    .map_err(|_| api_error("run.unavailable"))?;
+                return Ok(json!({ "ok": true, "status": "rejected", "steward_state": st }));
+            } else {
+                let st = self
+                    .inner
+                    .instances
+                    .update_fleet_steward_state(|s| {
+                        mark_status(&mut s.pending_proposals, "rejected");
+                        s.messages.push(json!({
+                            "id": format!("frej-{now}"),
+                            "role": "assistant",
+                            "timestamp_epoch": now,
+                            "text": note,
+                            "executed_action": "proposal_rejected",
+                        }));
+                    })
+                    .map_err(|_| api_error("run.unavailable"))?;
+                return Ok(json!({ "ok": true, "status": "rejected", "fleet_state": st }));
+            }
+        }
+
+        // 2. 确认执行瞬间：必须基于最新实例/全局公开状态重新跑一遍宿主硬权限闸门！
+        if scope == "instance" {
+            let inst_id = instance_id.unwrap();
+            let (_, _, fresh_view) = self.build_instance_public_view(inst_id, trace.as_ref())?;
+            if let Err((code, reason)) =
+                instance_steward::validate_steward_action(&fresh_view, &proposal.action)
+            {
+                let deny_text = format!("二次核验已拦截（{code}）：{reason}");
+                let st = self
+                    .inner
+                    .instances
+                    .update_steward_state(inst_id, |s| {
+                        mark_status(&mut s.pending_proposals, "rejected");
+                        s.messages.push(json!({
+                            "id": format!("deny-{now}"),
+                            "role": "assistant",
+                            "timestamp_epoch": now,
+                            "text": deny_text,
+                            "executed_action": "refused",
+                            "boundary_denied": true,
+                            "denied_code": code,
+                        }));
+                    })
+                    .unwrap_or_default();
+                let _ = self.inner.instances.append_log(inst_id, "steward_denied", &deny_text);
+                return Ok(json!({
+                    "ok": false,
+                    "boundary_denied": true,
+                    "denied_code": code,
+                    "reason": reason,
+                    "steward_state": st,
+                }));
+            }
+            let exec_result = self
+                .execute_approved_instance_action(inst_id, proposal.action.clone(), trace)
+                .await?;
+            let ok_text = format!("已按您的确认执行：{}", proposal.title);
+            let st = self
+                .inner
+                .instances
+                .update_steward_state(inst_id, |s| {
+                    mark_status(&mut s.pending_proposals, "confirmed");
+                    s.messages.push(json!({
+                        "id": format!("ok-{now}"),
+                        "role": "assistant",
+                        "timestamp_epoch": now,
+                        "text": ok_text,
+                        "executed_action": "proposal_confirmed",
+                    }));
+                })
+                .unwrap_or_default();
+            let latest = self
+                .inner
+                .instances
+                .load(inst_id)
+                .map_err(|_| api_error("run.unavailable"))?;
+            return Ok(json!({
+                "ok": true,
+                "status": "confirmed",
+                "instance": self.serialize_instance_view(&latest),
+                "steward_state": st,
+                "result": exec_result,
+            }));
+        }
+
+        // Fleet scope confirmation
+        let (fresh_fleet, fresh_targets) = self.build_fleet_public_view()?;
+        let target_view = match &proposal.action {
+            StewardAction::RouteToInstance { instance_id, .. } => fresh_targets
+                .iter()
+                .find(|(id, _)| id == instance_id)
+                .map(|(_, v)| v),
+            _ => None,
+        };
+        if let Err((code, reason)) =
+            instance_steward::validate_fleet_action(&fresh_fleet, &proposal.action, target_view)
+        {
+            let deny_text = format!("总控二次核验已拦截（{code}）：{reason}");
+            let st = self
+                .inner
+                .instances
+                .update_fleet_steward_state(|s| {
+                    mark_status(&mut s.pending_proposals, "rejected");
+                    s.messages.push(json!({
+                        "id": format!("fdeny-{now}"),
+                        "role": "assistant",
+                        "timestamp_epoch": now,
+                        "text": deny_text,
+                        "executed_action": "refused",
+                        "boundary_denied": true,
+                        "denied_code": code,
+                    }));
+                })
+                .unwrap_or_default();
+            return Ok(json!({
+                "ok": false,
+                "boundary_denied": true,
+                "denied_code": code,
+                "reason": reason,
+                "fleet_state": st,
+            }));
+        }
+
+        let exec_result = match proposal.action.clone() {
+            StewardAction::CreateInstance {
+                card_id,
+                name,
+                trigger_kind,
+                interval_secs,
+                inputs,
+                missed_ask_threshold,
+            } => Some(
+                self.instance_create(
+                    &card_id,
+                    &name,
+                    &trigger_kind,
+                    interval_secs,
+                    inputs,
+                    missed_ask_threshold,
+                    trace.as_ref(),
+                )
+                .await?,
+            ),
+            StewardAction::RouteToInstance { instance_id, inner } => {
+                self.execute_approved_instance_action(&instance_id, *inner, trace)
+                    .await?
+            }
+            _ => None,
+        };
+        let ok_text = format!("已按您的确认执行：{}", proposal.title);
+        let st = self
+            .inner
+            .instances
+            .update_fleet_steward_state(|s| {
+                mark_status(&mut s.pending_proposals, "confirmed");
+                s.messages.push(json!({
+                    "id": format!("fok-{now}"),
+                    "role": "assistant",
+                    "timestamp_epoch": now,
+                    "text": ok_text,
+                    "executed_action": "proposal_confirmed",
+                }));
+            })
+            .unwrap_or_default();
+        let (after_fleet, _) = self.build_fleet_public_view()?;
+        Ok(json!({
+            "ok": true,
+            "status": "confirmed",
+            "fleet": after_fleet,
+            "fleet_state": st,
+            "result": exec_result,
+        }))
+    }
+
+    fn steward_engine_get(&self) -> Result<Value, ApiError> {
+        let engine = self.load_steward_engine();
+        Ok(json!({
+            "config": instance_steward::engine_public_view(&engine),
+            "provider_presets": instance_steward::provider_presets_json(),
+            "agent_drivers": instance_steward::probe_agent_drivers(),
+        }))
+    }
+
+    fn steward_engine_save(&self, patch: &Value) -> Result<Value, ApiError> {
+        let mut engine = self.load_steward_engine();
+        engine.merge_patch(patch);
+        let val = serde_json::to_value(&engine).map_err(|_| api_error("input.invalid"))?;
+        self.inner
+            .instances
+            .save_steward_engine_raw(&val)
+            .map_err(|_| api_error("run.unavailable"))?;
+        Ok(json!({
+            "ok": true,
+            "config": instance_steward::engine_public_view(&engine),
+        }))
+    }
+
+    async fn steward_engine_test(&self) -> Result<Value, ApiError> {
+        let engine = self.load_steward_engine();
+        let sandbox = self.inner.instances.steward_sandbox_dir();
+        Ok(instance_steward::test_steward_engine(&engine, &sandbox).await)
     }
 
     async fn run_instance_round(
@@ -1177,12 +2045,17 @@ impl DesktopHost {
                 .read_recent_logs(instance_id, 20)
                 .unwrap_or_default();
             let latest_snap = self.inner.instances.load(instance_id).unwrap_or(inst.clone());
-            let view = instance_steward::build_public_view(
+            let open_inputs = card_public_input_specs(&card);
+            let view = instance_steward::build_public_view_with_contract(
                 &latest_snap,
                 &eff_policy,
                 &open_keys,
+                &open_inputs,
                 &mem_snap,
                 &log_snap,
+                None,
+                self.inner.base_policy.min_interval_secs,
+                self.inner.base_policy.max_interval_secs,
                 None,
             );
             let diag = instance_steward::diagnose_failure_with_attempts(
@@ -1197,6 +2070,31 @@ impl DesktopHost {
                 "steward_diagnosis",
                 &diag.summary,
             );
+            let trigger_ev = if status == "unknown" {
+                "round_unknown"
+            } else {
+                "round_failed"
+            };
+            let briefing = instance_steward::build_on_duty_briefing(
+                &view,
+                trigger_ev,
+                err_code,
+                attempts_used,
+                now_epoch,
+            );
+            if let Ok(b_val) = serde_json::to_value(&briefing) {
+                let _ = self.inner.instances.update_steward_state(instance_id, |st| {
+                    st.latest_briefing = Some(b_val.clone());
+                    st.messages.push(json!({
+                        "id": format!("msg-brief-{now_epoch}"),
+                        "role": "assistant",
+                        "kind": "briefing",
+                        "timestamp_epoch": now_epoch,
+                        "text": format!("【自动值班简报】{} {}", briefing.summary, briefing.recommended_action),
+                        "briefing": b_val,
+                    }));
+                });
+            }
             steward_diagnosis = Some(diag);
         }
 

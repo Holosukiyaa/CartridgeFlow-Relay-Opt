@@ -6,8 +6,8 @@
   },
   "B6": {
     "name": "无头运行服务与通知",
-    "code_sha256": "1ef091c95b925bbda4984c94f9aaa4a6360d2791b2595dd99b75e79eb53f1e8a",
-    "docs_sha256": "36c53e21d708447ce3e1690b3d5c3272dcd131c238b67443bf8ea955051db491"
+    "code_sha256": "1034a8dffdfa1061da8513555f8e7c906ca9ffca89a5ef144376894d184ec01b",
+    "docs_sha256": "8f1985bab742fd28cf3604f65f326a6cdc210f65ef3cc65ad2334fac27f44445"
   },
   "B2": {
     "name": "MCP服务端",
@@ -121,13 +121,13 @@
   },
   "R5b": {
     "name": "长期实例守护台",
-    "code_sha256": "00153031a7a8b6b59f59fb710d62bbf7a9fc407f6cb3038a88dbd3ec049311b4",
-    "docs_sha256": "1cbfa4aac907fd1e59f57dfa96526ac9659ea276e2e78d1ba2b30863f8381c54"
+    "code_sha256": "5f8328a3fe515504aa8b5670697498ea8a4390b015326fa6ce668db94f7ec3a4",
+    "docs_sha256": "8111934b4e315438adb0fba87b576cb9c815e92caffb4acc328b3db953a106d5"
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "12fe372311f4b5ec4e2c38c955bc7145f5abd10f7cc4e87e78c39f221d9ead17",
-    "docs_sha256": "6520d9615447ced9324d78bf6b7104dd515add059d18cbe12440dfe2d11253ac"
+    "code_sha256": "35b52322fc8c5eb4cfe27c99c324ac89da3eca4c1e09b045a21f058ff9e0a7a3",
+    "docs_sha256": "dda45c918b230aef6d38f2f0b88359fecaee340ba74fa3d172e287040c0c84b0"
   },
   "R5a": {
     "name": "单次运行舞台",
@@ -136,8 +136,8 @@
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "b9082b9b05e7976b01d3fc0df2d2328a449372e874129e34945fb642c789163a",
-    "docs_sha256": "2d00907540d31b7167163a4c9caa65f0617ee0827258b0e0302f05c872221162"
+    "code_sha256": "729461e3b937c35ae03c9baafd37615c4ec6c1abf49e957ed6280d158a93a39b",
+    "docs_sha256": "42107c79ef35c544ed9abccaa06b0d5ee4d2034a7320f1c14aededd597b1629d"
   },
   "R4a": {
     "name": "轻量策略层",
@@ -146,8 +146,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "46b55663b86e70375af1345ba83d5cb3e96860113bb9c40318e873d46fc67b4a",
-    "docs_sha256": "008308d2bbff8c348d5750e6fefafa69fe6cd821c1cdc1abb3536ca8e1dffe96"
+    "code_sha256": "92bcf384fd0b223edb682882ac09c54d702855e1618efa960ccf8cc9fc648971",
+    "docs_sha256": "92f525945ab4e0efbea5883e2808e32adfee2005c2ec05c3e03e571c4654332c"
   },
   "R4c": {
     "name": "触发与恢复调度",
@@ -161,8 +161,8 @@
   },
   "R4d": {
     "name": "实例管家",
-    "code_sha256": "76c198524e3c6d3605c845925d666381d19f5f28c1624575e17bc9667768b12a",
-    "docs_sha256": "c7578eb4cd8ae9f18e5b8912079764248251f57523230515783d7f216282762d"
+    "code_sha256": "b0e8843dc86cbae47c9424b3eb24c10eaa7cc2eb340e4c10c076ff0ebdbc4795",
+    "docs_sha256": "28a4e6d4a172c5c46f3c00d4002d38da48b5dceec6557933871a7965f7a4f4f8"
   },
   "R0": {
     "name": "运行台",
@@ -176,8 +176,8 @@
   },
   "R2e": {
     "name": "AI节点适配器",
-    "code_sha256": "00a55292d8a671fb2e0f782b5ecb349570993b2a323f12f25be5d466d4209f83",
-    "docs_sha256": "9ba78d32a57562da53e54410c9f98ccc2c6468abc304745b87603f4a0bab3028"
+    "code_sha256": "5e35640a78a4c69543743c9b84bf7530ee6929a613951321c4a2d1a8c16a0a07",
+    "docs_sha256": "a8f34a986db3fa20497964c4e6ea0ad4aa6cbb9a1159755a06f8fb3183ea18aa"
   },
   "R2d": {
     "name": "取消与有界清理",

@@ -178,6 +178,11 @@
     let instSubTab = 'overview';
     let instMemFilter = 'all', instMemQuery = '', instLogFilter = 'all', instShowAllLogs = false;
     let instCreateFields = [], instHotFields = [];
+    let fleetMode = false;
+    let fleetOverviewCache = null;
+    let stewardEngineMeta = { config: null, provider_presets: [], agent_drivers: [] };
+    let seDraftMode = 'api_direct';
+    let seDraftDriverId = 'antigravity';
 
     let headlessEnabled = false;
     let mountedExtensions = [];
@@ -807,6 +812,250 @@
       });
     }
 
+    function enginePillLabel(cfg) {
+      if (!cfg) return '本地契约引擎';
+      if (cfg.mode === 'agent_driver') return `🧪 沙箱 Agent · ${cfg.agent_driver_id || 'antigravity'}`;
+      if (cfg.has_api_key || cfg.has_env_llm || (cfg.base_url || '').startsWith('http://127.0.0.1') || (cfg.base_url || '').startsWith('http://localhost')) {
+        return `⚡ ${cfg.provider || 'api'} · ${cfg.model || '直连'}`;
+      }
+      return '⚡ 轻量直连（未填密钥 · 本地契约）';
+    }
+
+    function syncEngineBadges() {
+      const cfg = stewardEngineMeta.config;
+      const lbl = enginePillLabel(cfg);
+      if ($('steward-engine-pill')) $('steward-engine-pill').textContent = lbl;
+      if ($('fleet-engine-pill')) $('fleet-engine-pill').textContent = lbl;
+      const cp = cfg?.confirm_policy || 'confirm_high_risk';
+      if ($('steward-confirm-policy')) $('steward-confirm-policy').value = cp;
+      if ($('fleet-confirm-policy')) $('fleet-confirm-policy').value = cp;
+    }
+
+    async function refreshStewardEngine() {
+      try {
+        const res = await request({ op: 'steward_engine_get' });
+        stewardEngineMeta = res || stewardEngineMeta;
+        syncEngineBadges();
+      } catch {}
+    }
+
+    function applySeModeUI() {
+      const isAgent = seDraftMode === 'agent_driver';
+      $('se-api-panel')?.classList.toggle('hidden', isAgent);
+      $('se-agent-panel')?.classList.toggle('hidden', !isAgent);
+      document.querySelectorAll('#se-mode-picker [data-se-mode]').forEach((b) => {
+        b.classList.toggle('active', b.dataset.seMode === seDraftMode);
+      });
+      $('se-custom-driver-box')?.classList.toggle('hidden', !isAgent || seDraftDriverId !== 'custom');
+    }
+
+    function populateProviderPresetFields(providerId, overwriteUrlAndModel = false) {
+      const preset = (stewardEngineMeta.provider_presets || []).find((p) => p.id === providerId);
+      if (!preset) return;
+      const list = $('se-model-list');
+      if (list) {
+        list.replaceChildren(...(preset.models || []).map((m) => {
+          const opt = el('option');
+          opt.value = m;
+          return opt;
+        }));
+      }
+      if (overwriteUrlAndModel) {
+        if ($('se-protocol')) $('se-protocol').value = preset.protocol || 'openai_chat';
+        if ($('se-base-url')) $('se-base-url').value = preset.base_url || '';
+        if ($('se-model') && preset.models?.length) $('se-model').value = preset.models[0];
+      }
+    }
+
+    async function openStewardEngineModal() {
+      await refreshStewardEngine();
+      const cfg = stewardEngineMeta.config || {};
+      seDraftMode = cfg.mode || 'api_direct';
+      seDraftDriverId = cfg.agent_driver_id || 'antigravity';
+
+      const sel = $('se-provider');
+      if (sel) {
+        sel.replaceChildren(...(stewardEngineMeta.provider_presets || []).map((p) => {
+          const opt = el('option', `${p.name} — ${p.sub}`);
+          opt.value = p.id;
+          return opt;
+        }));
+        sel.value = cfg.provider || 'deepseek';
+      }
+      populateProviderPresetFields(cfg.provider || 'deepseek', false);
+      if ($('se-protocol')) $('se-protocol').value = cfg.protocol || 'openai_chat';
+      if ($('se-base-url')) $('se-base-url').value = cfg.base_url || '';
+      if ($('se-model')) $('se-model').value = cfg.model || '';
+      if ($('se-api-key')) {
+        $('se-api-key').value = '';
+        $('se-api-key').placeholder = cfg.has_api_key
+          ? `已保存密钥（${cfg.api_key_masked}），留空保持不变`
+          : (cfg.has_env_llm ? '已检测到环境变量 CF_LLM_API_KEY，留空沿用' : '输入 API Key（留空则零付费离线运行）');
+      }
+      if ($('se-search-key')) {
+        $('se-search-key').value = '';
+        $('se-search-key').placeholder = cfg.has_search_api_key
+          ? `已保存搜索密钥（${cfg.search_api_key_masked}），留空保持不变`
+          : (cfg.has_env_search ? '已检测到 CF_SEARCH_API_KEY，留空沿用' : '可选 · 仅用于 DeepSeek 只读联网检索');
+      }
+      if ($('se-custom-cmd')) $('se-custom-cmd').value = cfg.custom_driver_command || '';
+      if ($('se-custom-args')) $('se-custom-args').value = Array.isArray(cfg.custom_driver_args) ? cfg.custom_driver_args.join(' ') : '';
+      if ($('se-custom-proto')) $('se-custom-proto').value = cfg.custom_driver_protocol || 'cli_text';
+      if ($('se-confirm-policy')) $('se-confirm-policy').value = cfg.confirm_policy || 'confirm_high_risk';
+      if ($('se-timeout')) $('se-timeout').value = String(cfg.timeout_secs || 45);
+      if ($('se-test-status')) $('se-test-status').textContent = '';
+
+      const renderDrivers = () => {
+        instancesPort.renderEngineDriverList($('se-driver-list'), stewardEngineMeta.agent_drivers || [], seDraftDriverId, (id) => {
+          seDraftDriverId = id;
+          renderDrivers();
+          applySeModeUI();
+        });
+      };
+      renderDrivers();
+      applySeModeUI();
+      $('steward-engine-modal')?.classList.remove('hidden');
+    }
+
+    function collectSePatch() {
+      const rawArgs = ($('se-custom-args')?.value || '').trim();
+      return {
+        mode: seDraftMode,
+        provider: $('se-provider')?.value || 'deepseek',
+        protocol: $('se-protocol')?.value || 'openai_chat',
+        base_url: ($('se-base-url')?.value || '').trim(),
+        model: ($('se-model')?.value || '').trim(),
+        api_key: ($('se-api-key')?.value || '').trim(),
+        search_api_key: ($('se-search-key')?.value || '').trim(),
+        agent_driver_id: seDraftDriverId,
+        custom_driver_command: ($('se-custom-cmd')?.value || '').trim(),
+        custom_driver_args: rawArgs ? rawArgs.split(/\s+/).filter(Boolean) : [],
+        custom_driver_protocol: $('se-custom-proto')?.value || 'cli_text',
+        confirm_policy: $('se-confirm-policy')?.value || 'confirm_high_risk',
+        timeout_secs: Math.max(5, Math.min(120, Number($('se-timeout')?.value || 45)))
+      };
+    }
+
+    async function saveStewardEngine(closeAfter = true) {
+      const patch = collectSePatch();
+      try {
+        const res = await request({ op: 'steward_engine_save', config: patch });
+        if (res?.config) stewardEngineMeta.config = res.config;
+        syncEngineBadges();
+        showToast('管家引擎设置已保存');
+        if (closeAfter) $('steward-engine-modal')?.classList.add('hidden');
+      } catch (err) {
+        if ($('se-test-status')) $('se-test-status').textContent = `保存失败：${errorText(err)}`;
+      }
+    }
+
+    async function testStewardEngine() {
+      const st = $('se-test-status');
+      if (st) st.textContent = '正在保存并测试当前引擎连通性…';
+      await saveStewardEngine(false);
+      try {
+        const res = await request({ op: 'steward_engine_test' });
+        if (st) st.textContent = `${res.ok ? '✓' : '✕'} ${res.message || ''}`;
+      } catch (err) {
+        if (st) st.textContent = `✕ 测试失败：${errorText(err)}`;
+      }
+    }
+
+    async function updateConfirmPolicyQuick(val) {
+      try {
+        const res = await request({ op: 'steward_engine_save', config: { confirm_policy: val } });
+        if (res?.config) stewardEngineMeta.config = res.config;
+        syncEngineBadges();
+        showToast(val === 'confirm_all' ? '已切换：所有变更一律先出确认卡片' : '已切换：高风险操作先出确认卡片');
+      } catch (err) {
+        showToast(errorText(err));
+      }
+    }
+
+    async function handleProposalDecision(scope, instanceId, proposal, decision) {
+      try {
+        const payload = {
+          op: 'steward_confirm_proposal',
+          scope,
+          proposal_id: proposal.proposal_id,
+          decision
+        };
+        if (scope === 'instance') payload.instance_id = instanceId;
+        const res = await request(payload);
+        if (res?.boundary_denied) {
+          showToast(`二次复验已拦截：${res.denied_code || 'steward.boundary_denied'}`);
+        } else if (decision === 'confirm') {
+          showToast(`已确认执行：${proposal.title}`);
+        } else {
+          showToast(`已取消提案：${proposal.title}`);
+        }
+        await refreshInstances();
+        if (fleetMode) await refreshFleetOverview();
+      } catch (err) {
+        const targetErr = scope === 'fleet' ? $('fleet-error') : $('inst-action-error');
+        if (targetErr) targetErr.textContent = errorText(err);
+      }
+    }
+
+    async function refreshFleetOverview() {
+      try {
+        const ov = await request({ op: 'fleet_overview' });
+        fleetOverviewCache = ov;
+        const alertCount = (ov?.summary?.attention || 0) + (ov?.summary?.pending_proposals || 0);
+        const pill = $('inst-fleet-alert-pill');
+        if (pill) {
+          pill.textContent = String(alertCount);
+          pill.classList.toggle('hidden', alertCount === 0);
+        }
+        if (fleetMode) {
+          $('inst-empty')?.classList.add('hidden');
+          $('inst-detail-wrap')?.classList.add('hidden');
+          $('fleet-workspace')?.classList.remove('hidden');
+          instancesPort.renderFleetWorkspace({
+            summaryGrid: $('fleet-summary-grid'),
+            instChips: $('fleet-inst-chips'),
+            chipsBox: $('fleet-chips')
+          }, ov, {
+            onSelectInstance(id) {
+              fleetMode = false;
+              selectedInstanceId = id;
+              void refreshInstances();
+            },
+            onQuickPrompt(prompt) {
+              void askFleet(prompt);
+            }
+          });
+          instancesPort.renderProposalCards($('fleet-proposals-box'), ov?.fleet_state?.pending_proposals || [], {
+            onDecision: (prop, dec) => void handleProposalDecision('fleet', null, prop, dec)
+          });
+          instancesPort.renderStewardChatStream(
+            $('fleet-chat-stream'),
+            ov?.fleet_state?.messages || [],
+            '点击上方快捷指令或输入自然语言，向总控调度 AI 询问全局健康、创建新实例或路由控制任意实例。'
+          );
+        }
+      } catch (err) {
+        if ($('fleet-error')) $('fleet-error').textContent = errorText(err);
+      }
+    }
+
+    async function askFleet(message) {
+      const text = (message || '').trim();
+      if (!text) return;
+      if ($('fleet-send')) $('fleet-send').disabled = true;
+      if ($('fleet-error')) $('fleet-error').textContent = '';
+      try {
+        const confirm_policy = $('fleet-confirm-policy')?.value || undefined;
+        await request({ op: 'fleet_ask', message: text, confirm_policy });
+        await refreshInstances();
+        await refreshFleetOverview();
+      } catch (err) {
+        if ($('fleet-error')) $('fleet-error').textContent = errorText(err);
+      } finally {
+        if ($('fleet-send')) $('fleet-send').disabled = false;
+      }
+    }
+
     async function refreshInstances() {
       try {
         const res = await request({ op: 'instance_list' });
@@ -814,19 +1063,38 @@
         if ($('tab-instances')) {
           $('tab-instances').textContent = `长期实例 (${instancesCache.length})`;
         }
-        if (!selectedInstanceId && instancesCache.length) selectedInstanceId = instancesCache[0].id;
-        else if (selectedInstanceId && !instancesCache.some((i) => i.id === selectedInstanceId)) {
-          selectedInstanceId = instancesCache[0]?.id || null;
+        const totalAlerts = instancesCache.filter((i) => i.status === 'needs_attention' || i.has_active_briefing || i.pending_proposal_count > 0).length;
+        const fleetPill = $('inst-fleet-alert-pill');
+        if (fleetPill) {
+          fleetPill.textContent = String(totalAlerts);
+          fleetPill.classList.toggle('hidden', totalAlerts === 0);
+        }
+        $('inst-fleet-nav-btn')?.classList.toggle('is-selected', fleetMode);
+
+        if (!fleetMode) {
+          if (!selectedInstanceId && instancesCache.length) selectedInstanceId = instancesCache[0].id;
+          else if (selectedInstanceId && !instancesCache.some((i) => i.id === selectedInstanceId)) {
+            selectedInstanceId = instancesCache[0]?.id || null;
+          }
         }
         instancesPort.renderInstanceList($('inst-list'), $('inst-count-badge'), {
           instances: instancesCache,
-          selectedInstanceId,
+          selectedInstanceId: fleetMode ? null : selectedInstanceId,
           INST_STATES,
-          onSelect(id) { selectedInstanceId = id; void refreshInstances(); }
+          onSelect(id) {
+            fleetMode = false;
+            selectedInstanceId = id;
+            void refreshInstances();
+          }
         });
-        if (selectedInstanceId) await loadInstanceDetail(selectedInstanceId);
-        else {
+        if (fleetMode) {
+          await refreshFleetOverview();
+        } else if (selectedInstanceId) {
+          $('fleet-workspace')?.classList.add('hidden');
+          await loadInstanceDetail(selectedInstanceId);
+        } else {
           currentInstDetail = null;
+          $('fleet-workspace')?.classList.add('hidden');
           $('inst-empty').classList.remove('hidden');
           $('inst-detail-wrap').classList.add('hidden');
         }
@@ -842,6 +1110,7 @@
         const inst = detail.instance;
         const card = cards.find((c) => c.id === inst.card_id);
         $('inst-empty').classList.add('hidden');
+        $('fleet-workspace')?.classList.add('hidden');
         $('inst-detail-wrap').classList.remove('hidden');
         $('inst-action-error').textContent = '';
 
@@ -853,6 +1122,25 @@
         if ($('inst-logs-heading')) $('inst-logs-heading').textContent = `「${inst.name}」运行日志`;
 
         instancesPort.renderStewardChips($('steward-chips'), card, inst);
+        const stState = detail.steward_state || { messages: [], pending_proposals: [], latest_briefing: null };
+        instancesPort.renderBriefingBanner($('steward-briefing-banner'), stState.latest_briefing || detail.latest_briefing, {
+          onQuickPrompt: (prompt) => void askSteward(prompt),
+          onAck: async () => {
+            try {
+              await request({ op: 'steward_ack_briefing', instance_id: instanceId });
+              await refreshInstances();
+              showToast('已归档本次值班诊断简报');
+            } catch (err) { $('inst-action-error').textContent = errorText(err); }
+          }
+        });
+        instancesPort.renderProposalCards($('steward-proposals-box'), stState.pending_proposals || [], {
+          onDecision: (prop, dec) => void handleProposalDecision('instance', instanceId, prop, dec)
+        });
+        instancesPort.renderStewardChatStream(
+          $('steward-chat-stream'),
+          stState.messages || [],
+          `「${inst.name}」的专属管家已就绪（记忆严格隔离）。可直接发自然语言巡检、热更新、调整定时或诊断故障。`
+        );
         instancesPort.renderStewardReply({
           box: $('steward-reply'), sdkBadge: $('steward-sdk-badge'),
           actionBadge: $('steward-action-badge'), answerEl: $('steward-answer'), diagBox: $('steward-diagnosis')
@@ -866,6 +1154,13 @@
         $('inst-trigger-meta').textContent = inst.trigger.kind === 'interval'
           ? `定时：每 ${inst.trigger.interval_secs} 秒 · 下次 ${instancesPort.formatTime(inst.trigger.next_due_epoch)}`
           : '触发：手动 / 接口唤醒';
+        if ($('inst-edit-trigger')) {
+          $('inst-edit-trigger').value = inst.trigger.kind || 'manual';
+          if ($('inst-edit-interval')) {
+            $('inst-edit-interval').value = String(inst.trigger.interval_secs || 3600);
+            $('inst-edit-interval').disabled = inst.trigger.kind !== 'interval';
+          }
+        }
         $('inst-toggle-btn').textContent = inst.status === 'paused' ? '▶ 恢复守护' : '⏸ 暂停守护';
 
         const showAttn = inst.status === 'needs_attention';
@@ -894,7 +1189,8 @@
       $('steward-send').disabled = true;
       $('inst-action-error').textContent = '';
       try {
-        const res = await request({ op: 'steward_ask', instance_id: selectedInstanceId, message: text });
+        const confirm_policy = $('steward-confirm-policy')?.value || undefined;
+        const res = await request({ op: 'steward_ask', instance_id: selectedInstanceId, message: text, confirm_policy });
         stewardReplies.set(selectedInstanceId, res.reply);
         instancesPort.renderStewardReply({
           box: $('steward-reply'), sdkBadge: $('steward-sdk-badge'),
@@ -1884,6 +2180,54 @@
       const btn = ev.target.closest('button[data-prompt]');
       if (btn) void askSteward(btn.dataset.prompt);
     });
+    $('inst-fleet-nav-btn')?.addEventListener('click', () => {
+      fleetMode = true;
+      void refreshInstances();
+    });
+    $('inst-empty-fleet-btn')?.addEventListener('click', () => {
+      fleetMode = true;
+      void refreshInstances();
+    });
+    $('fleet-refresh-btn')?.addEventListener('click', () => void refreshFleetOverview());
+    $('fleet-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const msg = $('fleet-input').value.trim();
+      if (!msg) return;
+      $('fleet-input').value = '';
+      await askFleet(msg);
+    });
+    $('steward-open-engine-btn')?.addEventListener('click', () => void openStewardEngineModal());
+    $('fleet-open-engine-btn')?.addEventListener('click', () => void openStewardEngineModal());
+    $('steward-confirm-policy')?.addEventListener('change', (ev) => void updateConfirmPolicyQuick(ev.target.value));
+    $('fleet-confirm-policy')?.addEventListener('change', (ev) => void updateConfirmPolicyQuick(ev.target.value));
+    $('inst-edit-trigger')?.addEventListener('change', (ev) => {
+      if ($('inst-edit-interval')) $('inst-edit-interval').disabled = ev.target.value !== 'interval';
+    });
+    $('inst-trigger-form')?.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      if (!selectedInstanceId) return;
+      const trigger_kind = $('inst-edit-trigger').value;
+      const interval_secs = trigger_kind === 'interval' ? Number($('inst-edit-interval').value || 3600) : null;
+      try {
+        await request({ op: 'instance_update_trigger', instance_id: selectedInstanceId, trigger_kind, interval_secs });
+        await refreshInstances();
+        showToast('触发计划已更新');
+      } catch (err) { $('inst-action-error').textContent = errorText(err); }
+    });
+    $('se-close')?.addEventListener('click', () => $('steward-engine-modal')?.classList.add('hidden'));
+    $('se-cancel-btn')?.addEventListener('click', () => $('steward-engine-modal')?.classList.add('hidden'));
+    $('steward-engine-modal')?.addEventListener('click', (ev) => {
+      if (ev.target === $('steward-engine-modal')) $('steward-engine-modal').classList.add('hidden');
+    });
+    $('se-mode-picker')?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-se-mode]');
+      if (!btn) return;
+      seDraftMode = btn.dataset.seMode;
+      applySeModeUI();
+    });
+    $('se-provider')?.addEventListener('change', (ev) => populateProviderPresetFields(ev.target.value, true));
+    $('se-save-btn')?.addEventListener('click', () => void saveStewardEngine(true));
+    $('se-test-btn')?.addEventListener('click', () => void testStewardEngine());
 
     function handlePushEvent(ev) {
       if (!ev) return;
@@ -1949,6 +2293,7 @@
           $('role-navigation').append(back);
         }
         cards = catalog.cards || [];
+        void refreshStewardEngine();
         for (const run of catalog.runs || []) runs.set(run.request_id, run);
         const makeOpts = () => cards.map((card) => {
           const opt = el('option', card.title);

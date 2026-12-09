@@ -86,7 +86,10 @@ pub use bindings_room::Bindings;
 pub use card_rules::{CardStore, ValidatedCard, validate_bytes, validate_file};
 pub use client_desk::ClientDesk;
 pub use desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole};
-pub use instance_steward::{StewardAction, StewardDiagnosis, StewardPublicView, StewardReply};
+pub use instance_steward::{
+    FleetPublicView, OnDutyBriefing, PendingStewardProposal, PublicInputSpec, StewardAction,
+    StewardDiagnosis, StewardEngineConfig, StewardPublicView, StewardReply,
+};
 pub use mcp_server::{ServeError, serve};
 pub use package_hub::{package_inspect, package_prepare};
 pub use records_vault::RecordStore;

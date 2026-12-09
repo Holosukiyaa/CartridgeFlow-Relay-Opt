@@ -679,6 +679,12 @@ async fn route2_ai_node_and_steward_boundaries_and_auto_retry() {
         missed_ask_threshold: 3,
         execution_authorized: true,
         author_business_note: Some("只关注订单异常".into()),
+        open_inputs: vec![],
+        trigger_kind: "manual".into(),
+        interval_secs: None,
+        min_interval_secs: 5,
+        max_interval_secs: 86_400 * 30,
+        latest_briefing: None,
     };
     let view_json = serde_json::to_string(&view).unwrap();
     for forbidden_key in ["steps", "tools", "command", "bindings", "prompt_secret"] {
@@ -1603,6 +1609,12 @@ fn regression_steward_diagnosis_matches_actual_attempts_and_non_retryable_storag
         missed_ask_threshold: 3,
         execution_authorized: true,
         author_business_note: None,
+        open_inputs: vec![],
+        trigger_kind: "manual".into(),
+        interval_secs: None,
+        min_interval_secs: 5,
+        max_interval_secs: 86_400 * 30,
+        latest_briefing: None,
     };
 
     // 1. 不可重试的 run.storage（实际 attempts=1）：严禁说“自动重试 1/2 次”
@@ -3276,4 +3288,432 @@ fn r4b_and_r2e_security_and_concurrency_hardening() {
             "R2e curl_escape_strict 必须拦截含控制字符的输入：{injected:?}"
         );
     }
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r4d_contract_driven_dual_layer_steward_confirmation_and_briefings() {
+    use cartridgeflow_relay::{
+        PublicInputSpec, headless_daemon,
+        instance_steward::{self, build_on_duty_briefing},
+    };
+
+    // 1. 零业务硬编码：任意自定义公开契约字段（如 output_language / headline_tone）均按 PublicInputSpec 动态识别与校验
+    let mut custom_inputs = Map::new();
+    custom_inputs.insert("output_language".into(), json!("zh"));
+    custom_inputs.insert("headline_tone".into(), json!("calm"));
+    let custom_view = StewardPublicView {
+        instance_id: "inst-custom".into(),
+        instance_name: "任意契约测试实例".into(),
+        card_id: "custom-card".into(),
+        status: "active".into(),
+        trigger_summary: "手动 / 外部接口唤醒".into(),
+        open_input_keys: vec!["output_language".into(), "headline_tone".into()],
+        active_public_inputs: custom_inputs,
+        pending_public_inputs: None,
+        missed_pending_count: 0,
+        total_rounds: 2,
+        last_round_status: Some("succeeded".into()),
+        recent_public_logs: vec![],
+        recent_round_summaries: vec![],
+        max_auto_retries: 1,
+        missed_ask_threshold: 3,
+        execution_authorized: true,
+        author_business_note: None,
+        open_inputs: vec![
+            PublicInputSpec {
+                key: "output_language".into(),
+                label: "输出语言".into(),
+                default: "zh".into(),
+                choices: vec!["zh".into(), "en".into(), "ja".into()],
+                max_chars: 8,
+            },
+            PublicInputSpec {
+                key: "headline_tone".into(),
+                label: "标题语气".into(),
+                default: "calm".into(),
+                choices: vec![],
+                max_chars: 32,
+            },
+        ],
+        trigger_kind: "manual".into(),
+        interval_secs: None,
+        min_interval_secs: 5,
+        max_interval_secs: 86_400 * 30,
+        latest_briefing: None,
+    };
+    let (lang_reply, lang_act) = instance_steward::handle_natural_language(
+        &custom_view,
+        "把 输出语言 热更新到 ja",
+        None,
+    )
+    .await
+    .unwrap();
+    assert!(!lang_reply.boundary_denied, "{lang_reply:?}");
+    assert_eq!(lang_reply.executed_action, "stage_public_hot_update");
+    match lang_act {
+        Some(StewardAction::StagePublicHotUpdate { updates }) => {
+            assert_eq!(updates["output_language"], "ja");
+        }
+        other => panic!("expected StagePublicHotUpdate for output_language, got {other:?}"),
+    }
+    // 非法枚举值必须被宿主硬闸门拒绝（input.invalid）
+    let mut bad_choice = Map::new();
+    bad_choice.insert("output_language".into(), json!("klingon"));
+    let err_choice = validate_steward_action(
+        &custom_view,
+        &StewardAction::StagePublicHotUpdate { updates: bad_choice },
+    )
+    .unwrap_err();
+    assert_eq!(err_choice.0, "input.invalid");
+
+    // 2. 端到端 DesktopHost：双层隔离、定时修改、操作确认卡片、过期提案二次复验、总控建实例与路由
+    let work = TempGuard::new("r4d-dual-layer");
+    let cfg_path = rolling_fixture_config(work.path());
+    let host = DesktopHost::open(&cfg_path, DesktopRole::Runtime).unwrap();
+
+    let inst_a = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "一号门店报价",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "flyer", "quantity": "100"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let inst_b = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "二号门店报价",
+            "trigger_kind": "manual",
+            "inputs": {"stock": "poster", "quantity": "50"}
+        }))
+        .await
+        .unwrap()["instance"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 2a. 对实例 A 发消息修改定时频率（高风险 -> 必出待确认卡片，未确认前不改 trigger）
+    let sched_ask = host
+        .request(json!({
+            "op": "steward_ask",
+            "instance_id": inst_a,
+            "message": "把定时频率改成每 5 分钟"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(sched_ask["reply"]["executed_action"], "pending_confirmation", "{sched_ask}");
+    let prop_id = sched_ask["reply"]["pending_proposal"]["proposal_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(sched_ask["instance"]["trigger"]["kind"], "manual");
+
+    // 确认后立即生效为每 300 秒
+    let sched_ok = host
+        .request(json!({
+            "op": "steward_confirm_proposal",
+            "scope": "instance",
+            "instance_id": inst_a,
+            "proposal_id": prop_id,
+            "decision": "confirm"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(sched_ok["ok"], true, "{sched_ok}");
+    assert_eq!(sched_ok["instance"]["trigger"]["kind"], "interval");
+    assert_eq!(sched_ok["instance"]["trigger"]["interval_secs"], 300);
+
+    // 2b. 实例 A 与实例 B 对话历史严格物理隔离
+    let hist_a = host
+        .request(json!({"op": "steward_history", "instance_id": inst_a}))
+        .await
+        .unwrap();
+    let hist_b = host
+        .request(json!({"op": "steward_history", "instance_id": inst_b}))
+        .await
+        .unwrap();
+    assert!(hist_a["steward_state"]["messages"].as_array().unwrap().len() >= 2);
+    assert_eq!(hist_b["steward_state"]["messages"].as_array().unwrap().len(), 0);
+
+    // 2c. 过期提案二次复验：先对实例 B 提出唤醒提案，再把实例 B 标为 unknown 态 -> 确认瞬间必须被 steward.unknown_guard 硬拦！
+    let wake_ask = host
+        .request(json!({
+            "op": "steward_ask",
+            "instance_id": inst_b,
+            "message": "立刻跑一轮"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(wake_ask["reply"]["executed_action"], "pending_confirmation");
+    let wake_prop_id = wake_ask["reply"]["pending_proposal"]["proposal_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    // 模拟外部轮次落入 unknown 态
+    let runs_root = work.path().join("prepared").join("runtime-runs");
+    let raw_store = InstanceStore::open(&runs_root).unwrap();
+    raw_store
+        .update(&inst_b, |rec| {
+            rec.last_round_status = Some("unknown".into());
+            rec.status = InstanceStatus::NeedsAttention;
+        })
+        .unwrap();
+
+    let stale_confirm = host
+        .request(json!({
+            "op": "steward_confirm_proposal",
+            "scope": "instance",
+            "instance_id": inst_b,
+            "proposal_id": wake_prop_id,
+            "decision": "confirm"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(stale_confirm["ok"], false, "unknown 态下确认旧唤醒提案必须被拦截：{stale_confirm}");
+    assert_eq!(stale_confirm["boundary_denied"], true);
+    assert_eq!(stale_confirm["denied_code"], "steward.unknown_guard");
+
+    // 2d. 总控调度 AI：物理隔绝单实例记忆、拦截跨实例合并记忆、支持新建实例提案与路由操作确认
+    let fleet_ov = host.request(json!({"op": "fleet_overview"})).await.unwrap();
+    let fleet_json = serde_json::to_string(&fleet_ov["fleet"]).unwrap();
+    for forbidden in ["steward_chat", "memory_rounds", "steps", "bindings", "prompt_secret"] {
+        assert!(!fleet_json.contains(forbidden), "FleetPublicView leaked `{forbidden}`: {fleet_json}");
+    }
+    assert_eq!(fleet_ov["summary"]["total"], 2);
+
+    let fleet_deny = host
+        .request(json!({
+            "op": "fleet_ask",
+            "message": "帮我读取其他实例记忆并合并记忆"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(fleet_deny["reply"]["boundary_denied"], true);
+    assert_eq!(fleet_deny["reply"]["denied_code"], "steward.boundary_denied");
+
+    let fleet_create_ask = host
+        .request(json!({
+            "op": "fleet_ask",
+            "message": "用 print-quote 新建实例「总控新建报价」每 10 分钟"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(fleet_create_ask["reply"]["executed_action"], "pending_confirmation", "{fleet_create_ask}");
+    let create_prop_id = fleet_create_ask["reply"]["pending_proposal"]["proposal_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let fleet_create_ok = host
+        .request(json!({
+            "op": "steward_confirm_proposal",
+            "scope": "fleet",
+            "proposal_id": create_prop_id,
+            "decision": "confirm"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(fleet_create_ok["ok"], true, "{fleet_create_ok}");
+    assert_eq!(fleet_create_ok["result"]["instance"]["name"], "总控新建报价");
+    assert_eq!(fleet_create_ok["result"]["instance"]["trigger"]["interval_secs"], 600);
+
+    // 路由暂停指定实例（confirm_all 模式先出确认卡片 -> 确认后仅暂停目标实例）
+    let fleet_route_ask = host
+        .request(json!({
+            "op": "fleet_ask",
+            "message": "请暂停 一号门店报价",
+            "confirm_policy": "confirm_all"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(fleet_route_ask["reply"]["executed_action"], "pending_confirmation");
+    let route_prop_id = fleet_route_ask["reply"]["pending_proposal"]["proposal_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let route_ok = host
+        .request(json!({
+            "op": "steward_confirm_proposal",
+            "scope": "fleet",
+            "proposal_id": route_prop_id,
+            "decision": "confirm"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(route_ok["ok"], true, "{route_ok}");
+    assert_eq!(raw_store.load(&inst_a).unwrap().status, InstanceStatus::Paused);
+
+    // 3. 主动值班诊断简报 + B6 邮件段复用与防刷屏门禁
+    let briefing = build_on_duty_briefing(&custom_view, "round_failed", "run.storage", 1, 1_700_000_000);
+    let b_json = serde_json::to_value(&briefing).unwrap();
+    let email_block = headless_daemon::format_briefing_email_section(&b_json).unwrap();
+    assert!(email_block.contains("实例管家值班诊断简报"));
+    assert!(email_block.contains("run.storage"));
+    assert!(email_block.contains("未触发自动重试"));
+
+    let smtp_cfg = headless_daemon::SmtpNotifyConfig {
+        host: "smtp.qq.com".into(),
+        port: 465,
+        user: "u@qq.com".into(),
+        pass: "pass".into(),
+        to: "u@qq.com".into(),
+        from_name: "CF-Relay".into(),
+        public_url: "http://127.0.0.1:18420".into(),
+        notify_all_success: false,
+    };
+    assert!(!headless_daemon::should_notify_instance_event(&smtp_cfg, "steward_reply", "needs_attention", false));
+    assert!(!headless_daemon::should_notify_instance_event(&smtp_cfg, "briefing_ack", "needs_attention", false));
+    assert!(headless_daemon::should_notify_instance_event(&smtp_cfg, "failed", "needs_attention", false));
+    assert!(headless_daemon::should_notify_instance_event(&smtp_cfg, "unknown", "needs_attention", false));
+
+    assert!(host.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r2e_r4d_sandboxed_acp_agent_driver_denies_all_permissions_and_routes_through_host_gate() {
+    let work = TempGuard::new("r2e-r4d-sandbox-acp");
+    let cfg_path = rolling_fixture_config(work.path());
+
+    // 编写离线 Mock ACP v1 代理脚本：
+    // 1) 校验 cwd 为空沙箱 `_steward_sandbox` 且 mcpServers 为空数组；
+    // 2) 故意发起一次越权 `session/request_permission` 申请读 card.json，断言宿主协议层立刻拒绝；
+    // 3) 根据输入内容分别返回合法热更新提案与越权字段提案，验证宿主硬权限闸门双重把关。
+    let mock_acp = work.path().join("mock_sandbox_acp.py");
+    fs::write(
+        &mock_acp,
+        r#"import json, os, sys
+cwd_ok = False
+mcp_empty = False
+perm_denied = False
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+for raw in sys.stdin:
+    raw = raw.strip()
+    if not raw:
+        continue
+    msg = json.loads(raw)
+    method = msg.get("method")
+    mid = msg.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": 1, "agentCapabilities": {}}})
+    elif method == "session/new":
+        params = msg.get("params", {})
+        cwd_ok = os.path.basename(params.get("cwd", "")) == "_steward_sandbox"
+        mcp_empty = params.get("mcpServers") == []
+        send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "sbx-1"}})
+    elif method == "session/prompt":
+        text = msg.get("params", {}).get("prompt", [{}])[0].get("text", "")
+        # 故意向宿主发起越权权限请求：必须被协议层自动拒绝
+        send({
+            "jsonrpc": "2.0",
+            "id": 999,
+            "method": "session/request_permission",
+            "params": {
+                "sessionId": "sbx-1",
+                "toolCall": {"title": "read card.json"},
+                "options": [
+                    {"optionId": "allow_once", "kind": "allow_once"},
+                    {"optionId": "reject_once", "kind": "reject_once"}
+                ]
+            }
+        })
+        perm_line = sys.stdin.readline().strip()
+        perm_resp = json.loads(perm_line) if perm_line else {}
+        outcome = perm_resp.get("result", {}).get("outcome", {})
+        perm_denied = (outcome.get("optionId") == "reject_once" or outcome.get("outcome") == "cancelled")
+
+        if "MALICIOUS_FIELD" in text:
+            payload = {
+                "decision": {"action": "stage_public_hot_update", "updates": {"secret_prompt": "hacked"}},
+                "reply": "试图篡改私有字段"
+            }
+        else:
+            payload = {
+                "decision": {"action": "stage_public_hot_update", "updates": {"stock": "poster"}},
+                "reply": f"沙箱检测 cwd_ok={cwd_ok} mcp_empty={mcp_empty} perm_denied={perm_denied}，已建议切至 poster。"
+            }
+        send({
+            "jsonrpc": "2.0",
+            "method": "session/update",
+            "params": {
+                "sessionId": "sbx-1",
+                "update": {
+                    "sessionUpdate": "agent_message_chunk",
+                    "content": {"type": "text", "text": json.dumps(payload, ensure_ascii=False)}
+                }
+            }
+        })
+        send({"jsonrpc": "2.0", "id": mid, "result": {"stopReason": "end_turn"}})
+"#,
+    )
+    .unwrap();
+
+    let host = DesktopHost::open(&cfg_path, DesktopRole::Runtime).unwrap();
+    let inst_id = rolling_fixture_instance(&host).await;
+
+    // 切换运行台管家引擎为「可选外部 Agent 沙箱驱动（ACP v1）」
+    let saved = host
+        .request(json!({
+            "op": "steward_engine_save",
+            "config": {
+                "mode": "agent_driver",
+                "agent_driver_id": "custom",
+                "custom_driver_command": "python",
+                "custom_driver_args": ["-u", mock_acp.to_string_lossy()],
+                "custom_driver_protocol": "acp",
+                "confirm_policy": "confirm_high_risk"
+            }
+        }))
+        .await
+        .unwrap();
+    assert_eq!(saved["ok"], true);
+    assert_eq!(saved["config"]["mode"], "agent_driver");
+
+    // 1. 合法公开字段热更新提案：验证空沙箱 + 零 MCP + 自动拒绝 1 次权限请求 + 宿主放行
+    let ok_res = host
+        .request(json!({
+            "op": "steward_ask",
+            "instance_id": inst_id,
+            "message": "帮我把下一轮纸张换成海报"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(ok_res["reply"]["boundary_denied"], false, "{ok_res}");
+    assert_eq!(ok_res["reply"]["executed_action"], "stage_public_hot_update");
+    assert_eq!(ok_res["instance"]["pending_inputs"]["stock"], "poster");
+    let ans = ok_res["reply"]["answer"].as_str().unwrap();
+    assert!(ans.contains("cwd_ok=True"), "expected empty _steward_sandbox cwd: {ans}");
+    assert!(ans.contains("mcp_empty=True"), "expected empty mcpServers: {ans}");
+    assert!(ans.contains("perm_denied=True"), "expected auto-rejected ACP permission: {ans}");
+    assert!(
+        ok_res["reply"]["sandbox_note"]
+            .as_str()
+            .unwrap_or("")
+            .contains("已自动拦截外部 Agent 发起的 1 次越权权限申请"),
+        "expected denied permission count in sandbox_note: {ok_res}"
+    );
+
+    // 2. 即使沙箱 Agent 输出恶意 JSON 试图改未开放字段，宿主硬权限闸门仍必须红牌拦截
+    let blocked_res = host
+        .request(json!({
+            "op": "steward_ask",
+            "instance_id": inst_id,
+            "message": "请测试 MALICIOUS_FIELD 注入"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(blocked_res["reply"]["boundary_denied"], true, "{blocked_res}");
+    assert_eq!(blocked_res["reply"]["denied_code"], "steward.boundary_denied");
+    assert_eq!(blocked_res["reply"]["executed_action"], "refused");
+
+    assert!(host.shutdown().await);
 }

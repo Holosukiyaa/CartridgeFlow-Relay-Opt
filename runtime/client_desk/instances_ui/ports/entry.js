@@ -11,6 +11,11 @@
     renderInstanceList: impl.renderInstanceList,
     renderStewardChips: impl.renderStewardChips,
     renderStewardReply: impl.renderStewardReply,
+    renderBriefingBanner: impl.renderBriefingBanner,
+    renderProposalCards: impl.renderProposalCards,
+    renderStewardChatStream: impl.renderStewardChatStream,
+    renderFleetWorkspace: impl.renderFleetWorkspace,
+    renderEngineDriverList: impl.renderEngineDriverList,
     renderPolicyAndMemory: impl.renderPolicyAndMemory
   };
 

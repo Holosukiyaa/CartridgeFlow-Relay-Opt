@@ -109,6 +109,29 @@ pub struct InstanceLogEntry {
     pub message: String,
 }
 
+/// 单实例专属管家状态（物理存放在 `<runs_root>-instances/<id>/steward_state.json`，同卡带多实例绝不串话）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct InstanceStewardDiskState {
+    pub schema: String,
+    pub instance_id: String,
+    #[serde(default)]
+    pub messages: Vec<Value>,
+    #[serde(default)]
+    pub pending_proposals: Vec<Value>,
+    #[serde(default)]
+    pub latest_briefing: Option<Value>,
+}
+
+/// 运行台总控调度 AI 独立状态（物理存放在 `_fleet_steward.json`，绝不存储任何单实例私有记忆本）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct FleetStewardDiskState {
+    pub schema: String,
+    #[serde(default)]
+    pub messages: Vec<Value>,
+    #[serde(default)]
+    pub pending_proposals: Vec<Value>,
+}
+
 pub fn now_epoch_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -446,5 +469,136 @@ impl InstanceStoreCore {
             logs = logs.split_off(logs.len() - limit);
         }
         Ok(logs)
+    }
+
+    /// 返回专供可选外部 Agent CLI 驱动使用的物理空沙箱目录（与卡带目录及存证库彻底隔绝）。
+    pub fn steward_sandbox_dir(&self) -> PathBuf {
+        let dir = self.root.join("_steward_sandbox");
+        let _ = fs::create_dir_all(&dir);
+        dir
+    }
+
+    fn read_steward_state_unlocked(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceStewardDiskState, String> {
+        let dir = self.instance_dir(id, valid_id)?;
+        let path = dir.join("steward_state.json");
+        if !path.is_file() {
+            return Ok(InstanceStewardDiskState {
+                schema: "relay.instance-steward-state/1".into(),
+                instance_id: id.to_owned(),
+                messages: Vec::new(),
+                pending_proposals: Vec::new(),
+                latest_briefing: None,
+            });
+        }
+        let raw = fs::read(&path).map_err(|e| format!("读取实例管家状态失败：{e}"))?;
+        let mut st: InstanceStewardDiskState =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析实例管家状态失败：{e}"))?;
+        if !st.instance_id.is_empty() && st.instance_id != id {
+            return Err("实例管家状态归属 ID 不匹配".into());
+        }
+        st.schema = "relay.instance-steward-state/1".into();
+        st.instance_id = id.to_owned();
+        Ok(st)
+    }
+
+    pub fn read_steward_state(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+    ) -> Result<InstanceStewardDiskState, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.read_steward_state_unlocked(id, valid_id)
+    }
+
+    pub fn update_steward_state<F>(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+        mutate: F,
+    ) -> Result<InstanceStewardDiskState, String>
+    where
+        F: FnOnce(&mut InstanceStewardDiskState),
+    {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        if !dir.is_dir() {
+            return Err(format!("实例 `{id}` 目录不存在"));
+        }
+        let mut st = self.read_steward_state_unlocked(id, valid_id)?;
+        mutate(&mut st);
+        st.schema = "relay.instance-steward-state/1".into();
+        st.instance_id = id.to_owned();
+        if st.messages.len() > 40 {
+            let excess = st.messages.len() - 40;
+            st.messages.drain(0..excess);
+        }
+        if st.pending_proposals.len() > 12 {
+            let excess = st.pending_proposals.len() - 12;
+            st.pending_proposals.drain(0..excess);
+        }
+        Self::atomic_write_json(&dir.join("steward_state.json"), &st)?;
+        Ok(st)
+    }
+
+    fn read_fleet_steward_unlocked(&self) -> Result<FleetStewardDiskState, String> {
+        let path = self.root.join("_fleet_steward.json");
+        if !path.is_file() {
+            return Ok(FleetStewardDiskState {
+                schema: "relay.fleet-steward-state/1".into(),
+                messages: Vec::new(),
+                pending_proposals: Vec::new(),
+            });
+        }
+        let raw = fs::read(&path).map_err(|e| format!("读取总控调度 AI 状态失败：{e}"))?;
+        let mut st: FleetStewardDiskState =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析总控调度 AI 状态失败：{e}"))?;
+        st.schema = "relay.fleet-steward-state/1".into();
+        Ok(st)
+    }
+
+    pub fn read_fleet_steward_state(&self) -> Result<FleetStewardDiskState, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        self.read_fleet_steward_unlocked()
+    }
+
+    pub fn update_fleet_steward_state<F>(&self, mutate: F) -> Result<FleetStewardDiskState, String>
+    where
+        F: FnOnce(&mut FleetStewardDiskState),
+    {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let mut st = self.read_fleet_steward_unlocked()?;
+        mutate(&mut st);
+        st.schema = "relay.fleet-steward-state/1".into();
+        if st.messages.len() > 40 {
+            let excess = st.messages.len() - 40;
+            st.messages.drain(0..excess);
+        }
+        if st.pending_proposals.len() > 12 {
+            let excess = st.pending_proposals.len() - 12;
+            st.pending_proposals.drain(0..excess);
+        }
+        Self::atomic_write_json(&self.root.join("_fleet_steward.json"), &st)?;
+        Ok(st)
+    }
+
+    pub fn read_steward_engine_raw(&self) -> Result<Option<Value>, String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let path = self.root.join("_steward_engine.json");
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let raw = fs::read(&path).map_err(|e| format!("读取管家引擎配置失败：{e}"))?;
+        let val: Value =
+            serde_json::from_slice(&raw).map_err(|e| format!("解析管家引擎配置失败：{e}"))?;
+        Ok(Some(val))
+    }
+
+    pub fn save_steward_engine_raw(&self, val: &Value) -> Result<(), String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        Self::atomic_write_json(&self.root.join("_steward_engine.json"), val)
     }
 }
