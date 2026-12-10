@@ -36,8 +36,8 @@
   },
   "C3e": {
     "name": "代理驱动与会话宿主",
-    "code_sha256": "dda25da9faf761f1e44a7a39e5ed09f635cd5db26361574630ddac11ae2a7e1b",
-    "docs_sha256": "67325342cce09bf79ef18ae549ee5e56fde685d6485b51aaad88bdfa25efeae2"
+    "code_sha256": "d59a402b48c368f11f56f22e12c5cab71b56dd4e1148e806f7c69ef7b5bd740b",
+    "docs_sha256": "29b435c20bfa33146cde1839f9a6a03f1d2727aeac2d12923c01e366923e8f44"
   },
   "C3c": {
     "name": "设计台透视与代理控制",
@@ -46,8 +46,8 @@
   },
   "C3a": {
     "name": "卡带编排与导出",
-    "code_sha256": "e909bd1ae475bed57e8668da58844d2a79ad8748e82bd9cdc0f894023d814335",
-    "docs_sha256": "0abb42c67970e7f2f3b89eb3a8f5f1a1195541cc6f9a922378fae01955314441"
+    "code_sha256": "e7532a05f73485ccca3ebc9e86c1f9693c5092700c8b02eefdee4197613d05ae",
+    "docs_sha256": "429707b29b52cd0f3b61266419fb44823c0c3cb9c72b5438718576c10b707cfc"
   },
   "C3d": {
     "name": "节点试跑实验室",
@@ -56,23 +56,23 @@
   },
   "C3b1": {
     "name": "蓝图自由画布",
-    "code_sha256": "6a0afd5b0716d944700e1464dd30b65de349754c8fbad24c5c1bf2c83c510de7",
-    "docs_sha256": "3281db51c0df4e83ebfc70112ec9b136e3e8fc893a95845cb9665f4a0f502a4f"
+    "code_sha256": "60c7ea54b71038e6287008f0e4bcf5cadc62394e441548cd657f4d39d84c5dec",
+    "docs_sha256": "277264a0d1476a04385580ae07611bf32f569fe4896b41531e3016263ab5f212"
   },
   "C3b2": {
     "name": "双渠道节点检查器",
-    "code_sha256": "f329c5d8c09be0239cb54bf180d7efe307a2128911a951b77869c5b4cbbb2104",
-    "docs_sha256": "4fda5da584fedcb4c400bd3df82227e853f54dc89fcbd77a2ecb02b2267738cc"
+    "code_sha256": "ddd5d18822ca10ccfa3fa00c944f2e8331fbc17837ad4050d40fe672e703bf8a",
+    "docs_sha256": "3cfa44dd2b87ab48e008b8ac942c5bb6a069cf6723ea9f2ef459a40df11795be"
   },
   "C3b4": {
     "name": "版本分支与独立浮层",
-    "code_sha256": "0cb2e59a25bc2294cd77bc1990b860ec86312195de9e4a317c1622ea8aa90ea2",
-    "docs_sha256": "762d90dae124c4297144d60b81c47302bd1113d38d76a5a41ae6f9d25f511346"
+    "code_sha256": "a72b08fbb97fe736f4e3541fe51d003101ff1292248f8903c6e8fd82017730f7",
+    "docs_sha256": "68d16a7ff3ff716d0923927eda177428e60f566b24908b54cd30430ce1875ace"
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "5573630cb9e8afe03c45cdb5cadcb55bcb4e622da9328012f2d9b9ded846ee90",
-    "docs_sha256": "e8472108fa8cbee1d5587cb1b460b789866629d791d0830998ecbdf0544fb3f7"
+    "code_sha256": "c090ad4bb9e98eee2ae64daf43dbc616170a3dd3f222cd301e8235a7f4a36816",
+    "docs_sha256": "65a795017e384908d9dddafa87258482ec9d319abfb6bb7df7471fc19aa22f9b"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
@@ -81,13 +81,13 @@
   },
   "C3b3": {
     "name": "单步试跑与契约台",
-    "code_sha256": "83e6a6ff6d20f86adf08e9b186b37a692b5776b813a45089ca5e7f7b46fb03d4",
-    "docs_sha256": "9914e98672af9cdf9ebdc49df5cdb7b5354d39388bb29e5ee90bf4b839033069"
+    "code_sha256": "c73b0a82961c789474292f382e908497d8d1038915907f03047d1f6275d73674",
+    "docs_sha256": "d54061129268ec5a9b9a23e1e384258a5b1c64603a44d70f32ad6a10d8f6e226"
   },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "71c1ef289e3c225a4ec00a374056e22bcbdc80a23332cf3060938de0103da7e2",
-    "docs_sha256": "ec59bd4708b6301e5469ee7aedf03d8a5670d88fa9a8772f9981f99311977252"
+    "code_sha256": "bbe2fd52d1da231f47cdceeade74487f5a52b4ef70b59835136a55b800f5b44e",
+    "docs_sha256": "c4cc0a902a5cf7e5381b6b35fd694ce869aa18341683c6adc7e455933b62e223"
   },
   "C1": {
     "name": "卡带规则校验",

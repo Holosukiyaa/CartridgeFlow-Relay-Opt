@@ -120,8 +120,12 @@
       acc.body.append(grid);
     }
 
-    // 所有插槽均支持通用 JSON 样例浏览与 RGB 色块核查
+    // 所有插槽均支持通用 JSON 样例浏览（有可视化配色卡时默认折叠 JSON，避免信息过载）
     if (items.length) {
+      const detWrap = el('details', '', 'raw-json');
+      detWrap.open = !hasVisualPalette;
+      detWrap.append(el('summary', `查看插槽条目明细与 JSON（${items.length} 项）`));
+      const inner = el('div', '', 'acc-body');
       const chipBar = el('div', '', 'chip-row');
       const previewHost = el('div', '', 'recipe-fields-stack');
       const showItem = (item, activeBtn) => {
@@ -130,13 +134,7 @@
         previewHost.replaceChildren();
         const sw = renderSlotSwatches(item.content, slot.rgb_keys);
         if (sw) previewHost.append(sw);
-        const det = el('details', '', 'raw-json');
-        det.open = !hasVisualPalette;
-        det.append(
-          el('summary', `样例文件：${item.path || item.id}（查看 JSON 契约）`),
-          el('pre', JSON.stringify(item.content, null, 2))
-        );
-        previewHost.append(det);
+        previewHost.append(el('pre', JSON.stringify(item.content, null, 2)));
       };
       items.forEach((item, idx) => {
         const b = el('button', item.id, `mini-chip${idx === 0 ? ' active' : ''}`);
@@ -145,7 +143,9 @@
         chipBar.append(b);
       });
       showItem(items[0], chipBar.firstElementChild);
-      acc.body.append(chipBar, previewHost);
+      inner.append(chipBar, previewHost);
+      detWrap.append(inner);
+      acc.body.append(detWrap);
     }
 
     if (slot.vibe_guidance) {
@@ -205,110 +205,75 @@
     noteBlk.append(ta);
     acc.body.append(noteBlk);
 
-    const probeBtn = el('button', '▶ 用当前契约试跑本步探针', 'btn primary');
-    probeBtn.type = 'button';
-    probeBtn.addEventListener('click', () => cb.onTestSelectedStep());
-    acc.body.append(probeBtn);
-
     container.append(acc.details);
   }
 
-  function renderGateChannel(container, state, cb) {
+  function renderGateCardCompact(container, state, cb) {
     const { draftState, selectedStep, stepMeta } = state;
     const gate = draftState.gates?.[selectedStep.id];
-    if (!gate) {
-      container.append(el('p', '该步骤暂未初始化运行期干预口。', 'opt-help'));
-      return;
-    }
+    if (!gate) return;
     const title = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
 
+    const acc = createAccordion('运行期停顿确认口', gate.enabled ? '✋ 已开启' : '⚡ 自动直通', Boolean(gate.enabled));
     const toggleCard = el('div', '', `gate-toggle-card${gate.enabled ? ' on' : ''}`);
     makePickAttrs(toggleCard, {
       type: '运行期干预口',
       label: `${title} · ${gate.label}`,
       value: gate.enabled ? '已开启' : '全自动直通',
       step: selectedStep.id,
-      hint: '决定交付后运行到此步结束时是否暂停让使用者受控介入。',
+      hint: '决定运行到此步结束时是否暂停让你介入确认或微调。',
       json: gate
     });
     const txt = el('div');
     txt.append(
-      el('strong', gate.enabled ? `✋ 已开启：${gate.label}` : '⚡ 当前全自动直通（不打断使用者）'),
+      el('strong', gate.enabled ? `✋ 跑完「${title}」暂停等我确认` : '⚡ 跑完本步自动流向下一节点'),
       el('p', gate.enabled
-        ? `交付后，使用者跑完「${title}」将暂停并获得下方勾选的有界介入权限。`
-        : '交付后，本步完成即直接流向下游；点击此处可为使用者留一个受控确认口。')
+        ? '运行台执行完这一步后会暂停，按下方勾选权限让你筛选或改写后再继续。'
+        : '默认不打断流程；如果你想在这步人工把关（如先挑新闻再出片），点此开启。')
     );
     const sw = el('button', gate.enabled ? '已开启' : '未开启', `opt-switch-btn ${gate.enabled ? 'pub' : 'fix'}`);
     sw.type = 'button';
     toggleCard.append(txt, sw);
     toggleCard.addEventListener('click', () => cb.onToggleGate(selectedStep.id));
-    container.append(toggleCard);
+    acc.body.append(toggleCard);
 
-    const permSec = el('div', '', 'recipe-fields-stack');
-    const permHdr = el('div', '', 'gate-sec-lbl');
-    permHdr.append(document.createTextNode('运行期允许使用者做的动作'), el('span', '严格有界，不破坏卡带契约'));
-    permSec.append(permHdr);
+    if (gate.enabled) {
+      const permSec = el('div', '', 'recipe-fields-stack');
+      (gate.perms || []).forEach((p, idx) => {
+        const row = el('label', '', 'perm-row');
+        const info = el('div');
+        info.append(el('strong', p.label), el('small', p.desc));
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = Boolean(p.on);
+        chk.addEventListener('change', () => cb.onToggleGatePerm(selectedStep.id, idx, chk.checked));
+        row.append(info, chk);
+        permSec.append(row);
+      });
+      acc.body.append(permSec);
 
-    (gate.perms || []).forEach((p, idx) => {
-      const row = el('label', '', 'perm-row');
-      const info = el('div');
-      info.append(el('strong', p.label), el('small', p.desc));
-      const chk = document.createElement('input');
-      chk.type = 'checkbox';
-      chk.checked = Boolean(p.on);
-      chk.disabled = !gate.enabled;
-      chk.addEventListener('change', () => cb.onToggleGatePerm(selectedStep.id, idx, chk.checked));
-      row.append(info, chk);
-      permSec.append(row);
-    });
-    container.append(permSec);
-
-    const toBlk = el('div', '', 'field');
-    toBlk.append(el('label', '使用者未操作时的兜底策略'));
-    const toSel = document.createElement('select');
-    toSel.className = 'ctrl';
-    toSel.disabled = !gate.enabled;
-    ['10 分钟无操作自动继续', '一直等待使用者确认后再继续', '超时中止本次运行并留证', '自动流转（不停顿）'].forEach((val) => {
-      const o = el('option', val); o.value = val; toSel.append(o);
-    });
-    if (![...toSel.options].some((o) => o.value === gate.timeoutPolicy)) {
-      const extra = el('option', gate.timeoutPolicy); extra.value = gate.timeoutPolicy; toSel.append(extra);
-    }
-    toSel.value = gate.timeoutPolicy;
-    toSel.addEventListener('change', () => cb.onChangeGateTimeout(selectedStep.id, toSel.value));
-    toBlk.append(toSel);
-    container.append(toBlk);
-
-    const mirrorBtn = el('button', '👁 预览交付后的运行台真实界面', 'btn primary');
-    mirrorBtn.type = 'button';
-    mirrorBtn.addEventListener('click', () => cb.openModal('runtime-mirror'));
-    container.append(mirrorBtn);
-
-    const contract = {
-      step_id: selectedStep.id,
-      intervention_gate: {
-        enabled: gate.enabled,
-        label: gate.label,
-        allowed_actions: (gate.perms || []).filter((p) => p.on).map((p) => p.key),
-        timeout_policy: gate.timeoutPolicy
+      const toBlk = el('div', '', 'field');
+      toBlk.append(el('label', '长时间未操作时的默认策略'));
+      const toSel = document.createElement('select');
+      toSel.className = 'ctrl';
+      ['10 分钟无操作自动继续', '一直等待确认后再继续', '超时中止本次运行并留证', '自动流转（不停顿）'].forEach((val) => {
+        const o = el('option', val); o.value = val; toSel.append(o);
+      });
+      if (![...toSel.options].some((o) => o.value === gate.timeoutPolicy)) {
+        const extra = el('option', gate.timeoutPolicy); extra.value = gate.timeoutPolicy; toSel.append(extra);
       }
-    };
-    const jsonDet = el('details', '', 'raw-json');
-    jsonDet.open = true;
-    jsonDet.append(el('summary', '契约声明预览（intervention_gate）'), el('pre', JSON.stringify(contract, null, 2)));
-    container.append(jsonDet);
+      toSel.value = gate.timeoutPolicy;
+      toSel.addEventListener('change', () => cb.onChangeGateTimeout(selectedStep.id, toSel.value));
+      toBlk.append(toSel);
+      acc.body.append(toBlk);
+    }
+    container.append(acc.details);
   }
 
   function renderRightRail(container, state, cb) {
-    container.replaceChildren();
     const { draftState, selectedStep, xray, stepMeta, optionsByStep, rightTab, focusOptionKey } = state;
     if (!draftState || !selectedStep) {
-      container.append(el('div', '点击画布上的任意步骤节点，在此查看契约边界、插槽与运行期干预口。', 'muted-empty'));
-      return;
-    }
-
-    if (rightTab === 'gate') {
-      renderGateChannel(container, state, cb);
+      container.append(el('div', '点击画布上的任意步骤节点，在此查看可调参数、外挂仓与源码契约。', 'muted-empty'));
       return;
     }
 
@@ -316,75 +281,117 @@
     const stepXray = xray?.steps?.[selectedStep.id] || null;
     const freedom = meta.freedom || stepXray?.freedom || 'locked';
     const stepOpts = optionsByStep?.get(selectedStep.id) || [];
-
-    // 1. 关联到该步骤的可配选项（开放 / 锁死）
-    if (stepOpts.length) {
-      const acc = createAccordion('给使用者的可配选项', `${stepOpts.filter((o) => o.public).length}/${stepOpts.length} 开放`, true);
-      stepOpts.forEach((inp) => {
-        const card = el('div', '', `opt-card${focusOptionKey === inp.key ? ' is-focus' : ''}`);
-        makePickAttrs(card, {
-          type: '可配选项',
-          label: inp.label || inp.key,
-          value: `${inp.default} (${inp.public ? '开放' : '锁死'})`,
-          step: selectedStep.id,
-          hint: `运行台参数 ${inp.key}`,
-          json: inp
-        });
-        const top = el('div', '', 'opt-top');
-        top.append(el('strong', inp.label || inp.key));
-        const sw = el('button', inp.public ? '开放给使用者' : '作者锁死', `opt-switch-btn ${inp.public ? 'pub' : 'fix'}`);
-        sw.type = 'button';
-        sw.addEventListener('click', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
-        top.append(sw);
-        card.append(top);
-
-        let ctrl;
-        if (Array.isArray(inp.choices) && inp.choices.length) {
-          ctrl = document.createElement('select');
-          ctrl.className = 'ctrl';
-          inp.choices.forEach((ch) => { const o = el('option', String(ch)); o.value = String(ch); ctrl.append(o); });
-          ctrl.value = String(inp.default ?? inp.choices[0]);
-          ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-        } else {
-          ctrl = document.createElement('input');
-          ctrl.type = 'text';
-          ctrl.className = 'ctrl';
-          ctrl.value = String(inp.default ?? '');
-          ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-        }
-        card.append(ctrl, el('p', `参数键：${inp.key} · ${inp.public ? '运行台可见并可修改' : '交付后隐藏并固定此默认值'}`, 'opt-help'));
-        acc.body.append(card);
-      });
-      container.append(acc.details);
-    }
-
-    // 2. 该步骤关联的真实有界插槽（100% 通用，零业务硬编码）
     const linkedSlotIds = stepXray?.slot_ids || [];
     const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
-    linkedSlots.forEach((slot) => renderGenericSlotSection(container, slot, draftState, selectedStep.id, cb));
+    const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
 
-    // 3. 若该步骤为 AI 现场生成口（freedom === 'vibe'），渲染其真实输出契约与边界指引
+    // ===== Tab 2: 🎛 干预与可调（只回答“我能怎么干预这一步”，去工程噪音） =====
+    if (rightTab === 'tune' || rightTab === 'design' || rightTab === 'gate') {
+      // 1. 挂在本步下的无生命周期松管外挂仓（如 Motion Lab / 证据素材仓）
+      if (attachedVaults.length) {
+        const vAcc = createAccordion('挂接的无生命周期松管仓', `${attachedVaults.length} 个`, true);
+        attachedVaults.forEach((v) => {
+          const isDs = v.kind === 'datastore';
+          const card = el('div', '', 'opt-card');
+          const top = el('div', '', 'opt-top');
+          top.append(
+            el('strong', `${isDs ? '🗂 ' : '✦ '}${v.title || v.id}`),
+            el('span', '无生命周期 · 松管', 'pill')
+          );
+          card.append(top);
+          if (v.description) card.append(el('p', v.description, 'opt-help'));
+          const openBtn = el('button', isDs ? '查看素材仓说明 ↗' : '打开实时交互工作台 ↗', 'btn primary sm');
+          openBtn.type = 'button';
+          openBtn.addEventListener('click', () => cb.onOpenVault?.(v));
+          card.append(openBtn);
+          vAcc.body.append(card);
+        });
+        container.append(vAcc.details);
+      }
+
+      // 2. 本步运行可调参数（自用默认全可调，仅在需要分享给他人时勾选锁定）
+      if (stepOpts.length) {
+        const acc = createAccordion('本步运行可调项', `${stepOpts.length} 项`, true);
+        stepOpts.forEach((inp) => {
+          const card = el('div', '', `opt-card${focusOptionKey === inp.key ? ' is-focus' : ''}`);
+          makePickAttrs(card, {
+            type: '可调项',
+            label: inp.label || inp.key,
+            value: String(inp.default ?? ''),
+            step: selectedStep.id,
+            hint: `运行参数 ${inp.key}`,
+            json: inp
+          });
+          const top = el('div', '', 'opt-top');
+          top.append(el('strong', inp.label || inp.key), el('span', inp.key, 'mono-step-id'));
+          card.append(top);
+
+          let ctrl;
+          if (Array.isArray(inp.choices) && inp.choices.length) {
+            ctrl = document.createElement('select');
+            ctrl.className = 'ctrl';
+            inp.choices.forEach((ch) => { const o = el('option', String(ch)); o.value = String(ch); ctrl.append(o); });
+            ctrl.value = String(inp.default ?? inp.choices[0]);
+            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
+          } else {
+            ctrl = document.createElement('input');
+            ctrl.type = 'text';
+            ctrl.className = 'ctrl';
+            ctrl.value = String(inp.default ?? '');
+            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
+          }
+          card.append(ctrl);
+
+          const shareRow = el('div', '', 'opt-share-row');
+          const lbl = document.createElement('label');
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = inp.public === false;
+          chk.addEventListener('change', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
+          lbl.append(chk, document.createTextNode('分享给他人时锁定此默认值'));
+          shareRow.append(lbl, el('span', inp.public === false ? '🔒 分享时隐藏' : '运行台可调'));
+          card.append(shareRow);
+
+          acc.body.append(card);
+        });
+        container.append(acc.details);
+      }
+
+      // 3. 可视化风格 / 有界插槽（如模板配色卡）
+      linkedSlots.forEach((slot) => renderGenericSlotSection(container, slot, draftState, selectedStep.id, cb));
+
+      // 4. 运行期停顿确认口
+      renderGateCardCompact(container, state, cb);
+
+      if (!stepOpts.length && !linkedSlots.length && !attachedVaults.length) {
+        const hint = el('div', '', 'opt-card');
+        hint.append(
+          el('strong', '这一步目前按固定配方自动执行'),
+          el('p', '如果你想给这一步增加新的可调参数（比如语气、模板或数量），直接在左侧告诉 AI 即可自动帮你加上。', 'opt-help')
+        );
+        container.append(hint);
+      }
+      return;
+    }
+
+    // ===== Tab 3: ⚙ 源码与契约（面向极客 / 进阶排障，平时不打扰创作者） =====
     if (freedom === 'vibe' && stepXray) {
       renderVibeContractSection(container, selectedStep, stepXray, draftState, cb);
     }
 
-    // 4. 内部源码透视（X-Ray）与步骤结构直编
-    const structAcc = createAccordion(
-      '内部透视（X-Ray）与步骤结构',
-      selectedStep.tool,
-      !stepOpts.length && !linkedSlots.length && freedom !== 'vibe'
-    );
+    const structAcc = createAccordion('内部源码透视（X-Ray）与步骤结构', selectedStep.tool, true);
     if (stepXray) {
       const infoCard = el('div', '', 'xray-mini-box');
       infoCard.append(
         el('div', stepXray.summary || '', 'xray-summary'),
-        el('div', `边界指引：${stepXray.vibe_guidance || '遵循卡带契约边界'}`, 'xray-guidance')
+        el('div', `自由度边界：${stepXray.label || freedom} · ${stepXray.vibe_guidance || '遵循卡带契约边界'}`, 'xray-guidance')
       );
       if (stepXray.source?.snippet) {
         const src = stepXray.source;
         const srcDet = el('details', '', 'raw-json');
+        srcDet.open = true;
         srcDet.append(
-          el('summary', `查看源码：${src.file} · L${src.start_line}-L${src.end_line} (${src.symbol})`),
+          el('summary', `源码：${src.file} · L${src.start_line}-L${src.end_line} (${src.symbol})`),
           el('pre', src.snippet)
         );
         infoCard.append(srcDet);
@@ -442,16 +449,25 @@
     delBtn.addEventListener('click', () => cb.onDeleteStep(idx));
     actRow.append(addStepBtn, delBtn);
 
-    const copyBriefBtn = el('button', '📋 复制发给外部 AI 的微调指引（含源码行号）', 'btn sm soft');
-    copyBriefBtn.type = 'button';
-    copyBriefBtn.addEventListener('click', () => {
-      const brief = cb.onBuildAiBrief(draftState.card, selectedStep, stepXray, linkedSlots, '');
-      copyText(brief, copyBriefBtn);
-    });
-
-    editGrid.append(fId, fTool, fDep, actRow, copyBriefBtn);
+    editGrid.append(fId, fTool, fDep, actRow);
     structAcc.body.append(editGrid);
     container.append(structAcc.details);
+
+    const gate = draftState.gates?.[selectedStep.id];
+    if (gate) {
+      const jsonDet = el('details', '', 'raw-json');
+      jsonDet.append(
+        el('summary', '干预口契约 JSON（intervention_gate）'),
+        el('pre', JSON.stringify({
+          step_id: selectedStep.id,
+          enabled: gate.enabled,
+          label: gate.label,
+          allowed_actions: (gate.perms || []).filter((p) => p.on).map((p) => p.key),
+          timeout_policy: gate.timeoutPolicy
+        }, null, 2))
+      );
+      container.append(jsonDet);
+    }
   }
 
   const exportsObj = { renderRightRail };

@@ -156,6 +156,9 @@
     const imgNote = images.length ? ` · ${images.length}图` : '';
     const lockNote = detail.is_locked ? ' · 🔒已锁定' : '';
     const errNote = ok ? `✓ ${elapsed}ms` : `✗ ${detail.error_code || detail.error?.code || '失败'}`;
+    const mediaLinks = Array.isArray(detail.media_links) ? detail.media_links : [];
+    const targetStep = steps.find((s) => s.step_id === detail.step_id) || steps[steps.length - 1] || null;
+    const primaryOutput = targetStep?.output || null;
 
     return {
       isRealTrial: true,
@@ -182,9 +185,401 @@
       inputs,
       items,
       images,
+      mediaLinks,
+      primaryOutput,
       annotations,
       rawDetail: detail
     };
+  }
+
+  /**
+   * 通用零业务硬编码：从任意真实步骤输出 JSON 中提取人类可读的数据条目列表（新闻/事件/条目/镜头等）与关键标量摘要。
+   */
+  function extractHumanOutput(outputObj) {
+    if (!outputObj || typeof outputObj !== 'object') {
+      return { kpis: [], records: [], recordsKey: '', textPreview: '' };
+    }
+    const kpis = [];
+    let bestArr = [];
+    let bestKey = '';
+    const texts = [];
+
+    const walkForBestArray = (obj, prefix = '', depth = 0) => {
+      if (!obj || typeof obj !== 'object' || depth > 2) return;
+      for (const [k, v] of Object.entries(obj)) {
+        if (Array.isArray(v) && v.length > 0) {
+          const objItems = v.filter((x) => x && typeof x === 'object' && !Array.isArray(x));
+          if (objItems.length > 0 && objItems.length >= bestArr.length) {
+            bestArr = objItems;
+            bestKey = prefix ? `${prefix}.${k}` : k;
+          }
+        } else if (v && typeof v === 'object' && !Array.isArray(v)) {
+          walkForBestArray(v, prefix ? `${prefix}.${k}` : k, depth + 1);
+        }
+      }
+    };
+    walkForBestArray(outputObj);
+
+    const labelHint = (k) => ({
+      episode_title: '标题',
+      title: '标题',
+      summary: '摘要',
+      topic: '主题',
+      count: '条目数',
+      item_count: '条目数',
+      news_count: '新闻条数',
+      web_sources_count: '联网素材数',
+      duration_sec: '时长 (秒)',
+      template_name: '模板',
+      voice_engine: '配音引擎',
+      total: '总计',
+      generated_at: '生成时间',
+      status: '状态'
+    }[k] || k);
+
+    for (const [k, v] of Object.entries(outputObj)) {
+      if (v === null || v === undefined) continue;
+      if (typeof v === 'string') {
+        const trimmed = v.trim();
+        if (!trimmed) continue;
+        if (trimmed.length > 140) {
+          texts.push({ key: labelHint(k), text: trimmed });
+        } else if (!/^[A-Za-z]:[\\/]|^\/[^/\s]+\//.test(trimmed)) {
+          kpis.push({ label: labelHint(k), value: trimmed });
+        }
+      } else if (typeof v === 'number' || typeof v === 'boolean') {
+        kpis.push({ label: labelHint(k), value: String(v) });
+      }
+    }
+
+    const records = bestArr.slice(0, 20).map((rec, i) => {
+      const title = rec.zh_title || rec.title || rec.headline || rec.name || rec.label || rec.topic || rec.id || `条目 #${i + 1}`;
+      const summary = rec.summary || rec.zh_summary || rec.description || rec.snippet || rec.content || rec.narration || rec.text || rec.body || '';
+      const source = rec.source || rec.source_name || rec.site || rec.domain || rec.author || rec.category || rec.shot_type || rec.kind || '';
+      const url = rec.url || rec.link || rec.source_url || rec.href || '';
+      const metaParts = [];
+      if (rec.published_at || rec.pub_date || rec.date || rec.time) metaParts.push(String(rec.published_at || rec.pub_date || rec.date || rec.time));
+      if (rec.heat_score !== undefined) metaParts.push(`热度 ${rec.heat_score}`);
+      if (rec.duration_sec !== undefined) metaParts.push(`${rec.duration_sec}s`);
+      return {
+        index: i,
+        title: String(title),
+        summary: typeof summary === 'string' ? summary : (summary ? JSON.stringify(summary) : ''),
+        source: source ? String(source) : '',
+        url: typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '',
+        meta: metaParts.join(' · '),
+        raw: rec
+      };
+    });
+
+    return {
+      kpis: kpis.slice(0, 8),
+      records,
+      recordsKey: bestKey,
+      textPreview: texts[0]?.text || ''
+    };
+  }
+
+  /**
+   * 为中央画布节点底条生成简洁的真实试跑缩略信号（缩略图 + 一句人话状态）。
+   */
+  function summarizeRealTrialForCard(run) {
+    if (!run || !run.isRealTrial) return null;
+    if (!run.ok) {
+      return { ok: false, text: `✗ 报错 · ${run.errorCode || 'failed'}`, thumbUrl: null };
+    }
+    const thumbUrl = run.images?.[0]?.data_url || null;
+    const sec = run.elapsedMs >= 1000 ? `${(run.elapsedMs / 1000).toFixed(1)}s` : `${run.elapsedMs}ms`;
+    const parsed = extractHumanOutput(run.primaryOutput);
+    if (run.mediaLinks?.some((m) => m.kind === 'video')) {
+      return { ok: true, text: `✓ 真视频已出 · ${sec}`, thumbUrl };
+    }
+    if (run.mediaLinks?.some((m) => m.kind === 'audio')) {
+      return { ok: true, text: `✓ 真音频已出 · ${sec}`, thumbUrl };
+    }
+    if (parsed.records.length) {
+      return { ok: true, text: `✓ 真实产出 ${parsed.records.length} 条 · ${sec}`, thumbUrl };
+    }
+    if (run.images?.length) {
+      return { ok: true, text: `✓ ${run.images.length} 张真图 · ${sec}`, thumbUrl };
+    }
+    return { ok: true, text: `✓ 真实通过 · ${sec}`, thumbUrl };
+  }
+
+  /**
+   * 方案 A 核心：右侧「▶ 试跑与真结果」舞台
+   * - 顶部：本步试跑临时参数（不污染交付默认值）+ 一键真实试跑 / 向下级联 / 历史快照
+   * - 中央：绝不用假仿真冒充试跑；按人眼可读形态呈现真实视频/音频/预览图/数据卡片列表
+   * - 底部：一键把本次真结果反馈给左侧 AI 继续调整；原始 JSON 与日志折叠收纳
+   */
+  function renderRightTrialStage(container, state, cb) {
+    const {
+      selectedStep,
+      stepMeta,
+      optionsByStep,
+      stepTests,
+      activeTestIndex,
+      trialRunning,
+      hasBindings,
+      trialOverrides,
+      showStaticProbe
+    } = state;
+    if (!selectedStep) {
+      container.append(el('div', '在中央画布点击任意步骤，即可在这里真实试跑并查看真数据与画面。', 'muted-empty'));
+      return;
+    }
+
+    const meta = stepMeta?.[selectedStep.id] || {};
+    const stepTitle = meta.title || selectedStep.id;
+    const stepOpts = optionsByStep?.get(selectedStep.id) || [];
+    const runs = stepTests?.[selectedStep.id] || [];
+    const curIdx = Math.min(activeTestIndex || 0, Math.max(0, runs.length - 1));
+    const curRun = runs.length ? runs[curIdx] : null;
+    const compareRun = curRun ? findCompareRun(runs, curIdx) : null;
+
+    // 1. 顶部：本次试跑临时入参 + 真实试跑触发条
+    const runner = el('section', '', 'trial-runner-card');
+    const rHead = el('div', '', 'trial-runner-head');
+    rHead.append(el('strong', `▶ 试跑「${stepTitle}」`));
+    if (runs.length) {
+      const sel = document.createElement('select');
+      sel.className = 'bd-history-select';
+      sel.title = '切换本次会话的历史试跑记录';
+      runs.forEach((r, idx) => {
+        const opt = el('option', `#${runs.length - idx} · ${r.time} · ${r.summaryTag}`);
+        opt.value = String(idx);
+        sel.append(opt);
+      });
+      sel.value = String(curIdx);
+      sel.addEventListener('change', (ev) => cb.onSelectTestRunIndex?.(Number(ev.target.value) || 0));
+      rHead.append(sel);
+    } else {
+      rHead.append(el('span', hasBindings ? '真工具已连接' : '待连接真工具', `pill${hasBindings ? '' : ' dirty'}`));
+    }
+    runner.append(rHead);
+
+    if (stepOpts.length) {
+      const ovGrid = el('div', '', 'trial-overrides-grid');
+      stepOpts.forEach((inp) => {
+        const isWide = !(Array.isArray(inp.choices) && inp.choices.length);
+        const f = el('div', '', `trial-ov-field${isWide ? ' full' : ''}`);
+        f.append(el('label', `${inp.label || inp.key}（仅本次试跑）`));
+        const curVal = trialOverrides && Object.hasOwn(trialOverrides, inp.key)
+          ? trialOverrides[inp.key]
+          : (inp.default ?? '');
+        let ctrl;
+        if (Array.isArray(inp.choices) && inp.choices.length) {
+          ctrl = document.createElement('select');
+          ctrl.className = 'ctrl';
+          inp.choices.forEach((ch) => {
+            const o = el('option', String(ch));
+            o.value = String(ch);
+            ctrl.append(o);
+          });
+          if (!inp.choices.map(String).includes(String(curVal))) {
+            const extra = el('option', String(curVal));
+            extra.value = String(curVal);
+            ctrl.append(extra);
+          }
+          ctrl.value = String(curVal);
+          ctrl.addEventListener('change', () => cb.onUpdateTrialOverride?.(inp.key, ctrl.value));
+        } else {
+          ctrl = document.createElement('input');
+          ctrl.type = 'text';
+          ctrl.className = 'ctrl';
+          ctrl.value = String(curVal);
+          ctrl.placeholder = `试跑样本值（默认：${inp.default ?? ''}）`;
+          ctrl.addEventListener('input', () => cb.onUpdateTrialOverride?.(inp.key, ctrl.value));
+        }
+        f.append(ctrl);
+        ovGrid.append(f);
+      });
+      runner.append(ovGrid);
+    }
+
+    const acts = el('div', '', 'trial-runner-acts');
+    const goBtn = el('button', trialRunning ? '⏳ 正在真实试跑…' : '▶ 真实试跑本步', 'btn primary');
+    goBtn.type = 'button';
+    goBtn.disabled = Boolean(trialRunning);
+    goBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
+    const downBtn = el('button', '⤵ 跑到终点', 'btn soft');
+    downBtn.type = 'button';
+    downBtn.title = '从当前步骤一路向下级联真跑，直接看最终成品';
+    downBtn.disabled = Boolean(trialRunning);
+    downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
+    acts.append(goBtn, downBtn);
+    runner.append(acts);
+    container.append(runner);
+
+    // 2. 诚实提示：尚未接入真实工具时绝不用假仿真冒充试跑
+    if (!hasBindings && (!curRun || !curRun.isRealTrial)) {
+      const nb = el('section', '', 'trial-no-bindings-card');
+      nb.append(
+        el('strong', '⚡ 本卡带尚未连接真实执行工具（bindings.json）'),
+        el('p', '我们不再用静态 JSON 探针冒充真实试跑。点击下方按钮让左侧 AI 自动生成/接入真实工具并真跑一次，你就能在这里直接看到真实抓取的数据、音频或成片。')
+      );
+      const nbActs = el('div', '', 'trial-nb-acts');
+      const askAiBtn = el('button', '✨ 让左侧 AI 接入真工具并试跑', 'btn primary sm');
+      askAiBtn.type = 'button';
+      askAiBtn.addEventListener('click', () => cb.onAskAiConnectTools?.(selectedStep));
+      const probeBtn = el('button', showStaticProbe ? '收起静态契约结构' : '仅查看静态契约结构', 'btn soft sm');
+      probeBtn.type = 'button';
+      probeBtn.addEventListener('click', () => cb.onToggleStaticProbe?.());
+      nbActs.append(askAiBtn, probeBtn);
+      nb.append(nbActs);
+      container.append(nb);
+
+      if (!showStaticProbe || !curRun) return;
+    }
+
+    // 3. 尚未有真实试跑记录
+    if (!curRun) {
+      const empty = el('div', '', 'opt-card');
+      empty.append(
+        el('strong', `点击上方「▶ 真实试跑本步」立即看「${stepTitle}」的真实产出`),
+        el('p', '使用正式同源 MCP 工具真跑（隔离草稿沙箱，不污染正式存证库）。改上面的试跑参数即可快速拿不同样本校准。', 'opt-help')
+      );
+      container.append(empty);
+      return;
+    }
+
+    // 4. 真实报错面板（未脱敏，第一时间可修）
+    renderUnsanitizedErrorBox(container, curRun);
+    if (curRun.isRealTrial && !curRun.ok) {
+      const fixBar = el('div', '', 'trial-feedback-bar');
+      fixBar.append(el('span', '真实运行出错了？一键连同报错日志发给左侧 AI 修复'));
+      const fixBtn = el('button', '🛠 发给 AI 排查修复', 'btn primary sm');
+      fixBtn.type = 'button';
+      fixBtn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, true));
+      fixBar.append(fixBtn);
+      container.append(fixBar);
+    }
+
+    // 5. 真实视频 / 音频播放器（来自 C3 本地 Range-206 媒体桥）
+    if (curRun.isRealTrial && Array.isArray(curRun.mediaLinks) && curRun.mediaLinks.length) {
+      curRun.mediaLinks.forEach((m) => {
+        const box = el('div', '', 'trial-media-box');
+        const mHead = el('div', '', 'trial-media-head');
+        mHead.append(
+          el('span', `${m.kind === 'video' ? '🎬 真实视频产出' : '🎙 真实音频产出'} · ${m.label}`),
+          el('span', m.path.split(/[\\/]/).pop() || '', 'pill')
+        );
+        box.append(mHead);
+        if (m.kind === 'video') {
+          const v = document.createElement('video');
+          v.controls = true;
+          v.preload = 'metadata';
+          v.src = m.url;
+          box.append(v);
+        } else {
+          const a = document.createElement('audio');
+          a.controls = true;
+          a.preload = 'metadata';
+          a.src = m.url;
+          box.append(a);
+        }
+        container.append(box);
+      });
+    }
+
+    // 6. 视觉预览图与拉框批注舞台
+    if (curRun.isRealTrial && curRun.images?.length) {
+      renderVisualStage(container, curRun, compareRun, state, cb);
+    }
+
+    // 7. 人类可读结构化真数据（自动提取新闻/记录卡片与关键 KPI，不甩 JSON 墙）
+    const parsed = curRun.isRealTrial ? extractHumanOutput(curRun.primaryOutput) : { kpis: [], records: [], recordsKey: '', textPreview: '' };
+    if (parsed.kpis.length) {
+      const kGrid = el('div', '', 'human-kpi-grid');
+      parsed.kpis.forEach((k) => {
+        const tile = el('div', '', 'human-kpi-tile');
+        tile.append(el('small', k.label), el('strong', k.value));
+        tile.title = `${k.label}: ${k.value}`;
+        kGrid.append(tile);
+      });
+      container.append(kGrid);
+    }
+
+    if (parsed.records.length) {
+      const feed = el('div', '', 'human-data-feed');
+      const fHead = el('div', '', 'human-feed-head');
+      fHead.append(
+        el('span', `📰 真实产出明细（${parsed.records.length} 条 · ${parsed.recordsKey || 'items'}）`),
+        el('span', `${curRun.elapsedMs}ms`, 'pill')
+      );
+      feed.append(fHead);
+
+      parsed.records.forEach((rec) => {
+        const card = el('article', '', 'human-item-card');
+        makePickAttrs(card, {
+          type: '真实产出条目',
+          label: rec.title,
+          value: rec.source || `#${rec.index + 1}`,
+          step: selectedStep.id,
+          hint: rec.summary.slice(0, 140),
+          json: rec.raw
+        });
+        const top = el('div', '', 'hi-top');
+        top.append(el('span', `${rec.index + 1}. ${rec.title}`, 'hi-title'));
+        if (rec.source) top.append(el('span', rec.source, 'hi-source'));
+        card.append(top);
+        if (rec.summary) card.append(el('p', rec.summary, 'hi-summary'));
+        const foot = el('div', '', 'hi-foot');
+        const leftMeta = el('span', rec.meta || '');
+        const rightBtns = el('div', '', 'trial-nb-acts');
+        if (rec.url) {
+          const a = el('a', '↗ 原文', 'hi-link');
+          a.href = rec.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          rightBtns.append(a);
+        }
+        const tweakBtn = el('button', '🎯 让 AI 改这条', 'btn xs soft');
+        tweakBtn.type = 'button';
+        tweakBtn.addEventListener('click', () => cb.onSendItemToAi?.({
+          title: rec.title,
+          provenance: rec.source || selectedStep.id,
+          snippet: rec.summary,
+          raw: rec.raw
+        }, selectedStep.id));
+        rightBtns.append(tweakBtn);
+        foot.append(leftMeta, rightBtns);
+        card.append(foot);
+        feed.append(card);
+      });
+      container.append(feed);
+    } else if (parsed.textPreview) {
+      const box = el('div', parsed.textPreview, 'ed-summary-box');
+      container.append(box);
+    } else if (!curRun.isRealTrial) {
+      // 仅当用户主动展开静态契约结构时展示
+      curRun.items.forEach((item) => {
+        const card = el('div', '', 'opt-card');
+        card.append(el('strong', item.title), el('p', item.snippet, 'opt-help'));
+        container.append(card);
+      });
+    }
+
+    // 8. 一句话迭代闭环条（Figma 式快速反馈）
+    if (curRun.isRealTrial && curRun.ok) {
+      const fb = el('div', '', 'trial-feedback-bar');
+      fb.append(el('span', '✨ 不满意这次产出？直接发给左侧 AI 边看边改'));
+      const btn = el('button', '带入本次结果发给 AI', 'btn primary sm');
+      btn.type = 'button';
+      btn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, false));
+      fb.append(btn);
+      container.append(fb);
+    }
+
+    // 9. 原始 JSON 与执行详情折叠收纳（不抢占视觉）
+    if (curRun.isRealTrial) {
+      const det = el('details', '', 'raw-json');
+      det.append(
+        el('summary', `查看完整原始 JSON 与步骤回执（${curRun.trialId} · ${curRun.elapsedMs}ms）`),
+        el('pre', JSON.stringify(curRun.primaryOutput || curRun.rawDetail?.steps || {}, null, 2))
+      );
+      container.append(det);
+    }
   }
 
   /**
@@ -812,6 +1207,9 @@
   const exportsObj = {
     buildContractProbeRun,
     buildRealTrialRun,
+    extractHumanOutput,
+    summarizeRealTrialForCard,
+    renderRightTrialStage,
     renderBottomDock,
     renderWorkbenchModal,
     renderFullscreenModal,

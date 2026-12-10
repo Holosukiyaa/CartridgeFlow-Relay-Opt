@@ -91,6 +91,7 @@
     onFocusOption,
     onToggleGate,
     onTestStep,
+    onOpenVault,
     isPickerActive
   }) {
     let scale = 0.88;
@@ -102,7 +103,9 @@
     let currentGates = {};
     let currentOptionsByStep = new Map();
     let currentTestCounts = {};
+    let currentTrialSummaries = {};
     let currentStepMeta = {};
+    let currentAttachedVaults = [];
     let positions = new Map();
     let edges = [];
 
@@ -117,7 +120,7 @@
       for (const oldGate of world.querySelectorAll('.edge-gate-pill')) oldGate.remove();
 
       const maxX = Math.max(920, ...[...positions.values()].map((p) => p.x + 360));
-      const maxY = Math.max(520, ...[...positions.values()].map((p) => p.y + 280));
+      const maxY = Math.max(620, ...[...positions.values()].map((p) => p.y + 420));
       const svg = svgEl('svg', { class: 'graph-svg', width: maxX, height: maxY, 'aria-label': '步骤依赖连线' });
       const defs = svgEl('defs', {}, svg);
 
@@ -190,6 +193,36 @@
           world.append(gb);
         }
       }
+
+      // 为步骤下方垂挂的无生命周期松管外挂仓绘制虚线连接杆并同步定位
+      const vaultsByStep = new Map();
+      for (const v of currentAttachedVaults || []) {
+        const sid = v.attached_to_step || '';
+        if (!positions.has(sid)) continue;
+        if (!vaultsByStep.has(sid)) vaultsByStep.set(sid, []);
+        vaultsByStep.get(sid).push(v);
+      }
+      for (const [sid, vList] of vaultsByStep.entries()) {
+        const stepPos = positions.get(sid);
+        const stepCardEl = world.querySelector(`.work-card[data-node-id="${CSS.escape(sid)}"]`);
+        const stepH = stepCardEl ? Math.max(150, stepCardEl.offsetHeight) : 176;
+        const anchorX = stepPos.x + NODE_WIDTH / 2;
+        const startY = stepPos.y + stepH;
+        vList.forEach((v, vIdx) => {
+          const cardTop = startY + 30 + vIdx * 114;
+          const vEl = world.querySelector(`.canvas-vault-card[data-vault-id="${CSS.escape(v.id)}"]`);
+          if (vEl) {
+            vEl.style.left = `${stepPos.x}px`;
+            vEl.style.top = `${cardTop}px`;
+          }
+          const stemStartY = vIdx === 0 ? startY : (startY + 30 + (vIdx - 1) * 114 + 98);
+          svgEl('path', {
+            d: `M ${anchorX} ${stemStartY} L ${anchorX} ${cardTop}`,
+            class: `graph-edge-vault${v.kind === 'datastore' ? ' is-datastore' : ''}`
+          }, svg);
+        });
+      }
+
       world.prepend(svg);
     }
 
@@ -216,7 +249,8 @@
       const minX = Math.min(...xs);
       const minY = Math.min(...ys);
       const maxX = Math.max(...xs) + NODE_WIDTH;
-      const maxY = Math.max(...ys) + 218;
+      const hasVaults = Array.isArray(currentAttachedVaults) && currentAttachedVaults.length > 0;
+      const maxY = Math.max(...ys) + (hasVaults ? 350 : 218);
       const contentW = Math.max(280, maxX - minX);
       const contentH = Math.max(190, maxY - minY);
       const padX = 48;
@@ -253,7 +287,9 @@
       currentGates = opts.gates || {};
       currentOptionsByStep = opts.optionsByStep || new Map();
       currentTestCounts = opts.testCounts || {};
+      currentTrialSummaries = opts.trialSummaries || {};
       currentStepMeta = opts.stepMeta || {};
+      currentAttachedVaults = Array.isArray(opts.xray?.attached_vaults) ? opts.xray.attached_vaults : [];
 
       const layout = computeAutoLayout(card, plan);
       currentPlan = layout.ordered;
@@ -320,71 +356,56 @@
         const sumEl = el('p', summary, 'wc-summary');
         main.append(head, sumEl);
 
-        // 节点内嵌「开放 / 锁死」用户选项条（v8 核心体验）
+        // 极简可调项标签（只回答“我能怎么干预这个流程”，不把默认值与开放/锁死杂糅在节点上）
         const stepOpts = currentOptionsByStep.get(step.id) || [];
         if (stepOpts.length) {
-          const optBox = el('div', '', 'wc-options');
+          const tuneRow = el('div', '', 'wc-tune-chips');
           stepOpts.forEach((o) => {
-            const row = el('div', '', 'wc-opt-pill');
-            const valPreview = o.displayValue ?? o.default ?? '';
-            row.dataset.pickType = '可配选项';
-            row.dataset.pickLabel = o.label || o.key;
-            row.dataset.pickValue = `${valPreview} (${o.public ? '开放' : '锁死'})`;
-            row.dataset.pickStep = step.id;
-            row.dataset.pickHint = `参数键 ${o.key}，决定是否开放给运行台使用者填写。`;
-            row.dataset.pickJson = JSON.stringify({
-              key: o.key,
-              label: o.label,
-              value: o.default,
-              public: !!o.public,
-              choices: o.choices || []
-            });
-
-            const leftSpan = el('span', '', 'wc-opt-text');
-            leftSpan.append(el('strong', o.label || o.key), el('span', String(valPreview), 'wc-opt-val'));
-
-            const sw = el('button', o.public ? '开放' : '锁死', `opt-switch-btn ${o.public ? 'pub' : 'fix'}`);
-            sw.type = 'button';
-            sw.title = o.public ? '点击改为作者锁死默认值' : '点击改为对运行台使用者开放';
-            sw.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-            sw.addEventListener('click', (ev) => {
-              if (isPickerActive && isPickerActive()) return;
-              ev.stopPropagation();
-              if (onToggleInputPublic) onToggleInputPublic(o.key, step.id);
-            });
-
-            row.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-            row.addEventListener('click', (ev) => {
+            const chip = el('button', `${o.public === false ? '🔒 ' : '🎛 '}${o.label || o.key}`, `wc-tune-chip${o.public === false ? ' is-locked' : ''}`);
+            chip.type = 'button';
+            chip.title = o.public === false
+              ? `分享时已锁定默认值（点击在右侧「🎛 干预与可调」查看）`
+              : `运行可调项 · 点击在右侧调整或试跑`;
+            chip.dataset.pickType = '可调项';
+            chip.dataset.pickLabel = o.label || o.key;
+            chip.dataset.pickValue = o.public === false ? '分享时锁定' : '运行可调';
+            chip.dataset.pickStep = step.id;
+            chip.dataset.pickHint = `步骤 ${step.id} 的可调参数 ${o.key}`;
+            chip.dataset.pickJson = JSON.stringify({ key: o.key, label: o.label, choices: o.choices || [], public: o.public !== false });
+            chip.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+            chip.addEventListener('click', (ev) => {
               if (isPickerActive && isPickerActive()) return;
               ev.stopPropagation();
               if (onFocusOption) onFocusOption(o.key, step.id);
             });
-
-            row.append(leftSpan, sw);
-            optBox.append(row);
+            tuneRow.append(chip);
           });
-          main.append(optBox);
-        } else if (meta.inlineTag) {
-          const optBox = el('div', '', 'wc-options');
-          const pill = el('div', '', 'wc-opt-pill');
-          const leftSpan = el('span', '', 'wc-opt-text');
-          leftSpan.append(el('strong', meta.inlineTag.label), el('span', meta.inlineTag.value, 'wc-opt-val'));
-          pill.append(leftSpan, el('span', meta.inlineTag.badge || '透明可改', 'fbadge vibe'));
-          pill.addEventListener('pointerdown', (ev) => ev.stopPropagation());
-          pill.addEventListener('click', (ev) => {
-            if (isPickerActive && isPickerActive()) return;
-            ev.stopPropagation();
-            select(step.id);
-          });
-          optBox.append(pill);
-          main.append(optBox);
+          main.append(tuneRow);
         }
 
         const foot = el('div', '', 'wc-foot');
+        const trialSummary = currentTrialSummaries[step.id] || null;
         const testedCnt = currentTestCounts[step.id] || 0;
-        foot.append(el('span', testedCnt ? `✓ 已试跑 ${testedCnt} 次` : (isAgentTouched ? 'Agent 刚联动' : '未试跑')));
-        const runMini = el('button', meta.testBtn || '▶ 试跑', 'btn sm soft wc-run-btn');
+        const strip = el('div', '', 'wc-trial-strip');
+        if (trialSummary?.thumbUrl) {
+          const th = document.createElement('img');
+          th.src = trialSummary.thumbUrl;
+          th.alt = title;
+          th.className = 'wc-trial-thumb';
+          strip.append(th);
+        }
+        const stTxt = trialSummary
+          ? trialSummary.text
+          : (testedCnt ? `已试跑 ${testedCnt} 次` : (isAgentTouched ? '✨ AI 刚更新' : '点右侧试跑真数据'));
+        const stCls = trialSummary
+          ? (trialSummary.ok === true ? ' is-ok' : trialSummary.ok === false ? ' is-err' : '')
+          : '';
+        strip.append(el('span', stTxt, `wc-trial-txt${stCls}`));
+        foot.append(strip);
+
+        const runMini = el('button', '▶ 试跑', 'btn sm soft wc-run-btn');
         runMini.type = 'button';
+        runMini.title = '真实试跑本步骤并在右侧舞台查看结果';
         runMini.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         runMini.addEventListener('click', (ev) => {
           if (isPickerActive && isPickerActive()) return;
@@ -430,6 +451,43 @@
         world.append(cardEl);
       });
 
+      // 渲染垂挂在步骤下方的无生命周期松管外挂仓卡片（如 Motion Lab / 证据素材仓）
+      for (const v of currentAttachedVaults || []) {
+        if (!v?.id || !positions.has(v.attached_to_step)) continue;
+        const isDs = v.kind === 'datastore';
+        const vBtn = el('button', '', `canvas-vault-card${isDs ? ' is-datastore' : ''}`);
+        vBtn.type = 'button';
+        vBtn.dataset.vaultId = v.id;
+        vBtn.dataset.pickType = '松管外挂仓';
+        vBtn.dataset.pickLabel = v.title || v.id;
+        vBtn.dataset.pickValue = v.lifecycle === 'stateless' ? '无生命周期 · 松管' : '松管仓';
+        vBtn.dataset.pickStep = v.attached_to_step;
+        vBtn.dataset.pickHint = v.description || '挂载于该步骤的无生命周期资产/研收仓';
+        vBtn.dataset.pickJson = JSON.stringify(v);
+
+        const top = el('div', '', 'cv-top');
+        top.append(
+          el('span', `${isDs ? '🗂 ' : '✦ '}${v.title || v.id}`, 'cv-title'),
+          el('span', '无生命周期 · 松管', 'cv-badge')
+        );
+        vBtn.append(top);
+        if (v.description) vBtn.append(el('div', v.description, 'cv-desc'));
+        const foot = el('div', '', 'cv-foot');
+        foot.append(
+          el('span', isDs ? '随时浏览素材库' : '实时交互工作台'),
+          el('span', isDs ? '查看仓信息 ↗' : '直接打开 ↗')
+        );
+        vBtn.append(foot);
+
+        vBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        vBtn.addEventListener('click', (ev) => {
+          if (isPickerActive && isPickerActive()) return;
+          ev.stopPropagation();
+          if (onOpenVault) onOpenVault(v);
+        });
+        world.append(vBtn);
+      }
+
       const nextSel = opts.selectedId && stepsById.has(opts.selectedId)
         ? opts.selectedId
         : (currentSelectedId && stepsById.has(currentSelectedId) ? currentSelectedId : currentPlan[0] || null);
@@ -443,7 +501,7 @@
     let panStart = null;
     viewport.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || !currentCard || (isPickerActive && isPickerActive())) return;
-      if (ev.target.closest('.work-card') || ev.target.closest('.edge-gate-pill')) return;
+      if (ev.target.closest('.work-card') || ev.target.closest('.edge-gate-pill') || ev.target.closest('.canvas-vault-card')) return;
       panStart = { x: ev.clientX, y: ev.clientY, ox: tx, oy: ty };
       viewport.classList.add('is-panning');
       viewport.setPointerCapture(ev.pointerId);

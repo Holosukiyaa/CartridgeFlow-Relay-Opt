@@ -14,9 +14,12 @@
   const SETTINGS_KEY = 'cf.author.settings.v1';
   const LEFT_WIDTH_KEY = 'cf.author.leftWidth.v1';
   const LEFT_COLLAPSED_KEY = 'cf.author.leftCollapsed.v1';
+  const RIGHT_WIDTH_KEY = 'cf.author.rightWidth.v1';
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
+  const DEFAULT_RIGHT_WIDTH = 430;
+  const MIN_RIGHT_WIDTH = 340;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {
@@ -68,8 +71,14 @@
     let highlightedStepId = null;
     let lastValidation = null;
     let lastExport = null;
+    let lastDeploy = null;
+    let deployModalTab = 'deploy';
+    let activeVaultModal = null;
+    let hasBindings = false;
+    let trialOverrides = {};
+    let showStaticProbe = false;
 
-    let rightTab = 'design';
+    let rightTab = 'trial';
     let focusOptionKey = null;
     let activeModal = null;
     let settingsTab = 'drivers';
@@ -120,6 +129,13 @@
       try { return localStorage.getItem(LEFT_COLLAPSED_KEY) === '1'; } catch { return false; }
     })();
     let agentFullscreen = false;
+    let rightWidth = (() => {
+      try {
+        const saved = Number(localStorage.getItem(RIGHT_WIDTH_KEY));
+        if (Number.isFinite(saved) && saved >= MIN_RIGHT_WIDTH) return Math.round(saved);
+      } catch {}
+      return DEFAULT_RIGHT_WIDTH;
+    })();
 
     const el = (tag, text, cls) => {
       const n = document.createElement(tag);
@@ -243,6 +259,52 @@
 
       window.addEventListener('resize', () => {
         applyAgentLayout();
+        applyRightLayout();
+      });
+    }
+
+    function clampRightWidth(px) {
+      const vw = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const maxW = Math.max(MIN_RIGHT_WIDTH + 60, Math.min(720, Math.floor(vw * 0.5)));
+      return Math.max(MIN_RIGHT_WIDTH, Math.min(maxW, Math.round(px)));
+    }
+
+    function applyRightLayout() {
+      rightWidth = clampRightWidth(rightWidth);
+      document.documentElement.style.setProperty('--right-w', `${rightWidth}px`);
+    }
+
+    function bindRightResizer() {
+      const handle = $('right-resizer');
+      if (!handle) return;
+      let dragging = false;
+      let startX = 0;
+      let startW = rightWidth;
+
+      handle.addEventListener('mousedown', (ev) => {
+        if (ev.button !== 0) return;
+        ev.preventDefault();
+        dragging = true;
+        startX = ev.clientX;
+        startW = rightWidth;
+        document.body.classList.add('is-resizing-right');
+      });
+      document.addEventListener('mousemove', (ev) => {
+        if (!dragging) return;
+        rightWidth = clampRightWidth(startW + (startX - ev.clientX));
+        applyRightLayout();
+      });
+      document.addEventListener('mouseup', () => {
+        if (!dragging) return;
+        dragging = false;
+        document.body.classList.remove('is-resizing-right');
+        try { localStorage.setItem(RIGHT_WIDTH_KEY, String(rightWidth)); } catch {}
+      });
+      handle.addEventListener('dblclick', () => {
+        rightWidth = DEFAULT_RIGHT_WIDTH;
+        try { localStorage.setItem(RIGHT_WIDTH_KEY, String(rightWidth)); } catch {}
+        applyRightLayout();
+        showToast('已恢复默认右侧试跑舞台宽度');
       });
     }
 
@@ -886,6 +948,9 @@
         trialOverlayAlpha,
         trialImageIdx,
         trialZoom,
+        hasBindings,
+        trialOverrides,
+        showStaticProbe,
         branchStore,
         viewingBranchId,
         settings,
@@ -896,6 +961,9 @@
         activeDriverId,
         lastValidation,
         lastExport,
+        lastDeploy,
+        deployModalTab,
+        activeVaultModal,
         chatMessages
       };
     }
@@ -931,12 +999,15 @@
         $('r-title').textContent = meta.title || step.id;
         $('r-desc').textContent = meta.summary || '';
       }
-      inspectorPort.renderRightRail($('right-scroll'), state, uiCallbacks);
-      testDockPort.renderBottomDock(
-        { headLeft: $('bd-head-left'), historySelect: $('bd-history-select'), runBtn: $('btn-run-step-test'), body: $('bd-body') },
-        state,
-        uiCallbacks
-      );
+      const rightBox = $('right-scroll');
+      if (rightBox) {
+        rightBox.replaceChildren();
+        if (rightTab === 'trial') {
+          testDockPort.renderRightTrialStage(rightBox, state, uiCallbacks);
+        } else {
+          inspectorPort.renderRightRail(rightBox, state, uiCallbacks);
+        }
+      }
       updateAgentContextSubtitle();
       renderAgentPane();
       renderActiveModal();
@@ -959,7 +1030,14 @@
       if (!draftState) return;
       const plan = (draftState.card.steps || []).map((s) => s.id);
       const testCounts = {};
-      for (const [sid, list] of Object.entries(stepTests)) testCounts[sid] = list.length;
+      const trialSummaries = {};
+      for (const [sid, list] of Object.entries(stepTests)) {
+        testCounts[sid] = list.length;
+        if (list.length) {
+          const sum = testDockPort.summarizeRealTrialForCard?.(list[0]);
+          if (sum) trialSummaries[sid] = sum;
+        }
+      }
       const { ordered } = canvas.render(draftState.card, plan, {
         keepPositions: canvasOpts.keepPositions !== false,
         selectedId: canvasOpts.selectedId,
@@ -969,7 +1047,8 @@
         gates: draftState.gates,
         optionsByStep: getOptionsByStep(),
         stepMeta: getStepMeta(),
-        testCounts
+        testCounts,
+        trialSummaries
       });
       renderCanvasStepsBar(ordered, canvas.getSelectedId());
       renderPanels();
@@ -1005,10 +1084,11 @@
         const sid = focusStepId || detail.step_id || getSelectedStep()?.id;
         if (!sid) return;
         insertTrialRun(sid, run);
+        hasBindings = true;
         trialImageIdx = 0;
         testDetailIdx = null;
-        $('bottom-dock').classList.remove('collapsed');
-        $('bd-toggle-btn').textContent = '收起 ▾';
+        rightTab = 'trial';
+        syncRightTabButtons();
         refreshAll({ keepPositions: true, selectedId: sid });
       } catch {}
     }
@@ -1041,8 +1121,6 @@
 
     async function runStepContractProbe(step) {
       if (!draftState || !step) return;
-      $('bottom-dock').classList.remove('collapsed');
-      $('bd-toggle-btn').textContent = '收起 ▾';
 
       let validation = lastValidation;
       if (transport.connected) {
@@ -1057,15 +1135,15 @@
       testDetailIdx = null;
       testSourceFilter = null;
       refreshAll({ keepPositions: true });
-      showToast(`「${step.id}」契约探针完成`);
     }
 
     async function runStepLiveTrial(step, { downstream = false } = {}) {
       if (!draftState || !step || trialRunning) return;
-      $('bottom-dock').classList.remove('collapsed');
-      $('bd-toggle-btn').textContent = '收起 ▾';
+      rightTab = 'trial';
+      syncRightTabButtons();
       if (!transport.connected) {
-        return runStepContractProbe(step);
+        showToast('未连接作者宿主，无法发起真实试跑');
+        return;
       }
 
       trialRunning = true;
@@ -1075,20 +1153,28 @@
         for (const inp of draftState.view_inputs || []) {
           defaultInputs[inp.key] = inp.default ?? '';
         }
+        const overrides = {};
+        for (const [k, v] of Object.entries(trialOverrides || {})) {
+          if (v !== undefined && v !== null) overrides[k] = String(v);
+        }
         const res = await transport.invoke({
           op: 'author_step_trial',
           step_id: step.id,
           card: draftState.card,
           default_inputs: defaultInputs,
+          overrides,
           downstream,
           auto_upstream: true
         });
         if (res?.error?.code === 'trial.no_bindings') {
-          showToast('未配置 bindings.json，已降级为契约探针');
+          hasBindings = false;
+          showToast('尚未连接真实执行工具（bindings.json），可点右侧按钮让 AI 自动接入');
           trialRunning = false;
-          return runStepContractProbe(step);
+          refreshAll({ keepPositions: true, selectedId: step.id });
+          return;
         }
         if (res?.trial_id) {
+          hasBindings = true;
           const run = testDockPort.buildRealTrialRun(res, { timeStr: nowTime() });
           insertTrialRun(step.id, run);
           lastSeenTrialId = res.trial_id;
@@ -1096,12 +1182,12 @@
           testDetailIdx = null;
           testSourceFilter = null;
           addLocalSystemMessage({
-            sender: '节点试跑台',
+            sender: '真实试跑舞台',
             stepId: step.id,
             trialId: res.trial_id,
-            text: `${res.ok ? '✓' : '✗'} ${res.trial_id}（${step.id}${downstream ? ' 向下级联' : ''}，${res.elapsed_ms ?? 0}ms，${(res.images || []).length} 张预览图）`
+            text: `${res.ok ? '✓' : '✗'} ${res.trial_id}（${step.id}${downstream ? ' 向下级联' : ''}，${res.elapsed_ms ?? 0}ms${(res.images || []).length ? `，${res.images.length} 张预览图` : ''}）`
           });
-          showToast(res.ok ? `${res.trial_id} 真实试跑完成` : `${res.trial_id} 报错（已展示未脱敏详情）`);
+          showToast(res.ok ? `${res.trial_id} 真实试跑完成` : `${res.trial_id} 报错（已在右侧展示真实日志）`);
         } else {
           showToast(`试跑未启动：${res?.error?.message || '未知错误'}`);
         }
@@ -1407,12 +1493,153 @@
         renderPanels();
       },
       onSendItemToAi(item, stepId) {
-        pickedContext = { type: '契约探针项', label: item.title, value: item.provenance, step: stepId, json: JSON.stringify(item.raw || item, null, 2) };
+        pickedContext = { type: '真实产出条目', label: item.title, value: item.provenance, step: stepId, json: JSON.stringify(item.raw || item, null, 2) };
         stewardPort.renderPickedSlot($('picked-composer-slot'), pickedContext, () => {
           pickedContext = null;
           stewardPort.renderPickedSlot($('picked-composer-slot'), null, () => {});
         });
+        if (agentCollapsed) setAgentCollapsed(false);
         $('chat-input').focus();
+        showToast('已把该条目带入左侧 AI 输入框');
+      },
+      onUpdateTrialOverride(key, val) {
+        trialOverrides[key] = val;
+      },
+      async onToggleStaticProbe() {
+        showStaticProbe = !showStaticProbe;
+        if (showStaticProbe) {
+          const step = getSelectedStep();
+          if (step) await runStepContractProbe(step);
+        } else {
+          renderPanels();
+        }
+      },
+      onAskAiConnectTools(step) {
+        if (agentCollapsed) setAgentCollapsed(false);
+        const inp = $('chat-input');
+        const stepName = step?.id || '当前步骤';
+        if (inp) {
+          inp.value = `请帮我检查当前卡带「${draftState?.card?.title || draftState?.card?.id || ''}」，补齐可真实运行的 Python MCP 工具与 bindings.json 绑定，并立刻调用 cf_step_trial 真实试跑步骤 ${stepName} 让我看到真实数据。`;
+          autoResizeChatInput();
+          void handleChatSend();
+        }
+      },
+      onSendTrialToAi(curRun, step, isError) {
+        if (agentCollapsed) setAgentCollapsed(false);
+        const stepId = step?.id || curRun?.stepId || '';
+        const payload = isError
+          ? { trial_id: curRun.trialId, error_code: curRun.errorCode, error_message: curRun.errorMessage, stderr: (curRun.stderrTail || '').slice(0, 1200) }
+          : { trial_id: curRun.trialId, step_id: stepId, summary: curRun.summaryTag, output_sample: curRun.primaryOutput };
+        pickedContext = {
+          type: isError ? '真实试跑报错' : '真实试跑产出',
+          label: `${stepId} · ${curRun.trialId || ''}`,
+          value: curRun.summaryTag || '',
+          step: stepId,
+          json: JSON.stringify(payload, null, 2).slice(0, 2600)
+        };
+        stewardPort.renderPickedSlot($('picked-composer-slot'), pickedContext, () => {
+          pickedContext = null;
+          stewardPort.renderPickedSlot($('picked-composer-slot'), null, () => {});
+        });
+        const inp = $('chat-input');
+        if (inp) {
+          if (isError) {
+            inp.value = `步骤 ${stepId} 真实试跑报错了，请根据报错日志直接修复并重新调用 cf_step_trial 跑通给我看。`;
+            autoResizeChatInput();
+            void handleChatSend();
+          } else {
+            inp.focus();
+            showToast('已把本次真实产出带入左侧 AI，直接说你想怎么改即可');
+          }
+        }
+      },
+      async onOpenVault(vault) {
+        if (!vault?.id || !draftState?.card?.id) return;
+        try {
+          const res = await transport.invoke({
+            op: 'author_vault_open',
+            card_id: draftState.card.id,
+            vault_id: vault.id
+          });
+          if (res?.ok) {
+            activeVaultModal = res;
+            openModal('vault-workbench');
+          } else {
+            showToast(`无法打开外挂仓：${res?.error?.message || '未知错误'}`);
+          }
+        } catch (err) {
+          showToast(`打开外挂仓异常：${err?.message || '请求失败'}`);
+        }
+      },
+      onSetDeployTab(tab) {
+        deployModalTab = tab;
+        renderActiveModal();
+      },
+      async onRunDeployToRuntime(valBox, expBox) {
+        if (!draftState) return;
+        try {
+          const payload = shellImpl.buildDraftPayload(draftState);
+          const val = await transport.invoke({ op: 'author_validate_draft', draft: payload });
+          lastValidation = val;
+          modalsPort.renderValidationResult(valBox, val);
+          if (val.valid !== true) return;
+          const res = await transport.invoke({ op: 'author_deploy_to_runtime', draft: payload });
+          if (res?.ok) {
+            lastDeploy = { ok: true, data: res };
+            addLocalSystemMessage({
+              sender: '部署中心',
+              cls: 'from-mcp',
+              text: `🚀 已一键部署「${res.card_title || res.card_id}」到本机运行台（${res.runtime_config}）`
+            });
+            showToast('✓ 已一键部署到本机运行台！');
+          } else {
+            lastDeploy = { ok: false, error: res?.error || { message: '部署失败' } };
+          }
+          renderActiveModal();
+        } catch (err) {
+          lastDeploy = { ok: false, error: err };
+          renderActiveModal();
+        }
+      },
+      async onCreateNewCard({ title, goal }) {
+        if (!transport.connected) return false;
+        try {
+          const res = await transport.invoke({
+            op: 'author_card_scaffold',
+            title: title || '',
+            goal: goal || ''
+          });
+          if (!res?.ok) {
+            showToast(`新建卡带失败：${res?.error?.message || '未知错误'}`);
+            return false;
+          }
+          const catalog = await transport.invoke({ op: 'catalog' });
+          catalogCache = catalog.cards || catalogCache;
+          if (catalog.has_bindings !== undefined) hasBindings = Boolean(catalog.has_bindings);
+          $('card-select').replaceChildren(...catalogCache.map((c) => {
+            const opt = el('option', `${c.title} ▾`);
+            opt.value = c.id;
+            return opt;
+          }));
+          $('card-select').disabled = false;
+          $('card-select').value = res.card_id;
+          closeModal();
+          await loadSelectedCard();
+          showToast(`✓ 已创建新卡带「${res.title}」，正在交由 AI 搭建真流程…`);
+          if (goal) {
+            if (agentCollapsed) setAgentCollapsed(false);
+            const inp = $('chat-input');
+            if (inp) {
+              inp.value = `这是我刚新建的卡带「${res.title}」（目录：${res.card_dir}）。我的目标是：${goal}\n请帮我把步骤、真实可执行工具（server.py 与 bindings.json）和 slots.json 落地好，然后立刻调用 cf_step_trial 真实试跑让我看到第一版真实结果！`;
+              autoResizeChatInput();
+              void handleChatSend();
+            }
+          }
+          return true;
+        } catch (err) {
+          showToast(`新建卡带异常：${err?.message || '请求失败'}`);
+          return false;
+        }
       },
       onViewBranch(id) { viewingBranchId = id; renderActiveModal(); },
       onCreateBranch() {
@@ -1512,9 +1739,6 @@
         settings[key] = val;
         saveSettings(settings);
         applyAppearance();
-    applyAgentLayout();
-    bindLeftResizer();
-    autoResizeChatInput();
         if (rerender) renderActiveModal();
       },
       async onTestLlmConnection() {
@@ -1613,16 +1837,14 @@
       onToggleInputPublic: uiCallbacks.onToggleInputPublic,
       onFocusOption(key, stepId) {
         focusOptionKey = key;
-        rightTab = 'design';
+        rightTab = 'tune';
         syncRightTabButtons();
         canvas.select(stepId);
       },
       onToggleGate: uiCallbacks.onToggleGate,
-      onTestStep: (s) => runStepLiveTrial(s, { downstream: false })
+      onTestStep: (s) => runStepLiveTrial(s, { downstream: false }),
+      onOpenVault: (v) => uiCallbacks.onOpenVault(v)
     });
-
-    // 装配 C3b3 底部拖拽
-    testDockPort.bindResizer($('dock-resizer'), $('bottom-dock'));
 
     function initDraftFromLoaded() {
       if (!loadedInspect) return;
@@ -1630,9 +1852,12 @@
       draftState = shellImpl.createDraftFromInspect(loadedInspect, catCard, loadedXray);
       stepTests = {};
       activeTestIndex = {};
+      trialOverrides = {};
+      showStaticProbe = false;
       testDetailIdx = null;
       lastValidation = null;
       lastExport = null;
+      lastDeploy = null;
       branchStore = shellImpl.initBranchStore(draftState, '初始底稿', shortTime());
       viewingBranchId = branchStore.activeBranchId;
       updateBranchButton();
@@ -1719,9 +1944,11 @@
 
     // 壳层事件绑定
     $('card-select').addEventListener('change', loadSelectedCard);
+    $('btn-new-card')?.addEventListener('click', () => openModal('new-card'));
     $('btn-branches').addEventListener('click', () => openModal('branches'));
     $('btn-runtime-mirror').addEventListener('click', () => openModal('runtime-mirror'));
-    $('btn-export').addEventListener('click', () => openModal('export'));
+    $('btn-export').addEventListener('click', () => { deployModalTab = 'deploy'; openModal('export'); });
+    $('r-expand-stage-btn')?.addEventListener('click', () => openModal('test-workbench'));
     $('btn-settings').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
     $('left-conn-btn').addEventListener('click', () => { settingsTab = 'mcp'; openModal('settings'); });
     $('agent-drivers-btn').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
@@ -1791,14 +2018,6 @@
     $('zoom-out').addEventListener('click', () => canvas.zoomBy(-0.15));
     $('zoom-fit').addEventListener('click', () => canvas.fitView());
 
-    $('btn-run-step-test').addEventListener('click', () => { const s = getSelectedStep(); if (s) runStepLiveTrial(s, { downstream: false }); });
-    $('expand-test-btn').addEventListener('click', () => openModal('test-workbench'));
-    $('bd-history-select').addEventListener('change', (ev) => uiCallbacks.onSelectTestRunIndex(Number(ev.target.value) || 0));
-    $('bd-toggle-btn').addEventListener('click', () => {
-      const collapsed = $('bottom-dock').classList.toggle('collapsed');
-      $('bd-toggle-btn').textContent = collapsed ? '展开 ▴' : '收起 ▾';
-    });
-
     $('rail-channel-tabs').addEventListener('click', (ev) => {
       const btn = ev.target?.closest?.('button[data-rtab]');
       if (!btn) return;
@@ -1865,7 +2084,9 @@
 
     applyAppearance();
     applyAgentLayout();
+    applyRightLayout();
     bindLeftResizer();
+    bindRightResizer();
     autoResizeChatInput();
     (async () => {
       $('conn-dot').className = `dot ${transport.connected ? 'indigo' : 'red'}`;
@@ -1878,6 +2099,7 @@
         await loadDriversFromHost();
         const catalog = await transport.invoke({ op: 'catalog' });
         if (catalog.role !== 'author') throw { code: 'operation.denied' };
+        hasBindings = Boolean(catalog.has_bindings);
         catalogCache = catalog.cards || [];
         $('card-select').replaceChildren(...catalogCache.map((c) => {
           const opt = el('option', `${c.title} ▾`);

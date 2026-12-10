@@ -99,6 +99,7 @@
         <button id="agent-reopen-btn" type="button" class="btn soft agent-reopen-btn hidden" title="展开左侧 AI 代理工作区 (Ctrl+B)">✨ 展开 AI</button>
         <label for="card-select" class="sr-only">选择卡带项目</label>
         <select id="card-select" class="project-dropdown" disabled aria-label="切换卡带项目"></select>
+        <button id="btn-new-card" type="button" class="btn soft sm" title="用一句话从零新建一个可真实试跑的新卡带">＋ 新建卡带</button>
 
         <button id="btn-branches" type="button" class="branch-btn"
           data-pick-type="版本分支"
@@ -125,16 +126,16 @@
         </button>
         <button id="btn-export" type="button" class="btn primary"
           data-pick-type="顶部动作"
-          data-pick-label="打包导出按钮"
-          data-pick-hint="调用 C1 规则校验与 C2a 整包复验，导出便携卡带包。">
-          打包导出
+          data-pick-label="一键部署到运行台"
+          data-pick-hint="校验卡带并一键部署到本机运行台，也可导出分享包给他人使用。">
+          🚀 部署到运行台
         </button>
         <button id="btn-settings" type="button" class="icon-btn" title="设置（代理驱动 SDK / 默认兜底引擎 / 外部 MCP / 外观 / 分支）">⚙</button>
       </div>
     </header>
 
-    <!-- 中央：C3b1 蓝图自由画布 + C3b3 单步试跑与契约台 -->
-    <main class="center-stage" aria-label="卡带拓扑画布与单步契约试跑台">
+    <!-- 中央：C3b1 满高蓝图自由画布（实线执行主干 + 下方虚线无生命周期松管外挂仓） -->
+    <main class="center-stage" aria-label="卡带拓扑画布与外挂仓">
       <div id="canvas-area" class="canvas-area">
         <nav id="canvas-steps-bar" class="canvas-steps-bar" aria-label="流程步骤快速定位"></nav>
 
@@ -150,43 +151,32 @@
         </div>
 
         <div class="canvas-legend" aria-hidden="true">
-          <span><i class="dot green"></i> 固定配方</span>
-          <span><i class="dot indigo"></i> 有界插槽</span>
-          <span><i class="dot amber"></i> AI 现场生成口 / ✋ 干预口</span>
+          <span><i class="legend-solid-line"></i> 执行步骤</span>
+          <span><i class="legend-dashed-line"></i> 松管外挂仓</span>
+          <span><i class="dot amber"></i> ✋ 运行停顿口</span>
         </div>
       </div>
-
-      <section id="bottom-dock" class="bottom-dock" aria-label="单步契约试跑台">
-        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整试跑台高度"></div>
-        <div class="bd-head">
-          <div id="bd-head-left" class="bd-head-left">
-            <strong>🧪 单步试跑与契约台</strong>
-          </div>
-          <div class="bd-head-right">
-            <select id="bd-history-select" class="bd-history-select hidden" title="切换历史试跑快照"></select>
-            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 校验并试跑本步</button>
-            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏三栏对比">⤢</button>
-            <button id="bd-toggle-btn" type="button" class="btn sm soft">收起 ▾</button>
-          </div>
-        </div>
-        <div id="bd-body" class="bd-body"></div>
-      </section>
     </main>
 
-    <!-- 右侧双渠道检查器（C3b2） -->
-    <aside class="right-rail" aria-label="节点契约与运行期干预口检查器">
+    <!-- 右侧：方案 A 三页签实时舞台（默认「▶ 试跑与真结果」· 可拖拽调宽） -->
+    <aside id="right-stage" class="right-rail" aria-label="节点真实试跑与干预舞台">
+      <div id="right-resizer" class="right-resizer" role="separator" aria-orientation="vertical" title="左右拖拽调整右侧结果舞台宽度（双击恢复默认）"></div>
       <div class="right-head">
         <div class="right-head-top">
-          <span id="r-badge" class="fbadge locked">01 · 步骤</span>
-          <span id="r-step-id" class="mono-step-id">loading…</span>
+          <div class="right-head-badges">
+            <span id="r-badge" class="fbadge locked">01 · 步骤</span>
+            <span id="r-step-id" class="mono-step-id">loading…</span>
+          </div>
+          <button id="r-expand-stage-btn" type="button" class="expand-ico" title="宽屏多栏对比历史试跑与拉框批注">⤢</button>
         </div>
         <div>
           <h2 id="r-title">正在读取卡带…</h2>
-          <p id="r-desc">连接 Tauri 作者宿主后将自动呈现拓扑节点、插槽与内部透视。</p>
+          <p id="r-desc">点击画布上的任意节点，在右侧直接真实试跑、查看真数据与画面，并决定运行期如何干预。</p>
         </div>
         <div id="rail-channel-tabs" class="rail-channel-tabs" role="tablist">
-          <button type="button" class="active" data-rtab="design" role="tab" aria-selected="true">渠道 A · 设计与规则</button>
-          <button type="button" data-rtab="gate" role="tab" aria-selected="false">渠道 B · 运行期干预口</button>
+          <button type="button" class="active" data-rtab="trial" role="tab" aria-selected="true">▶ 试跑与真结果</button>
+          <button type="button" data-rtab="tune" role="tab" aria-selected="false">🎛 干预与可调</button>
+          <button type="button" data-rtab="dev" role="tab" aria-selected="false">⚙ 源码与契约</button>
         </div>
       </div>
       <div id="right-scroll" class="right-scroll"></div>

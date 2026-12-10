@@ -115,7 +115,7 @@ pub fn collect_companion_files(source_root: &Path) -> Vec<(String, Vec<u8>)> {
             continue;
         };
         for entry in entries.flatten() {
-            if results.len() >= 32 {
+            if results.len() >= 96 {
                 return results;
             }
             let Ok(ft) = entry.file_type() else { continue };
@@ -293,4 +293,325 @@ pub fn write_portable_package_dir(
     }
     written.sort();
     Ok(written)
+}
+
+pub fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+    }
+    let tmp = path.with_extension(format!(
+        "tmp.{}",
+        std::process::id()
+    ));
+    fs::write(&tmp, bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    if fs::rename(&tmp, path).is_err() {
+        #[cfg(windows)]
+        {
+            let _ = fs::remove_file(path);
+            if let Err(err) = fs::rename(&tmp, path) {
+                let _ = fs::remove_file(&tmp);
+                return Err(format!("替换目标文件失败：{err}"));
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = fs::remove_file(&tmp);
+            return Err("替换目标文件失败".into());
+        }
+    }
+    Ok(())
+}
+
+/// 生成零第三方依赖的最小可真实试跑 Python stdio MCP 2025-11-25 骨架服务脚本。
+/// 用户创建新卡带后立刻即可真跑出结构化数据，并由左侧 AI 代理继续演进为完整业务逻辑。
+pub fn build_starter_mcp_server_py(card_id: &str, title: &str, goal: &str) -> String {
+    let safe_title = title.replace('"', "'");
+    let safe_goal = goal.replace('"', "'").replace('\n', " ");
+    format!(
+        r#"#!/usr/bin/env python3
+"""CartridgeFlow Starter MCP Tool Server ({card_id})
+零外部依赖的 stdio JSON-RPC 2.0 MCP 服务，新建卡带即可真跑验真；左侧 AI 代理可直接扩展本文件。
+"""
+import datetime
+import json
+import sys
+
+CARD_ID = "{card_id}"
+CARD_TITLE = "{safe_title}"
+CARD_GOAL = "{safe_goal}"
+
+TOOLS = [
+    {{
+        "name": "collect_source",
+        "description": "按主题和条数采集结构化原料条目（初始可运行骨架，可由 AI 替换为真实联网抓取/API）。",
+        "inputSchema": {{
+            "type": "object",
+            "properties": {{
+                "topic": {{"type": "string"}},
+                "count": {{"type": "string"}}
+            }},
+            "required": ["topic", "count"]
+        }}
+    }},
+    {{
+        "name": "build_result",
+        "description": "将上游采集到的条目整理为最终摘要产出。",
+        "inputSchema": {{
+            "type": "object",
+            "properties": {{
+                "topic": {{"type": "string"}},
+                "collected": {{"type": "object"}}
+            }},
+            "required": ["topic", "collected"]
+        }}
+    }}
+]
+
+
+def handle_tool_call(name, args):
+    now = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    if name == "collect_source":
+        topic = str(args.get("topic") or CARD_GOAL or CARD_TITLE)
+        try:
+            n = max(1, min(12, int(str(args.get("count") or "3"))))
+        except Exception:
+            n = 3
+        items = [
+            {{
+                "id": f"item-{{i + 1}}",
+                "title": f"[{{topic}}] 实时试跑样例条目 #{{i + 1}}",
+                "source": f"{{CARD_ID}} · starter-mcp",
+                "published_at": now,
+                "summary": f"针对「{{topic}}」生成的第 {{i + 1}} 条结构化原料（在左侧告诉 AI 接入你的真实数据源后，这里会呈现真实抓取内容）。"
+            }}
+            for i in range(n)
+        ]
+        return {{
+            "topic": topic,
+            "count": len(items),
+            "generated_at": now,
+            "summary": f"已按主题「{{topic}}」采集到 {{len(items)}} 条原料",
+            "items": items
+        }}
+    if name == "build_result":
+        topic = str(args.get("topic") or CARD_TITLE)
+        collected = args.get("collected") if isinstance(args.get("collected"), dict) else {{}}
+        items = collected.get("items") if isinstance(collected.get("items"), list) else []
+        headlines = [str(it.get("title") or "") for it in items if isinstance(it, dict)]
+        return {{
+            "episode_title": f"{{CARD_TITLE}} · {{topic}}",
+            "item_count": len(items),
+            "generated_at": now,
+            "summary": f"已完成「{{topic}}」共 {{len(items)}} 条内容的整理产出。",
+            "highlights": headlines,
+            "items": items
+        }}
+    raise ValueError(f"Unknown tool: {{name}}")
+
+
+def send(msg):
+    sys.stdout.write(json.dumps(msg, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def main():
+    try:
+        sys.stdin.reconfigure(encoding="utf-8")
+        sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    except Exception:
+        pass
+    while True:
+        raw = sys.stdin.readline()
+        if not raw:
+            break
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+        method = req.get("method")
+        req_id = req.get("id")
+        if req_id is None:
+            continue
+        if method == "initialize":
+            send({{
+                "jsonrpc": "2.0",
+                "id": req_id,
+                "result": {{
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {{"tools": {{}}}},
+                    "serverInfo": {{"name": f"cf-{{CARD_ID}}", "version": "1.0.0"}}
+                }}
+            }})
+        elif method == "tools/list":
+            send({{"jsonrpc": "2.0", "id": req_id, "result": {{"tools": TOOLS}}}})
+        elif method == "tools/call":
+            params = req.get("params") or {{}}
+            try:
+                out = handle_tool_call(params.get("name"), params.get("arguments") or {{}})
+                send({{
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {{
+                        "content": [{{"type": "text", "text": json.dumps(out, ensure_ascii=False)}}],
+                        "structuredContent": out,
+                        "isError": False
+                    }}
+                }})
+            except Exception as exc:
+                send({{
+                    "jsonrpc": "2.0",
+                    "id": req_id,
+                    "result": {{
+                        "content": [{{"type": "text", "text": str(exc)}}],
+                        "isError": True
+                    }}
+                }})
+        else:
+            send({{"jsonrpc": "2.0", "id": req_id, "result": {{}}}})
+
+
+if __name__ == "__main__":
+    main()
+"#
+    )
+}
+
+pub fn sanitize_role_ident(card_id: &str) -> String {
+    let mut out = String::from("worker_");
+    for ch in card_id.chars() {
+        if ch.is_ascii_alphanumeric() {
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            out.push('_');
+        }
+    }
+    let trimmed = out.trim_end_matches('_');
+    let clipped: String = trimmed.chars().take(36).collect();
+    if clipped.len() <= 7 {
+        "worker_card".into()
+    } else {
+        clipped
+    }
+}
+
+/// 在本机 PATH 中寻找可执行的绝对 Python 解释器路径，满足 R1 严格绑定门禁（必须是已存在的绝对文件路径）。
+pub fn resolve_python_executable() -> Option<PathBuf> {
+    let candidates: &[&str] = if cfg!(windows) {
+        &["python.exe", "python3.exe", "py.exe"]
+    } else {
+        &["python3", "python"]
+    };
+    if let Some(path_os) = std::env::var_os("PATH") {
+        for dir in std::env::split_paths(&path_os) {
+            for bin in candidates {
+                let full = dir.join(bin);
+                if full.is_file() {
+                    let s = full.to_string_lossy();
+                    // 避开 Windows Store 占位 stub
+                    if cfg!(windows) && s.contains(r"\WindowsApps\") {
+                        continue;
+                    }
+                    return Some(full);
+                }
+            }
+        }
+    }
+    None
+}
+
+pub fn build_starter_card_and_slots(card_id: &str, title: &str, goal: &str) -> (Value, Value, Value) {
+    let role = sanitize_role_ident(card_id);
+    let default_topic = if goal.trim().is_empty() {
+        title.trim().to_owned()
+    } else {
+        goal.trim().chars().take(60).collect()
+    };
+    let card = json!({
+        "schema": "relay.card/1",
+        "id": card_id,
+        "title": title,
+        "inputs": {
+            "topic": {"type": "string", "required": true},
+            "count": {"type": "string", "required": true}
+        },
+        "tools": {
+            "collect_tool": {"role": role, "name": "collect_source"},
+            "produce_tool": {"role": role, "name": "build_result"}
+        },
+        "steps": [
+            {
+                "id": "collect",
+                "tool": "collect_tool",
+                "args": {
+                    "topic": {"input": "topic"},
+                    "count": {"input": "count"}
+                }
+            },
+            {
+                "id": "produce",
+                "tool": "produce_tool",
+                "args": {
+                    "topic": {"input": "topic"},
+                    "collected": {"step": "collect"}
+                }
+            }
+        ],
+        "outputs": {
+            "result": {
+                "type": "object",
+                "from": {"step": "produce"}
+            }
+        }
+    });
+    let slots = json!({
+        "schema": "relay.slots/1",
+        "card_id": card_id,
+        "summary": if goal.trim().is_empty() { title } else { goal.trim() },
+        "steps": {
+            "collect": {
+                "freedom": "slot",
+                "label": "采集与筛选原料",
+                "description": "按主题和数量抓取原料数据（左侧 AI 可直接将其改造成你的真实数据源）",
+                "source_file": "server.py",
+                "source_symbol": "handle_tool_call"
+            },
+            "produce": {
+                "freedom": "vibe",
+                "label": "加工与生成产出",
+                "description": "将上游原料整理、改写或渲染成最终结果",
+                "source_file": "server.py",
+                "source_symbol": "handle_tool_call"
+            }
+        },
+        "slots": [],
+        "attached_vaults": []
+    });
+    let view = json!({
+        "inputs": [
+            {
+                "key": "topic",
+                "label": "目标主题 / 关注方向",
+                "default": default_topic,
+                "choices": [],
+                "max_chars": 120
+            },
+            {
+                "key": "count",
+                "label": "处理条数",
+                "default": "3",
+                "choices": ["2", "3", "5"],
+                "max_chars": 8
+            }
+        ],
+        "fixed_inputs": {},
+        "outputs": [
+            {"label": "结果标题", "pointer": "/outputs/result/episode_title"},
+            {"label": "产出摘要", "pointer": "/outputs/result/summary"},
+            {"label": "条目数量", "pointer": "/outputs/result/item_count"}
+        ]
+    });
+    (card, slots, view)
 }

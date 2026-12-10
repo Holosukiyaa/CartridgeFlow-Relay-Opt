@@ -9,6 +9,9 @@
   const port = {
     buildContractProbeRun: impl.buildContractProbeRun,
     buildRealTrialRun: impl.buildRealTrialRun,
+    extractHumanOutput: impl.extractHumanOutput,
+    summarizeRealTrialForCard: impl.summarizeRealTrialForCard,
+    renderRightTrialStage: impl.renderRightTrialStage,
     renderBottomDock: impl.renderBottomDock,
     renderWorkbenchModal: impl.renderWorkbenchModal,
     renderFullscreenModal: impl.renderFullscreenModal,

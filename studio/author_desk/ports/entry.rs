@@ -16,7 +16,11 @@ use crate::{
     desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole, api_error},
 };
 use serde_json::{Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeMap,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+};
 use tokio::sync::broadcast;
 
 pub use actual::{WINDOW_LABEL, is_allowed_author_path};
@@ -26,6 +30,9 @@ pub struct AuthorDesk {
     host: DesktopHost,
     agent_host: AgentHost,
     config_path: PathBuf,
+    extra_cards: Arc<Mutex<BTreeMap<String, Value>>>,
+    dynamic_bindings: Arc<Mutex<Option<PathBuf>>>,
+    local_server: Arc<Mutex<Option<actual::AuthorLocalServer>>>,
 }
 
 impl AuthorDesk {
@@ -41,7 +48,59 @@ impl AuthorDesk {
             host,
             agent_host,
             config_path: abs,
+            extra_cards: Arc::new(Mutex::new(BTreeMap::new())),
+            dynamic_bindings: Arc::new(Mutex::new(None)),
+            local_server: Arc::new(Mutex::new(None)),
         })
+    }
+
+    fn effective_bindings_path(&self) -> Option<PathBuf> {
+        if let Some(p) = self.dynamic_bindings.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            if p.is_file() {
+                return Some(p);
+            }
+        }
+        self.host.bindings_path()
+    }
+
+    fn resolve_card_dir(&self, card_id: &str) -> PathBuf {
+        let sub = self.host.cards_root().join(card_id);
+        if sub.join("card.json").is_file() || sub.join("slots.json").is_file() {
+            return sub;
+        }
+        self.host.cards_root().to_path_buf()
+    }
+
+    fn ensure_local_server(&self) -> Result<std::sync::MutexGuard<'_, Option<actual::AuthorLocalServer>>, String> {
+        let mut guard = self.local_server.lock().unwrap_or_else(|e| e.into_inner());
+        if guard.is_none() {
+            let srv = actual::AuthorLocalServer::start(
+                self.host.cards_root().to_path_buf(),
+                self.host.runs_root().to_path_buf(),
+            )?;
+            *guard = Some(srv);
+        }
+        Ok(guard)
+    }
+
+    fn enrich_trial_media(&self, detail: &mut Value) {
+        let Ok(guard) = self.ensure_local_server() else {
+            return;
+        };
+        let Some(ref srv) = *guard else {
+            return;
+        };
+        let mut search_dirs = vec![
+            self.host.cards_root().to_path_buf(),
+            self.host.runs_root().to_path_buf(),
+        ];
+        if let Some(cid) = detail["card_id"].as_str().filter(|s| !s.is_empty()) {
+            search_dirs.push(self.resolve_card_dir(cid));
+        }
+        let links = srv.register_trial_media(detail, &search_dirs);
+        if !links.is_empty() {
+            detail["media_links"] = Value::Array(links);
+        }
     }
 
     fn exports_parent_dir(&self) -> PathBuf {
@@ -82,6 +141,13 @@ impl AuthorDesk {
             .filter(|s| !s.trim().is_empty())
             .or(fallback_card_id)
             .ok_or_else(|| api_error("input.invalid"))?;
+        if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id) {
+            return Ok(self.agent_host.build_card_context(
+                extra["card"].clone(),
+                active_step_id,
+                branch_name,
+            ));
+        }
         let inspected = self
             .host
             .request(json!({"op": "inspect", "card_id": card_id}))
@@ -98,6 +164,39 @@ impl AuthorDesk {
             return Err(api_error("operation.denied"));
         }
         match raw["op"].as_str() {
+            Some("catalog") => {
+                let mut res = self.host.request(raw).await?;
+                let extras: Vec<Value> = self
+                    .extra_cards
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .values()
+                    .filter_map(|v| v.get("card_entry").cloned())
+                    .collect();
+                if let Some(arr) = res["cards"].as_array_mut() {
+                    for ex in extras {
+                        let cid = ex["id"].as_str().unwrap_or("");
+                        if !cid.is_empty() && !arr.iter().any(|c| c["id"].as_str() == Some(cid)) {
+                            arr.push(ex);
+                        }
+                    }
+                }
+                res["has_bindings"] = json!(self.effective_bindings_path().is_some());
+                Ok(res)
+            }
+            Some("inspect") => {
+                if let Some(cid) = raw["card_id"].as_str() {
+                    if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(cid).cloned() {
+                        return Ok(json!({
+                            "card": extra["card"],
+                            "validation": extra["validation"],
+                            "digest": extra["digest"],
+                            "path": extra["path"],
+                        }));
+                    }
+                }
+                self.host.request(raw).await
+            }
             Some("author_validate_draft") => {
                 let spec: DraftPackageSpec =
                     serde_json::from_value(raw["draft"].clone()).map_err(|_| api_error("input.invalid"))?;
@@ -106,7 +205,8 @@ impl AuthorDesk {
             Some("author_export_package") => {
                 let spec: DraftPackageSpec =
                     serde_json::from_value(raw["draft"].clone()).map_err(|_| api_error("input.invalid"))?;
-                let cards_root = self.host.cards_root().to_path_buf();
+                let card_id = spec.card["id"].as_str().unwrap_or("");
+                let cards_root = self.resolve_card_dir(card_id);
                 let exports_dir = self.exports_parent_dir();
                 tokio::task::spawn_blocking(move || {
                     author_studio::export_portable_package(&spec, &cards_root, &exports_dir, None)
@@ -115,31 +215,117 @@ impl AuthorDesk {
                 .map_err(|_| api_error("run.unavailable"))?
                 .map_err(|_| api_error("input.invalid"))
             }
+            Some("author_deploy_to_runtime") => {
+                let spec: DraftPackageSpec =
+                    serde_json::from_value(raw["draft"].clone()).map_err(|_| api_error("input.invalid"))?;
+                let card_id = spec.card["id"].as_str().unwrap_or("");
+                let source_card_dir = self.resolve_card_dir(card_id);
+                let author_cfg = self.config_path.clone();
+                let author_bindings = self.effective_bindings_path();
+                let explicit_rt = raw["runtime_config"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(PathBuf::from);
+                match tokio::task::spawn_blocking(move || {
+                    author_studio::deploy_draft_to_runtime(
+                        &spec,
+                        &source_card_dir,
+                        &author_cfg,
+                        author_bindings.as_deref(),
+                        explicit_rt.as_deref(),
+                        None,
+                    )
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?
+                {
+                    Ok(val) => Ok(val),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "deploy.failed", "message": msg}})),
+                }
+            }
+            Some("author_card_scaffold") => {
+                let title = raw["title"].as_str().unwrap_or("").to_owned();
+                let goal = raw["goal"].as_str().unwrap_or("").to_owned();
+                let card_id_opt = raw["card_id"].as_str().map(str::to_owned);
+                let author_cfg = self.config_path.clone();
+                let cards_root = self.host.cards_root().to_path_buf();
+                let existing_b = self.effective_bindings_path();
+                match tokio::task::spawn_blocking(move || {
+                    author_studio::scaffold_starter_card(
+                        &author_cfg,
+                        &cards_root,
+                        existing_b.as_deref(),
+                        card_id_opt.as_deref(),
+                        &title,
+                        &goal,
+                    )
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?
+                {
+                    Ok(res) => {
+                        if let Some(cid) = res["card_id"].as_str() {
+                            self.extra_cards
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .insert(cid.to_owned(), res.clone());
+                        }
+                        if let Some(bp) = res["bindings_path"].as_str() {
+                            *self.dynamic_bindings.lock().unwrap_or_else(|e| e.into_inner()) = Some(PathBuf::from(bp));
+                        }
+                        Ok(res)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "scaffold.failed", "message": msg}})),
+                }
+            }
+            Some("author_vault_open") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match self.ensure_local_server() {
+                    Ok(guard) => match guard.as_ref().unwrap().open_vault_url(card_id, vault_id) {
+                        Ok(val) => Ok(val),
+                        Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.not_found", "message": msg}})),
+                    },
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": msg}})),
+                }
+            }
             Some("author_xray") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                let inspected = self
-                    .host
-                    .request(json!({"op": "inspect", "card_id": card_id}))
-                    .await?;
-                Ok(author_agent::inspect_card_xray(
-                    self.host.cards_root(),
-                    &inspected["card"],
-                ))
+                let card_val = if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    self.host
+                        .request(json!({"op": "inspect", "card_id": card_id}))
+                        .await?["card"]
+                        .clone()
+                };
+                let card_dir = self.resolve_card_dir(card_id);
+                Ok(author_agent::inspect_card_xray(&card_dir, &card_val))
             }
             Some("author_agent_status") => {
                 let active_card = if let Some(cid) = raw["card_id"].as_str().filter(|s| !s.is_empty()) {
-                    self.host
-                        .request(json!({"op": "inspect", "card_id": cid}))
-                        .await
-                        .ok()
-                        .map(|v| v["card"].clone())
+                    if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(cid).cloned() {
+                        Some(extra["card"].clone())
+                    } else {
+                        self.host
+                            .request(json!({"op": "inspect", "card_id": cid}))
+                            .await
+                            .ok()
+                            .map(|v| v["card"].clone())
+                    }
                 } else {
                     None
                 };
+                let xray_dir = raw["card_id"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(|cid| self.resolve_card_dir(cid))
+                    .unwrap_or_else(|| self.host.cards_root().to_path_buf());
                 Ok(author_agent::read_bridge_status(
                     &self.config_path,
                     self.host.runs_root(),
-                    self.host.cards_root(),
+                    &xray_dir,
                     active_card.as_ref(),
                 ))
             }
@@ -147,8 +333,13 @@ impl AuthorDesk {
                 let slot_id = raw["slot_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
                 let item_id = raw["item_id"].as_str();
                 let content = raw["content"].clone();
+                let card_dir = raw["card_id"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .map(|cid| self.resolve_card_dir(cid))
+                    .unwrap_or_else(|| self.host.cards_root().to_path_buf());
                 let res = author_agent::upsert_slot_from_desk(
-                    self.host.cards_root(),
+                    &card_dir,
                     self.host.runs_root(),
                     slot_id,
                     item_id,
@@ -165,10 +356,10 @@ impl AuthorDesk {
                     .map_err(|_| api_error("input.invalid"))
             }
             Some("author_step_trial") => {
-                let Some(bindings_path) = self.host.bindings_path() else {
+                let Some(bindings_path) = self.effective_bindings_path() else {
                     return Ok(json!({
                         "ok": false,
-                        "error": {"code": "trial.no_bindings", "message": "当前 author.json 未配置 bindings.json，无法启动真实节点试跑。"}
+                        "error": {"code": "trial.no_bindings", "message": "当前工作区尚未配置 bindings.json 真实执行工具。"}
                     }));
                 };
                 let step_id = raw["step_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
@@ -177,6 +368,7 @@ impl AuthorDesk {
                     return Err(api_error("input.invalid"));
                 }
                 let card_id = card["id"].as_str().unwrap_or("").to_owned();
+                let card_dir = self.resolve_card_dir(&card_id);
                 let default_inputs = raw["default_inputs"].as_object().cloned().unwrap_or_default();
                 let overrides = raw["overrides"].as_object().cloned().unwrap_or_default();
                 let upstream_overrides = raw["upstream_overrides"].as_object().cloned().unwrap_or_default();
@@ -200,7 +392,7 @@ impl AuthorDesk {
                     sweep,
                 };
                 match author_trial::run_step_trial(
-                    self.host.cards_root(),
+                    &card_dir,
                     self.host.runs_root(),
                     &bindings_path,
                     &card,
@@ -223,7 +415,7 @@ impl AuthorDesk {
                             Some(tid.clone()),
                             Some(step_id.clone()),
                         );
-                        let (detail, _) = author_trial::read_trial_detail(
+                        let (mut detail, _) = author_trial::read_trial_detail(
                             self.host.runs_root(),
                             &tid,
                             true,
@@ -231,6 +423,7 @@ impl AuthorDesk {
                             true,
                         )
                         .map_err(|_| api_error("run.unavailable"))?;
+                        self.enrich_trial_media(&mut detail);
                         Ok(detail)
                     }
                     Err(msg) => Ok(json!({
@@ -256,7 +449,10 @@ impl AuthorDesk {
                     include_output,
                     include_images,
                 ) {
-                    Ok((detail, _)) => Ok(detail),
+                    Ok((mut detail, _)) => {
+                        self.enrich_trial_media(&mut detail);
+                        Ok(detail)
+                    }
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "trial.not_found", "message": msg}})),
                 }
             }
@@ -541,6 +737,9 @@ impl AuthorDesk {
     }
 
     pub async fn shutdown(&self) -> bool {
+        if let Some(ref srv) = *self.local_server.lock().unwrap_or_else(|e| e.into_inner()) {
+            srv.shutdown();
+        }
         self.agent_host.shutdown_all().await;
         self.host.shutdown().await
     }

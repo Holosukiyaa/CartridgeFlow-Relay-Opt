@@ -611,24 +611,119 @@
     boxEl.append(body);
   }
 
-  // 4. 校验与打包导出浮层（直连真实 C1 / C2a IPC）
+  // 4. 一键部署到运行台 & 分享导出浮层（直连真实 C1 / C2a / C3a IPC）
   function renderExportModal(boxEl, state, cb) {
-    const { draftState, lastValidation, lastExport } = state;
-    boxEl.append(buildModalHead('📦 校验并导出便携卡带包（relay.package/1）', 'C1 + C2a 真实校验', cb.closeModal));
+    const { draftState, lastValidation, lastExport, lastDeploy, deployModalTab } = state;
+    const activeTab = deployModalTab || 'deploy';
+    boxEl.append(buildModalHead('🚀 部署到运行台 · 或导出分享包', 'C1 + C2a 真实校验', cb.closeModal));
     const body = el('div', '', 'modal-body');
 
+    const tabs = el('div', '', 'rail-channel-tabs');
+    tabs.style.gridTemplateColumns = '1fr 1fr';
+    [
+      ['deploy', '🚀 一键部署到本机运行台（自用推荐）'],
+      ['share', '📦 导出分享包（发给别人用 · 可锁死参数）']
+    ].forEach(([tid, tlbl]) => {
+      const b = el('button', tlbl, activeTab === tid ? 'active' : '');
+      b.type = 'button';
+      b.addEventListener('click', () => cb.onSetDeployTab?.(tid));
+      tabs.append(b);
+    });
+    body.append(tabs);
+
+    const valBox = el('div', '', 'result-card hidden');
+    const expBox = el('div', '', 'result-card hidden');
+    if (lastValidation) renderValidationResult(valBox, lastValidation);
+
+    if (activeTab === 'deploy') {
+      const hero = el('div', '', 'deploy-hero');
+      hero.append(
+        el('strong', `把「${draftState.card.title || draftState.card.id}」一键部署到本机运行台`),
+        el('p', '校验通过后自动同步脚本、外挂仓（Motion Lab 等）与 bindings.json 到同级运行台工作区（runtime.json），自用无需反复折腾开放/锁死或手动搬运文件。')
+      );
+      body.append(hero);
+
+      const metaCard = el('div', '', 'set-card');
+      const fg = el('div', '', 'field-grid');
+      const fTitle = el('div', '', 'field');
+      fTitle.append(el('label', '在运行台显示的卡带名称'));
+      const tIn = document.createElement('input');
+      tIn.className = 'ctrl';
+      tIn.value = draftState.card.title || '';
+      tIn.addEventListener('input', () => cb.onUpdateDraftMeta({ title: tIn.value }));
+      fTitle.append(tIn);
+
+      const fNote = el('div', '', 'field');
+      fNote.append(el('label', '给运行台实例管家的提示（可选）'));
+      const nIn = document.createElement('input');
+      nIn.className = 'ctrl';
+      nIn.value = draftState.steward_note || '';
+      nIn.placeholder = '例如：每天早上 8 点跑，优先关注大模型发布…';
+      nIn.addEventListener('input', () => cb.onUpdateDraftMeta({ stewardNote: nIn.value }));
+      fNote.append(nIn);
+      fg.append(fTitle, fNote);
+      metaCard.append(fg);
+      body.append(metaCard);
+
+      if (lastDeploy) {
+        expBox.classList.remove('hidden', 'is-ok', 'is-err');
+        expBox.classList.add(lastDeploy.ok ? 'is-ok' : 'is-err');
+        if (lastDeploy.ok) {
+          const d = lastDeploy.data || {};
+          expBox.replaceChildren(
+            el('strong', `✓ 已成功部署到本机运行台（共 ${d.files_count || 0} 个文件 · 运行台当前 ${d.cards_total || 1} 张卡带）`),
+            el('div', `运行台配置：${d.runtime_config || ''}`, 'mono-break'),
+            el('div', `卡带指纹：${d.digest || ''}`, 'mono-break'),
+            el('div', '现在打开或刷新运行台（relay-runtime / serve-runtime）即可手动运行或创建定时守护实例。')
+          );
+        } else {
+          expBox.replaceChildren(
+            el('strong', `✗ 部署失败`),
+            el('div', lastDeploy.error?.message || '请先修正卡带规则错误')
+          );
+        }
+      }
+      body.append(valBox, expBox);
+      boxEl.append(body);
+
+      const foot = el('div', '', 'modal-foot');
+      const resetBtn = el('button', '↺ 重置底稿', 'btn sm soft');
+      resetBtn.type = 'button';
+      resetBtn.addEventListener('click', () => cb.onResetDraft());
+      const rightActs = el('div', '', 'top-right');
+      const valBtn = el('button', '规则校验', 'btn');
+      valBtn.type = 'button';
+      valBtn.addEventListener('click', () => cb.onRunValidate(valBox));
+      const depBtn = el('button', '🚀 立即部署到运行台', 'btn primary');
+      depBtn.type = 'button';
+      depBtn.addEventListener('click', () => cb.onRunDeployToRuntime?.(valBox, expBox));
+      rightActs.append(valBtn, depBtn);
+      foot.append(resetBtn, rightActs);
+      boxEl.append(foot);
+      return;
+    }
+
+    // Tab 2: 导出分享包（把开放/锁死参数边界放在真正需要“发给别人用”的这一步！）
     const metaCard = el('div', '', 'set-card');
-    metaCard.append(el('h4', '1. 交付元信息'));
+    metaCard.append(el('h4', '1. 分享前确认参数边界（勾选即对他人锁死默认值）'));
+    const inputs = draftState.view_inputs || [];
+    if (inputs.length) {
+      inputs.forEach((inp) => {
+        const row = el('div', '', 'opt-share-row');
+        const lbl = document.createElement('label');
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = inp.public === false;
+        chk.addEventListener('change', () => cb.onToggleInputPublic(inp.key));
+        lbl.append(chk, document.createTextNode(`锁死「${inp.label || inp.key}」（固定为 ${inp.default || '空'}）`));
+        row.append(lbl, el('span', inp.public === false ? '🔒 对他人隐藏' : '运行台开放'));
+        metaCard.append(row);
+      });
+    } else {
+      metaCard.append(el('p', '当前卡带无额外参数，他人打开即可一键运行。', 'opt-help'));
+    }
+
     const fg = el('div', '', 'field-grid');
-
-    const fTitle = el('div', '', 'field');
-    fTitle.append(el('label', '卡带显示标题'));
-    const tIn = document.createElement('input');
-    tIn.className = 'ctrl';
-    tIn.value = draftState.card.title || '';
-    tIn.addEventListener('input', () => cb.onUpdateDraftMeta({ title: tIn.value }));
-    fTitle.append(tIn);
-
     const fDir = el('div', '', 'field');
     fDir.append(el('label', '导出目录名（英文 / 数字 / 短横线）'));
     const dIn = document.createElement('input');
@@ -636,36 +731,22 @@
     dIn.value = draftState.export_name || '';
     dIn.addEventListener('input', () => cb.onUpdateDraftMeta({ exportName: dIn.value }));
     fDir.append(dIn);
-
-    const fNote = el('div', '', 'field full');
-    fNote.append(el('label', '实例管家关注点（可选，不扩大运行权限）'));
-    const nTa = document.createElement('textarea');
-    nTa.className = 'ctrl';
-    nTa.rows = 2;
-    nTa.value = draftState.steward_note || '';
-    nTa.addEventListener('input', () => cb.onUpdateDraftMeta({ stewardNote: nTa.value }));
-    fNote.append(nTa);
-
-    fg.append(fTitle, fDir, fNote);
+    const fTitle = el('div', '', 'field');
+    fTitle.append(el('label', '交付标题'));
+    const tIn = document.createElement('input');
+    tIn.className = 'ctrl';
+    tIn.value = draftState.card.title || '';
+    tIn.addEventListener('input', () => cb.onUpdateDraftMeta({ title: tIn.value }));
+    fTitle.append(tIn);
+    fg.append(fTitle, fDir);
     metaCard.append(fg);
     body.append(metaCard);
 
-    const openCnt = (draftState.view_inputs || []).filter((i) => i.public).length;
-    const gateCnt = Object.values(draftState.gates || {}).filter((g) => g.enabled).length;
-    body.append(el('div', `当前草稿：${(draftState.card.steps || []).length} 步 · ${openCnt}/${(draftState.view_inputs || []).length} 项公开给运行台 · ${gateCnt} 处干预口`, 'mirror-locked-bar'));
-
-    const valBox = el('div', '', 'result-card hidden');
-    const expBox = el('div', '', 'result-card hidden');
-    if (lastValidation) renderValidationResult(valBox, lastValidation);
     if (lastExport) renderExportResult(expBox, Boolean(lastExport.ok), lastExport.data || lastExport.error);
     body.append(valBox, expBox);
     boxEl.append(body);
 
     const foot = el('div', '', 'modal-foot');
-    const resetBtn = el('button', '↺ 重置为初始底稿', 'btn sm soft');
-    resetBtn.type = 'button';
-    resetBtn.addEventListener('click', () => cb.onResetDraft());
-
     const rightActs = el('div', '', 'top-right');
     const valBtn = el('button', '1. C1 规则校验', 'btn');
     valBtn.type = 'button';
@@ -674,8 +755,121 @@
     expBtn.type = 'button';
     expBtn.addEventListener('click', () => cb.onRunExport(valBox, expBox));
     rightActs.append(valBtn, expBtn);
-    foot.append(resetBtn, rightActs);
+    foot.append(el('span', '导出标准 relay.package/1 便携包（带 SHA-256 整包摘要）', 'opt-help'), rightActs);
     boxEl.append(foot);
+  }
+
+  // 5. 一句话从零新建卡带浮层
+  function renderNewCardModal(boxEl, _state, cb) {
+    boxEl.append(buildModalHead('✨ 一句话新建卡带（从 0 到可真实试跑）', '自动配好工具骨架', cb.closeModal));
+    const body = el('div', '', 'modal-body');
+
+    const intro = el('p', '用一句大白话描述你想自动化的事。设计台会自动建好可真实试跑的卡带目录与绑定，并让左侧 AI 代理按你的目标接好真实数据源并跑出第一版真实结果。', 'opt-help');
+    body.append(intro);
+
+    const fGoal = el('div', '', 'field');
+    fGoal.append(el('label', '你想做一个什么卡带？'));
+    const goalTa = document.createElement('textarea');
+    goalTa.className = 'ctrl';
+    goalTa.rows = 4;
+    goalTa.placeholder = '例如：每天抓取 Hacker News 和机器之心的 AI 热点新闻，整理成 3 条干货口播并导出 9:16 竖屏短视频，挂一个动效仓库方便我微调版式…';
+    fGoal.append(goalTa);
+    body.append(fGoal);
+
+    const examples = [
+      ['AI 科技日报短视频', '帮我搭建一个 AI 科技日报短视频卡带：先抓取真实最新 AI 科技新闻，整理成 3 条要点口播稿，再合成配音与短视频，并立刻真跑一次让我看真实新闻和画面。'],
+      ['GitHub 热门项目周报', '帮我搭建一个 GitHub 热门项目调研卡带：抓取本周热门开源仓库，提取核心亮点、Star 增长与一句话点评，并立刻真跑一次让我看真实结果。'],
+      ['竞品价格与公告监测', '帮我搭建一个竞品动态监控卡带：按我输入的关键词抓取最新官方更新与价格变动，输出结构化对比卡片并立刻真跑验真。']
+    ];
+    const exWrap = el('div', '', 'new-card-examples');
+    examples.forEach(([t, g]) => {
+      const b = el('button', `💡 ${t}`, 'example-pill');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        titleIn.value = t;
+        goalTa.value = g;
+        goalTa.focus();
+      });
+      exWrap.append(b);
+    });
+    body.append(exWrap);
+
+    const fTitle = el('div', '', 'field');
+    fTitle.append(el('label', '卡带名称（可选，留空自动提取）'));
+    const titleIn = document.createElement('input');
+    titleIn.className = 'ctrl';
+    titleIn.placeholder = '例如：我的 AI 日报短视频';
+    fTitle.append(titleIn);
+    body.append(fTitle);
+
+    const errBanner = el('div', '', 'result-card is-err hidden');
+    body.append(errBanner);
+    boxEl.append(body);
+
+    const foot = el('div', '', 'modal-foot');
+    const cancelBtn = el('button', '取消', 'btn soft');
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', cb.closeModal);
+    const goBtn = el('button', '✨ 创建卡带并让 AI 搭建真流程', 'btn primary');
+    goBtn.type = 'button';
+    goBtn.addEventListener('click', async () => {
+      const goal = goalTa.value.trim();
+      const title = titleIn.value.trim();
+      if (!goal && !title) {
+        errBanner.textContent = '请先输入一句你想做的卡带描述。';
+        errBanner.classList.remove('hidden');
+        return;
+      }
+      goBtn.disabled = true;
+      goBtn.textContent = '⏳ 正在初始化卡带与工具绑定…';
+      errBanner.classList.add('hidden');
+      const ok = await cb.onCreateNewCard?.({ title, goal });
+      if (!ok) {
+        goBtn.disabled = false;
+        goBtn.textContent = '✨ 创建卡带并让 AI 搭建真流程';
+      }
+    });
+    foot.append(cancelBtn, goBtn);
+    boxEl.append(foot);
+    setTimeout(() => goalTa.focus(), 20);
+  }
+
+  // 6. 无生命周期松管外挂仓全屏内嵌工作台（如 60FPS Motion Lab，不离开设计台！）
+  function renderVaultWorkbenchModal(boxEl, state, cb) {
+    const v = state.activeVaultModal;
+    const title = v?.vault?.title || v?.vault?.id || '松管外挂仓工作台';
+    const stepTag = v?.vault?.attached_to_step ? `挂载于步骤 ${v.vault.attached_to_step} · 无生命周期松管` : '无生命周期松管仓';
+    const head = buildModalHead(`✦ ${title}`, stepTag, cb.closeModal);
+    if (v?.url) {
+      const reloadBtn = el('button', '↻ 刷新工作台', 'btn sm soft');
+      reloadBtn.type = 'button';
+      reloadBtn.addEventListener('click', () => {
+        const ifr = boxEl.querySelector('iframe.vault-iframe-stage');
+        if (ifr) ifr.src = v.url;
+      });
+      const closeX = head.querySelector('.close-x');
+      if (closeX) head.insertBefore(reloadBtn, closeX);
+      else head.append(reloadBtn);
+    }
+    boxEl.append(head);
+
+    const body = el('div', '', 'modal-body no-pad');
+    if (v?.url) {
+      const ifr = document.createElement('iframe');
+      ifr.className = 'vault-iframe-stage';
+      ifr.title = title;
+      ifr.src = v.url;
+      body.append(ifr);
+    } else {
+      const info = el('div', '', 'modal-body');
+      info.append(
+        el('strong', `🗂 ${title}`),
+        el('p', v?.vault?.description || '这是一个无生命周期只读共享数据仓（datastore），运行台与主流程步骤可直接读取其中的沉淀数据。', 'opt-help'),
+        el('pre', JSON.stringify(v?.vault || {}, null, 2), 'raw-json-pre')
+      );
+      body.append(info);
+    }
+    boxEl.append(body);
   }
 
   function renderChatExpandModal(boxEl, state, cb) {
@@ -705,6 +899,11 @@
       renderSettingsModal(boxEl, state, cb);
     } else if (modalType === 'export') {
       renderExportModal(boxEl, state, cb);
+    } else if (modalType === 'new-card') {
+      renderNewCardModal(boxEl, state, cb);
+    } else if (modalType === 'vault-workbench') {
+      boxEl.classList.add('fullscreen');
+      renderVaultWorkbenchModal(boxEl, state, cb);
     } else if (modalType === 'chat-expand') {
       boxEl.classList.add('wide');
       renderChatExpandModal(boxEl, state, cb);

@@ -4272,3 +4272,204 @@ async fn b6_attached_stateless_vault_discovery_workbench_serving_and_state_persi
 
     server.shutdown().await.unwrap();
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn c3_figma_flow_scaffold_live_trial_vault_open_and_deploy_to_runtime() {
+    use cartridgeflow_relay::client_desk::ClientDesk;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let work = TempGuard::new("c3-figma-flow");
+    let author_dir = work.path().join("author-desk");
+    let cards_root = author_dir.join("payload");
+    let runs_root = author_dir.join("author-runs");
+    fs::create_dir_all(&cards_root).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    // 拷贝一张基础卡带作为初始工作区，初始不配 bindings.json
+    let src_card = fs::read_to_string("examples/packages/print-quote/card.json").unwrap();
+    let pq_dir = cards_root.join("print-quote");
+    fs::create_dir_all(&pq_dir).unwrap();
+    fs::write(pq_dir.join("card.json"), &src_card).unwrap();
+    let pq_val = cartridgeflow_relay::card_rules::validate_card_bytes(src_card.as_bytes(), None)
+        .unwrap()
+        .validation_json();
+    let author_cfg = author_dir.join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root,
+            "runs_root": runs_root,
+            "bindings": Value::Null,
+            "cards": [{
+                "id": "print-quote",
+                "title": "印刷报价演示",
+                "path": "print-quote/card.json",
+                "digest": pq_val["digest"],
+                "inputs": [],
+                "fixed_inputs": {"stock": "flyer", "quantity": "100"},
+                "outputs": []
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+
+    // 1. 初始 catalog 诚实报告 has_bindings == false
+    let cat0 = desk
+        .handle_request("author", json!({"op": "catalog"}))
+        .await
+        .unwrap();
+    assert_eq!(cat0["has_bindings"], false);
+
+    // 2. 一句话新建可真跑骨架卡带（免重启自动写入 bindings.json 与 author.json）
+    let scaf = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_card_scaffold",
+                "card_id": "ai-radar",
+                "title": "AI 热点快讯",
+                "goal": "抓取最新 AI 芯片动态并整理 2 条快讯"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(scaf["ok"], true, "{scaf}");
+    assert_eq!(scaf["card_id"], "ai-radar");
+
+    let cat1 = desk
+        .handle_request("author", json!({"op": "catalog"}))
+        .await
+        .unwrap();
+    assert_eq!(cat1["has_bindings"], true, "新建卡带后应自动具备真实 bindings");
+    assert!(
+        cat1["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "ai-radar")
+    );
+
+    // 3. 带试跑临时覆盖参数（overrides）真实执行新建卡带的 collect 步骤，验证真 Python MCP 跑出结构化数据
+    let trial = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_step_trial",
+                "step_id": "collect",
+                "card": scaf["card"],
+                "default_inputs": {"topic": "默认主题", "count": "3"},
+                "overrides": {"topic": "量子芯片", "count": "2"},
+                "downstream": false,
+                "auto_upstream": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(trial["ok"], true, "{trial}");
+    let out_items = trial["steps"][0]["output"]["items"].as_array().unwrap();
+    assert_eq!(out_items.len(), 2, "试跑临时参数 overrides.count=2 必须生效：{trial}");
+    assert!(
+        out_items[0]["title"].as_str().unwrap().contains("量子芯片"),
+        "试跑临时参数 overrides.topic 必须生效：{trial}"
+    );
+
+    // 4. 给新卡带挂一个无生命周期松管外挂仓，验证作者设计台内直接通过 author_vault_open 本地回环打开
+    let card_dir = cards_root.join("ai-radar");
+    fs::create_dir_all(card_dir.join("vault_ui")).unwrap();
+    fs::write(
+        card_dir.join("vault_ui/studio.html"),
+        "<!doctype html><html><body>author-vault-studio-ok</body></html>",
+    )
+    .unwrap();
+    let mut slots_doc: Value =
+        serde_json::from_str(&fs::read_to_string(card_dir.join("slots.json")).unwrap()).unwrap();
+    slots_doc["attached_vaults"] = json!([{
+        "id": "radar-lab",
+        "attached_to_step": "produce",
+        "title": "快讯版式仓",
+        "kind": "workbench",
+        "lifecycle": "stateless",
+        "governance": "loose",
+        "entry": "vault_ui/studio.html",
+        "asset_dir": "vault_ui"
+    }]);
+    fs::write(
+        card_dir.join("slots.json"),
+        serde_json::to_string_pretty(&slots_doc).unwrap(),
+    )
+    .unwrap();
+
+    let xray = desk
+        .handle_request("author", json!({"op": "author_xray", "card_id": "ai-radar"}))
+        .await
+        .unwrap();
+    assert_eq!(xray["attached_vaults"][0]["id"], "radar-lab", "{xray}");
+
+    let vopen = desk
+        .handle_request(
+            "author",
+            json!({"op": "author_vault_open", "card_id": "ai-radar", "vault_id": "radar-lab"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(vopen["ok"], true, "{vopen}");
+    let vault_url = vopen["url"].as_str().unwrap().to_owned();
+    assert!(vault_url.starts_with("http://127.0.0.1:"), "{vault_url}");
+    let host_port_path = vault_url.strip_prefix("http://").unwrap();
+    let (host_port, req_path) = host_port_path.split_once('/').unwrap();
+    let mut s = TcpStream::connect(host_port).unwrap();
+    s.write_all(
+        format!("GET /{req_path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+            .as_bytes(),
+    )
+    .unwrap();
+    let mut resp = String::new();
+    s.read_to_string(&mut resp).unwrap();
+    assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+    assert!(resp.contains("author-vault-studio-ok"), "{resp}");
+
+    // 5. 一键部署到同级运行台（runtime-desk/runtime.json），并验证 ClientDesk::open 可直接打开运行
+    let deployed = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_deploy_to_runtime",
+                "draft": {
+                    "card": scaf["card"],
+                    "view_inputs": [
+                        {"key": "topic", "label": "主题", "default": "AI芯片", "choices": [], "max_chars": 120, "public": true},
+                        {"key": "count", "label": "条数", "default": "3", "choices": ["2", "3"], "max_chars": 8, "public": true}
+                    ],
+                    "view_outputs": [
+                        {"label": "摘要", "pointer": "/outputs/result/summary"}
+                    ]
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deployed["ok"], true, "{deployed}");
+    let rt_cfg = PathBuf::from(deployed["runtime_config"].as_str().unwrap());
+    assert!(rt_cfg.is_file(), "runtime.json 必须生成：{deployed}");
+
+    let client = ClientDesk::open(&rt_cfg).unwrap();
+    let rt_cat = client
+        .handle_request("runtime", json!({"op": "catalog"}))
+        .await
+        .unwrap();
+    assert!(
+        rt_cat["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "ai-radar"),
+        "部署后的运行台必须立即可见新卡带：{rt_cat}"
+    );
+    assert!(client.shutdown().await);
+    assert!(desk.shutdown().await);
+}
