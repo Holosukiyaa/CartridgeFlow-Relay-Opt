@@ -396,7 +396,7 @@
         }
         const stTxt = trialSummary
           ? trialSummary.text
-          : (testedCnt ? `已试跑 ${testedCnt} 次` : (isAgentTouched ? '✨ AI 刚更新' : '点右侧试跑真数据'));
+          : (testedCnt ? `已试跑 ${testedCnt} 次` : (isAgentTouched ? '✨ AI 刚更新' : '点底部试跑真数据'));
         const stCls = trialSummary
           ? (trialSummary.ok === true ? ' is-ok' : trialSummary.ok === false ? ' is-err' : '')
           : '';

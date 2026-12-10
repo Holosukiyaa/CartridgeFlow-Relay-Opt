@@ -964,10 +964,20 @@
   }
 
   function renderBottomDock(els, state, cb) {
-    const { headLeft, historySelect, runBtn, body } = els;
-    const { selectedStep, stepMeta, stepTests, activeTestIndex, testDetailIdx, testDetailView, testSourceFilter, trialRunning } = state;
+    const { headLeft, historySelect, runBtn, downstreamBtn, body } = els;
+    const {
+      selectedStep,
+      stepMeta,
+      optionsByStep,
+      stepTests,
+      activeTestIndex,
+      trialRunning,
+      hasBindings,
+      trialOverrides,
+      showStaticProbe
+    } = state;
     if (!selectedStep) {
-      headLeft.replaceChildren(el('strong', '🧪 节点试跑实验室'));
+      headLeft.replaceChildren(el('strong', '▶ 真实试跑舞台'));
       historySelect.classList.add('hidden');
       body.replaceChildren();
       return;
@@ -975,6 +985,7 @@
 
     const meta = stepMeta?.[selectedStep.id] || {};
     const stepTitle = meta.title || selectedStep.id;
+    const stepOpts = optionsByStep?.get(selectedStep.id) || [];
     const runs = stepTests?.[selectedStep.id] || [];
     const curIdx = Math.min(activeTestIndex || 0, Math.max(0, runs.length - 1));
     const curRun = runs.length ? runs[curIdx] : null;
@@ -982,12 +993,15 @@
 
     headLeft.replaceChildren();
     headLeft.append(
-      el('strong', `🧪 节点试跑台 · ${stepTitle}`),
-      el('span', curRun ? `${curRun.time} · ${curRun.summaryTag}` : '草稿隔离 · 免 prepare 随时试跑', 'pill')
+      el('strong', `▶ 真实试跑 · ${stepTitle}`),
+      el('span', curRun ? `${curRun.time} · ${curRun.summaryTag}` : (hasBindings ? '真工具已连接 · 随时真跑' : '待连接真工具'), `pill${hasBindings || curRun?.isRealTrial ? '' : ' dirty'}`)
     );
     if (runBtn) {
       runBtn.disabled = Boolean(trialRunning);
       runBtn.textContent = trialRunning ? '⏳ 正在真实试跑…' : '▶ 真实试跑本步';
+    }
+    if (downstreamBtn) {
+      downstreamBtn.disabled = Boolean(trialRunning);
     }
 
     if (runs.length) {
@@ -1004,79 +1018,233 @@
     }
 
     body.replaceChildren();
+
+    // 1. 顶部横向「本次试跑临时参数」栏（与交付默认值分离，想跑几条/测什么主题随手改）
+    if (stepOpts.length) {
+      const ovBar = el('div', '', 'bd-overrides-bar');
+      ovBar.append(el('span', '🎛 本次试跑参数：', 'bd-ov-tag'));
+      stepOpts.forEach((inp) => {
+        const item = el('div', '', 'bd-ov-inline');
+        item.append(el('label', inp.label || inp.key));
+        const curVal = trialOverrides && Object.hasOwn(trialOverrides, inp.key)
+          ? trialOverrides[inp.key]
+          : (inp.default ?? '');
+        let ctrl;
+        if (Array.isArray(inp.choices) && inp.choices.length) {
+          ctrl = document.createElement('select');
+          ctrl.className = 'ctrl';
+          inp.choices.forEach((ch) => {
+            const o = el('option', String(ch));
+            o.value = String(ch);
+            ctrl.append(o);
+          });
+          if (!inp.choices.map(String).includes(String(curVal))) {
+            const extra = el('option', String(curVal));
+            extra.value = String(curVal);
+            ctrl.append(extra);
+          }
+          ctrl.value = String(curVal);
+          ctrl.addEventListener('change', () => cb.onUpdateTrialOverride?.(inp.key, ctrl.value));
+        } else {
+          ctrl = document.createElement('input');
+          ctrl.type = 'text';
+          ctrl.className = 'ctrl';
+          ctrl.value = String(curVal);
+          ctrl.placeholder = `默认：${inp.default ?? ''}`;
+          ctrl.addEventListener('input', () => cb.onUpdateTrialOverride?.(inp.key, ctrl.value));
+        }
+        item.append(ctrl);
+        ovBar.append(item);
+      });
+      body.append(ovBar);
+    }
+
+    const scroll = el('div', '', 'bd-stage-scroll');
+
+    // 2. 未连接真工具时绝不拿假仿真冒充试跑
+    if (!hasBindings && (!curRun || !curRun.isRealTrial)) {
+      const nb = el('section', '', 'trial-no-bindings-card');
+      nb.append(
+        el('strong', '⚡ 本卡带尚未连接真实执行工具（bindings.json）'),
+        el('p', '我们不再用静态 JSON 探针冒充真实试跑。点击下方按钮让左侧 AI 自动生成/接入真实工具并真跑一次，这里就会直接展示真实抓到的新闻、音频或视频。')
+      );
+      const nbActs = el('div', '', 'trial-nb-acts');
+      const askAiBtn = el('button', '✨ 让左侧 AI 接入真工具并试跑', 'btn primary sm');
+      askAiBtn.type = 'button';
+      askAiBtn.addEventListener('click', () => cb.onAskAiConnectTools?.(selectedStep));
+      const probeBtn = el('button', showStaticProbe ? '收起静态契约结构' : '仅查看静态契约结构', 'btn soft sm');
+      probeBtn.type = 'button';
+      probeBtn.addEventListener('click', () => cb.onToggleStaticProbe?.());
+      nbActs.append(askAiBtn, probeBtn);
+      nb.append(nbActs);
+      scroll.append(nb);
+      if (!showStaticProbe || !curRun) {
+        body.append(scroll);
+        return;
+      }
+    }
+
     if (!curRun) {
       const empty = el('div', '', 'test-empty');
       const left = el('div');
       left.append(
-        el('strong', `还没有「${stepTitle}」的真实试跑记录`),
-        el('p', '直接以正式同源沙箱执行本步（免 prepare、不进正式存证库），出图后可在图上拖框批注给 AI，满意后一键转正锁定。')
+        el('strong', `点击「▶ 真实试跑本步」立即看「${stepTitle}」的真实产出`),
+        el('p', '直接以正式同源沙箱真跑（不污染正式存证库）；改上方试跑参数可拿任意样本校准，结果将以可读新闻卡片、音视频播放器或高清对比图呈现。')
       );
       const actions = el('div', '', 'trial-empty-actions');
       const goBtn = el('button', '▶ 真实试跑本步', 'btn primary');
       goBtn.type = 'button';
       goBtn.disabled = Boolean(trialRunning);
-      goBtn.addEventListener('click', () => cb.onTestSelectedStep());
-      const downBtn = el('button', '⤵ 从本步向下级联试跑', 'btn soft');
+      goBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
+      const downBtn = el('button', '⤵ 从本步跑到终点', 'btn soft');
       downBtn.type = 'button';
       downBtn.disabled = Boolean(trialRunning);
       downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
       actions.append(goBtn, downBtn);
       empty.append(left, actions);
-      body.append(empty);
+      scroll.append(empty);
+      body.append(scroll);
       return;
     }
 
-    if (testDetailIdx !== null && curRun.items[testDetailIdx]) {
-      renderInlineDetailView(body, curRun, testDetailIdx, testDetailView || 'card', selectedStep.id, cb);
-      return;
+    // 3. 真实报错面板 + 一键发 AI 修
+    renderUnsanitizedErrorBox(scroll, curRun);
+    if (curRun.isRealTrial && !curRun.ok) {
+      const fixBar = el('div', '', 'trial-feedback-bar');
+      fixBar.append(el('span', '真实运行报错了？一键连同报错日志发给左侧 AI 排查修复'));
+      const fixBtn = el('button', '🛠 发给 AI 修复并重跑', 'btn primary sm');
+      fixBtn.type = 'button';
+      fixBtn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, true));
+      fixBar.append(fixBtn);
+      scroll.append(fixBar);
     }
 
-    const ribbon = el('div', '', 'io-ribbon');
-    ribbon.append(el('span', curRun.isRealTrial ? '上游来源' : '本步入参', 'io-tag-lbl'));
-    (curRun.inputs || []).forEach((inp) => {
-      const isAct = testSourceFilter && testSourceFilter === inp.filterKey;
-      const chip = el('span', inp.label, `io-chip${inp.filterKey ? ' clickable' : ''}${isAct ? ' active-filter' : ''}`);
-      if (inp.filterKey) chip.addEventListener('click', () => cb.onToggleTestSourceFilter(inp.filterKey));
-      ribbon.append(chip);
-    });
-    ribbon.append(
-      el('span', '➔', 'io-arrow'),
-      el('span', stepTitle, 'io-step-pill')
-    );
-    const downBtn = el('button', '⤵ 向下级联', 'btn sm soft');
-    downBtn.type = 'button';
-    downBtn.disabled = Boolean(trialRunning);
-    downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
-    ribbon.append(downBtn);
-    body.append(ribbon);
-
-    renderUnsanitizedErrorBox(body, curRun);
-    if (curRun.isRealTrial && curRun.images?.length) {
-      renderVisualStage(body, curRun, compareRun, state, cb);
-    }
-
-    const wrap = el('div', '', 'inline-results-wrap');
-    curRun.items.forEach((item, idx) => {
-      const dimmed = testSourceFilter && item.sourceKey && item.sourceKey !== testSourceFilter;
-      const card = el('article', '', `result-card${dimmed ? ' dimmed' : ''}`);
-      makePickAttrs(card, {
-        type: curRun.isRealTrial ? '真实试跑项' : '契约探针项',
-        label: item.title,
-        value: item.provenance,
-        step: selectedStep.id,
-        hint: item.snippet,
-        json: item.raw || item
+    // 4. 真实视频 / 音频播放器（横向并排）
+    if (curRun.isRealTrial && Array.isArray(curRun.mediaLinks) && curRun.mediaLinks.length) {
+      const mRow = el('div', '', 'bd-media-row');
+      curRun.mediaLinks.forEach((m) => {
+        const box = el('div', '', 'trial-media-box');
+        const mHead = el('div', '', 'trial-media-head');
+        mHead.append(
+          el('span', `${m.kind === 'video' ? '🎬 真实视频产出' : '🎙 真实音频产出'} · ${m.label}`),
+          el('span', m.path.split(/[\\/]/).pop() || '', 'pill')
+        );
+        box.append(mHead);
+        if (m.kind === 'video') {
+          const v = document.createElement('video');
+          v.controls = true;
+          v.preload = 'metadata';
+          v.src = m.url;
+          box.append(v);
+        } else {
+          const a = document.createElement('audio');
+          a.controls = true;
+          a.preload = 'metadata';
+          a.src = m.url;
+          box.append(a);
+        }
+        mRow.append(box);
       });
-      const top = el('div', '', 'rc-top');
-      top.append(el('span', item.title, 'rc-title'), el('span', item.provenance, 'rc-prov'));
-      card.append(top, el('p', item.snippet, 'rc-snippet'));
-      const foot = el('div', '', 'rc-foot');
-      foot.append(el('span', item.meta || ''), el('span', '点击查看完整产出 / JSON →', 'rc-open-hint'));
-      card.append(foot);
-      card.addEventListener('click', () => cb.onOpenTestDetail(idx));
-      wrap.append(card);
-    });
-    body.append(wrap);
+      scroll.append(mRow);
+    }
+
+    // 5. 高清预览图 + 拉框批注舞台
+    if (curRun.isRealTrial && curRun.images?.length) {
+      renderVisualStage(scroll, curRun, compareRun, state, cb);
+    }
+
+    // 6. 人类可读真数据（宽屏多列新闻/条目卡片 + KPI）
+    const parsed = curRun.isRealTrial ? extractHumanOutput(curRun.primaryOutput) : { kpis: [], records: [], recordsKey: '', textPreview: '' };
+    if (parsed.kpis.length) {
+      const kGrid = el('div', '', 'human-kpi-grid');
+      parsed.kpis.forEach((k) => {
+        const tile = el('div', '', 'human-kpi-tile');
+        tile.append(el('small', k.label), el('strong', k.value));
+        tile.title = `${k.label}: ${k.value}`;
+        kGrid.append(tile);
+      });
+      scroll.append(kGrid);
+    }
+
+    if (parsed.records.length) {
+      const feed = el('div', '', 'human-data-feed');
+      const fHead = el('div', '', 'human-feed-head');
+      fHead.append(
+        el('span', `📰 真实产出明细（${parsed.records.length} 条 · ${parsed.recordsKey || 'items'}）`),
+        el('span', `${curRun.elapsedMs}ms`, 'pill')
+      );
+      const cardsGrid = el('div', '', 'human-cards-grid');
+      parsed.records.forEach((rec) => {
+        const card = el('article', '', 'human-item-card');
+        makePickAttrs(card, {
+          type: '真实产出条目',
+          label: rec.title,
+          value: rec.source || `#${rec.index + 1}`,
+          step: selectedStep.id,
+          hint: rec.summary.slice(0, 140),
+          json: rec.raw
+        });
+        const top = el('div', '', 'hi-top');
+        top.append(el('span', `${rec.index + 1}. ${rec.title}`, 'hi-title'));
+        if (rec.source) top.append(el('span', rec.source, 'hi-source'));
+        card.append(top);
+        if (rec.summary) card.append(el('p', rec.summary, 'hi-summary'));
+        const foot = el('div', '', 'hi-foot');
+        const leftMeta = el('span', rec.meta || '');
+        const rightBtns = el('div', '', 'trial-nb-acts');
+        if (rec.url) {
+          const a = el('a', '↗ 原文', 'hi-link');
+          a.href = rec.url;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          rightBtns.append(a);
+        }
+        const tweakBtn = el('button', '🎯 让 AI 改这条', 'btn xs soft');
+        tweakBtn.type = 'button';
+        tweakBtn.addEventListener('click', () => cb.onSendItemToAi?.({
+          title: rec.title,
+          provenance: rec.source || selectedStep.id,
+          snippet: rec.summary,
+          raw: rec.raw
+        }, selectedStep.id));
+        rightBtns.append(tweakBtn);
+        foot.append(leftMeta, rightBtns);
+        card.append(foot);
+        cardsGrid.append(card);
+      });
+      feed.append(fHead, cardsGrid);
+      scroll.append(feed);
+    } else if (parsed.textPreview) {
+      scroll.append(el('div', parsed.textPreview, 'ed-summary-box'));
+    } else if (!curRun.isRealTrial) {
+      curRun.items.forEach((item) => {
+        const card = el('div', '', 'opt-card');
+        card.append(el('strong', item.title), el('p', item.snippet, 'opt-help'));
+        scroll.append(card);
+      });
+    }
+
+    // 7. 一键把本次真实产出带入左侧 AI 调整 + 原始 JSON 折叠
+    if (curRun.isRealTrial && curRun.ok) {
+      const fb = el('div', '', 'trial-feedback-bar');
+      fb.append(el('span', '✨ 不满意这次真实产出？一键带入左侧 AI 边看边改'));
+      const btn = el('button', '带入本次结果发给 AI', 'btn primary sm');
+      btn.type = 'button';
+      btn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, false));
+      fb.append(btn);
+      scroll.append(fb);
+    }
+
+    if (curRun.isRealTrial) {
+      const det = el('details', '', 'raw-json');
+      det.append(
+        el('summary', `查看完整原始 JSON 与步骤回执（${curRun.trialId} · ${curRun.elapsedMs}ms）`),
+        el('pre', JSON.stringify(curRun.primaryOutput || curRun.rawDetail?.steps || {}, null, 2))
+      );
+      scroll.append(det);
+    }
+
+    body.append(scroll);
   }
 
   function renderWorkbenchModal(boxEl, state, cb, buildModalHead) {

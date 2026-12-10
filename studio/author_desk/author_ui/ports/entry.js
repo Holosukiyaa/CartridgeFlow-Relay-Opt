@@ -15,11 +15,12 @@
   const LEFT_WIDTH_KEY = 'cf.author.leftWidth.v1';
   const LEFT_COLLAPSED_KEY = 'cf.author.leftCollapsed.v1';
   const RIGHT_WIDTH_KEY = 'cf.author.rightWidth.v1';
+  const RIGHT_COLLAPSED_KEY = 'cf.author.rightCollapsed.v1';
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
-  const DEFAULT_RIGHT_WIDTH = 430;
-  const MIN_RIGHT_WIDTH = 340;
+  const DEFAULT_RIGHT_WIDTH = 340;
+  const MIN_RIGHT_WIDTH = 280;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {
@@ -78,7 +79,7 @@
     let trialOverrides = {};
     let showStaticProbe = false;
 
-    let rightTab = 'trial';
+    let rightTab = 'tune';
     let focusOptionKey = null;
     let activeModal = null;
     let settingsTab = 'drivers';
@@ -135,6 +136,9 @@
         if (Number.isFinite(saved) && saved >= MIN_RIGHT_WIDTH) return Math.round(saved);
       } catch {}
       return DEFAULT_RIGHT_WIDTH;
+    })();
+    let rightCollapsed = (() => {
+      try { return localStorage.getItem(RIGHT_COLLAPSED_KEY) === '1'; } catch { return false; }
     })();
 
     const el = (tag, text, cls) => {
@@ -272,6 +276,14 @@
     function applyRightLayout() {
       rightWidth = clampRightWidth(rightWidth);
       document.documentElement.style.setProperty('--right-w', `${rightWidth}px`);
+      document.body.classList.toggle('right-collapsed', Boolean(rightCollapsed));
+      $('right-reopen-btn')?.classList.toggle('hidden', !rightCollapsed);
+    }
+
+    function setRightCollapsed(next) {
+      rightCollapsed = Boolean(next);
+      try { localStorage.setItem(RIGHT_COLLAPSED_KEY, rightCollapsed ? '1' : '0'); } catch {}
+      applyRightLayout();
     }
 
     function bindRightResizer() {
@@ -1002,12 +1014,19 @@
       const rightBox = $('right-scroll');
       if (rightBox) {
         rightBox.replaceChildren();
-        if (rightTab === 'trial') {
-          testDockPort.renderRightTrialStage(rightBox, state, uiCallbacks);
-        } else {
-          inspectorPort.renderRightRail(rightBox, state, uiCallbacks);
-        }
+        inspectorPort.renderRightRail(rightBox, state, uiCallbacks);
       }
+      testDockPort.renderBottomDock(
+        {
+          headLeft: $('bd-head-left'),
+          historySelect: $('bd-history-select'),
+          runBtn: $('btn-run-step-test'),
+          downstreamBtn: $('btn-run-downstream-test'),
+          body: $('bd-body')
+        },
+        state,
+        uiCallbacks
+      );
       updateAgentContextSubtitle();
       renderAgentPane();
       renderActiveModal();
@@ -1087,8 +1106,8 @@
         hasBindings = true;
         trialImageIdx = 0;
         testDetailIdx = null;
-        rightTab = 'trial';
-        syncRightTabButtons();
+        $('bottom-dock')?.classList.remove('collapsed');
+        if ($('bd-toggle-btn')) $('bd-toggle-btn').textContent = '收起 ▾';
         refreshAll({ keepPositions: true, selectedId: sid });
       } catch {}
     }
@@ -1121,6 +1140,8 @@
 
     async function runStepContractProbe(step) {
       if (!draftState || !step) return;
+      $('bottom-dock')?.classList.remove('collapsed');
+      if ($('bd-toggle-btn')) $('bd-toggle-btn').textContent = '收起 ▾';
 
       let validation = lastValidation;
       if (transport.connected) {
@@ -1139,8 +1160,8 @@
 
     async function runStepLiveTrial(step, { downstream = false } = {}) {
       if (!draftState || !step || trialRunning) return;
-      rightTab = 'trial';
-      syncRightTabButtons();
+      $('bottom-dock')?.classList.remove('collapsed');
+      if ($('bd-toggle-btn')) $('bd-toggle-btn').textContent = '收起 ▾';
       if (!transport.connected) {
         showToast('未连接作者宿主，无法发起真实试跑');
         return;
@@ -1837,6 +1858,7 @@
       onToggleInputPublic: uiCallbacks.onToggleInputPublic,
       onFocusOption(key, stepId) {
         focusOptionKey = key;
+        if (rightCollapsed) setRightCollapsed(false);
         rightTab = 'tune';
         syncRightTabButtons();
         canvas.select(stepId);
@@ -1845,6 +1867,9 @@
       onTestStep: (s) => runStepLiveTrial(s, { downstream: false }),
       onOpenVault: (v) => uiCallbacks.onOpenVault(v)
     });
+
+    // 装配 C3b3 底部拖拽调高
+    testDockPort.bindResizer($('dock-resizer'), $('bottom-dock'));
 
     function initDraftFromLoaded() {
       if (!loadedInspect) return;
@@ -1948,7 +1973,8 @@
     $('btn-branches').addEventListener('click', () => openModal('branches'));
     $('btn-runtime-mirror').addEventListener('click', () => openModal('runtime-mirror'));
     $('btn-export').addEventListener('click', () => { deployModalTab = 'deploy'; openModal('export'); });
-    $('r-expand-stage-btn')?.addEventListener('click', () => openModal('test-workbench'));
+    $('right-collapse-btn')?.addEventListener('click', () => setRightCollapsed(true));
+    $('right-reopen-btn')?.addEventListener('click', () => setRightCollapsed(false));
     $('btn-settings').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
     $('left-conn-btn').addEventListener('click', () => { settingsTab = 'mcp'; openModal('settings'); });
     $('agent-drivers-btn').addEventListener('click', () => { settingsTab = 'drivers'; openModal('settings'); });
@@ -2017,6 +2043,15 @@
     $('zoom-in').addEventListener('click', () => canvas.zoomBy(0.15));
     $('zoom-out').addEventListener('click', () => canvas.zoomBy(-0.15));
     $('zoom-fit').addEventListener('click', () => canvas.fitView());
+
+    $('btn-run-step-test')?.addEventListener('click', () => { const s = getSelectedStep(); if (s) runStepLiveTrial(s, { downstream: false }); });
+    $('btn-run-downstream-test')?.addEventListener('click', () => { const s = getSelectedStep(); if (s) runStepLiveTrial(s, { downstream: true }); });
+    $('expand-test-btn')?.addEventListener('click', () => openModal('test-workbench'));
+    $('bd-history-select')?.addEventListener('change', (ev) => uiCallbacks.onSelectTestRunIndex(Number(ev.target.value) || 0));
+    $('bd-toggle-btn')?.addEventListener('click', () => {
+      const collapsed = $('bottom-dock').classList.toggle('collapsed');
+      $('bd-toggle-btn').textContent = collapsed ? '展开 ▴' : '收起 ▾';
+    });
 
     $('rail-channel-tabs').addEventListener('click', (ev) => {
       const btn = ev.target?.closest?.('button[data-rtab]');

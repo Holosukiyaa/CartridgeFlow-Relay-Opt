@@ -130,12 +130,13 @@
           data-pick-hint="校验卡带并一键部署到本机运行台，也可导出分享包给他人使用。">
           🚀 部署到运行台
         </button>
+        <button id="right-reopen-btn" type="button" class="btn soft sm hidden" title="展开右侧节点详情栏">◨ 详情</button>
         <button id="btn-settings" type="button" class="icon-btn" title="设置（代理驱动 SDK / 默认兜底引擎 / 外部 MCP / 外观 / 分支）">⚙</button>
       </div>
     </header>
 
-    <!-- 中央：C3b1 满高蓝图自由画布（实线执行主干 + 下方虚线无生命周期松管外挂仓） -->
-    <main class="center-stage" aria-label="卡带拓扑画布与外挂仓">
+    <!-- 中央：C3b1 蓝图自由画布（实线步骤 + 虚线松管外挂仓） + C3b3 底部宽屏真实试跑舞台 -->
+    <main class="center-stage" aria-label="卡带拓扑画布与底部真实试跑舞台">
       <div id="canvas-area" class="canvas-area">
         <nav id="canvas-steps-bar" class="canvas-steps-bar" aria-label="流程步骤快速定位"></nav>
 
@@ -156,26 +157,42 @@
           <span><i class="dot amber"></i> ✋ 运行停顿口</span>
         </div>
       </div>
+
+      <section id="bottom-dock" class="bottom-dock" aria-label="底部宽屏真实试跑舞台">
+        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整底部试跑台高度"></div>
+        <div class="bd-head">
+          <div id="bd-head-left" class="bd-head-left">
+            <strong>▶ 真实试跑舞台</strong>
+          </div>
+          <div class="bd-head-right">
+            <select id="bd-history-select" class="bd-history-select hidden" title="切换历史试跑快照"></select>
+            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 真实试跑本步</button>
+            <button id="btn-run-downstream-test" type="button" class="btn sm soft" title="从本步一路向下级联试跑至最终成品">⤵ 跑到终点</button>
+            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏多栏对比与拉框批注">⤢</button>
+            <button id="bd-toggle-btn" type="button" class="btn sm soft">收起 ▾</button>
+          </div>
+        </div>
+        <div id="bd-body" class="bd-body"></div>
+      </section>
     </main>
 
-    <!-- 右侧：方案 A 三页签实时舞台（默认「▶ 试跑与真结果」· 可拖拽调宽） -->
-    <aside id="right-stage" class="right-rail" aria-label="节点真实试跑与干预舞台">
-      <div id="right-resizer" class="right-resizer" role="separator" aria-orientation="vertical" title="左右拖拽调整右侧结果舞台宽度（双击恢复默认）"></div>
+    <!-- 右侧：轻量节点详情栏（可拖拽调宽 / 一键折叠，待一起重构演进） -->
+    <aside id="right-stage" class="right-rail" aria-label="节点干预与源码详情">
+      <div id="right-resizer" class="right-resizer" role="separator" aria-orientation="vertical" title="左右拖拽调整右侧栏宽度（双击恢复默认）"></div>
       <div class="right-head">
         <div class="right-head-top">
           <div class="right-head-badges">
             <span id="r-badge" class="fbadge locked">01 · 步骤</span>
             <span id="r-step-id" class="mono-step-id">loading…</span>
           </div>
-          <button id="r-expand-stage-btn" type="button" class="expand-ico" title="宽屏多栏对比历史试跑与拉框批注">⤢</button>
+          <button id="right-collapse-btn" type="button" class="layout-ico-btn" title="折叠右侧详情栏，给画布与底部试跑台更大空间">◨</button>
         </div>
         <div>
           <h2 id="r-title">正在读取卡带…</h2>
-          <p id="r-desc">点击画布上的任意节点，在右侧直接真实试跑、查看真数据与画面，并决定运行期如何干预。</p>
+          <p id="r-desc">点击画布节点查看可调项与外挂仓，底部直接真实试跑并验收产出。</p>
         </div>
-        <div id="rail-channel-tabs" class="rail-channel-tabs" role="tablist">
-          <button type="button" class="active" data-rtab="trial" role="tab" aria-selected="true">▶ 试跑与真结果</button>
-          <button type="button" data-rtab="tune" role="tab" aria-selected="false">🎛 干预与可调</button>
+        <div id="rail-channel-tabs" class="rail-channel-tabs two-tabs" role="tablist">
+          <button type="button" class="active" data-rtab="tune" role="tab" aria-selected="true">🎛 干预与可调</button>
           <button type="button" data-rtab="dev" role="tab" aria-selected="false">⚙ 源码与契约</button>
         </div>
       </div>

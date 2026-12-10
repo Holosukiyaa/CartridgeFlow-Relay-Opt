@@ -56,7 +56,7 @@
   },
   "C3b1": {
     "name": "蓝图自由画布",
-    "code_sha256": "60c7ea54b71038e6287008f0e4bcf5cadc62394e441548cd657f4d39d84c5dec",
+    "code_sha256": "109f05e51caead669db5c7a928fd5c1f52d453c867754d165ae20d3b8adeef00",
     "docs_sha256": "277264a0d1476a04385580ae07611bf32f569fe4896b41531e3016263ab5f212"
   },
   "C3b2": {
@@ -71,8 +71,8 @@
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "c090ad4bb9e98eee2ae64daf43dbc616170a3dd3f222cd301e8235a7f4a36816",
-    "docs_sha256": "65a795017e384908d9dddafa87258482ec9d319abfb6bb7df7471fc19aa22f9b"
+    "code_sha256": "8b18aaed9a33430c79374fb38cc29a2a3a0aa739c8ecd29a1ecdd425c31f3fdd",
+    "docs_sha256": "338d04fe4068a043f2d0a7a7abe60ff8257349e28cdbe518a6fc08e41c019dcb"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
@@ -81,8 +81,8 @@
   },
   "C3b3": {
     "name": "单步试跑与契约台",
-    "code_sha256": "c73b0a82961c789474292f382e908497d8d1038915907f03047d1f6275d73674",
-    "docs_sha256": "d54061129268ec5a9b9a23e1e384258a5b1c64603a44d70f32ad6a10d8f6e226"
+    "code_sha256": "c8243d8b8f99cc529b55aaa6f62e80a87ac6a9327e690d3dbbc48378cc3660f0",
+    "docs_sha256": "30c884297d4b2fdaf5a85cdf7a22c299abb2ecc1008c0307a8e2c577fae3e1c6"
   },
   "C3": {
     "name": "作者开发台",
