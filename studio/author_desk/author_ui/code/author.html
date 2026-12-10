@@ -176,8 +176,8 @@
       </section>
     </main>
 
-    <!-- 右侧：轻量节点详情栏（可拖拽调宽 / 一键折叠，待一起重构演进） -->
-    <aside id="right-stage" class="right-rail" aria-label="节点干预与源码详情">
+    <!-- 右侧：真视觉解剖台 + 单节点专业代码入口（可拖拽调宽 / 一键折叠） -->
+    <aside id="right-stage" class="right-rail" aria-label="节点真视觉解剖与参数源码">
       <div id="right-resizer" class="right-resizer" role="separator" aria-orientation="vertical" title="左右拖拽调整右侧栏宽度（双击恢复默认）"></div>
       <div class="right-head">
         <div class="right-head-top">
@@ -185,15 +185,19 @@
             <span id="r-badge" class="fbadge locked">01 · 步骤</span>
             <span id="r-step-id" class="mono-step-id">loading…</span>
           </div>
-          <button id="right-collapse-btn" type="button" class="layout-ico-btn" title="折叠右侧详情栏，给画布与底部试跑台更大空间">◨</button>
+          <div class="right-head-acts">
+            <button id="right-code-entry-btn" type="button" class="layout-ico-btn code-ico-btn" title="打开当前节点的专属代码与企业接口规范视图">&lt;/&gt;</button>
+            <button id="right-collapse-btn" type="button" class="layout-ico-btn" title="折叠右侧解剖栏，给画布与底部试跑台更大空间">◨</button>
+          </div>
         </div>
         <div>
           <h2 id="r-title">正在读取卡带…</h2>
-          <p id="r-desc">点击画布节点查看可调项与外挂仓，底部直接真实试跑并验收产出。</p>
+          <p id="r-desc">点击画布节点，右侧用真视觉解剖图拆清这一步是怎么做的。</p>
         </div>
-        <div id="rail-channel-tabs" class="rail-channel-tabs two-tabs" role="tablist">
-          <button type="button" class="active" data-rtab="tune" role="tab" aria-selected="true">🎛 干预与可调</button>
-          <button type="button" data-rtab="dev" role="tab" aria-selected="false">⚙ 源码与契约</button>
+        <div id="rail-channel-tabs" class="rail-channel-tabs" role="tablist">
+          <button type="button" class="active" data-rtab="anatomy" role="tab" aria-selected="true">🔍 真视觉解剖</button>
+          <button type="button" data-rtab="tune" role="tab" aria-selected="false">🎛 参数与仓</button>
+          <button type="button" data-rtab="dev" role="tab" aria-selected="false">⚙ 源码契约</button>
         </div>
       </div>
       <div id="right-scroll" class="right-scroll"></div>

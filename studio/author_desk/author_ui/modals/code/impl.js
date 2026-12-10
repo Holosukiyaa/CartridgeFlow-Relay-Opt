@@ -872,6 +872,247 @@
     boxEl.append(body);
   }
 
+  // 7. 单节点专业代码与企业接口规范专属入口浮层（面向专业追溯与企业接口对齐）
+  function renderNodeCodeEntryModal(boxEl, state, cb) {
+    const ceState = state.activeCodeEntry || {};
+    const step = ceState.step || state.selectedStep;
+    const stepXray = ceState.stepXray || (step ? state.xray?.steps?.[step.id] : null) || {};
+    const ce = stepXray.code_entry || {};
+    const fileData = ceState.fileData || null;
+    const stepId = step?.id || 'step';
+    const curFile = fileData?.file || ceState.file || ce.file || stepXray.source?.file || 'server.py';
+    const curSym = ceState.symbol || ce.symbol || stepXray.source?.symbol || stepXray.tool_name || '';
+    const hlStart = fileData?.highlight_start || ceState.lineHint || ce.start_line || null;
+    const hlEnd = fileData?.highlight_end || ce.end_line || hlStart || null;
+
+    const rangeBadge = hlStart ? `${curFile} · L${hlStart}${hlEnd && hlEnd !== hlStart ? `-L${hlEnd}` : ''}` : curFile;
+    boxEl.append(buildModalHead(`</> 单节点专业代码与企业接口规范 · ${stepId}`, rangeBadge, cb.closeModal));
+
+    const body = el('div', '', 'modal-body no-pad code-entry-body');
+    const split = el('div', '', 'code-entry-split');
+
+    // 左栏：带行号高亮的源码精准追踪视口
+    const leftCol = el('div', '', 'code-viewer-col');
+    const toolbar = el('div', '', 'code-toolbar');
+    const fileSel = document.createElement('select');
+    fileSel.className = 'ctrl code-file-select';
+    const filesList = Array.isArray(fileData?.card_files) && fileData.card_files.length
+      ? fileData.card_files
+      : [curFile];
+    if (!filesList.includes(curFile)) filesList.unshift(curFile);
+    filesList.forEach((f) => {
+      const o = el('option', f);
+      o.value = f;
+      fileSel.append(o);
+    });
+    fileSel.value = curFile;
+    fileSel.addEventListener('change', () => {
+      cb.onSwitchCodeEntryFile?.({ file: fileSel.value, symbol: '', lineHint: null });
+    });
+
+    const absPath = fileData?.abs_path || ce.abs_path || curFile;
+    const copyPathBtn = el('button', '📋 复制绝对路径', 'btn xs soft');
+    copyPathBtn.type = 'button';
+    copyPathBtn.addEventListener('click', () => copyText(absPath, copyPathBtn));
+
+    const copySnippetBtn = el('button', '📋 复制高亮代码', 'btn xs soft');
+    copySnippetBtn.type = 'button';
+    copySnippetBtn.addEventListener('click', () => {
+      const fullLines = String(fileData?.content || stepXray.source?.snippet || '').split(/\r?\n/);
+      const slice = (fileData?.content && hlStart && hlEnd)
+        ? fullLines.slice(Math.max(0, hlStart - 1), Math.min(fullLines.length, hlEnd)).join('\n')
+        : fullLines.join('\n');
+      copyText(slice, copySnippetBtn);
+    });
+    toolbar.append(fileSel, copyPathBtn, copySnippetBtn);
+    leftCol.append(toolbar);
+
+    // 节点代码锚点快捷跳转条（主入口 + 声明的各子函数/模块锚点）
+    const anchors = [];
+    if (ce.file && ce.symbol) {
+      anchors.push({
+        label: `主入口 ${ce.symbol}`,
+        file: ce.file,
+        symbol: ce.symbol,
+        start_line: ce.start_line
+      });
+    }
+    (Array.isArray(ce.anchors) ? ce.anchors : []).forEach((a) => {
+      if (!anchors.some((x) => x.file === (a.file || ce.file) && x.symbol === a.symbol)) {
+        anchors.push({
+          label: a.label || a.symbol,
+          file: a.file || ce.file || curFile,
+          symbol: a.symbol || '',
+          start_line: a.start_line
+        });
+      }
+    });
+    if (anchors.length) {
+      const aBar = el('div', '', 'code-anchors-bar');
+      anchors.forEach((a) => {
+        const isCur = a.file === curFile && (!a.symbol || a.symbol === curSym);
+        const btn = el('button', `${a.label}${a.start_line ? ` (L${a.start_line})` : ''}`, `an-anchor-chip${isCur ? ' active' : ''}`);
+        btn.type = 'button';
+        btn.addEventListener('click', () => {
+          cb.onSwitchCodeEntryFile?.({ file: a.file, symbol: a.symbol, lineHint: a.start_line });
+        });
+        aBar.append(btn);
+      });
+      leftCol.append(aBar);
+    }
+
+    const codeScroll = el('div', '', 'code-lines-scroll');
+    if (ceState.loading) {
+      codeScroll.append(el('div', '⏳ 正在安全只读加载节点源码…', 'code-empty-msg'));
+    } else if (fileData?.ok && typeof fileData.content === 'string') {
+      const lines = fileData.content.split(/\r?\n/);
+      const table = el('div', '', 'code-lines-table');
+      let firstHlRow = null;
+      lines.forEach((lineText, idx) => {
+        const ln = idx + 1;
+        const isHl = Boolean(hlStart && ln >= hlStart && ln <= (hlEnd || hlStart));
+        const row = el('div', '', `code-line-row${isHl ? ' is-hl' : ''}`);
+        row.append(el('span', String(ln), 'code-ln'), el('code', lineText || ' ', 'code-txt'));
+        if (isHl && !firstHlRow) firstHlRow = row;
+        table.append(row);
+      });
+      codeScroll.append(table);
+      if (firstHlRow) {
+        setTimeout(() => {
+          try { firstHlRow.scrollIntoView({ block: 'center', behavior: 'instant' }); } catch {}
+        }, 20);
+      }
+    } else if (stepXray.source?.snippet) {
+      const baseLine = stepXray.source.start_line || 1;
+      const table = el('div', '', 'code-lines-table');
+      stepXray.source.snippet.split(/\r?\n/).forEach((lineText, idx) => {
+        const row = el('div', '', 'code-line-row is-hl');
+        row.append(el('span', String(baseLine + idx), 'code-ln'), el('code', lineText || ' ', 'code-txt'));
+        table.append(row);
+      });
+      codeScroll.append(table);
+    } else {
+      codeScroll.append(el('div', ceState.error || '当前步骤暂未关联本地源码文件（可先由左侧 AI 生成工具脚本，或切换查看 card.json）。', 'code-empty-msg'));
+    }
+    leftCol.append(codeScroll);
+
+    const pathFoot = el('div', absPath, 'code-path-foot');
+    leftCol.append(pathFoot);
+
+    // 右栏：企业级接口契约与规范对齐面板
+    const rightCol = el('div', '', 'code-spec-col');
+    const spec = ce.interface_spec && typeof ce.interface_spec === 'object' ? ce.interface_spec : null;
+    const binding = ce.tool_binding || {};
+
+    const bindCard = el('div', '', 'spec-card');
+    bindCard.append(el('h4', '🔌 节点工具绑定与调用协议'));
+    const kv = el('div', '', 'spec-kv-grid');
+    [
+      ['步骤 ID', stepId],
+      ['工具 Role', binding.role || '-'],
+      ['工具方法名', binding.name || step?.tool || '-'],
+      ['接入协议', spec?.protocol || 'MCP stdio JSON-RPC 2.0']
+    ].forEach(([k, v]) => {
+      const item = el('div', '', 'spec-kv');
+      item.append(el('small', k), el('strong', String(v)));
+      kv.append(item);
+    });
+    bindCard.append(kv);
+    if (spec?.endpoint) bindCard.append(el('div', `接口地址：${spec.endpoint}`, 'spec-meta-line'));
+    if (Array.isArray(spec?.auth_env) && spec.auth_env.length) {
+      const authRow = el('div', '', 'chip-row');
+      authRow.append(el('span', '鉴权环境变量：', 'opt-help'));
+      spec.auth_env.forEach((envName) => authRow.append(el('span', envName, 'mini-chip')));
+      bindCard.append(authRow);
+    }
+    if (spec?.sla_note || spec?.compliance_note) {
+      bindCard.append(el('div', spec.compliance_note || spec.sla_note, 'xray-guidance'));
+    }
+    rightCol.append(bindCard);
+
+    // 入参对齐清单
+    const argsCard = el('div', '', 'spec-card');
+    argsCard.append(el('h4', '📥 入参映射与字段规范'));
+    const stepArgs = Object.entries(step?.args || ce.step_args || {});
+    if (stepArgs.length) {
+      const list = el('div', '', 'spec-arg-list');
+      stepArgs.forEach(([k, v]) => {
+        const srcDesc = v && Object.hasOwn(v, 'input')
+          ? `用户输入 input.${v.input}`
+          : v && Object.hasOwn(v, 'step')
+            ? `上游步骤 step.${v.step}`
+            : JSON.stringify(v);
+        const schemaHint = spec?.input_schema?.[k] ? ` · ${spec.input_schema[k]}` : '';
+        const row = el('div', '', 'spec-arg-row');
+        row.append(el('code', k), el('span', `${srcDesc}${schemaHint}`));
+        list.append(row);
+      });
+      argsCard.append(list);
+    } else {
+      argsCard.append(el('p', '当前节点无显式入参映射。', 'opt-help'));
+    }
+    rightCol.append(argsCard);
+
+    // 出参契约 / 企业规范 Schema
+    const outCard = el('div', '', 'spec-card');
+    outCard.append(el('h4', '📤 出参契约与企业规范 Schema'));
+    const reqKeys = stepXray?.output_contract?.required_top_keys || [];
+    if (reqKeys.length) {
+      const kRow = el('div', '', 'chip-row');
+      reqKeys.forEach((k) => kRow.append(el('span', k, 'mini-chip')));
+      outCard.append(kRow);
+    }
+    if (spec?.output_schema || stepXray?.output_contract) {
+      const schemaPayload = spec?.output_schema || stepXray.output_contract;
+      outCard.append(el('pre', JSON.stringify(schemaPayload, null, 2), 'raw-json-pre'));
+    } else {
+      outCard.append(el('p', '尚未声明企业级出参 Schema；可在下方直接贴出你们公司的接口文档/OpenAPI 规范，让 AI 自动补齐强校验并改写该节点代码。', 'opt-help'));
+    }
+    if (Array.isArray(spec?.error_codes) && spec.error_codes.length) {
+      const errRow = el('div', '', 'chip-row');
+      errRow.append(el('span', '错误码约定：', 'opt-help'));
+      spec.error_codes.forEach((ec) => errRow.append(el('span', String(ec), 'pill')));
+      outCard.append(errRow);
+    }
+    rightCol.append(outCard);
+
+    const alignCta = el('div', '', 'spec-align-cta');
+    alignCta.append(
+      el('strong', '需要对接企业内部 API / 字段规范 / 鉴权头？'),
+      el('p', '点下方按钮会把当前节点精准代码位置和现行接口契约带入左侧 AI，你直接粘贴公司接口文档或字段要求即可精准改写该单节点。')
+    );
+    const goAiBtn = el('button', '🤖 带此代码与接口规范去让 AI 对齐', 'btn primary sm');
+    goAiBtn.type = 'button';
+    goAiBtn.addEventListener('click', () => {
+      cb.closeModal?.();
+      cb.onPrefillAi?.(
+        `请针对单节点「${stepId}」（源码位置：${absPath}${hlStart ? `:L${hlStart}-L${hlEnd || hlStart}` : ''}，函数 ${curSym || stepId}）做企业接口规范对齐。请按以下接口地址/鉴权/字段标准调整代码并同步更新 slots.json 里的 code_entry.interface_spec：`,
+        {
+          stepId,
+          type: '单节点源码与企业接口规范',
+          label: `${stepId} · ${curFile}${hlStart ? `:L${hlStart}` : ''}`,
+          json: {
+            step_id: stepId,
+            file: curFile,
+            abs_path: absPath,
+            symbol: curSym,
+            lines: hlStart ? [hlStart, hlEnd || hlStart] : null,
+            tool_binding: binding,
+            step_args: step?.args || {},
+            interface_spec: spec,
+            output_contract: stepXray?.output_contract || null
+          }
+        }
+      );
+    });
+    alignCta.append(goAiBtn);
+    rightCol.append(alignCta);
+
+    split.append(leftCol, rightCol);
+    body.append(split);
+    boxEl.append(body);
+  }
+
   function renderChatExpandModal(boxEl, state, cb) {
     boxEl.append(buildModalHead('💬 协同管家与外部 MCP 联动全景日志', `${(state.chatMessages || []).length} 条`, cb.closeModal));
     const body = el('div', '', 'modal-body');
@@ -904,6 +1145,9 @@
     } else if (modalType === 'vault-workbench') {
       boxEl.classList.add('fullscreen');
       renderVaultWorkbenchModal(boxEl, state, cb);
+    } else if (modalType === 'node-code-entry') {
+      boxEl.classList.add('wide', 'code-entry-modal');
+      renderNodeCodeEntryModal(boxEl, state, cb);
     } else if (modalType === 'chat-expand') {
       boxEl.classList.add('wide');
       renderChatExpandModal(boxEl, state, cb);

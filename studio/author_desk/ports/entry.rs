@@ -303,6 +303,22 @@ impl AuthorDesk {
                 let card_dir = self.resolve_card_dir(card_id);
                 Ok(author_agent::inspect_card_xray(&card_dir, &card_val))
             }
+            Some("author_read_code_file") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let rel_file = raw["file"].as_str().unwrap_or("server.py").to_owned();
+                let symbol = raw["symbol"].as_str().map(str::to_owned);
+                let line_hint = raw["line_hint"].as_u64().map(|n| n as usize);
+                let card_dir = self.resolve_card_dir(card_id);
+                match author_agent::read_card_code_file(
+                    &card_dir,
+                    &rel_file,
+                    symbol.as_deref(),
+                    line_hint,
+                ) {
+                    Ok(val) => Ok(val),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "code.unavailable", "message": msg}})),
+                }
+            }
             Some("author_agent_status") => {
                 let active_card = if let Some(cid) = raw["card_id"].as_str().filter(|s| !s.is_empty()) {
                     if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(cid).cloned() {

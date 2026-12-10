@@ -19,8 +19,8 @@
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
-  const DEFAULT_RIGHT_WIDTH = 340;
-  const MIN_RIGHT_WIDTH = 280;
+  const DEFAULT_RIGHT_WIDTH = 420;
+  const MIN_RIGHT_WIDTH = 300;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {
@@ -75,11 +75,12 @@
     let lastDeploy = null;
     let deployModalTab = 'deploy';
     let activeVaultModal = null;
+    let activeCodeEntry = null;
     let hasBindings = false;
     let trialOverrides = {};
     let showStaticProbe = false;
 
-    let rightTab = 'tune';
+    let rightTab = 'anatomy';
     let focusOptionKey = null;
     let activeModal = null;
     let settingsTab = 'drivers';
@@ -976,6 +977,7 @@
         lastDeploy,
         deployModalTab,
         activeVaultModal,
+        activeCodeEntry,
         chatMessages
       };
     }
@@ -1592,6 +1594,117 @@
           showToast(`打开外挂仓异常：${err?.message || '请求失败'}`);
         }
       },
+      onRerenderRight() {
+        renderPanels();
+      },
+      onPrefillAi(promptText, ctx) {
+        if (agentCollapsed) setAgentCollapsed(false);
+        if (ctx) {
+          pickedContext = {
+            type: ctx.type || '真视觉解剖元素',
+            label: ctx.label || ctx.stepId || '当前节点',
+            value: ctx.stepId || '',
+            step: ctx.stepId || getSelectedStep()?.id || '',
+            json: ctx.json ? JSON.stringify(ctx.json, null, 2).slice(0, 2600) : undefined
+          };
+          stewardPort.renderPickedSlot($('picked-composer-slot'), pickedContext, () => {
+            pickedContext = null;
+            stewardPort.renderPickedSlot($('picked-composer-slot'), null, () => {});
+          });
+        }
+        const inp = $('chat-input');
+        if (inp) {
+          inp.value = promptText || '';
+          autoResizeChatInput();
+          inp.focus();
+          const box = inp.closest('.composer-box');
+          if (box) {
+            box.classList.add('is-pulse');
+            setTimeout(() => box.classList.remove('is-pulse'), 900);
+          }
+        }
+        showToast('✏️ 已带入左侧 AI 输入框，补充说明或回车发送即可');
+      },
+      async onOpenNodeCodeEntry({ step, stepXray, file, symbol, lineHint, anchorLabel } = {}) {
+        const targetStep = step || getSelectedStep();
+        if (!targetStep || !draftState?.card?.id) return;
+        const xr = stepXray || loadedXray?.steps?.[targetStep.id] || {};
+        const ce = xr.code_entry || {};
+        const targetFile = file || ce.file || xr.source?.file || 'server.py';
+        const targetSymbol = symbol !== undefined ? symbol : (ce.symbol || xr.source?.symbol || xr.tool_name || '');
+        activeCodeEntry = {
+          step: targetStep,
+          stepXray: xr,
+          file: targetFile,
+          symbol: targetSymbol,
+          lineHint: lineHint || ce.start_line || null,
+          anchorLabel: anchorLabel || targetSymbol,
+          loading: true,
+          fileData: null,
+          error: ''
+        };
+        openModal('node-code-entry');
+        if (!transport.connected) {
+          activeCodeEntry.loading = false;
+          activeCodeEntry.error = '未连接作者宿主，当前展示 X-Ray 缓存片段。';
+          renderActiveModal();
+          return;
+        }
+        try {
+          const res = await transport.invoke({
+            op: 'author_read_code_file',
+            card_id: draftState.card.id,
+            file: targetFile,
+            symbol: targetSymbol || undefined,
+            line_hint: lineHint || undefined
+          });
+          if (activeCodeEntry) {
+            activeCodeEntry.loading = false;
+            if (res?.ok) {
+              activeCodeEntry.fileData = res;
+            } else {
+              activeCodeEntry.error = res?.error?.message || '无法读取源码文件';
+            }
+            renderActiveModal();
+          }
+        } catch (err) {
+          if (activeCodeEntry) {
+            activeCodeEntry.loading = false;
+            activeCodeEntry.error = err?.message || '读取源码异常';
+            renderActiveModal();
+          }
+        }
+      },
+      async onSwitchCodeEntryFile({ file, symbol, lineHint } = {}) {
+        if (!activeCodeEntry || !draftState?.card?.id) return;
+        activeCodeEntry.file = file || activeCodeEntry.file;
+        activeCodeEntry.symbol = symbol !== undefined ? symbol : '';
+        activeCodeEntry.lineHint = lineHint || null;
+        activeCodeEntry.loading = true;
+        activeCodeEntry.error = '';
+        renderActiveModal();
+        try {
+          const res = await transport.invoke({
+            op: 'author_read_code_file',
+            card_id: draftState.card.id,
+            file: activeCodeEntry.file,
+            symbol: activeCodeEntry.symbol || undefined,
+            line_hint: activeCodeEntry.lineHint || undefined
+          });
+          if (activeCodeEntry) {
+            activeCodeEntry.loading = false;
+            if (res?.ok) activeCodeEntry.fileData = res;
+            else activeCodeEntry.error = res?.error?.message || '无法读取源码文件';
+            renderActiveModal();
+          }
+        } catch (err) {
+          if (activeCodeEntry) {
+            activeCodeEntry.loading = false;
+            activeCodeEntry.error = err?.message || '读取源码异常';
+            renderActiveModal();
+          }
+        }
+      },
       onSetDeployTab(tab) {
         deployModalTab = tab;
         renderActiveModal();
@@ -2059,6 +2172,10 @@
       rightTab = btn.dataset.rtab;
       syncRightTabButtons();
       renderPanels();
+    });
+    $('right-code-entry-btn')?.addEventListener('click', () => {
+      const s = getSelectedStep();
+      if (s) void uiCallbacks.onOpenNodeCodeEntry({ step: s });
     });
 
     $('chat-send').addEventListener('click', handleChatSend);

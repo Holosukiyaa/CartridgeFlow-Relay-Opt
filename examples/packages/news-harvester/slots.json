@@ -10,7 +10,48 @@
       "impl_file": "server.py",
       "impl_symbol": "fetch_sources",
       "slot_ids": ["news_sources"],
-      "vibe_guidance": "增减信源、调整刷新间隔或噪音过滤词只需编辑 sources.json，无需修改 Python 抓取器。"
+      "vibe_guidance": "增减信源、调整刷新间隔或噪音过滤词只需编辑 sources.json，无需修改 Python 抓取器。",
+      "anatomy": {
+        "views": [
+          {
+            "kind": "sieve",
+            "tab_label": "🔍 筛子：多层信源拉取与初筛",
+            "widget_badge": "通用可视积木 ①：筛子留弃对照图",
+            "hint": "左边是按 L1/L2/L3 采回的 AI 相关条目，右边是被噪音词/冷却机制挡下的无效项——点任意红章直接改 sources.json：",
+            "keep_title": "✓ 命中并入库",
+            "drop_title": "✕ 初筛拦截",
+            "keep_stat": "L1/L2/L3 分层",
+            "drop_stat": "点红章改过滤词",
+            "keep_items": [
+              { "title": "L1 官方博客（OpenAI / Anthropic / DeepMind）", "meta": "最高权重一手源", "badge": "L1 必抓", "prompt": "请给 fetch_sources 的 L1 官方源新增一个 RSS 地址：" },
+              { "title": "L2 开发者社区（GitHub Trending / Hacker News / HF Papers）", "meta": "高信噪比技术讨论", "badge": "L2 高优", "prompt": "请调整 fetch_sources 对 GitHub Trending 和 HF Papers 的抓取得分权重。" },
+              { "title": "L3 精选科技媒体（TechCrunch / The Verge AI）", "meta": "补充行业快讯视角", "badge": "L3 补充", "prompt": "请查看并精简 fetch_sources 的 L3 媒体源清单。" }
+            ],
+            "drop_items": [
+              { "title": "未命中 AI 相关性关键词的泛消费新闻", "meta": "ai_relevance_keywords", "stamp": "非 AI 领域", "prompt": "请扩充 sources.json 的 ai_relevance_keywords，把具身智能和机器人关键词加进去。" },
+              { "title": "命中优惠券/促销/招聘广告屏蔽词", "meta": "noise_keywords", "stamp": "噪音屏蔽", "prompt": "请往 sources.json 的 noise_keywords 增加新的广告屏蔽词。" },
+              { "title": "ETag 未变更或尚在源级冷却期内", "meta": "轻量零重复拉取", "stamp": "冷却跳过", "prompt": "请查看 fetch_sources 的源级冷却时长配置，我需要更高频刷新。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "fetch_sources",
+        "anchors": [
+          { "id": "is_rel", "label": "相关性与噪音过滤", "file": "server.py", "symbol": "_is_relevant", "note": "ai_relevance_keywords 与 noise_keywords 判定" },
+          { "id": "rss", "label": "RSS/Atom 适配器", "file": "server.py", "symbol": "_fetch_rss_adapter", "note": "支持 ETag/If-Modified-Since 条件拉取" },
+          { "id": "hn", "label": "HackerNews 适配器", "file": "server.py", "symbol": "_fetch_hn_adapter", "note": "抓取 HN Top Stories" },
+          { "id": "sources_cfg", "label": "信源清单 sources.json", "file": "sources.json", "symbol": "", "line_hint": 1, "note": "可视化维护 L1/L2/L3 信源和过滤词" }
+        ],
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + HTTP Read-Only",
+          "tool": "fetch_sources",
+          "input_schema": { "focus_keywords": "string (逗号分隔的加权关键词)" },
+          "output_schema": { "fetched_count": "number", "new_items": "number", "sources_checked": "number" },
+          "compliance_note": "遵守公开只读采集与源级冷却礼仪；如需对接企业内网情报源/代理网关，点下方让 AI 补齐企业代理与认证头。"
+        }
+      }
     },
     "cluster_and_trace": {
       "freedom": "locked",
@@ -19,7 +60,37 @@
       "impl_file": "server.py",
       "impl_symbol": "cluster_and_trace",
       "slot_ids": [],
-      "vibe_guidance": "固定确定性规则步骤，保障全库去重一致性与零幻觉溯源。"
+      "vibe_guidance": "固定确定性规则步骤，保障全库去重一致性与零幻觉溯源。",
+      "anatomy": {
+        "views": [
+          {
+            "kind": "sieve",
+            "tab_label": "🔍 筛子：去重聚类挑 Top K",
+            "widget_badge": "通用可视积木 ①：筛子留弃对照图",
+            "hint": "把同事件多篇报道折叠为 1 个事件簇，锁定一手出处并按客观热度截断 Top K：",
+            "keep_title": "✓ 锁定一手 Top K 簇",
+            "drop_title": "✕ 折叠 / 淘汰",
+            "keep_stat": "优先官方/GitHub/ArXiv",
+            "drop_stat": "点红章调阈值",
+            "keep_items": [
+              { "title": "多源共同报道且含官方博客/GitHub 一手链接", "meta": "跨源共识 + 一手源锁定", "badge": "Top K 入选", "prompt": "请调整 cluster_and_trace 的 Top K 数量或跨源加权系数。" }
+            ],
+            "drop_items": [
+              { "title": "带不同 UTM 参数的同一篇文章 URL", "meta": "URL 规范化去重", "stamp": "URL 重复", "prompt": "查看 cluster_and_trace 的 URL 去重逻辑。" },
+              { "title": "72 小时内同一事件的跟风转述报道", "meta": "实体相似度聚类合并", "stamp": "并入主簇", "prompt": "调整 cluster_and_trace 的 72 小时事件聚类相似度阈值。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "cluster_and_trace",
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0",
+          "tool": "cluster_and_trace",
+          "compliance_note": "确定性本地聚类算法，不依赖外部 LLM，确保零幻觉溯源。"
+        }
+      }
     },
     "harvest_evidence": {
       "freedom": "locked",
@@ -28,7 +99,37 @@
       "impl_file": "server.py",
       "impl_symbol": "harvest_evidence",
       "slot_ids": [],
-      "vibe_guidance": "固定证据采集边界：遇反爬验证码或付费墙诚实跳过，不绕过安全校验。"
+      "vibe_guidance": "固定证据采集边界：遇反爬验证码或付费墙诚实跳过，不绕过安全校验。",
+      "anatomy": {
+        "views": [
+          {
+            "kind": "lanes",
+            "widget_badge": "通用可视积木 ③：多通道证据采集轨",
+            "header_knob": {
+              "label": "🔎 仅深扒 Top K 热点簇 · 遇反爬/付费墙诚实跳过",
+              "action_label": "✎ 调整采集深度",
+              "prompt": "请调整 harvest_evidence 的抓取超时、图片张数上限或是否截取网页实拍图。"
+            },
+            "lanes_title": "⚡ 4 类一手证据并行沉淀进证据仓",
+            "lanes_hint": "点任意通道微调",
+            "lanes": [
+              { "tag": "正文", "label": "一手官方正文与发布说明提取", "duration": "文本证据", "seed": 2, "prompt": "调整 harvest_evidence 正文截取最大字数。" },
+              { "tag": "原图", "label": "基准图/架构图高清原图下载", "duration": "视觉证据", "seed": 5, "prompt": "调整 harvest_evidence 图片尺寸过滤门槛。" },
+              { "tag": "截图", "label": "无头浏览器官网首屏实拍", "duration": "网页截图", "seed": 7, "prompt": "调整 harvest_evidence 网页截图分辨率与等待时机。" },
+              { "tag": "原话", "label": "作者/HN 高赞评论带出处摘录", "duration": "原话引用", "seed": 9, "prompt": "调整 harvest_evidence 提取人物原话的条数上限。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "harvest_evidence",
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + Headless Capture",
+          "tool": "harvest_evidence",
+          "compliance_note": "严格遵守只读安全边界：遇到验证码或付费墙诚实跳过并记录状态，绝不绕过访问控制。"
+        }
+      }
     },
     "synthesize_dossier": {
       "freedom": "vibe",
@@ -40,7 +141,48 @@
       "output_contract": {
         "required_top_keys": ["summary", "dossiers_harvested", "quotes_saved", "assets_saved", "enriched_count", "total_items", "db_path"]
       },
-      "vibe_guidance": "允许 AI 提炼中文标题、看点和原话翻译，但必须忠实于已扒取的一手事实与原话，不得虚构发言人或出处。"
+      "vibe_guidance": "允许 AI 提炼中文标题、看点和原话翻译，但必须忠实于已扒取的一手事实与原话，不得虚构发言人或出处。",
+      "anatomy": {
+        "views": [
+          {
+            "kind": "diff",
+            "tab_label": "⇄ Diff：原始证据 → 中文情报档案",
+            "widget_badge": "通用可视积木 ②：AI 精炼前后对照",
+            "prompt_knob": {
+              "label": "💬 AI 精炼口径：批量一次调用 · 忠实原话精译 · 无 Key 自动降级保原文",
+              "action_label": "✎ 点改精炼模板",
+              "prompt": "请调整 synthesize_dossier 的中文摘要结构与译文风格："
+            },
+            "before_title": "📥 原始一手证据包（英/代码/评论）",
+            "after_title": "📤 精炼中文情报档案（写回 news.db）",
+            "before_text": "Raw release notes, benchmark numbers, author quote & screenshot captured from primary source.",
+            "after_text": "中文硬核标题 + 3 条事实看点 + 带发言人出处的精准中文原话译文 + 截图配文，沉淀供下游 AI 晨报卡带随时读取。",
+            "proof_note": "受 output_contract 7 项必填字段强校验保护，严禁虚构发言人或来源。"
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "synthesize_dossier",
+        "anchors": [
+          { "id": "batch_llm", "label": "批量 LLM 精炼调用", "file": "server.py", "symbol": "_call_batch_llm_enrich", "note": "构造批量精炼 Prompt 并解析结构化 JSON" }
+        ],
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + OpenAI-Compatible LLM",
+          "tool": "synthesize_dossier",
+          "auth_env": ["DEEPSEEK_API_KEY", "OPENAI_API_KEY"],
+          "output_schema": {
+            "summary": "string",
+            "dossiers_harvested": "number",
+            "quotes_saved": "number",
+            "assets_saved": "number",
+            "enriched_count": "number",
+            "total_items": "number",
+            "db_path": "string"
+          },
+          "compliance_note": "支持切换为企业内网私有化大模型网关（OpenAI 兼容接口），点下方让 AI 直接对齐鉴权与模型名。"
+        }
+      }
     }
   },
   "slots": [
@@ -62,7 +204,7 @@
       "kind": "datastore",
       "lifecycle": "stateless",
       "governance": "loose",
-      "description": "本卡带沉淀的 24h 新闻事件簇、一手原话与实拍截图库（无生命周期，随时筛选、置顶与复查）"
+      "description": "所有去重后的热点簇、一手正文、人物原话与实拍图都沉淀在这里，随时可供下游多张视频/周报卡带复用。"
     }
   ]
 }

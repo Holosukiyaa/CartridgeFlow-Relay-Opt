@@ -46,9 +46,19 @@ fn discover_cli_command_path() -> String {
     "cartridgeflow-relay".to_owned()
 }
 
-/// 读取某张卡带的完整透视报告（三档自由度 + 源码片段 + 有界插槽与真实样例）。
+/// 读取某张卡带的完整透视报告（三档自由度 + 源码片段 + 真视觉解剖 + 单节点代码与接口规范入口 + 有界插槽与真实样例）。
 pub fn inspect_card_xray(cards_root: &Path, card: &Value) -> Value {
     actual::build_card_xray(cards_root, card)
+}
+
+/// 安全只读读取卡带目录内的单个源码文件（供单节点专业代码入口与企业接口对齐查看）。
+pub fn read_card_code_file(
+    cards_root: &Path,
+    rel_file: &str,
+    symbol: Option<&str>,
+    line_hint: Option<usize>,
+) -> Result<Value, String> {
+    actual::read_card_code_file(cards_root, rel_file, symbol, line_hint)
 }
 
 /// 给设计台 GUI 返回当前 Agent 连接状态、一键接入 MCP 配置 JSON、以及最新共享草稿。

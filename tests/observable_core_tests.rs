@@ -4473,3 +4473,147 @@ async fn c3_figma_flow_scaffold_live_trial_vault_open_and_deploy_to_runtime() {
     assert!(client.shutdown().await);
     assert!(desk.shutdown().await);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn c3_visual_anatomy_code_entry_and_safe_code_file_reader() {
+    let dir = TempGuard::new("c3-anatomy-code");
+    let cards_root = dir.path().join("cards");
+    let runs_root = dir.path().join("runs");
+    fs::create_dir_all(&cards_root).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    // 复制真实 ai-daily-brief 卡带目录用于端到端验真
+    let repo_pkg = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("packages")
+        .join("ai-daily-brief");
+    let dst_pkg = cards_root.join("ai-daily-brief");
+    fs::create_dir_all(dst_pkg.join("motion_lib")).unwrap();
+    for rel in [
+        "card.json",
+        "manifest.json",
+        "slots.json",
+        "server.py",
+        "motion_lib/themes.mjs",
+        "motion_lib/router.mjs",
+        "motion_lib/compositor.mjs",
+        "motion_lib/registry.mjs",
+    ] {
+        fs::copy(repo_pkg.join(rel), dst_pkg.join(rel)).unwrap();
+    }
+
+    let card_bytes = fs::read(dst_pkg.join("card.json")).unwrap();
+    let card_val = cartridgeflow_relay::card_rules::validate_card_bytes(&card_bytes, None)
+        .unwrap()
+        .validation_json();
+    let author_cfg = dir.path().join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root,
+            "runs_root": runs_root,
+            "bindings": Value::Null,
+            "cards": [
+                {
+                    "id": "ai-daily-brief",
+                    "title": "AI 晨报",
+                    "path": "ai-daily-brief/card.json",
+                    "digest": card_val["digest"],
+                    "inputs": [
+                        {"key": "story_count", "label": "条数", "default": "4", "choices": ["4", "6"], "max_chars": 8},
+                        {"key": "voice", "label": "音色", "default": "xiaoxiao", "choices": ["xiaoxiao", "yunxi"], "max_chars": 32},
+                        {"key": "theme", "label": "主题", "default": "editorial-morning", "choices": ["editorial-morning"], "max_chars": 64},
+                        {"key": "script_file", "label": "剧本来源", "default": "auto", "choices": ["auto"], "max_chars": 120}
+                    ],
+                    "fixed_inputs": {},
+                    "outputs": [{"label": "成片", "pointer": "/outputs/brief/video_path"}]
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+
+    // 1. 验证 author_xray 返回完整的真视觉解剖 anatomy 与单节点代码/接口规范入口 code_entry
+    let xray = desk
+        .handle_request("author", json!({"op": "author_xray", "card_id": "ai-daily-brief"}))
+        .await
+        .unwrap();
+    assert_eq!(xray["steps"]["build_deck"]["anatomy"]["views"][0]["kind"], "sieve", "{xray}");
+    assert_eq!(xray["steps"]["build_deck"]["anatomy"]["views"][1]["kind"], "diff", "{xray}");
+    assert_eq!(xray["steps"]["render_voice"]["anatomy"]["views"][0]["kind"], "lanes", "{xray}");
+    assert_eq!(xray["steps"]["export_video"]["anatomy"]["views"][0]["kind"], "layers", "{xray}");
+
+    let ce = &xray["steps"]["build_deck"]["code_entry"];
+    assert_eq!(ce["file"], "server.py", "{ce}");
+    assert_eq!(ce["symbol"], "build_deck", "{ce}");
+    assert!(ce["start_line"].as_u64().unwrap_or(0) > 100, "{ce}");
+    assert_eq!(ce["interface_spec"]["tool"], "build_deck", "{ce}");
+    assert!(
+        ce["anchors"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["symbol"] == "_query_db_clusters" && a["start_line"].as_u64().unwrap_or(0) > 50),
+        "子函数锚点必须自动解析出真实行号：{ce}"
+    );
+
+    // 2. 验证 author_read_code_file 可安全读取主脚本与子目录源码并精确高亮目标函数
+    let code_res = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_read_code_file",
+                "card_id": "ai-daily-brief",
+                "file": "server.py",
+                "symbol": "render_voice"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(code_res["ok"], true, "{code_res}");
+    assert_eq!(code_res["language"], "python");
+    assert!(code_res["highlight_start"].as_u64().unwrap_or(0) > 200, "{code_res}");
+    assert!(code_res["content"].as_str().unwrap().contains("def render_voice("));
+    assert!(
+        code_res["card_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f == "motion_lib/themes.mjs"),
+        "{code_res}"
+    );
+
+    let sub_res = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_read_code_file",
+                "card_id": "ai-daily-brief",
+                "file": "motion_lib/themes.mjs"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub_res["ok"], true, "{sub_res}");
+    assert_eq!(sub_res["language"], "javascript");
+
+    // 3. 验证路径越界拦截（严禁读取卡带目录外文件）
+    let bad_res = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_read_code_file",
+                "card_id": "ai-daily-brief",
+                "file": "../author.json"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_res["ok"], false, "必须拦截 ../ 越界访问：{bad_res}");
+
+    assert!(desk.shutdown().await);
+}

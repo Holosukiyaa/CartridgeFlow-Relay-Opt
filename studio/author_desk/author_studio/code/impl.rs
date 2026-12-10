@@ -574,16 +574,103 @@ pub fn build_starter_card_and_slots(card_id: &str, title: &str, goal: &str) -> (
             "collect": {
                 "freedom": "slot",
                 "label": "采集与筛选原料",
-                "description": "按主题和数量抓取原料数据（左侧 AI 可直接将其改造成你的真实数据源）",
-                "source_file": "server.py",
-                "source_symbol": "handle_tool_call"
+                "summary": "按主题和数量抓取原料数据（左侧 AI 可直接将其改造成你的真实数据源）",
+                "impl_file": "server.py",
+                "impl_symbol": "handle_tool_call",
+                "anatomy": {
+                    "views": [
+                        {
+                            "kind": "sieve",
+                            "tab_label": "🔍 筛子：原料采集与留弃",
+                            "widget_badge": "通用可视积木：筛子留弃对照",
+                            "hint": "点下方任意条目或红章，可直接让左侧 AI 接入你的真实数据源与过滤规则。",
+                            "keep_title": "✓ 采回并保留",
+                            "drop_title": "✕ 默认过滤规则",
+                            "keep_stat": "按条数截断",
+                            "drop_stat": "点红章可改",
+                            "keep_items": [
+                                {
+                                    "title": format!("按主题「{default_topic}」采集到的结构化原料"),
+                                    "meta": "starter-mcp · 真实试跑后自动替换为真数据",
+                                    "badge": "保留",
+                                    "prompt": "请把 collect 步骤接入我真实想抓取的数据源，并保留最有价值的条目。"
+                                }
+                            ],
+                            "drop_items": [
+                                {
+                                    "title": "重复或空标题噪声数据",
+                                    "meta": "默认清洗规则",
+                                    "stamp": "去重清洗",
+                                    "prompt": "请帮我为 collect 步骤定制精确的去重与过滤规则。"
+                                }
+                            ]
+                        }
+                    ]
+                },
+                "code_entry": {
+                    "file": "server.py",
+                    "symbol": "handle_tool_call",
+                    "interface_spec": {
+                        "protocol": "MCP stdio JSON-RPC 2.0",
+                        "tool": "collect_source",
+                        "input_schema": {
+                            "topic": "string (required)",
+                            "count": "string (numeric, 1..20)"
+                        },
+                        "output_schema": {
+                            "topic": "string",
+                            "count": "number",
+                            "summary": "string",
+                            "items": "Array<{id, title, source, published_at, summary}>"
+                        },
+                        "compliance_note": "如需对接企业内部 API/数据库，可点右上角让 AI 按公司 OpenAPI/鉴权头规范对齐本节点代码。"
+                    }
+                }
             },
             "produce": {
                 "freedom": "vibe",
                 "label": "加工与生成产出",
-                "description": "将上游原料整理、改写或渲染成最终结果",
-                "source_file": "server.py",
-                "source_symbol": "handle_tool_call"
+                "summary": "将上游原料整理、改写或渲染成最终结果",
+                "impl_file": "server.py",
+                "impl_symbol": "handle_tool_call",
+                "anatomy": {
+                    "views": [
+                        {
+                            "kind": "diff",
+                            "tab_label": "⇄ 对照：原料如何变成品",
+                            "widget_badge": "通用可视积木：加工前后 Diff",
+                            "prompt_knob": {
+                                "label": "💬 加工口径：整理核心亮点与结构化摘要",
+                                "action_label": "✎ 点改口径",
+                                "prompt": "请调整 produce 步骤的加工/改写风格与输出版式。"
+                            },
+                            "before_title": "📥 上游采集原料",
+                            "after_title": "📤 加工后成品摘要",
+                            "before_text": format!("来自 collect 步骤的「{default_topic}」原始条目列表。"),
+                            "after_text": "提取标题亮点、生成结构化摘要与最终交付结果（点击底部试跑后自动填入真实产出）。",
+                            "proof_note": "所有加工结果严格对齐上游真实字段，不凭空编造数据。"
+                        }
+                    ]
+                },
+                "code_entry": {
+                    "file": "server.py",
+                    "symbol": "handle_tool_call",
+                    "interface_spec": {
+                        "protocol": "MCP stdio JSON-RPC 2.0",
+                        "tool": "build_result",
+                        "input_schema": {
+                            "topic": "string",
+                            "collected": "object (from step.collect)"
+                        },
+                        "output_schema": {
+                            "episode_title": "string",
+                            "item_count": "number",
+                            "summary": "string",
+                            "highlights": "string[]",
+                            "items": "object[]"
+                        }
+                    }
+                }
             }
         },
         "slots": [],

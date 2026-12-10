@@ -238,6 +238,143 @@ pub fn extract_source_snippet(cards_root: &Path, rel_file: &str, symbol: &str) -
     }))
 }
 
+/// 列出卡带目录内可供专业代码视角查看的安全文本源码文件（含 1 级子目录，最多 48 个）。
+pub fn list_card_code_files(cards_root: &Path) -> Vec<String> {
+    const ALLOWED_EXTS: &[&str] = &[
+        "py", "js", "mjs", "cjs", "ts", "json", "html", "css", "md", "yaml", "yml", "toml", "sh", "ps1", "rs",
+    ];
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(cards_root) else {
+        return out;
+    };
+    let mut top_paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+    top_paths.sort();
+    for p in top_paths {
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else {
+            continue;
+        };
+        if name.starts_with('.') || name == "__pycache__" || name == "node_modules" || name == "target" {
+            continue;
+        }
+        if p.is_file() {
+            let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+            if ALLOWED_EXTS.contains(&ext.as_str()) {
+                out.push(name.to_owned());
+            }
+        } else if p.is_dir() {
+            let Ok(sub_entries) = fs::read_dir(&p) else {
+                continue;
+            };
+            let mut sub_paths: Vec<PathBuf> = sub_entries.flatten().map(|e| e.path()).collect();
+            sub_paths.sort();
+            for sp in sub_paths {
+                if !sp.is_file() {
+                    continue;
+                }
+                let Some(sname) = sp.file_name().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if sname.starts_with('.') {
+                    continue;
+                }
+                let ext = sp.extension().and_then(|s| s.to_str()).unwrap_or("").to_ascii_lowercase();
+                if ALLOWED_EXTS.contains(&ext.as_str()) {
+                    out.push(format!("{name}/{sname}"));
+                }
+                if out.len() >= 48 {
+                    return out;
+                }
+            }
+        }
+        if out.len() >= 48 {
+            return out;
+        }
+    }
+    out
+}
+
+/// 安全只读读取卡带目录内的单个源码文件，供单节点专业代码入口与企业接口对齐查看（严禁越界读目录外文件）。
+pub fn read_card_code_file(
+    cards_root: &Path,
+    rel_file: &str,
+    symbol: Option<&str>,
+    line_hint: Option<usize>,
+) -> Result<Value, String> {
+    let clean = rel_file.trim().replace('\\', "/");
+    let clean = clean.trim_start_matches("./");
+    if clean.is_empty() || clean.starts_with('/') || clean.contains("..") || clean.contains('\0') {
+        return Err("非法代码文件路径".into());
+    }
+    let canon_root = cards_root
+        .canonicalize()
+        .map_err(|_| "卡带目录不存在".to_owned())?;
+    let target = cards_root.join(clean);
+    let canon_target = target
+        .canonicalize()
+        .map_err(|_| format!("未找到源码文件：{clean}"))?;
+    if !canon_target.starts_with(&canon_root) || !canon_target.is_file() {
+        return Err("拒绝越界读取卡带目录外文件".into());
+    }
+    let meta = fs::metadata(&canon_target).map_err(|e| format!("读取文件信息失败：{e}"))?;
+    if meta.len() > 512 * 1024 {
+        return Err("文件超过 512KB，暂不支持整文件代码预览".into());
+    }
+    let content = fs::read_to_string(&canon_target)
+        .map_err(|_| "该文件不是可读的 UTF-8 文本代码文件".to_owned())?;
+    let total_lines = content.lines().count();
+    let ext = canon_target
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let language = match ext.as_str() {
+        "py" => "python",
+        "js" | "mjs" | "cjs" => "javascript",
+        "ts" => "typescript",
+        "json" => "json",
+        "html" => "html",
+        "css" => "css",
+        "rs" => "rust",
+        "md" => "markdown",
+        "yaml" | "yml" => "yaml",
+        "toml" => "toml",
+        _ => "text",
+    };
+
+    let sym = symbol.map(str::trim).filter(|s| !s.is_empty());
+    let located = sym.and_then(|s| extract_source_snippet(cards_root, clean, s));
+    let (highlight_start, highlight_end) = if let Some(ref loc) = located {
+        (
+            loc["start_line"].as_u64(),
+            loc["end_line"].as_u64(),
+        )
+    } else if let Some(lh) = line_hint.filter(|n| *n >= 1) {
+        let s = (lh as u64).min(total_lines.max(1) as u64);
+        (Some(s), Some((s + 24).min(total_lines.max(1) as u64)))
+    } else {
+        (None, None)
+    };
+
+    let abs_display = canon_target
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned();
+
+    Ok(json!({
+        "ok": true,
+        "file": clean,
+        "abs_path": abs_display,
+        "language": language,
+        "total_lines": total_lines,
+        "bytes": meta.len(),
+        "symbol": sym,
+        "highlight_start": highlight_start,
+        "highlight_end": highlight_end,
+        "content": content,
+        "card_files": list_card_code_files(cards_root),
+    }))
+}
+
 fn list_slot_items(cards_root: &Path, slot: &Value) -> Vec<Value> {
     let kind = slot["kind"].as_str().unwrap_or("");
     let mut items = Vec::new();
@@ -351,13 +488,16 @@ pub fn build_card_xray(cards_root: &Path, card: &Value) -> Value {
                 _ => "固定配方",
             });
         let summary = meta
-            .and_then(|m| m["summary"].as_str())
+            .and_then(|m| m["summary"].as_str().or_else(|| m["description"].as_str()))
             .unwrap_or("按卡带工具契约执行该步骤。");
-        let impl_file = meta
-            .and_then(|m| m["impl_file"].as_str())
+        let code_entry_meta = meta.and_then(|m| m.get("code_entry")).filter(|v| v.is_object());
+        let impl_file = code_entry_meta
+            .and_then(|c| c["file"].as_str())
+            .or_else(|| meta.and_then(|m| m["impl_file"].as_str().or_else(|| m["source_file"].as_str())))
             .or(if has_server_py { Some("server.py") } else { None });
-        let impl_symbol = meta
-            .and_then(|m| m["impl_symbol"].as_str())
+        let impl_symbol = code_entry_meta
+            .and_then(|c| c["symbol"].as_str())
+            .or_else(|| meta.and_then(|m| m["impl_symbol"].as_str().or_else(|| m["source_symbol"].as_str())))
             .unwrap_or(tool_name);
         let source = impl_file.and_then(|f| extract_source_snippet(cards_root, f, impl_symbol));
         let slot_ids = meta
@@ -369,6 +509,48 @@ pub fn build_card_xray(cards_root: &Path, card: &Value) -> Value {
         let output_contract = meta
             .and_then(|m| m.get("output_contract").cloned())
             .unwrap_or(Value::Null);
+        let anatomy = meta
+            .and_then(|m| m.get("anatomy").cloned())
+            .unwrap_or(Value::Null);
+
+        let mut resolved_anchors = Vec::new();
+        if let Some(arr) = code_entry_meta.and_then(|c| c["anchors"].as_array()) {
+            for a in arr {
+                let a_file = a["file"].as_str().or(impl_file).unwrap_or("");
+                let a_sym = a["symbol"].as_str().unwrap_or("");
+                let loc = if !a_file.is_empty() && !a_sym.is_empty() {
+                    extract_source_snippet(cards_root, a_file, a_sym)
+                } else {
+                    None
+                };
+                resolved_anchors.push(json!({
+                    "id": a["id"].as_str().unwrap_or(a_sym),
+                    "label": a["label"].as_str().unwrap_or(if a_sym.is_empty() { a_file } else { a_sym }),
+                    "file": a_file,
+                    "symbol": a_sym,
+                    "note": a["note"].as_str().unwrap_or(""),
+                    "start_line": loc.as_ref().and_then(|l| l["start_line"].as_u64()).or_else(|| a["line_hint"].as_u64()),
+                    "end_line": loc.as_ref().and_then(|l| l["end_line"].as_u64()),
+                }));
+            }
+        }
+        let code_entry = json!({
+            "file": source.as_ref().and_then(|s| s["file"].as_str()).or(impl_file),
+            "abs_path": source.as_ref().and_then(|s| s["abs_path"].as_str()).map(|s| s.trim_start_matches(r"\\?\")),
+            "symbol": source.as_ref().and_then(|s| s["symbol"].as_str()).or(Some(impl_symbol)),
+            "start_line": source.as_ref().and_then(|s| s["start_line"].as_u64()),
+            "end_line": source.as_ref().and_then(|s| s["end_line"].as_u64()),
+            "tool_binding": {
+                "alias": tool_alias,
+                "role": tool_def.and_then(|t| t["role"].as_str()).unwrap_or(""),
+                "name": tool_name,
+            },
+            "step_args": step.get("args").cloned().unwrap_or_else(|| json!({})),
+            "anchors": resolved_anchors,
+            "interface_spec": code_entry_meta
+                .and_then(|c| c.get("interface_spec").cloned())
+                .unwrap_or(Value::Null),
+        });
 
         steps_map.insert(
             step_id.to_owned(),
@@ -383,6 +565,8 @@ pub fn build_card_xray(cards_root: &Path, card: &Value) -> Value {
                 "vibe_guidance": vibe_guidance,
                 "output_contract": output_contract,
                 "source": source,
+                "anatomy": anatomy,
+                "code_entry": code_entry,
             }),
         );
     }
