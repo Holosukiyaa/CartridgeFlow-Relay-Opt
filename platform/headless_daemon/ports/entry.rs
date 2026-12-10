@@ -12,8 +12,9 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     net::TcpListener,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -82,6 +83,7 @@ enum DaemonCommand {
 struct DaemonState {
     cmd_tx: mpsc::UnboundedSender<DaemonCommand>,
     paths: actual::RuntimePaths,
+    card_dirs: BTreeMap<String, PathBuf>,
     smtp: Option<SmtpNotifyConfig>,
     started_epoch: u64,
     stop_flag: Arc<AtomicBool>,
@@ -166,6 +168,7 @@ pub fn start_headless_server(
     print_banner: bool,
 ) -> Result<(std::net::SocketAddr, RunningHeadlessServer), String> {
     let desk = ClientDesk::open(&opts.config_path)?;
+    let card_dirs = actual::load_card_dirs_from_config(&opts.config_path);
     let paths = actual::resolve_runtime_paths(&opts, desk.runs_root());
     let smtp = SmtpNotifyConfig::from_env(&paths.public_url);
     let listener = TcpListener::bind(&opts.listen_addr)
@@ -321,6 +324,7 @@ pub fn start_headless_server(
     let state = Arc::new(DaemonState {
         cmd_tx,
         paths,
+        card_dirs,
         smtp,
         started_epoch: actual::now_epoch_secs(),
         stop_flag: stop_flag.clone(),
@@ -421,9 +425,11 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
             });
             let cat = dispatch_desktop_request(&state.cmd_tx, json!({"op": "catalog"}))
                 .unwrap_or_else(|_| json!({}));
+            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
             let mounted_extensions = actual::detect_mounted_extensions(
                 cat["cards"].as_array().map(Vec::as_slice).unwrap_or(&[]),
                 &state.paths.news_db,
+                &card_flows,
             );
             let _ = actual::write_json_response(
                 &mut stream,
@@ -439,7 +445,19 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                     "media_bytes": media["total_bytes"],
                     "disk": media["disk"],
                     "mounted_extensions": mounted_extensions,
+                    "card_flows": card_flows,
                     "news_db": state.paths.news_db.to_string_lossy(),
+                }),
+            );
+        }
+        ("GET", "/api/flows") => {
+            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
+            let _ = actual::write_json_response(
+                &mut stream,
+                200,
+                &json!({
+                    "ok": true,
+                    "card_flows": card_flows,
                 }),
             );
         }
@@ -531,7 +549,12 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                 safe_fs::is_safe_relative_path(p, false, false, Some(240))
             });
             let cards_slice = cat["cards"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-            let mounted_extensions = actual::detect_mounted_extensions(cards_slice, &state.paths.news_db);
+            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
+            let mounted_extensions = actual::detect_mounted_extensions(
+                cards_slice,
+                &state.paths.news_db,
+                &card_flows,
+            );
 
             let cards_idx: Vec<Value> = cards_slice
                 .iter()
@@ -694,6 +717,7 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                 },
                 "mounted_extensions": mounted_extensions,
                 "mounted_data": mounted_data,
+                "card_flows": card_flows,
                 "news_vault": news_summary,
                 "drilldown": {
                     "run_detail": "POST /api/desktop_request {op:'read', card_id, request_id}",
@@ -701,6 +725,8 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                     "fleet_overview": "POST /api/desktop_request {op:'fleet_overview'}",
                     "fleet_ask": "POST /api/desktop_request {op:'fleet_ask', message}",
                     "artifacts_list": "GET /api/media",
+                    "flows": "GET /api/flows",
+                    "vault_state": "GET|POST /api/vault/{card_id}/{vault_id}/state",
                     "datastore_query": "GET /api/news?q=&flag=&origin_type=&evidence=&source=&sort=heat|latest|quotes|assets|mentions",
                 }
             });
@@ -726,6 +752,12 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                     let _ = actual::write_json_response(&mut stream, 404, &json!({"error": msg}));
                 }
             }
+        }
+        ("GET", p) if p.starts_with("/api/vault/") => {
+            handle_vault_get(&mut stream, &req, p, &state);
+        }
+        ("POST", p) if p.starts_with("/api/vault/") => {
+            handle_vault_post(&mut stream, &req, p, &state);
         }
         ("GET", p) if p.starts_with("/api/evidence/file/") => {
             let rel = p.trim_start_matches("/api/evidence/file/");
@@ -831,6 +863,165 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
         }
         _ => {
             let _ = actual::write_json_response(&mut stream, 404, &json!({"error": "not_found"}));
+        }
+    }
+}
+
+fn parse_vault_route(path: &str) -> Option<(&str, &str, &str)> {
+    let trimmed = path.strip_prefix("/api/vault/")?;
+    let mut parts = trimmed.splitn(3, '/');
+    let card_id = parts.next()?.trim();
+    let vault_id = parts.next()?.trim();
+    let rest = parts.next()?.trim();
+    if card_id.is_empty() || vault_id.is_empty() || rest.is_empty() {
+        return None;
+    }
+    Some((card_id, vault_id, rest))
+}
+
+fn handle_vault_get(
+    stream: &mut std::net::TcpStream,
+    req: &actual::HttpRequest,
+    path: &str,
+    state: &DaemonState,
+) {
+    let Some((card_id, vault_id, rest)) = parse_vault_route(path) else {
+        let _ = actual::write_json_response(stream, 404, &json!({"error": "vault_route_invalid"}));
+        return;
+    };
+
+    if rest == "state" {
+        if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+            let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": msg}));
+            return;
+        }
+        match actual::read_vault_state(&state.paths.data_dir, card_id, vault_id) {
+            Ok(doc) => {
+                let summary = actual::summarize_vault_state(&doc);
+                let _ = actual::write_json_response(
+                    stream,
+                    200,
+                    &json!({"ok": true, "state": doc, "summary": summary}),
+                );
+            }
+            Err(msg) => {
+                let _ = actual::write_json_response(stream, 400, &json!({"ok": false, "error": msg}));
+            }
+        }
+        return;
+    }
+
+    if let Some(font_key) = rest.strip_prefix("fonts/") {
+        if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+            let _ = actual::write_json_response(stream, 404, &json!({"error": msg}));
+            return;
+        }
+        match actual::resolve_system_font(font_key) {
+            Some(font_path) => {
+                let range = req.headers.get("range").map(String::as_str);
+                let _ = actual::stream_file_response_ext(
+                    stream,
+                    &font_path,
+                    range,
+                    false,
+                    false,
+                    &[("Cache-Control", "public, max-age=86400")],
+                );
+            }
+            None => {
+                let _ = actual::write_json_response(stream, 404, &json!({"error": "font_not_found"}));
+            }
+        }
+        return;
+    }
+
+    if let Some(data_rel) = rest.strip_prefix("data/") {
+        match actual::resolve_vault_data_file(
+            &state.card_dirs,
+            &state.paths.data_dir,
+            card_id,
+            vault_id,
+            data_rel,
+            &|s| safe_fs::is_safe_relative_path(s, false, false, Some(240)),
+        ) {
+            Ok(file_path) => {
+                let range = req.headers.get("range").map(String::as_str);
+                let _ = actual::stream_file_response_ext(stream, &file_path, range, false, true, &[]);
+            }
+            Err(msg) => {
+                let _ = actual::write_json_response(stream, 404, &json!({"error": msg}));
+            }
+        }
+        return;
+    }
+
+    let asset_rel = rest.strip_prefix("assets/").unwrap_or(rest);
+    match actual::resolve_vault_asset(&state.card_dirs, card_id, vault_id, asset_rel, &|s| {
+        safe_fs::is_safe_relative_path(s, false, false, Some(240))
+    }) {
+        Ok(file_path) => {
+            let range = req.headers.get("range").map(String::as_str);
+            let cookie_header = state
+                .paths
+                .web_token
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .and_then(|tok| {
+                    let is_html = file_path
+                        .extension()
+                        .and_then(|e| e.to_str())
+                        .is_some_and(|e| e.eq_ignore_ascii_case("html"));
+                    (is_html && req.query.get("token").is_some_and(|v| v == tok))
+                        .then(|| format!("cf_token={tok}; Path=/api/vault/; HttpOnly; SameSite=Strict"))
+                });
+            let mut extra: Vec<(&str, &str)> = Vec::new();
+            if let Some(ref ch) = cookie_header {
+                extra.push(("Set-Cookie", ch.as_str()));
+            }
+            let _ = actual::stream_file_response_ext(stream, &file_path, range, false, true, &extra);
+        }
+        Err(msg) => {
+            let _ = actual::write_json_response(stream, 404, &json!({"error": msg}));
+        }
+    }
+}
+
+fn handle_vault_post(
+    stream: &mut std::net::TcpStream,
+    req: &actual::HttpRequest,
+    path: &str,
+    state: &DaemonState,
+) {
+    let Some((card_id, vault_id, rest)) = parse_vault_route(path) else {
+        let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": "vault_route_invalid"}));
+        return;
+    };
+    if rest != "state" {
+        let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": "not_found"}));
+        return;
+    }
+    if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+        let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": msg}));
+        return;
+    }
+    let body: Value = match serde_json::from_slice(&req.body) {
+        Ok(v) => v,
+        Err(_) => {
+            let _ = actual::write_json_response(stream, 400, &json!({"ok": false, "error": "无效 JSON"}));
+            return;
+        }
+    };
+    match actual::write_vault_state(&state.paths.data_dir, card_id, vault_id, &body) {
+        Ok(doc) => {
+            let summary = actual::summarize_vault_state(&doc);
+            let _ = actual::write_json_response(
+                stream,
+                200,
+                &json!({"ok": true, "state": doc, "summary": summary}),
+            );
+        }
+        Err(msg) => {
+            let _ = actual::write_json_response(stream, 400, &json!({"ok": false, "error": msg}));
         }
     }
 }

@@ -387,6 +387,12 @@ pub fn build_card_xray(cards_root: &Path, card: &Value) -> Value {
         );
     }
 
+    let attached_vaults = slots_doc
+        .as_ref()
+        .and_then(|d| d.get("attached_vaults").cloned())
+        .filter(|v| v.is_array())
+        .unwrap_or_else(|| json!([]));
+
     json!({
         "schema": "relay.xray/1",
         "card_id": card["id"],
@@ -395,6 +401,7 @@ pub fn build_card_xray(cards_root: &Path, card: &Value) -> Value {
         "summary": slots_doc.as_ref().and_then(|d| d["summary"].as_str()).unwrap_or(""),
         "steps": steps_map,
         "slots": slots_out,
+        "attached_vaults": attached_vaults,
     })
 }
 

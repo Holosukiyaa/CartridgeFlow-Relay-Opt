@@ -297,6 +297,129 @@
     msgs.forEach((m) => box.append(element('div', m.text, `hc-msg${m.from === 'user' ? ' user' : ''}`)));
   }
 
+  /**
+   * 通用流程拓扑与虚线松管外挂仓视图（100% 由卡带公开结构与 slots.json.attached_vaults 驱动，零业务写死）。
+   */
+  function renderFlowTopology(box, { flow, onOpenVault }) {
+    if (!box) return;
+    const steps = Array.isArray(flow?.steps) ? flow.steps : [];
+    const vaults = Array.isArray(flow?.attached_vaults) ? flow.attached_vaults : [];
+    if (!steps.length && !vaults.length) {
+      box.classList.add('hidden');
+      box.replaceChildren();
+      return;
+    }
+    box.classList.remove('hidden');
+    box.replaceChildren();
+
+    const head = element('div', '', 'flow-map-head');
+    head.append(element('h3', '卡带主流程与松管外挂仓'));
+    const legend = element('div', '', 'flow-legend');
+    const l1 = element('span', '', 'flow-legend-item');
+    l1.append(element('span', '', 'legend-line-solid'), document.createTextNode(`实线 · 强管控执行步骤 (${steps.length})`));
+    legend.append(l1);
+    if (vaults.length) {
+      const l2 = element('span', '', 'flow-legend-item');
+      l2.append(element('span', '', 'legend-line-dashed'), document.createTextNode(`虚线 · 无生命周期松管仓 (${vaults.length})`));
+      legend.append(l2);
+    }
+    head.append(legend);
+    box.append(head);
+
+    const buildVaultCard = (v) => {
+      const isDs = v.kind === 'datastore';
+      const card = element('button', '', `vault-node-card${isDs ? ' is-datastore' : ''}`);
+      card.type = 'button';
+      card.dataset.testid = `vault-node-${v.id}`;
+      const top = element('div', '', 'vault-node-top');
+      top.append(
+        element('span', `${isDs ? '🗂 ' : '✦ '}${v.title || v.id}`, 'vault-node-title'),
+        element('span', v.lifecycle === 'stateless' ? '无生命周期 · 松管' : '松管挂件', 'vault-loose-pill')
+      );
+      card.append(top);
+      if (v.description) {
+        card.append(element('div', v.description, 'vault-node-desc'));
+      }
+      const foot = element('div', '', 'vault-node-foot');
+      let statText = isDs ? '只读共享数据仓' : '独立工作台 · 实时验收';
+      if (!isDs && v.state_summary) {
+        const app = Number(v.state_summary.approved || 0);
+        const twk = Number(v.state_summary.needs_tweak || 0);
+        const trk = Number(v.state_summary.total_tracked || 0);
+        if (trk > 0) {
+          statText = `已验收 ${app} 项${twk > 0 ? ` · 待调优 ${twk}` : ''}`;
+        }
+      }
+      foot.append(
+        element('span', statText, 'vault-stat-pill'),
+        element('span', isDs ? '打开数据面板 ↗' : '打开实时工作台 ↗', 'vault-cta-link')
+      );
+      card.append(foot);
+      card.addEventListener('click', () => {
+        if (onOpenVault) onOpenVault(v);
+      });
+      return card;
+    };
+
+    const byStep = new Map();
+    const orphans = [];
+    const stepIdSet = new Set(steps.map((s) => s.id));
+    for (const v of vaults) {
+      if (v.attached_to_step && stepIdSet.has(v.attached_to_step)) {
+        if (!byStep.has(v.attached_to_step)) byStep.set(v.attached_to_step, []);
+        byStep.get(v.attached_to_step).push(v);
+      } else {
+        orphans.push(v);
+      }
+    }
+
+    if (steps.length) {
+      const backbone = element('div', '', 'flow-backbone');
+      steps.forEach((st, idx) => {
+        if (idx > 0) {
+          const arrow = element('div', '', 'flow-solid-arrow');
+          arrow.setAttribute('aria-hidden', 'true');
+          backbone.append(arrow);
+        }
+        const col = element('div', '', 'flow-step-col');
+        const node = element('div', '', 'flow-step-node');
+        const top = element('div', '', 'flow-step-top');
+        const idWrap = element('span', '', 'flow-step-id');
+        idWrap.append(
+          element('span', String(st.index || idx + 1).padStart(2, '0'), 'flow-step-idx'),
+          document.createTextNode(st.id || '')
+        );
+        const freedom = st.freedom || 'locked';
+        const fCls = freedom === 'vibe' ? 'accent' : freedom === 'slot' ? 'green' : 'muted';
+        top.append(idWrap, element('span', freedom, `mini-badge ${fCls}`));
+        node.append(top);
+        if (st.description) {
+          node.append(element('div', st.description, 'flow-step-desc'));
+        }
+        col.append(node);
+
+        const attached = byStep.get(st.id) || [];
+        if (attached.length) {
+          const branch = element('div', '', 'flow-vault-branch');
+          const stem = element('div', '', 'flow-dashed-stem');
+          stem.setAttribute('aria-hidden', 'true');
+          const stack = element('div', '', 'flow-vault-stack');
+          attached.forEach((v) => stack.append(buildVaultCard(v)));
+          branch.append(stem, stack);
+          col.append(branch);
+        }
+        backbone.append(col);
+      });
+      box.append(backbone);
+    }
+
+    if (orphans.length) {
+      const row = element('div', '', 'flow-orphan-vaults');
+      orphans.forEach((v) => row.append(buildVaultCard(v)));
+      box.append(row);
+    }
+  }
+
   const exportsObj = {
     isFilePathValue,
     makeCopyButton,
@@ -309,7 +432,8 @@
     renderSteps,
     renderOutputs,
     renderActivityFeed,
-    renderHelperChat
+    renderHelperChat,
+    renderFlowTopology
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;

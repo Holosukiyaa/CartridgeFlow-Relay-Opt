@@ -6,8 +6,8 @@
   },
   "B6": {
     "name": "无头运行服务与通知",
-    "code_sha256": "1034a8dffdfa1061da8513555f8e7c906ca9ffca89a5ef144376894d184ec01b",
-    "docs_sha256": "8f1985bab742fd28cf3604f65f326a6cdc210f65ef3cc65ad2334fac27f44445"
+    "code_sha256": "c592787ada42676a70de691ad974a960b15be2ef9667cad2c61e265b4662cf38",
+    "docs_sha256": "862e07a93fddcdf87ec04eed31fb980d6775fe4dcfc5699e81fe376b7e35b03c"
   },
   "B2": {
     "name": "MCP服务端",
@@ -41,8 +41,8 @@
   },
   "C3c": {
     "name": "设计台透视与代理控制",
-    "code_sha256": "314380cd270bdc63056be6b8a32ef0fb5cbdf0bd3a6de084bdf8ed1626481dde",
-    "docs_sha256": "39f98218044ef650b7beb269d348717f604857859e777254980e17e1a1d3e2e2"
+    "code_sha256": "39c667d651ccca4bd86486fdf05d546d0aecfc51360635cb295fc2aa8503dc27",
+    "docs_sha256": "ea8513d07d84d6383ff7cbb837998199b397d9334868df09c5404ca0e1848e67"
   },
   "C3a": {
     "name": "卡带编排与导出",
@@ -126,13 +126,13 @@
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "35b52322fc8c5eb4cfe27c99c324ac89da3eca4c1e09b045a21f058ff9e0a7a3",
-    "docs_sha256": "dda45c918b230aef6d38f2f0b88359fecaee340ba74fa3d172e287040c0c84b0"
+    "code_sha256": "5046a4b78ec702fb6d27f2d0315ee6b5b906db062eb44fc0d371de5fefeed9cc",
+    "docs_sha256": "3168ddec3021f283a5a8a5f4ce840842d8b44010dbe1b5400c01396f9ca0161a"
   },
   "R5a": {
     "name": "单次运行舞台",
-    "code_sha256": "2bf2146ed3268f6747f7036fc491e59a579e705121d2cb0de726ecfba85b11b2",
-    "docs_sha256": "5e9046e68e0a41587d69ab0c6a5c18150ea79764b42486dd33525baab992eeab"
+    "code_sha256": "752f218623e1f9fa171ed2d58a1ba36507c38827464e83d195128bde983a2652",
+    "docs_sha256": "df841e6e6d112504b599a0b414d8841408bde56bfe7a9fcf2b5ddd1d25c3969c"
   },
   "R4b": {
     "name": "实例与独立记忆",

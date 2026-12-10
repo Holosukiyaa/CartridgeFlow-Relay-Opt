@@ -1,0 +1,102 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "slots.json",
+    "render_c2v.mjs",
+    "server.py",
+    "README.md",
+    "motion_lib/core.mjs",
+    "motion_lib/themes.mjs",
+    "motion_lib/transitions.mjs",
+    "motion_lib/registry.mjs",
+    "motion_lib/router.mjs",
+    "motion_lib/compositor.mjs",
+    "motion_lib/studio.html",
+    "motion_lib/lab_server.mjs",
+    "motion_lib/shots/morning_opener.mjs",
+    "motion_lib/shots/agenda_rail.mjs",
+    "motion_lib/shots/dossier_highlight.mjs",
+    "motion_lib/shots/event_timeline.mjs",
+    "motion_lib/shots/comment_feed.mjs",
+    "motion_lib/shots/bars_ranking.mjs",
+    "motion_lib/shots/spec_cards.mjs",
+    "motion_lib/shots/versus_bench.mjs",
+    "motion_lib/shots/arch_flow.mjs",
+    "motion_lib/shots/spotlight_zoom.mjs",
+    "motion_lib/shots/split_debate.mjs",
+    "motion_lib/shots/metric_brief.mjs",
+    "motion_lib/shots/takeaway_closing.mjs"
+  ],
+  "dependencies": {
+    "python": "Python 3.12 with mcp and edge-tts, plus Node.js 22+, Chrome/Edge and ffmpeg"
+  },
+  "roles": {
+    "brief": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": [
+        "build_deck",
+        "render_voice",
+        "export_video"
+      ],
+      "pass_env": [
+        "CF_NEWS_DB",
+        "CF_EVIDENCE_DIR",
+        "CF_MEDIA_DIR",
+        "CF_FFMPEG_BIN",
+        "CF_BROWSER_BIN",
+        "CF_NODE_BIN",
+        "CF_HTTP_PROXY",
+        "TEMP"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "story_count",
+        "label": "本期条数",
+        "default": "10",
+        "choices": ["6", "8", "10", "12"],
+        "max_chars": 4
+      },
+      {
+        "key": "voice",
+        "label": "播报主播（沉稳语速）",
+        "default": "xiaoxiao",
+        "choices": ["xiaoxiao", "yunyang", "yunxi"],
+        "max_chars": 16
+      },
+      {
+        "key": "theme",
+        "label": "原创报刊视觉主题",
+        "default": "editorial-morning",
+        "choices": ["editorial-morning", "studio-slate", "night-desk"],
+        "max_chars": 24
+      },
+      {
+        "key": "script_file",
+        "label": "新闻剧本（auto 自动读库防重复排片，或填 JSON 文件名）",
+        "default": "brief_morning_20261208.json",
+        "choices": [],
+        "max_chars": 200
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "本期标题", "pointer": "/outputs/brief/title"},
+      {"label": "镜头数", "pointer": "/outputs/brief/slide_count"},
+      {"label": "成片时长(秒)", "pointer": "/outputs/brief/duration_sec"},
+      {"label": "配音音色", "pointer": "/outputs/brief/voice_label"},
+      {"label": "成片视频路径", "pointer": "/outputs/brief/video_path"},
+      {"label": "封面图路径", "pointer": "/outputs/brief/cover_path"},
+      {"label": "文稿与时间轴", "pointer": "/outputs/brief/script_path"},
+      {"label": "章节摘要", "pointer": "/outputs/brief/chapters_summary"}
+    ]
+  }
+}

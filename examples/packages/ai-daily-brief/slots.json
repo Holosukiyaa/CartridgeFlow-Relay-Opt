@@ -1,0 +1,40 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "ai-daily-brief",
+  "steps": {
+    "build_deck": {
+      "freedom": "vibe",
+      "description": "整理精简晨报剧本并按题材路由不重复动效镜头"
+    },
+    "render_voice": {
+      "freedom": "locked",
+      "description": "并发神经配音并精确计算每个镜头与字幕的节拍时间轴"
+    },
+    "export_video": {
+      "freedom": "slot",
+      "description": "调用动效仓库独立模块并由并行无头 Chrome 24fps 合成 1080p 成片"
+    }
+  },
+  "attached_vaults": [
+    {
+      "id": "motion-lib",
+      "attached_to_step": "export_video",
+      "title": "动效仓库 · Motion Lab",
+      "kind": "workbench",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "13 个独立可验收动效模块 · 无生命周期，随时点开 60FPS 看 Demo、改槽位字、打验收标记",
+      "entry": "motion_lib/studio.html",
+      "asset_dir": "motion_lib"
+    },
+    {
+      "id": "evidence-datastore",
+      "attached_to_step": "build_deck",
+      "title": "证据素材仓 · news.db",
+      "kind": "datastore",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "上游沉淀的新闻事件簇、一手原话与实拍截图（随时筛选/置顶，不绑定单次运行）"
+    }
+  ]
+}

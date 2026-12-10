@@ -53,5 +53,16 @@
       "description": "配置 L1 官方一手源、L2 社区高信噪比源与 L3 媒体源，以及加权关键词和噪音屏蔽词。",
       "required_keys": ["sources", "noise_keywords", "ai_relevance_keywords"]
     }
+  ],
+  "attached_vaults": [
+    {
+      "id": "evidence-datastore",
+      "attached_to_step": "synthesize_dossier",
+      "title": "证据素材仓 · news.db",
+      "kind": "datastore",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "本卡带沉淀的 24h 新闻事件簇、一手原话与实拍截图库（无生命周期，随时筛选、置顶与复查）"
+    }
   ]
 }

@@ -18,7 +18,8 @@
     renderSteps: impl.renderSteps,
     renderOutputs: impl.renderOutputs,
     renderActivityFeed: impl.renderActivityFeed,
-    renderHelperChat: impl.renderHelperChat
+    renderHelperChat: impl.renderHelperChat,
+    renderFlowTopology: impl.renderFlowTopology
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = port;

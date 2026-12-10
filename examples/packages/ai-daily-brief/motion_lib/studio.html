@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动效库研收工作台 · Motion Lab</title>
+<style>
+@font-face { font-family:'CFNotoSC'; font-weight:100 900; src:url('../fonts/noto') format('truetype'); font-display:swap; }
+@font-face { font-family:'CFBahn'; font-weight:100 900; src:url('../fonts/bahn') format('truetype'); font-display:swap; }
+@font-face { font-family:'CFMono'; font-weight:400 800; src:url('../fonts/mono') format('truetype'); font-display:swap; }
+:root {
+  --bg: #f6f5f0;
+  --surface: #ffffff;
+  --surface-alt: #eceae2;
+  --ink: #151b26;
+  --muted: #647082;
+  --border: #dcd9ce;
+  --brand: #1d4ed8;
+  --brand-soft: #e8effd;
+  --ok: #15803d;
+  --ok-soft: #dcfce7;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+}
+* { box-sizing: border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font-family:'CFNotoSC','Microsoft YaHei',sans-serif; }
+body { display:flex; flex-direction:column; overflow:hidden; }
+
+.topbar {
+  height:58px; flex:0 0 58px; background:var(--surface); border-bottom:1px solid var(--border);
+  display:flex; align-items:center; justify-content:space-between; padding:0 20px; gap:16px;
+}
+.brand-group { display:flex; align-items:center; gap:12px; }
+.brand-bar { width:6px; height:24px; background:var(--brand); }
+.brand-title { font-size:17px; font-weight:800; letter-spacing:0.3px; }
+.brand-sub { font-size:12px; color:var(--muted); padding:2px 8px; background:var(--surface-alt); border-radius:4px; }
+.top-actions { display:flex; align-items:center; gap:10px; }
+select, button {
+  font-family:inherit; font-size:13px; border:1px solid var(--border); background:var(--surface);
+  color:var(--ink); border-radius:6px; padding:6px 12px; cursor:pointer; transition:all .15s;
+}
+button:hover { border-color:var(--brand); color:var(--brand); }
+button.primary { background:var(--brand); color:#fff; border-color:var(--brand); font-weight:700; }
+button.primary:hover { filter:brightness(1.08); color:#fff; }
+button.ok-btn.active { background:var(--ok); color:#fff; border-color:var(--ok); }
+button.warn-btn.active { background:var(--warn); color:#fff; border-color:var(--warn); }
+
+.shell { flex:1; min-height:0; display:grid; grid-template-columns:300px 1fr 340px; }
+
+/* Left Module Library List */
+.sidebar {
+  background:var(--surface); border-right:1px solid var(--border);
+  display:flex; flex-direction:column; min-height:0;
+}
+.sidebar-head { padding:14px 14px 10px; border-bottom:1px solid var(--border); }
+.cats { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+.cat-chip {
+  font-size:12px; padding:3px 9px; border-radius:4px; border:1px solid var(--border);
+  background:var(--bg); color:var(--muted); cursor:pointer;
+}
+.cat-chip.active { background:var(--brand); color:#fff; border-color:var(--brand); font-weight:700; }
+.mod-list { flex:1; overflow:auto; padding:10px; display:flex; flex-direction:column; gap:8px; }
+.mod-item {
+  border:1px solid var(--border); border-radius:8px; padding:10px 12px; cursor:pointer;
+  background:var(--surface); transition:border-color .15s, background .15s;
+}
+.mod-item:hover { border-color:var(--brand); }
+.mod-item.active { border-color:var(--brand); background:var(--brand-soft); }
+.mod-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.mod-name { font-weight:800; font-size:14px; }
+.mod-id { font-family:'CFMono',Consolas,monospace; font-size:11px; color:var(--muted); margin-top:2px; }
+.mod-cat { font-size:11px; color:var(--muted); margin-top:4px; line-height:1.4; }
+.status-dot {
+  font-size:11px; font-weight:700; padding:2px 7px; border-radius:4px; white-space:nowrap;
+}
+.status-dot.approved { background:var(--ok-soft); color:var(--ok); }
+.status-dot.needs_tweak { background:var(--warn-soft); color:var(--warn); }
+.status-dot.pending { background:var(--surface-alt); color:var(--muted); }
+
+/* Center Live 60FPS Stage */
+.stage-col {
+  display:flex; flex-direction:column; min-height:0; padding:16px 20px; gap:12px; overflow:auto;
+}
+.stage-head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.stage-title { font-size:18px; font-weight:900; }
+.stage-desc { font-size:13px; color:var(--muted); margin-top:2px; }
+.canvas-wrap {
+  width:100%; aspect-ratio:16/9; max-height:calc(100vh - 260px);
+  background:#e5e3da; border:1px solid var(--border); border-radius:8px;
+  box-shadow:0 8px 28px rgba(18,24,36,0.08); overflow:hidden; display:flex; align-items:center; justify-content:center;
+}
+#stage { width:100%; height:100%; object-fit:contain; display:block; }
+
+.controls {
+  background:var(--surface); border:1px solid var(--border); border-radius:8px;
+  padding:12px 14px; display:flex; flex-direction:column; gap:10px;
+}
+.ctrl-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.scrubber { flex:1; accent-color:var(--brand); cursor:pointer; }
+.timecode { font-family:'CFMono',Consolas,monospace; font-size:13px; font-weight:700; min-width:118px; text-align:right; }
+
+.shot-pills { display:flex; gap:6px; flex-wrap:wrap; }
+.shot-pill { font-size:11px; padding:3px 8px; border-radius:4px; background:var(--surface-alt); color:var(--ink); border:1px solid transparent; cursor:pointer; }
+.shot-pill.active { background:var(--brand); color:#fff; }
+
+/* Right Inspector & Visual Acceptance Panel */
+.inspector {
+  background:var(--surface); border-left:1px solid var(--border);
+  display:flex; flex-direction:column; min-height:0; overflow:auto; padding:14px; gap:14px;
+}
+.panel-box { border:1px solid var(--border); border-radius:8px; padding:12px; background:var(--bg); }
+.panel-box h3 { margin:0 0 8px; font-size:13px; font-weight:800; color:var(--ink); }
+.kv { font-size:12px; line-height:1.65; color:var(--muted); }
+.kv strong { color:var(--ink); }
+textarea.json-ed {
+  width:100%; min-height:240px; font-family:'CFMono',Consolas,monospace; font-size:11.5px; line-height:1.45;
+  padding:8px; border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--ink); resize:vertical;
+}
+input.note-in {
+  width:100%; font-family:inherit; font-size:12.5px; padding:7px 9px;
+  border:1px solid var(--border); border-radius:6px; background:var(--surface); color:var(--ink);
+}
+.err-msg { font-size:12px; color:#b91c1c; min-height:16px; }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-group">
+    <div class="brand-bar"></div>
+    <div class="brand-title">动效库研收工作台 · Motion Lab</div>
+    <span class="brand-sub" id="stats-badge">13 个独立可验收动效模块</span>
+  </div>
+  <div class="top-actions">
+    <label style="font-size:12px;color:var(--muted)">配色主题</label>
+    <select id="theme-select"></select>
+    <button id="mode-episode-btn" class="primary">▶ 完整连播预演（13 镜头 0 重复）</button>
+    <a id="console-link" href="/" target="_blank" style="text-decoration:none">
+      <button type="button">打开运行台 ↗</button>
+    </a>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="sidebar">
+    <div class="sidebar-head">
+      <div style="font-size:13px;font-weight:800">独立动效模块库（点击实时看 Demo）</div>
+      <div class="cats" id="cat-bar"></div>
+    </div>
+    <div class="mod-list" id="mod-list"></div>
+  </aside>
+
+  <main class="stage-col">
+    <div class="stage-head">
+      <div>
+        <div class="stage-title" id="stage-title">加载中…</div>
+        <div class="stage-desc" id="stage-desc"></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center" id="accept-bar">
+        <button id="btn-approve" class="ok-btn">✓ 视觉验收通过</button>
+        <button id="btn-tweak" class="warn-btn">✎ 标记需微调</button>
+      </div>
+    </div>
+
+    <div class="canvas-wrap">
+      <canvas id="stage" width="1920" height="1080"></canvas>
+    </div>
+
+    <div class="controls">
+      <div class="ctrl-row">
+        <button id="btn-play" class="primary">⏸ 暂停</button>
+        <button id="btn-replay">↺ 重播</button>
+        <input id="scrubber" class="scrubber" type="range" min="0" max="10" step="0.02" value="0">
+        <span class="timecode" id="timecode">00.00s / 08.00s</span>
+        <select id="speed-select" title="播放倍速">
+          <option value="0.5">0.5×</option>
+          <option value="1" selected>1.0×</option>
+          <option value="1.5">1.5×</option>
+        </select>
+        <label style="font-size:12px;display:flex;align-items:center;gap:4px;cursor:pointer">
+          <input id="loop-chk" type="checkbox" checked> 循环
+        </label>
+      </div>
+      <div class="shot-pills" id="episode-pills" style="display:none"></div>
+    </div>
+  </main>
+
+  <aside class="inspector">
+    <div class="panel-box">
+      <h3>模块档案与验收记录</h3>
+      <div class="kv" id="meta-kv"></div>
+      <div style="margin-top:10px;display:flex;flex-direction:column;gap:6px">
+        <input id="accept-note" class="note-in" placeholder="写下视觉验收意见（自动保存）…">
+        <button id="btn-save-note" type="button">保存验收备注</button>
+      </div>
+    </div>
+
+    <div class="panel-box" style="flex:1;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;align-items:center;justify-content:space-between">
+        <h3 style="margin:0">实时数据槽位（可改字即看效果）</h3>
+        <button id="btn-apply-json" type="button" style="padding:4px 10px;font-size:12px">应用到画布</button>
+      </div>
+      <textarea id="json-ed" class="json-ed" spellcheck="false"></textarea>
+      <div class="err-msg" id="json-err"></div>
+    </div>
+  </aside>
+</div>
+
+<script type="module">
+import { SHOT_LIST, SHOTS_BY_ID, listCategories } from './registry.mjs';
+import { THEMES, DEFAULT_THEME_ID } from './themes.mjs';
+import { renderSingleModuleFrame, renderEpisodeFrame } from './compositor.mjs';
+
+const IS_CF_VAULT = location.pathname.includes('/api/vault/');
+const STATE_URL = IS_CF_VAULT ? '../state' : '/api/acceptance';
+const EPISODE_URL = IS_CF_VAULT ? '../data/brief_morning_20261208.json' : '/api/episode';
+const evidenceUrl = (rel) => {
+  const enc = rel.split('/').map(encodeURIComponent).join('/');
+  return IS_CF_VAULT ? `../data/evidence/${enc}` : `/evidence/${enc}`;
+};
+
+if (window.self !== window.top) {
+  const link = document.getElementById('console-link');
+  if (link) link.style.display = 'none';
+}
+
+const canvas = document.getElementById('stage');
+const ctx = canvas.getContext('2d');
+const imgMap = new Map();
+
+let currentTheme = DEFAULT_THEME_ID;
+let mode = 'module'; // 'module' | 'episode'
+let activeCat = '全部';
+let activeModId = SHOT_LIST[0].id;
+let liveDemoData = structuredClone(SHOT_LIST[0].demoData);
+let episodeSpec = null;
+let acceptance = {};
+
+let playing = true;
+let curT = 0;
+let duration = SHOT_LIST[0].durationHintSec || 8;
+let lastTs = performance.now();
+
+function collectImagePaths(obj, out = new Set()) {
+  if (!obj || typeof obj !== 'object') return out;
+  if (Array.isArray(obj)) { obj.forEach(v => collectImagePaths(v, out)); return out; }
+  for (const [k, v] of Object.entries(obj)) {
+    if (k === 'image_path' && typeof v === 'string' && v) out.add(v);
+    else if (k === 'preview_images' && Array.isArray(v)) v.forEach(p => { if (typeof p === 'string' && p) out.add(p); });
+    else collectImagePaths(v, out);
+  }
+  return out;
+}
+
+async function ensureImages(paths) {
+  await Promise.all([...paths].map(rel => {
+    if (imgMap.has(rel)) return Promise.resolve();
+    return new Promise(res => {
+      const im = new Image();
+      im.onload = () => { imgMap.set(rel, im); res(); };
+      im.onerror = () => res();
+      im.src = evidenceUrl(rel);
+    });
+  }));
+}
+
+async function loadAcceptance() {
+  try {
+    const data = await (await fetch(STATE_URL)).json();
+    acceptance = (data && data.state && data.state.items) ? data.state.items : (data || {});
+  } catch { acceptance = {}; }
+}
+
+async function saveAcceptance(modId, status, note) {
+  acceptance[modId] = { status, note: note ?? (acceptance[modId]?.note || ''), updated_at: new Date().toLocaleString() };
+  try {
+    await fetch(STATE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: modId, status, note: acceptance[modId].note }),
+    });
+  } catch {}
+  renderSidebar();
+  renderAcceptState();
+}
+
+function statusLabel(st) {
+  if (st === 'approved') return ['已通过', 'approved'];
+  if (st === 'needs_tweak') return ['需微调', 'needs_tweak'];
+  return ['待验收', 'pending'];
+}
+
+function renderStats() {
+  const okCount = SHOT_LIST.filter(m => acceptance[m.id]?.status === 'approved').length;
+  document.getElementById('stats-badge').textContent = `${SHOT_LIST.length} 个独立动效模块 · 已验收 ${okCount}/${SHOT_LIST.length}`;
+}
+
+function renderCategories() {
+  const bar = document.getElementById('cat-bar');
+  bar.innerHTML = '';
+  ['全部', ...listCategories()].forEach(cat => {
+    const el = document.createElement('button');
+    el.className = 'cat-chip' + (activeCat === cat ? ' active' : '');
+    el.textContent = cat;
+    el.onclick = () => { activeCat = cat; renderCategories(); renderSidebar(); };
+    bar.appendChild(el);
+  });
+}
+
+function renderSidebar() {
+  renderStats();
+  const list = document.getElementById('mod-list');
+  list.innerHTML = '';
+  const filtered = activeCat === '全部' ? SHOT_LIST : SHOT_LIST.filter(m => m.category === activeCat);
+  filtered.forEach((m, idx) => {
+    const [stText, stCls] = statusLabel(acceptance[m.id]?.status);
+    const div = document.createElement('div');
+    div.className = 'mod-item' + (mode === 'module' && activeModId === m.id ? ' active' : '');
+    div.innerHTML = `
+      <div class="mod-row">
+        <span class="mod-name">${String(idx + 1).padStart(2, '0')} · ${m.name}</span>
+        <span class="status-dot ${stCls}">${stText}</span>
+      </div>
+      <div class="mod-id">${m.id} · ${m.category} · ${m.durationHintSec}s</div>
+      <div class="mod-cat">${m.bestFor}</div>
+    `;
+    div.onclick = () => selectModule(m.id);
+    list.appendChild(div);
+  });
+}
+
+function renderAcceptState() {
+  const rec = acceptance[activeModId] || { status: 'pending', note: '' };
+  document.getElementById('btn-approve').classList.toggle('active', rec.status === 'approved');
+  document.getElementById('btn-tweak').classList.toggle('active', rec.status === 'needs_tweak');
+  document.getElementById('accept-note').value = rec.note || '';
+}
+
+async function selectModule(id) {
+  mode = 'module';
+  activeModId = id;
+  const mod = SHOTS_BY_ID[id];
+  liveDemoData = structuredClone(mod.demoData);
+  duration = mod.durationHintSec || 8;
+  curT = 0;
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ 暂停';
+  document.getElementById('scrubber').max = String(duration);
+  document.getElementById('stage-title').textContent = `${mod.name}（${mod.id}）`;
+  document.getElementById('stage-desc').textContent = mod.bestFor;
+  document.getElementById('accept-bar').style.display = 'flex';
+  document.getElementById('episode-pills').style.display = 'none';
+  document.getElementById('meta-kv').innerHTML = `
+    <div><strong>模块 ID：</strong><code>${mod.id}</code></div>
+    <div><strong>所属分类：</strong>${mod.category}</div>
+    <div><strong>建议时长：</strong>${mod.durationHintSec} 秒</div>
+    <div><strong>源码文件：</strong><code>motion_lib/shots/${mod.id}.mjs</code></div>
+  `;
+  document.getElementById('json-ed').value = JSON.stringify(liveDemoData, null, 2);
+  document.getElementById('json-err').textContent = '';
+  renderSidebar();
+  renderAcceptState();
+  await ensureImages(collectImagePaths(liveDemoData));
+}
+
+async function enterEpisodeMode() {
+  const raw = await (await fetch(EPISODE_URL)).json();
+  let cur = 0;
+  const shots = (raw.shots || []).map(s => {
+    const mod = SHOTS_BY_ID[s.kind];
+    const d = Number(s.demo_dur || (mod ? mod.durationHintSec : 7));
+    const caps = (s.captions || []).map((c, i, arr) => ({
+      ...c,
+      a: cur + (i / arr.length) * d,
+      b: cur + ((i + 1) / arr.length) * d,
+    }));
+    const item = { ...s, a: cur, b: cur + d, captions: caps };
+    cur += d;
+    return item;
+  });
+  episodeSpec = {
+    theme: currentTheme,
+    brand_name: raw.brand_name || 'AI 晨报',
+    brand_en: raw.brand_en || 'MORNING TECH BRIEF',
+    date_label: raw.date_label || '2026-12-08',
+    duration_sec: cur,
+    shots,
+  };
+  await ensureImages(collectImagePaths(episodeSpec));
+  mode = 'episode';
+  duration = cur;
+  curT = 0;
+  playing = true;
+  document.getElementById('btn-play').textContent = '⏸ 暂停';
+  document.getElementById('scrubber').max = String(duration);
+  document.getElementById('stage-title').textContent = `完整连播预演：${raw.title || 'AI 晨报'}`;
+  document.getElementById('stage-desc').textContent = `共 ${shots.length} 个独立动效镜头（0 重复），可点击下方镜头标签任意跳转核验`;
+  document.getElementById('accept-bar').style.display = 'none';
+  const pills = document.getElementById('episode-pills');
+  pills.style.display = 'flex';
+  pills.innerHTML = '';
+  shots.forEach((s, i) => {
+    const b = document.createElement('button');
+    b.className = 'shot-pill';
+    b.dataset.idx = String(i);
+    const mod = SHOTS_BY_ID[s.kind];
+    b.textContent = `${String(i + 1).padStart(2, '0')} ${mod ? mod.name : s.kind}`;
+    b.onclick = () => { curT = s.a + 0.01; };
+    pills.appendChild(b);
+  });
+  document.getElementById('json-ed').value = JSON.stringify({ theme: currentTheme, shot_count: shots.length, sequence: shots.map(s => s.kind) }, null, 2);
+  renderSidebar();
+}
+
+// Theme selector
+const themeSel = document.getElementById('theme-select');
+Object.values(THEMES).forEach(th => {
+  const opt = document.createElement('option');
+  opt.value = th.id;
+  opt.textContent = th.label;
+  if (th.id === currentTheme) opt.selected = true;
+  themeSel.appendChild(opt);
+});
+themeSel.onchange = () => {
+  currentTheme = themeSel.value;
+  if (episodeSpec) episodeSpec.theme = currentTheme;
+};
+
+document.getElementById('mode-episode-btn').onclick = () => enterEpisodeMode();
+document.getElementById('btn-play').onclick = () => {
+  playing = !playing;
+  document.getElementById('btn-play').textContent = playing ? '⏸ 暂停' : '▶ 播放';
+};
+document.getElementById('btn-replay').onclick = () => { curT = 0; playing = true; document.getElementById('btn-play').textContent = '⏸ 暂停'; };
+document.getElementById('scrubber').oninput = (e) => { curT = Number(e.target.value); };
+document.getElementById('btn-approve').onclick = () => saveAcceptance(activeModId, 'approved', document.getElementById('accept-note').value);
+document.getElementById('btn-tweak').onclick = () => saveAcceptance(activeModId, 'needs_tweak', document.getElementById('accept-note').value);
+document.getElementById('btn-save-note').onclick = () => saveAcceptance(activeModId, acceptance[activeModId]?.status || 'pending', document.getElementById('accept-note').value);
+document.getElementById('btn-apply-json').onclick = async () => {
+  if (mode !== 'module') return;
+  try {
+    const parsed = JSON.parse(document.getElementById('json-ed').value);
+    liveDemoData = parsed;
+    document.getElementById('json-err').textContent = '';
+    await ensureImages(collectImagePaths(liveDemoData));
+    curT = 0;
+  } catch (e) {
+    document.getElementById('json-err').textContent = 'JSON 格式错误：' + e.message;
+  }
+};
+
+function tick(now) {
+  const dt = Math.min(0.1, (now - lastTs) / 1000);
+  lastTs = now;
+  const speed = Number(document.getElementById('speed-select').value || 1);
+  if (playing) {
+    curT += dt * speed;
+    if (curT >= duration) {
+      if (document.getElementById('loop-chk').checked) curT = 0;
+      else { curT = duration - 0.01; playing = false; document.getElementById('btn-play').textContent = '▶ 播放'; }
+    }
+  }
+  document.getElementById('scrubber').value = String(curT.toFixed(2));
+  document.getElementById('timecode').textContent = `${curT.toFixed(2)}s / ${duration.toFixed(2)}s`;
+
+  if (mode === 'episode' && episodeSpec) {
+    episodeSpec.theme = currentTheme;
+    renderEpisodeFrame(ctx, episodeSpec, curT, imgMap);
+    const activeIdx = episodeSpec.shots.findIndex(s => curT >= s.a && curT < s.b);
+    document.querySelectorAll('#episode-pills .shot-pill').forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+  } else {
+    const mod = SHOTS_BY_ID[activeModId];
+    renderSingleModuleFrame(ctx, mod, liveDemoData, curT, currentTheme, imgMap);
+  }
+  requestAnimationFrame(tick);
+}
+
+await document.fonts.ready;
+await loadAcceptance();
+renderCategories();
+await selectModule(SHOT_LIST[0].id);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>

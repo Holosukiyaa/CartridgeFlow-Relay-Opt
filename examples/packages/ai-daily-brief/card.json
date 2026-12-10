@@ -1,0 +1,70 @@
+{
+  "schema": "relay.card/1",
+  "id": "ai-daily-brief",
+  "title": "AI 晨报（浅色报刊 · 13 模块化动效库）",
+  "inputs": {
+    "story_count": {
+      "type": "string",
+      "required": true
+    },
+    "voice": {
+      "type": "string",
+      "required": true
+    },
+    "theme": {
+      "type": "string",
+      "required": true
+    },
+    "script_file": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "deck_tool": {
+      "role": "brief",
+      "name": "build_deck"
+    },
+    "voice_tool": {
+      "role": "brief",
+      "name": "render_voice"
+    },
+    "video_tool": {
+      "role": "brief",
+      "name": "export_video"
+    }
+  },
+  "steps": [
+    {
+      "id": "build_deck",
+      "tool": "deck_tool",
+      "args": {
+        "story_count": {"input": "story_count"},
+        "script_file": {"input": "script_file"}
+      }
+    },
+    {
+      "id": "render_voice",
+      "tool": "voice_tool",
+      "args": {
+        "deck": {"step": "build_deck"},
+        "voice": {"input": "voice"}
+      }
+    },
+    {
+      "id": "export_video",
+      "tool": "video_tool",
+      "args": {
+        "deck": {"step": "build_deck"},
+        "voice_plan": {"step": "render_voice"},
+        "theme": {"input": "theme"}
+      }
+    }
+  ],
+  "outputs": {
+    "brief": {
+      "type": "object",
+      "from": {"step": "export_video"}
+    }
+  }
+}

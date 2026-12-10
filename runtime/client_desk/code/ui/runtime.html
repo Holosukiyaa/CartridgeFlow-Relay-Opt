@@ -94,8 +94,9 @@
             </div>
           </div>
 
-          <!-- 视图 1A：运行页（参数配置 + 上次参数⇒结果对照引导） -->
+          <!-- 视图 1A：运行页（流程拓扑与松管外挂仓 + 参数配置 + 上次参数⇒结果对照引导） -->
           <div id="single-pane-config" class="pane-stack">
+            <section id="card-flow-map" class="card flow-map-card hidden" aria-label="流程拓扑与松管外挂仓" data-testid="card-flow-map"></section>
             <section id="last-run-guide" class="guide-compare-card hidden" aria-label="上次试跑参数与结果对照"></section>
 
             <section class="card card-config" aria-label="填写开放参数">
@@ -679,6 +680,27 @@
         <button id="se-test-btn" type="button" class="btn soft">测试连接</button>
         <button id="se-cancel-btn" type="button" class="btn soft">取消</button>
         <button id="se-save-btn" type="button" class="btn primary">保存引擎设置</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 5：通用无生命周期松管外挂仓工作台（iframe 内嵌宿主，不离开 CF 运行台） -->
+  <div id="vault-workbench-modal" class="modal-mask hidden" data-testid="vault-workbench-modal">
+    <div class="modal-box modal-vault" role="dialog" aria-modal="true" aria-labelledby="vault-modal-title">
+      <div class="modal-head vault-modal-head">
+        <div class="vault-modal-title-group">
+          <span class="vault-loose-pill">无生命周期 · 松管挂件</span>
+          <h3 id="vault-modal-title">松管工作台</h3>
+          <span id="vault-modal-step-badge" class="mini-badge muted"></span>
+        </div>
+        <div class="actions-row">
+          <button id="vault-modal-reload" type="button" class="btn soft sm">↻ 刷新工作台</button>
+          <a id="vault-modal-popout" class="btn soft sm" href="#" target="_blank" rel="noopener noreferrer">新标签页打开 ↗</a>
+          <button id="vault-modal-close" type="button" class="close-x" aria-label="关闭工作台">×</button>
+        </div>
+      </div>
+      <div class="vault-modal-body">
+        <iframe id="vault-workbench-iframe" class="vault-iframe" title="松管外挂仓工作台"></iframe>
       </div>
     </div>
   </div>

@@ -4060,3 +4060,215 @@ for raw in sys.stdin:
 
     assert!(author.shutdown().await);
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn b6_attached_stateless_vault_discovery_workbench_serving_and_state_persistence() {
+    use cartridgeflow_relay::headless_daemon::{
+        HeadlessOptions, http_client_json, start_headless_server,
+    };
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("b6-attached-vault");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": {
+                "python": {"command": bin, "args": ["--internal-quote-mcp"]}
+            },
+            "grants": {
+                "printer": {"tools": ["quote_print"], "pass_env": []}
+            },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    let prep = package_prepare(pkg, &digest, &local_path, &prepared);
+    assert_eq!(prep["ok"], true, "{prep}");
+
+    let payload_dir = prepared.join("payload");
+    fs::create_dir_all(payload_dir.join("lab")).unwrap();
+    fs::write(
+        payload_dir.join("lab/studio.html"),
+        "<!doctype html><html><body>demo-vault-studio</body></html>",
+    )
+    .unwrap();
+    fs::write(
+        payload_dir.join("lab/mod.mjs"),
+        "export const DEMO_VAULT_OK = true;\n",
+    )
+    .unwrap();
+    fs::write(
+        payload_dir.join("slots.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "print-quote",
+            "steps": {
+                "quote": {"freedom": "slot", "description": "报价计算步骤"}
+            },
+            "attached_vaults": [
+                {
+                    "id": "demo-lab",
+                    "attached_to_step": "quote",
+                    "title": "演示松管工作台",
+                    "kind": "workbench",
+                    "lifecycle": "stateless",
+                    "governance": "loose",
+                    "entry": "lab/studio.html",
+                    "asset_dir": "lab",
+                    "description": "无生命周期可视化验收工作台"
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let data_dir = work.path().join("data");
+    let media_dir = data_dir.join("media");
+    fs::create_dir_all(&media_dir).unwrap();
+    fs::write(data_dir.join("sample_brief.json"), r#"{"ok":true}"#).unwrap();
+
+    let (addr, server) = start_headless_server(
+        HeadlessOptions {
+            config_path: prepared.join("runtime.json"),
+            listen_addr: "127.0.0.1:0".into(),
+            data_dir: Some(data_dir.clone()),
+            media_dir: Some(media_dir),
+            news_db: Some(data_dir.join("news.db")),
+        },
+        false,
+    )
+    .unwrap();
+    let base_url = format!("http://{addr}");
+
+    let data_dir_check = data_dir.clone();
+    tokio::task::spawn_blocking(move || {
+        let (st_flows, flows) =
+            http_client_json(&base_url, "GET", "/api/flows", None, None).unwrap();
+        assert_eq!(st_flows, 200);
+        let vault = &flows["card_flows"]["print-quote"]["attached_vaults"][0];
+        assert_eq!(vault["id"], "demo-lab");
+        assert_eq!(vault["attached_to_step"], "quote");
+        assert_eq!(vault["lifecycle"], "stateless");
+        assert_eq!(vault["governance"], "loose");
+        assert_eq!(
+            vault["workbench_url"],
+            "/api/vault/print-quote/demo-lab/assets/studio.html"
+        );
+        assert_eq!(vault["state_summary"]["approved"], 0);
+
+        {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(
+                b"GET /api/vault/print-quote/demo-lab/assets/studio.html HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+            let mut resp = String::new();
+            s.read_to_string(&mut resp).unwrap();
+            assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+            assert!(resp.contains("text/html; charset=utf-8"), "{resp}");
+            assert!(resp.contains("Cache-Control: no-store"), "{resp}");
+            assert!(resp.contains("demo-vault-studio"), "{resp}");
+        }
+        {
+            let mut s = TcpStream::connect(addr).unwrap();
+            s.write_all(
+                b"GET /api/vault/print-quote/demo-lab/assets/mod.mjs HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+            )
+            .unwrap();
+            let mut resp = String::new();
+            s.read_to_string(&mut resp).unwrap();
+            assert!(resp.starts_with("HTTP/1.1 200 OK"), "{resp}");
+            assert!(resp.contains("application/javascript; charset=utf-8"), "{resp}");
+            assert!(resp.contains("DEMO_VAULT_OK"), "{resp}");
+        }
+
+        let (st_esc, _) = http_client_json(
+            &base_url,
+            "GET",
+            "/api/vault/print-quote/demo-lab/assets/..%2Fcard.json",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_esc, 404, "vault asset path traversal must be blocked");
+
+        let (st_data_ok, data_ok) = http_client_json(
+            &base_url,
+            "GET",
+            "/api/vault/print-quote/demo-lab/data/sample_brief.json",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_data_ok, 200);
+        assert_eq!(data_ok["ok"], true);
+
+        let (st_data_bad, _) = http_client_json(
+            &base_url,
+            "GET",
+            "/api/vault/print-quote/demo-lab/data/vaults/print-quote__demo-lab.json",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_data_bad, 404, "vault data bridge must block vaults/ state files");
+
+        let (st_post, post_val) = http_client_json(
+            &base_url,
+            "POST",
+            "/api/vault/print-quote/demo-lab/state",
+            Some(&json!({"id": "shot_opener", "status": "approved", "note": "浅色版式清晰"})),
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_post, 200, "{post_val}");
+        assert_eq!(post_val["ok"], true);
+        assert_eq!(post_val["summary"]["approved"], 1);
+        assert!(data_dir_check.join("vaults/print-quote__demo-lab.json").is_file());
+
+        // 二次覆盖写验证 Windows 原子替换稳定性
+        let (st_post2, post_val2) = http_client_json(
+            &base_url,
+            "POST",
+            "/api/vault/print-quote/demo-lab/state",
+            Some(&json!({"id": "shot_timeline", "status": "needs_tweak", "note": "节奏稍快"})),
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_post2, 200, "{post_val2}");
+        assert_eq!(post_val2["summary"]["approved"], 1);
+        assert_eq!(post_val2["summary"]["needs_tweak"], 1);
+
+        let (st_get, get_val) = http_client_json(
+            &base_url,
+            "GET",
+            "/api/vault/print-quote/demo-lab/state",
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(st_get, 200);
+        assert_eq!(get_val["state"]["items"]["shot_opener"]["status"], "approved");
+
+        let (st_flows2, flows2) =
+            http_client_json(&base_url, "GET", "/api/flows", None, None).unwrap();
+        assert_eq!(st_flows2, 200);
+        assert_eq!(
+            flows2["card_flows"]["print-quote"]["attached_vaults"][0]["state_summary"]["approved"],
+            1
+        );
+    })
+    .await
+    .unwrap();
+
+    server.shutdown().await.unwrap();
+}

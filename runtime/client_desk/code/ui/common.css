@@ -750,10 +750,155 @@ textarea.ctrl { height: auto; min-height: 44px; padding: 7px 10px; resize: verti
 .ext-main-col { display: flex; flex-direction: column; gap: 11px; min-width: 0; }
 .sm-select { height: 29px; font-size: 11.5px; }
 
+/* ===== 实线主流程 + 虚线无生命周期松管外挂仓拓扑图 ===== */
+.flow-map-card {
+  padding: 14px 16px;
+  display: flex; flex-direction: column; gap: 12px;
+}
+.flow-map-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.flow-map-head h3 { margin: 0; font-size: 13.5px; font-weight: 750; color: var(--ink); }
+.flow-legend {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--muted);
+}
+.flow-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+.legend-line-solid { width: 18px; height: 2px; background: var(--ink-2); display: inline-block; border-radius: 1px; }
+.legend-line-dashed { width: 18px; height: 0; border-top: 2px dashed var(--accent); display: inline-block; }
+
+.flow-backbone {
+  display: flex; align-items: flex-start; gap: 0; overflow-x: auto; padding-bottom: 2px;
+}
+.flow-step-col {
+  flex: 1 1 200px; min-width: 188px; display: flex; flex-direction: column; align-items: stretch;
+}
+.flow-step-node {
+  padding: 10px 12px; border-radius: 10px;
+  background: var(--surface); border: 1.5px solid var(--border-strong, var(--border));
+  box-shadow: 0 2px 6px rgba(15,23,42,0.04);
+  display: flex; flex-direction: column; gap: 5px;
+}
+.flow-step-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+}
+.flow-step-id {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 750; color: var(--ink);
+  font-family: Consolas, ui-monospace, monospace;
+}
+.flow-step-idx {
+  display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px;
+  border-radius: 6px; background: var(--surface-muted); color: var(--ink-2); font-size: 10.5px; font-weight: 750;
+}
+.flow-step-desc {
+  font-size: 11.5px; color: var(--muted); line-height: 1.45;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.flow-solid-arrow {
+  flex: 0 0 34px; display: flex; align-items: center; justify-content: center;
+  height: 58px; position: relative; color: var(--ink-2);
+}
+.flow-solid-arrow::before {
+  content: ""; position: absolute; left: 2px; right: 9px; top: 50%; height: 2px;
+  background: var(--border-strong, #9aa3b2); transform: translateY(-50%);
+}
+.flow-solid-arrow::after {
+  content: ""; position: absolute; right: 3px; top: 50%; transform: translateY(-50%);
+  border-top: 5px solid transparent; border-bottom: 5px solid transparent;
+  border-left: 7px solid var(--border-strong, #9aa3b2);
+}
+
+.flow-vault-branch {
+  display: flex; flex-direction: column; align-items: center; gap: 0; padding: 0 6px;
+}
+.flow-dashed-stem {
+  width: 0; height: 20px; border-left: 2px dashed var(--accent); position: relative;
+}
+.flow-dashed-stem::after {
+  content: ""; position: absolute; left: -4px; bottom: -2px;
+  width: 6px; height: 6px; border-radius: 50%; background: var(--accent);
+}
+.flow-vault-stack {
+  width: 100%; display: flex; flex-direction: column; gap: 8px;
+}
+.vault-node-card {
+  width: 100%; text-align: left; padding: 10px 12px; border-radius: 10px;
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 62%, var(--surface));
+  display: flex; flex-direction: column; gap: 6px;
+  transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s, background 0.12s;
+  cursor: pointer;
+}
+.vault-node-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(76,73,194,0.12);
+  background: var(--accent-soft);
+}
+.vault-node-card.is-datastore {
+  border-color: #2f7d57;
+  background: color-mix(in srgb, rgba(47,125,87,0.1) 65%, var(--surface));
+}
+.vault-node-card.is-datastore:hover {
+  box-shadow: 0 6px 16px rgba(47,125,87,0.12);
+  background: rgba(47,125,87,0.13);
+}
+.vault-node-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+}
+.vault-node-title { font-size: 12.5px; font-weight: 750; color: var(--ink); }
+.vault-loose-pill {
+  display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 99px;
+  font-size: 10px; font-weight: 700; letter-spacing: 0.02em;
+  border: 1px dashed var(--accent); color: var(--accent); background: var(--surface);
+}
+.vault-node-card.is-datastore .vault-loose-pill {
+  border-color: #2f7d57; color: #246847;
+}
+.vault-node-desc { font-size: 11px; color: var(--muted); line-height: 1.4; }
+.vault-node-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap;
+  padding-top: 2px;
+}
+.vault-stat-pill { font-size: 10.5px; font-weight: 650; color: var(--ink-2); }
+.vault-cta-link { font-size: 11px; font-weight: 700; color: var(--accent); }
+.vault-node-card.is-datastore .vault-cta-link { color: #246847; }
+
+.flow-orphan-vaults {
+  display: flex; flex-wrap: wrap; gap: 10px; padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.flow-orphan-vaults .vault-node-card { width: auto; min-width: 240px; flex: 1 1 240px; }
+
+/* ===== 松管外挂仓全屏抽屉弹窗 ===== */
+.modal-box.modal-vault {
+  width: min(1480px, 96vw);
+  height: min(92vh, 960px);
+  max-height: 94vh;
+}
+.vault-modal-head { gap: 10px; flex-wrap: wrap; }
+.vault-modal-title-group { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.vault-modal-body { flex: 1 1 auto; min-height: 0; padding: 0; overflow: hidden; background: var(--surface-soft); }
+.vault-iframe { width: 100%; height: 100%; border: 0; display: block; background: #fff; }
+
+/* ===== 产物血缘中的只读外挂仓快照 ===== */
+.vault-snapshot-card {
+  border: 1.5px dashed var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 40%, var(--surface));
+}
+.vault-snap-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 7px;
+}
+.vault-snap-chip {
+  padding: 7px 9px; border-radius: 7px; background: var(--surface); border: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px;
+}
+.vault-snap-id { font-family: Consolas, ui-monospace, monospace; font-weight: 700; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 @media (max-width: 1020px) {
   .two-col-layout, .two-col-layout.media-layout { grid-template-columns: 224px minmax(0, 1fr); }
   .provenance-grid, .deliverable-media-grid, .policy-grid, .form-3col, .ext-split-layout { grid-template-columns: 1fr; }
   .ext-tree-col { position: static; }
   .guide-compare-grid { grid-template-columns: 1fr; }
   .guide-arrow { transform: rotate(90deg); }
+  .flow-backbone { flex-direction: column; gap: 6px; }
+  .flow-solid-arrow { height: 22px; width: 100%; flex: 0 0 auto; transform: rotate(90deg); }
 }

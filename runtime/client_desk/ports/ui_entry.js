@@ -186,6 +186,8 @@
 
     let headlessEnabled = false;
     let mountedExtensions = [];
+    let cardFlows = {};
+    let activeVaultSpec = null;
     let activeExtSpec = null;
     let extRecordCount = 0;
     let mediaCache = null, selectedArtifactId = null, artifactCardFilter = '';
@@ -288,6 +290,70 @@
         .slice(0, 3)
         .map((o) => `${o.label} ${o.value}`)
         .join(' · ') || outputs.slice(0, 2).map((o) => `${o.label}：${basenameOf(String(o.value)) || o.value}`).join(' · ');
+    }
+
+    function getCardFlow(cardId) {
+      if (!cardId || !cardFlows || typeof cardFlows !== 'object') return null;
+      return cardFlows[cardId] || null;
+    }
+
+    function openVaultWorkbench(vault) {
+      if (!vault || !vault.workbench_url) return;
+      activeVaultSpec = vault;
+      const modal = $('vault-workbench-modal');
+      const iframe = $('vault-workbench-iframe');
+      if (!modal || !iframe) return;
+      const fullUrl = `${vault.workbench_url}${authQuery('?')}`;
+      if ($('vault-modal-title')) $('vault-modal-title').textContent = vault.title || vault.id;
+      if ($('vault-modal-step-badge')) {
+        $('vault-modal-step-badge').textContent = vault.attached_to_step
+          ? `挂载于步骤 ${vault.attached_to_step}`
+          : '卡带外挂仓';
+      }
+      if ($('vault-modal-popout')) $('vault-modal-popout').href = fullUrl;
+      iframe.src = fullUrl;
+      modal.classList.remove('hidden');
+    }
+
+    function closeVaultWorkbench() {
+      const modal = $('vault-workbench-modal');
+      const iframe = $('vault-workbench-iframe');
+      if (modal) modal.classList.add('hidden');
+      if (iframe) iframe.src = 'about:blank';
+      activeVaultSpec = null;
+      if (headlessEnabled) void refreshCardFlows();
+    }
+
+    function handleOpenVault(vault) {
+      if (!vault) return;
+      if (vault.kind === 'datastore') {
+        setSingleTab('ext');
+        return;
+      }
+      if (vault.kind === 'workbench' && vault.workbench_url) {
+        openVaultWorkbench(vault);
+      }
+    }
+
+    function renderCurrentCardFlow() {
+      const box = $('card-flow-map');
+      if (!box || !singlePort.renderFlowTopology) return;
+      const cardId = $('card-select')?.value || '';
+      singlePort.renderFlowTopology(box, {
+        flow: getCardFlow(cardId),
+        onOpenVault: handleOpenVault
+      });
+    }
+
+    async function refreshCardFlows() {
+      if (!headlessEnabled) return;
+      try {
+        const res = await apiJson('/api/flows');
+        if (res && res.card_flows && typeof res.card_flows === 'object') {
+          cardFlows = res.card_flows;
+          renderCurrentCardFlow();
+        }
+      } catch {}
     }
 
     function updateExtTabLabels() {
@@ -432,6 +498,7 @@
         }
       }, true);
       updateExtTabLabels();
+      renderCurrentCardFlow();
       setSingleTab('config');
       clearResult('已载入参数配方，可微调后点击「开始本次试跑」。');
       controls();
@@ -771,6 +838,7 @@
         }
       }, true);
       updateExtTabLabels();
+      renderCurrentCardFlow();
       setSingleTab('config');
       clearResult('在运行页填好参数并点击「开始本次试跑」，或点左侧历史记录直接看结果。');
       controls();
@@ -1640,6 +1708,39 @@
       provGrid.append(srcCard);
       stage.append(provGrid);
 
+      const vSnap = art.vault_snapshot;
+      if (vSnap && Array.isArray(vSnap.items) && vSnap.items.length) {
+        const snapCard = el('section', '', 'card vault-snapshot-card');
+        const snapHead = el('div', '', 'card-head');
+        const headLeft = el('div');
+        headLeft.append(
+          el('h3', `外挂仓只读血缘快照 · ${vSnap.vault_id || 'vault'}`, 'section-title'),
+          el('p', `生产导出时冻结的只读版本指纹（${vSnap.items.length} 项），回放或复现时可精确追溯。`, 'muted small-note')
+        );
+        snapHead.append(headLeft);
+        const cardFlow = getCardFlow(art.card_id);
+        const matchedVault = (cardFlow?.attached_vaults || []).find((v) => v.id === vSnap.vault_id && v.kind === 'workbench');
+        if (matchedVault) {
+          const openBtn = el('button', `打开 ${matchedVault.title || matchedVault.id} ↗`, 'btn soft sm');
+          openBtn.type = 'button';
+          openBtn.addEventListener('click', () => openVaultWorkbench(matchedVault));
+          snapHead.append(openBtn);
+        }
+        snapCard.append(snapHead);
+        const grid = el('div', '', 'vault-snap-grid');
+        for (const it of vSnap.items) {
+          const chip = el('div', '', 'vault-snap-chip');
+          chip.append(el('span', `${it.id || ''}${it.sha8 ? ` #${it.sha8}` : ''}`, 'vault-snap-id'));
+          const st = it.status || 'pending';
+          const stTxt = st === 'approved' ? '已验收' : st === 'needs_tweak' ? '待调优' : '未标记';
+          const stCls = st === 'approved' ? 'green' : st === 'needs_tweak' ? 'amber' : 'muted';
+          chip.append(el('span', stTxt, `mini-badge ${stCls}`));
+          grid.append(chip);
+        }
+        snapCard.append(grid);
+        stage.append(snapCard);
+      }
+
       if (files.script || chapters.length) {
         const fold = el('details', '', 'fold-panel');
         const sum = el('summary');
@@ -1917,6 +2018,19 @@
         await navigator.clipboard.writeText($('json-index-pre')?.textContent || '');
         showToast('已复制 AI JSON 索引');
       } catch { showToast('复制失败'); }
+    });
+
+    $('vault-modal-close')?.addEventListener('click', closeVaultWorkbench);
+    $('vault-modal-reload')?.addEventListener('click', () => {
+      if (activeVaultSpec) openVaultWorkbench(activeVaultSpec);
+    });
+    $('vault-workbench-modal')?.addEventListener('click', (ev) => {
+      if (ev.target === $('vault-workbench-modal')) closeVaultWorkbench();
+    });
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && $('vault-workbench-modal') && !$('vault-workbench-modal').classList.contains('hidden')) {
+        closeVaultWorkbench();
+      }
     });
 
     $('news-filter-form')?.addEventListener('submit', (ev) => { ev.preventDefault(); void refreshDatastoreExtension(); });
@@ -2311,6 +2425,7 @@
         if (health?.mode === 'headless') {
           headlessEnabled = true;
           mountedExtensions = Array.isArray(health.mounted_extensions) ? health.mounted_extensions : [];
+          cardFlows = (health.card_flows && typeof health.card_flows === 'object') ? health.card_flows : {};
           $('tab-artifacts')?.classList.remove('hidden');
           $('btn-json-index')?.classList.remove('hidden');
           $('headless-settings-box')?.classList.remove('hidden');
@@ -2337,9 +2452,15 @@
           }).catch(() => {});
           const initTab = urlParams.get('tab') || (location.hash || '').replace(/^#/, '');
           const initSub = urlParams.get('sub') || '';
+          const initVault = urlParams.get('vault') || '';
           if (['artifacts', 'media', 'instances', 'single', 'news'].includes(initTab)) {
             setMode(initTab);
             if (initTab === 'single' && ['config', 'result', 'ext'].includes(initSub)) setSingleTab(initSub);
+          }
+          if (initVault) {
+            const flow = getCardFlow($('card-select')?.value || '');
+            const foundV = (flow?.attached_vaults || []).find((v) => v.id === initVault);
+            if (foundV) handleOpenVault(foundV);
           }
         }
       } catch (error) {
