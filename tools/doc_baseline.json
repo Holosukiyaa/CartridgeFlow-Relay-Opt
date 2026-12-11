@@ -61,18 +61,18 @@
   },
   "C3b2": {
     "name": "双渠道节点检查器",
-    "code_sha256": "e5eec11861e1444c5ed74ba047f439b71a3c832300c67db2f39b892efaea766f",
-    "docs_sha256": "5ed8b39575ba9df946482f7cc64fdca9e01a8e061474cc25720fb3ad9dc8bf65"
+    "code_sha256": "9355966cb642d95f6f1e451b10ce906ef02428fe484430b7adfb7a49f2e0fd43",
+    "docs_sha256": "fb2456e860700b3f5c3f7cb7567509a7c93c11b0e8adc946914ee0b8566f37bd"
   },
   "C3b4": {
     "name": "版本分支与独立浮层",
-    "code_sha256": "46d0a8dcfb6b2504725d9186468e72fd86a3a8a8aeefc75b15a19da80cb336e9",
-    "docs_sha256": "4ec34785c23f8e733a3ba94ef1b2038c794bd57ebb284d16ae18410566a693d7"
+    "code_sha256": "158aba87bc020a1dd3a1bd0c39c28018fff4cbf7ff5e43467202cab15d23e5f7",
+    "docs_sha256": "7b52db27c8110611cd1c838eaaa681fd6c1be9dfcb01368014d25b92f69b3811"
   },
   "C3b": {
     "name": "设计台前端总装",
     "code_sha256": "1198dd280b31618ad6c2b4cd078f4d28e82bdf9b189a076a4ac261a6ec9b30d0",
-    "docs_sha256": "35aacf2fc5d9bb14215556e2eeef6ca04b3b6a94d31563cd082d2d1e88417dda"
+    "docs_sha256": "3f7aa8d9f014e5551347acea3242b448c5ca38965802cab110d1d57de852b89b"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",

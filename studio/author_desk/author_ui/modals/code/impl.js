@@ -1108,6 +1108,97 @@
     alignCta.append(goAiBtn);
     rightCol.append(alignCta);
 
+    // 原第 3 栏的高级步骤结构编辑低调收纳于此（不打扰日常创作者，专业用户零功能损失）
+    const draftState = state.draftState;
+    if (draftState && step) {
+      const steps = draftState.card?.steps || [];
+      const idx = steps.indexOf(step);
+      const toolAliases = Object.keys(draftState.card?.tools || {});
+      const advFold = el('details', '', 'adv-fold');
+      advFold.append(el('summary', '🛠 高级：手动编辑步骤结构与运行期管家备注 ▾'));
+      const advBody = el('div', '', 'adv-body');
+
+      if (stepXray?.vibe_guidance) {
+        advBody.append(el('div', `自由度边界指引：${stepXray.vibe_guidance}`, 'xray-guidance'));
+      }
+
+      const fId = el('div', '', 'field');
+      fId.append(el('label', '步骤英文 ID'));
+      const idIn = document.createElement('input');
+      idIn.className = 'ctrl';
+      idIn.value = step.id;
+      idIn.addEventListener('change', () => cb.onRenameStep?.(step, idIn.value.trim()));
+      fId.append(idIn);
+
+      const fTool = el('div', '', 'field');
+      fTool.append(el('label', '绑定工具'));
+      const toolSel = document.createElement('select');
+      toolSel.className = 'ctrl';
+      toolAliases.forEach((alias) => {
+        const t = draftState.card.tools[alias];
+        const o = el('option', `${alias} (${t.role} / ${t.name})`);
+        o.value = alias;
+        toolSel.append(o);
+      });
+      toolSel.value = step.tool;
+      toolSel.addEventListener('change', () => cb.onChangeTool?.(step, toolSel.value));
+      fTool.append(toolSel);
+
+      const fDep = el('div', '', 'field');
+      fDep.append(el('label', '上游依赖步骤'));
+      const depSel = document.createElement('select');
+      depSel.className = 'ctrl';
+      const noneOpt = el('option', '无上游步骤依赖'); noneOpt.value = ''; depSel.append(noneOpt);
+      steps.forEach((other) => {
+        if (other === step) return;
+        const o = el('option', `依赖：${other.id}`); o.value = other.id; depSel.append(o);
+      });
+      depSel.value = Object.values(step.args || {}).find((v) => v && Object.hasOwn(v, 'step'))?.step || '';
+      depSel.addEventListener('change', () => cb.onChangeDep?.(step, depSel.value));
+      fDep.append(depSel);
+
+      const fNote = el('div', '', 'field');
+      fNote.append(el('label', '给运行期实例管家的补充业务要求（不扩大权限）'));
+      const noteTa = document.createElement('textarea');
+      noteTa.className = 'ctrl';
+      noteTa.rows = 2;
+      noteTa.value = draftState.steward_note || '';
+      noteTa.placeholder = '例如：强调某项风格要求或输出注意事项…';
+      noteTa.addEventListener('change', () => cb.onUpdateDraftMeta?.({ stewardNote: noteTa.value }));
+      fNote.append(noteTa);
+
+      const actRow = el('div', '', 'studio-footer-sub');
+      const addStepBtn = el('button', '+ 新增下游步骤', 'btn sm soft');
+      addStepBtn.type = 'button';
+      addStepBtn.addEventListener('click', () => { cb.onAddDownstreamStep?.(); cb.closeModal?.(); });
+      const delBtn = el('button', '删除当前步骤', 'btn sm danger-soft');
+      delBtn.type = 'button';
+      delBtn.disabled = steps.length <= 1;
+      delBtn.addEventListener('click', () => { cb.onDeleteStep?.(idx); cb.closeModal?.(); });
+      actRow.append(addStepBtn, delBtn);
+
+      advBody.append(fId, fTool, fDep, fNote, actRow);
+
+      const gate = draftState.gates?.[step.id];
+      if (gate) {
+        const jsonDet = el('details', '', 'raw-json');
+        jsonDet.append(
+          el('summary', '查看暂停确认口契约 JSON（intervention_gate）'),
+          el('pre', JSON.stringify({
+            step_id: step.id,
+            enabled: gate.enabled,
+            label: gate.label,
+            allowed_actions: (gate.perms || []).filter((p) => p.on).map((p) => p.key),
+            timeout_policy: gate.timeoutPolicy
+          }, null, 2))
+        );
+        advBody.append(jsonDet);
+      }
+
+      advFold.append(advBody);
+      rightCol.append(advFold);
+    }
+
     split.append(leftCol, rightCol);
     body.append(split);
     boxEl.append(body);

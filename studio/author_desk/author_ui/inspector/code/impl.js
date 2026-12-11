@@ -22,18 +22,6 @@
     return Array.isArray(arr) && arr.length === 3 ? `rgb(${arr[0]},${arr[1]},${arr[2]})` : '#777';
   }
 
-  function copyText(text, btn) {
-    const done = () => {
-      if (!btn) return;
-      const old = btn.textContent;
-      btn.textContent = '✓ 已复制';
-      setTimeout(() => { btn.textContent = old; }, 1400);
-    };
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(() => {});
-    }
-  }
-
   function makePickAttrs(node, { type, label, value, step, hint, json }) {
     if (type) node.dataset.pickType = type;
     if (label) node.dataset.pickLabel = label;
@@ -41,19 +29,6 @@
     if (step) node.dataset.pickStep = step;
     if (hint) node.dataset.pickHint = hint;
     if (json !== undefined) node.dataset.pickJson = typeof json === 'string' ? json : JSON.stringify(json);
-  }
-
-  function createAccordion(title, countText, openDefault) {
-    const details = el('details', '', 'acc-card');
-    details.open = Boolean(openDefault);
-    const sum = el('summary');
-    const left = el('span', '', 'acc-left');
-    left.append(el('span', '▸', 'acc-caret'), el('span', title));
-    if (countText) left.append(el('span', countText, 'acc-cnt'));
-    sum.append(left);
-    const body = el('div', '', 'acc-body');
-    details.append(sum, body);
-    return { details, body };
   }
 
   function appendHighlightedText(parent, rawText, highlights, side) {
@@ -732,24 +707,6 @@
       left.append(eye, swatch, info);
 
       const acts = el('div', '', 'an-layer-acts');
-      if (ld.code_anchor?.file || ld.code_anchor?.symbol) {
-        const codeBtn = el('button', '</>', 'btn xs soft');
-        codeBtn.type = 'button';
-        codeBtn.title = `追溯该图层实现代码：${ld.code_anchor.file || ''} ${ld.code_anchor.symbol || ''}`;
-        codeBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          cb.onOpenNodeCodeEntry?.({
-            step,
-            stepXray,
-            file: ld.code_anchor.file,
-            symbol: ld.code_anchor.symbol,
-            lineHint: ld.code_anchor.line_hint,
-            anchorLabel: ld.name
-          });
-        });
-        acts.append(codeBtn);
-      }
-
       const editBtn = el('button', '✎ 改这层', 'btn xs');
       editBtn.type = 'button';
       editBtn.addEventListener('click', (ev) => {
@@ -809,100 +766,6 @@
     container.append(askBtn);
   }
 
-  /**
-   * 单节点专业代码与企业接口规范专属入口卡片（常驻真视觉解剖底部，零打扰普通用户，专业/企业用户一键直达代码与接口对齐）
-   */
-  function renderNodeCodeEntryCard(container, step, stepXray, cb) {
-    const ce = stepXray?.code_entry || {};
-    const src = stepXray?.source || null;
-    const file = ce.file || src?.file || '';
-    const symbol = ce.symbol || src?.symbol || stepXray?.tool_name || step.tool;
-    const startLine = ce.start_line || src?.start_line || null;
-    const endLine = ce.end_line || src?.end_line || null;
-    const anchors = Array.isArray(ce.anchors) ? ce.anchors : [];
-    const spec = ce.interface_spec && typeof ce.interface_spec === 'object' ? ce.interface_spec : null;
-
-    const card = el('div', '', 'an-code-portal');
-    const head = el('div', '', 'an-code-portal-head');
-    const titleWrap = el('div', '', 'an-code-portal-title');
-    titleWrap.append(
-      el('strong', '</> 单节点专业代码与接口规范入口'),
-      el('span', spec ? '🔌 含企业接口规范' : '源码追溯', `an-code-badge${spec ? ' is-spec' : ''}`)
-    );
-    head.append(titleWrap);
-    card.append(head);
-
-    const locText = file
-      ? `${file} · ${symbol}${startLine ? ` (L${startLine}${endLine ? `-L${endLine}` : ''})` : ''}`
-      : `工具绑定：${ce.tool_binding?.role || 'role'}.${ce.tool_binding?.name || step.tool}（尚无本地脚本文件）`;
-    card.append(el('div', locText, 'an-code-loc'));
-
-    if (anchors.length) {
-      const anchorBar = el('div', '', 'an-anchor-row');
-      anchors.slice(0, 6).forEach((a) => {
-        const chip = el(
-          'button',
-          `${a.label || a.symbol}${a.start_line ? ` · L${a.start_line}` : ''}`,
-          'an-anchor-chip'
-        );
-        chip.type = 'button';
-        chip.title = a.note || `跳转到 ${a.file || file}:${a.symbol}`;
-        chip.addEventListener('click', () => {
-          cb.onOpenNodeCodeEntry?.({
-            step,
-            stepXray,
-            file: a.file || file,
-            symbol: a.symbol,
-            lineHint: a.start_line,
-            anchorLabel: a.label || a.symbol
-          });
-        });
-        anchorBar.append(chip);
-      });
-      card.append(anchorBar);
-    }
-
-    const actRow = el('div', '', 'an-code-portal-acts');
-    const openBtn = el('button', '</> 查看源码与接口规范 ↗', 'btn sm primary');
-    openBtn.type = 'button';
-    openBtn.addEventListener('click', () => {
-      cb.onOpenNodeCodeEntry?.({
-        step,
-        stepXray,
-        file: file || 'card.json',
-        symbol,
-        lineHint: startLine,
-        anchorLabel: symbol
-      });
-    });
-
-    const alignBtn = el('button', '🤖 对齐企业接口', 'btn sm soft');
-    alignBtn.type = 'button';
-    alignBtn.title = '把当前节点的代码位置与接口契约带给左侧 AI，按你们公司接口/鉴权规范精准对齐';
-    alignBtn.addEventListener('click', () => {
-      const locRef = ce.abs_path
-        ? `${ce.abs_path}${startLine ? `:L${startLine}-L${endLine || startLine}` : ''}`
-        : (file || step.id);
-      cb.onPrefillAi?.(
-        `请帮我按企业接口规范对齐步骤「${step.id}」（代码入口：${locRef}，函数 ${symbol}）。我需要对齐的接口地址、鉴权方式与入出参字段规范如下：`,
-        {
-          stepId: step.id,
-          type: '单节点代码与接口契约',
-          label: `${step.id} · ${symbol}`,
-          json: {
-            step_id: step.id,
-            code_entry: ce,
-            output_contract: stepXray?.output_contract || null
-          }
-        }
-      );
-    });
-
-    actRow.append(openBtn, alignBtn);
-    card.append(actRow);
-    container.append(card);
-  }
-
   function renderVisualAnatomyTab(container, state, cb) {
     const { draftState, selectedStep, xray, stepTests, activeTestIndex } = state;
     const stepXray = xray?.steps?.[selectedStep.id] || null;
@@ -956,12 +819,9 @@
     else if (kind === 'lanes') renderLanesWidget(container, view, ctx, cb);
     else if (kind === 'layers') renderLayersWidget(container, view, ctx, cb);
     else renderTransformWidget(container, view, ctx, cb);
-
-    // 底部常驻：单节点专业代码与企业接口规范专属入口
-    renderNodeCodeEntryCard(container, selectedStep, stepXray, cb);
   }
 
-  /* ===== 原有 Tab 2（参数与外挂仓）& Tab 3（源码与契约） ===== */
+  /* ===== 页签 2（🎛 运行设置）：出厂默认值 + 半自动暂停把关 + 折叠高级开发者入口 ===== */
 
   function renderSlotSwatches(content, rgbKeys) {
     if (!content || !Array.isArray(rgbKeys) || !rgbKeys.length) return null;
@@ -978,403 +838,308 @@
     return row.childElementCount ? row : null;
   }
 
-  function renderGenericSlotSection(container, slot, draftState, stepId, cb) {
-    const items = Array.isArray(slot.items) ? slot.items : [];
-    const hasVisualPalette = Array.isArray(slot.rgb_keys) && slot.rgb_keys.length > 0 && items.some((it) => {
-      const c = it.content || {};
-      return Array.isArray(c.bg_top) && Array.isArray(c.bg_bottom);
-    });
-
-    const acc = createAccordion(`有界插槽 · ${slot.title}`, `${items.length} 项`, true);
-    if (slot.description) acc.body.append(el('p', slot.description, 'opt-help'));
-
-    const linkedInput = slot.input_key
-      ? (draftState.view_inputs || []).find((v) => v.key === slot.input_key)
-      : null;
-
-    if (hasVisualPalette) {
-      const activeId = linkedInput?.default || items[0]?.id;
-      const grid = el('div', '', 'skin-grid');
-      items.forEach((item) => {
-        const c = item.content || {};
-        const isAct = item.id === activeId;
-        const btn = el('button', '', `skin-card${isAct ? ' active' : ''}`);
-        btn.type = 'button';
-        makePickAttrs(btn, {
-          type: `插槽 · ${slot.id}`,
-          label: item.display_name || item.id,
-          value: isAct ? '当前默认' : item.id,
-          step: stepId,
-          hint: item.path || slot.dir || '',
-          json: c
-        });
-
-        const poster = el('div', '', 'skin-poster');
-        poster.style.background = `linear-gradient(155deg, ${rgb(c.bg_top)}, ${rgb(c.bg_bottom)})`;
-        const pill = el('span', c.badge_text || item.id.slice(0, 10), 'skin-pill');
-        pill.style.background = rgb(c.accent || [87, 82, 206]);
-        const mini = el('div', item.display_name || item.id, 'skin-mini');
-        mini.style.background = rgb(c.card_bg || [255, 255, 255]);
-        mini.style.borderColor = rgb(c.card_border || [210, 210, 220]);
-        mini.style.color = rgb(c.text_primary || [36, 37, 45]);
-        poster.append(pill, mini);
-
-        const metaRow = el('div', '', 'skin-meta');
-        metaRow.append(el('span', item.display_name || item.id), el('span', isAct ? '✓ 默认' : '选用', isAct ? 'skin-act-tag' : 'muted'));
-        btn.append(poster, metaRow);
-        btn.addEventListener('click', () => {
-          if (slot.input_key) cb.onUpdateInputDefault(slot.input_key, item.id);
-        });
-        grid.append(btn);
-      });
-      acc.body.append(grid);
-    }
-
-    if (items.length) {
-      const detWrap = el('details', '', 'raw-json');
-      detWrap.open = !hasVisualPalette;
-      detWrap.append(el('summary', `查看插槽条目明细与 JSON（${items.length} 项）`));
-      const inner = el('div', '', 'acc-body');
-      const chipBar = el('div', '', 'chip-row');
-      const previewHost = el('div', '', 'recipe-fields-stack');
-      const showItem = (item, activeBtn) => {
-        for (const b of chipBar.querySelectorAll('button')) b.classList.remove('active');
-        if (activeBtn) activeBtn.classList.add('active');
-        previewHost.replaceChildren();
-        const sw = renderSlotSwatches(item.content, slot.rgb_keys);
-        if (sw) previewHost.append(sw);
-        previewHost.append(el('pre', JSON.stringify(item.content, null, 2)));
-      };
-      items.forEach((item, idx) => {
-        const b = el('button', item.id, `mini-chip${idx === 0 ? ' active' : ''}`);
-        b.type = 'button';
-        b.addEventListener('click', () => showItem(item, b));
-        chipBar.append(b);
-      });
-      showItem(items[0], chipBar.firstElementChild);
-      inner.append(chipBar, previewHost);
-      detWrap.append(inner);
-      acc.body.append(detWrap);
-    }
-
-    if (slot.vibe_guidance) {
-      acc.body.append(el('div', `扩展指引：${slot.vibe_guidance}`, 'xray-guidance'));
-    }
-    container.append(acc.details);
-  }
-
-  function renderVibeContractSection(container, step, stepXray, draftState, cb) {
-    const acc = createAccordion('AI 现场生成口 · 契约与边界', 'vibe', true);
-    makePickAttrs(acc.details, {
-      type: 'AI 现场生成口',
-      label: stepXray.label || step.id,
-      value: 'vibe',
-      step: step.id,
-      hint: stepXray.vibe_guidance || stepXray.summary || '',
-      json: { step_id: step.id, output_contract: stepXray.output_contract || null, vibe_guidance: stepXray.vibe_guidance || '' }
-    });
-
-    if (stepXray.vibe_guidance) {
-      const quote = el('div', '', 'editorial-quote');
-      quote.append(el('small', '本步骤自由度边界指引（来自 slots.json）'), el('p', stepXray.vibe_guidance));
-      acc.body.append(quote);
-    }
-
-    if (stepXray.output_contract) {
-      const keys = stepXray.output_contract.required_top_keys || [];
-      if (keys.length) {
-        const kWrap = el('div', '', 'rf-block');
-        kWrap.append(el('strong', '运行期强校验必填字段', 'rf-sub-lbl'));
-        const row = el('div', '', 'chip-row');
-        keys.forEach((k) => row.append(el('span', k, 'mini-chip')));
-        kWrap.append(row);
-        acc.body.append(kWrap);
-      }
-      const det = el('details', '', 'raw-json');
-      det.append(
-        el('summary', '查看完整输出契约声明（output_contract）'),
-        el('pre', JSON.stringify(stepXray.output_contract, null, 2))
-      );
-      acc.body.append(det);
-    }
-
-    const noteBlk = el('div', '', 'field');
-    noteBlk.append(el('label', '给运行期 AI 的补充业务要求（写入交付包，不扩大权限）'));
-    const ta = document.createElement('textarea');
-    ta.className = 'ctrl';
-    ta.rows = 3;
-    ta.value = draftState.steward_note || '';
-    ta.placeholder = '例如：强调某项风格要求或输出注意事项…';
-    ta.addEventListener('change', () => cb.onUpdateDraftMeta({ stewardNote: ta.value }));
-    noteBlk.append(ta);
-    acc.body.append(noteBlk);
-
-    container.append(acc.details);
-  }
-
-  function renderGateCardCompact(container, state, cb) {
-    const { draftState, selectedStep, stepMeta } = state;
-    const gate = draftState.gates?.[selectedStep.id];
-    if (!gate) return;
-    const title = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
-
-    const acc = createAccordion('运行期停顿确认口', gate.enabled ? '✋ 已开启' : '⚡ 自动直通', Boolean(gate.enabled));
-    const toggleCard = el('div', '', `gate-toggle-card${gate.enabled ? ' on' : ''}`);
-    makePickAttrs(toggleCard, {
-      type: '运行期干预口',
-      label: `${title} · ${gate.label}`,
-      value: gate.enabled ? '已开启' : '全自动直通',
-      step: selectedStep.id,
-      hint: '决定运行到此步结束时是否暂停让你介入确认或微调。',
-      json: gate
-    });
-    const txt = el('div');
-    txt.append(
-      el('strong', gate.enabled ? `✋ 跑完「${title}」暂停等我确认` : '⚡ 跑完本步自动流向下一节点'),
-      el('p', gate.enabled
-        ? '运行台执行完这一步后会暂停，按下方勾选权限让你筛选或改写后再继续。'
-        : '默认不打断流程；如果你想在这步人工把关（如先挑新闻再出片），点此开启。')
-    );
-    const sw = el('button', gate.enabled ? '已开启' : '未开启', `opt-switch-btn ${gate.enabled ? 'pub' : 'fix'}`);
-    sw.type = 'button';
-    toggleCard.append(txt, sw);
-    toggleCard.addEventListener('click', () => cb.onToggleGate(selectedStep.id));
-    acc.body.append(toggleCard);
-
-    if (gate.enabled) {
-      const permSec = el('div', '', 'recipe-fields-stack');
-      (gate.perms || []).forEach((p, idx) => {
-        const row = el('label', '', 'perm-row');
-        const info = el('div');
-        info.append(el('strong', p.label), el('small', p.desc));
-        const chk = document.createElement('input');
-        chk.type = 'checkbox';
-        chk.checked = Boolean(p.on);
-        chk.addEventListener('change', () => cb.onToggleGatePerm(selectedStep.id, idx, chk.checked));
-        row.append(info, chk);
-        permSec.append(row);
-      });
-      acc.body.append(permSec);
-
-      const toBlk = el('div', '', 'field');
-      toBlk.append(el('label', '长时间未操作时的默认策略'));
-      const toSel = document.createElement('select');
-      toSel.className = 'ctrl';
-      ['10 分钟无操作自动继续', '一直等待确认后再继续', '超时中止本次运行并留证', '自动流转（不停顿）'].forEach((val) => {
-        const o = el('option', val); o.value = val; toSel.append(o);
-      });
-      if (![...toSel.options].some((o) => o.value === gate.timeoutPolicy)) {
-        const extra = el('option', gate.timeoutPolicy); extra.value = gate.timeoutPolicy; toSel.append(extra);
-      }
-      toSel.value = gate.timeoutPolicy;
-      toSel.addEventListener('change', () => cb.onChangeGateTimeout(selectedStep.id, toSel.value));
-      toBlk.append(toSel);
-      acc.body.append(toBlk);
-    }
-    container.append(acc.details);
-  }
-
-  function renderRightRail(container, state, cb) {
-    const { draftState, selectedStep, xray, stepMeta, optionsByStep, rightTab, focusOptionKey } = state;
-    if (!draftState || !selectedStep) {
-      container.append(el('div', '点击画布上的任意步骤节点，右侧立刻用可视化解剖图讲清这一步怎么做的。', 'muted-empty'));
-      return;
-    }
-
-    const meta = stepMeta?.[selectedStep.id] || {};
+  function renderRunSettingsTab(container, state, cb) {
+    const { draftState, selectedStep, xray, stepMeta, optionsByStep, focusOptionKey } = state;
     const stepXray = xray?.steps?.[selectedStep.id] || null;
-    const freedom = meta.freedom || stepXray?.freedom || 'locked';
     const stepOpts = optionsByStep?.get(selectedStep.id) || [];
     const linkedSlotIds = stepXray?.slot_ids || [];
     const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
     const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
 
-    // ===== Tab 1（默认主视图）: 🔍 真视觉解剖 =====
+    // 顶部 1 句大白话消歧条：划清底栏临时试跑与右栏出厂默认设定的边界
+    const banner = el('div', '', 'run-clarify-banner');
+    banner.append(
+      document.createTextNode('💡 '),
+      el('strong', '这里是给「运行台」定规矩的地方'),
+      document.createTextNode('：平时测试只改底栏临时参数；确定满意后，在这里定好出厂默认值和要不要半自动暂停把关，点顶栏「🚀 部署到运行台」即生效。')
+    );
+    container.append(banner);
+
+    // 1. 运行台出厂默认选项（去术语：小选项变分段按钮，大下拉/文本清晰展示，分享锁死默认折叠）
+    if (stepOpts.length) {
+      const box = el('div', '', 'run-sec-box');
+      const head = el('div', '', 'run-sec-head');
+      head.append(el('h3', '🎚 运行台默认选项'), el('span', '以后每次打开运行台默认怎么跑'));
+      box.append(head);
+
+      const summaryParts = [];
+      stepOpts.forEach((inp) => {
+        const curVal = String(inp.default ?? '');
+        summaryParts.push(`${inp.label || inp.key}：${curVal || '默认'}`);
+
+        const fieldWrap = el('div', '', `run-opt-item${focusOptionKey === inp.key ? ' is-focus' : ''}`);
+        makePickAttrs(fieldWrap, {
+          type: '运行台默认值',
+          label: inp.label || inp.key,
+          value: curVal,
+          step: selectedStep.id,
+          hint: `运行参数 ${inp.key}`,
+          json: inp
+        });
+        fieldWrap.append(el('div', inp.label || inp.key, 'run-opt-lbl'));
+
+        if (Array.isArray(inp.choices) && inp.choices.length > 0 && inp.choices.length <= 6) {
+          const pills = el('div', '', 'run-choice-pills');
+          inp.choices.forEach((ch) => {
+            const valStr = String(ch);
+            const btn = el('button', valStr, `run-c-pill${valStr === curVal ? ' active' : ''}`);
+            btn.type = 'button';
+            btn.addEventListener('click', () => cb.onUpdateInputDefault(inp.key, valStr));
+            pills.append(btn);
+          });
+          fieldWrap.append(pills);
+        } else if (Array.isArray(inp.choices) && inp.choices.length > 6) {
+          const sel = document.createElement('select');
+          sel.className = 'ctrl';
+          inp.choices.forEach((ch) => { const o = el('option', String(ch)); o.value = String(ch); sel.append(o); });
+          sel.value = curVal || String(inp.choices[0]);
+          sel.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, sel.value));
+          fieldWrap.append(sel);
+        } else {
+          const txt = document.createElement('input');
+          txt.type = 'text';
+          txt.className = 'ctrl';
+          txt.value = curVal;
+          txt.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, txt.value));
+          fieldWrap.append(txt);
+        }
+        box.append(fieldWrap);
+      });
+
+      const preview = el('div', '', 'run-preview-strip');
+      preview.append(el('span', `✓ 部署到运行台后默认：${summaryParts.slice(0, 2).join(' · ')}`));
+      box.append(preview);
+
+      // 分享给别人时才用到的“锁死某项”，默认折叠零打扰自用创作者
+      const shareFold = el('details', '', 'run-share-fold');
+      shareFold.append(el('summary', '🔒 如果以后要打包发给别人用，想锁死某项点这里 ▾'));
+      const foldBody = el('div', '', 'run-share-body');
+      stepOpts.forEach((inp) => {
+        const lbl = el('label', '', 'run-chk-line');
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.checked = inp.public === false;
+        chk.addEventListener('change', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
+        lbl.append(chk, document.createTextNode(`分享给他人时，锁死「${inp.label || inp.key}」为当前默认值（对方不可修改）`));
+        foldBody.append(lbl);
+      });
+      shareFold.append(foldBody);
+      box.append(shareFold);
+
+      container.append(box);
+    }
+
+    // 2. 视觉皮肤 / 独立清单配置（去“有界插槽”技术黑话，皮肤直接卡片选，清单干净折叠）
+    linkedSlots.forEach((slot) => {
+      const items = Array.isArray(slot.items) ? slot.items : [];
+      const hasVisualPalette = Array.isArray(slot.rgb_keys) && slot.rgb_keys.length > 0 && items.some((it) => {
+        const c = it.content || {};
+        return Array.isArray(c.bg_top) && Array.isArray(c.bg_bottom);
+      });
+
+      const box = el('div', '', 'run-sec-box');
+      const head = el('div', '', 'run-sec-head');
+      head.append(
+        el('h3', hasVisualPalette ? `🎨 画面皮肤风格（${items.length} 套）` : `📄 独立清单配置 · ${slot.title}`),
+        el('span', hasVisualPalette ? '点哪套皮肤，出片就默认长啥样' : `${items.length} 项`)
+      );
+      box.append(head);
+      if (slot.description) box.append(el('p', slot.description, 'opt-help'));
+
+      const linkedInput = slot.input_key
+        ? (draftState.view_inputs || []).find((v) => v.key === slot.input_key)
+        : null;
+
+      if (hasVisualPalette) {
+        const activeId = linkedInput?.default || items[0]?.id;
+        const grid = el('div', '', 'skin-grid');
+        items.forEach((item) => {
+          const c = item.content || {};
+          const isAct = item.id === activeId;
+          const btn = el('button', '', `skin-card${isAct ? ' active' : ''}`);
+          btn.type = 'button';
+          makePickAttrs(btn, {
+            type: '画面皮肤',
+            label: item.display_name || item.id,
+            value: isAct ? '当前默认' : item.id,
+            step: selectedStep.id,
+            hint: item.path || slot.dir || '',
+            json: c
+          });
+          const poster = el('div', '', 'skin-poster');
+          poster.style.background = `linear-gradient(155deg, ${rgb(c.bg_top)}, ${rgb(c.bg_bottom)})`;
+          const pill = el('span', c.badge_text || item.id.slice(0, 10), 'skin-pill');
+          pill.style.background = rgb(c.accent || [87, 82, 206]);
+          const mini = el('div', item.display_name || item.id, 'skin-mini');
+          mini.style.background = rgb(c.card_bg || [255, 255, 255]);
+          mini.style.borderColor = rgb(c.card_border || [210, 210, 220]);
+          mini.style.color = rgb(c.text_primary || [36, 37, 45]);
+          poster.append(pill, mini);
+
+          const metaRow = el('div', '', 'skin-meta');
+          metaRow.append(el('span', item.display_name || item.id), el('span', isAct ? '✓ 默认' : '选用', isAct ? 'skin-act-tag' : 'muted'));
+          btn.append(poster, metaRow);
+          btn.addEventListener('click', () => {
+            if (slot.input_key) cb.onUpdateInputDefault(slot.input_key, item.id);
+          });
+          grid.append(btn);
+        });
+        box.append(grid);
+      }
+
+      if (items.length) {
+        const detWrap = el('details', '', 'run-share-fold');
+        detWrap.open = false;
+        detWrap.append(el('summary', `查看配置清单明细（${items.length} 项） ▾`));
+        const inner = el('div', '', 'run-share-body');
+        const chipBar = el('div', '', 'chip-row');
+        const previewHost = el('div', '', 'recipe-fields-stack');
+        const showItem = (item, activeBtn) => {
+          for (const b of chipBar.querySelectorAll('button')) b.classList.remove('active');
+          if (activeBtn) activeBtn.classList.add('active');
+          previewHost.replaceChildren();
+          const sw = renderSlotSwatches(item.content, slot.rgb_keys);
+          if (sw) previewHost.append(sw);
+          previewHost.append(el('pre', JSON.stringify(item.content, null, 2), 'raw-json-pre'));
+        };
+        items.forEach((item, idx) => {
+          const b = el('button', item.id, `mini-chip${idx === 0 ? ' active' : ''}`);
+          b.type = 'button';
+          b.addEventListener('click', () => showItem(item, b));
+          chipBar.append(b);
+        });
+        showItem(items[0], chipBar.firstElementChild);
+        inner.append(chipBar, previewHost);
+        detWrap.append(inner);
+        box.append(detWrap);
+      }
+      container.append(box);
+    });
+
+    // 3. 醒目二选一：跑完这一步，要不要先停住等你把关？
+    const gate = draftState.gates?.[selectedStep.id];
+    if (gate) {
+      const title = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
+      const box = el('div', '', 'run-sec-box');
+      const head = el('div', '', 'run-sec-head');
+      head.append(el('h3', '🚦 跑完这一步，要不要先停住等你把关？'), el('span', '控制全自动还是半自动'));
+      box.append(head);
+
+      const pair = el('div', '', 'run-mode-pair');
+      const autoBtn = el('button', '', `run-mode-opt${!gate.enabled ? ' on-auto' : ''}`);
+      autoBtn.type = 'button';
+      autoBtn.append(
+        el('strong', '⚡ 直接往下跑'),
+        el('small', '全自动不打扰，跑完本步立刻流向下一节点')
+      );
+      autoBtn.addEventListener('click', () => { if (gate.enabled) cb.onToggleGate(selectedStep.id); });
+
+      const pauseBtn = el('button', '', `run-mode-opt${gate.enabled ? ' on-pause' : ''}`);
+      pauseBtn.type = 'button';
+      makePickAttrs(pauseBtn, {
+        type: '运行期暂停把关',
+        label: `${title} · 跑完暂停`,
+        value: gate.enabled ? '已开启' : '全自动',
+        step: selectedStep.id,
+        json: gate
+      });
+      pauseBtn.append(
+        el('strong', '✋ 先停住等我确认'),
+        el('small', '跑完本步暂停，你亲眼满意再点「继续」（画布会亮 ✋ 标）')
+      );
+      pauseBtn.addEventListener('click', () => { if (!gate.enabled) cb.onToggleGate(selectedStep.id); });
+
+      pair.append(autoBtn, pauseBtn);
+      box.append(pair);
+
+      if (gate.enabled) {
+        const detail = el('div', '', 'run-pause-detail');
+        (gate.perms || []).forEach((p, idx) => {
+          const row = el('label', '', 'run-chk-line');
+          const chk = document.createElement('input');
+          chk.type = 'checkbox';
+          chk.checked = Boolean(p.on);
+          chk.addEventListener('change', () => cb.onToggleGatePerm(selectedStep.id, idx, chk.checked));
+          row.append(chk, document.createTextNode(p.label));
+          detail.append(row);
+        });
+
+        const toRow = el('div', '', 'run-timeout-row');
+        toRow.append(el('span', '如果我长时间没看：'));
+        const toSel = document.createElement('select');
+        toSel.className = 'ctrl';
+        ['10 分钟无操作自动继续', '一直等待确认后再继续', '超时中止本次运行并留证'].forEach((val) => {
+          const o = el('option', val); o.value = val; toSel.append(o);
+        });
+        if (![...toSel.options].some((o) => o.value === gate.timeoutPolicy)) {
+          const extra = el('option', gate.timeoutPolicy); extra.value = gate.timeoutPolicy; toSel.append(extra);
+        }
+        toSel.value = gate.timeoutPolicy;
+        toSel.addEventListener('change', () => cb.onChangeGateTimeout(selectedStep.id, toSel.value));
+        toRow.append(toSel);
+        detail.append(toRow);
+        box.append(detail);
+      }
+      container.append(box);
+    }
+
+    // 4. 独立挂接工作台（如 Motion Lab / news.db，仅本步有挂载时出现）
+    if (attachedVaults.length) {
+      attachedVaults.forEach((v) => {
+        const isDs = v.kind === 'datastore';
+        const box = el('div', '', 'run-sec-box');
+        const head = el('div', '', 'run-sec-head');
+        head.append(
+          el('h3', `${isDs ? '🗄 ' : '✦ '}${v.title || v.id}`),
+          el('span', '独立挂接 · 不随运行清空')
+        );
+        box.append(head);
+        if (v.description) box.append(el('p', v.description, 'opt-help'));
+        const openBtn = el('button', isDs ? '查看素材仓说明 ↗' : '打开工作台查看/管理 ↗', 'btn primary sm');
+        openBtn.type = 'button';
+        openBtn.addEventListener('click', () => cb.onOpenVault?.(v));
+        box.append(openBtn);
+        container.append(box);
+      });
+    }
+
+    if (!stepOpts.length && !linkedSlots.length && !attachedVaults.length) {
+      const emptyBox = el('div', '', 'run-sec-box');
+      emptyBox.append(
+        el('strong', '这一步目前按固定配置运行'),
+        el('p', '如果想给这一步加上能在运行台调整的选项（比如数量、风格、音色），直接在左侧告诉 AI 即可自动添上。', 'opt-help')
+      );
+      container.append(emptyBox);
+    }
+
+    // 5. 低调折叠的小众开发者入口（不打扰普通用户，专业人士一键进 </> 源码与企业接口规范大浮层）
+    const devFold = el('details', '', 'run-share-fold run-dev-fold');
+    devFold.append(el('summary', '⚙ 高级 / 开发者入口（查看本节点源码、对齐企业接口、手改步骤） ▾'));
+    const devBody = el('div', '', 'run-share-body');
+    devBody.append(el('p', '普通创作者无需理会；需要追溯某一段代码、对齐公司内部接口规范或手动增删步骤时点下方进入：', 'opt-help'));
+    const openCodeBtn = el('button', '</> 打开本节点源码与企业接口规范 ↗', 'btn sm');
+    openCodeBtn.type = 'button';
+    openCodeBtn.addEventListener('click', () => cb.onOpenNodeCodeEntry?.({ step: selectedStep, stepXray }));
+    devBody.append(openCodeBtn);
+    devFold.append(devBody);
+    container.append(devFold);
+  }
+
+  function renderRightRail(container, state, cb) {
+    const { draftState, selectedStep, rightTab } = state;
+    if (!draftState || !selectedStep) {
+      container.append(el('div', '点击画布上的任意步骤节点，右侧立刻用可视化解剖图讲清这一步怎么做的。', 'muted-empty'));
+      return;
+    }
+
+    // ===== 页签 1（默认主视图）: 🔍 怎么做的（纯真视觉解剖，零代码/工程噪音） =====
     if (!rightTab || rightTab === 'anatomy') {
       renderVisualAnatomyTab(container, state, cb);
       return;
     }
 
-    // ===== Tab 2: 🎛 参数与外挂仓 =====
-    if (rightTab === 'tune' || rightTab === 'design' || rightTab === 'gate') {
-      if (attachedVaults.length) {
-        const vAcc = createAccordion('挂接的无生命周期松管仓', `${attachedVaults.length} 个`, true);
-        attachedVaults.forEach((v) => {
-          const isDs = v.kind === 'datastore';
-          const card = el('div', '', 'opt-card');
-          const top = el('div', '', 'opt-top');
-          top.append(
-            el('strong', `${isDs ? '🗂 ' : '✦ '}${v.title || v.id}`),
-            el('span', '无生命周期 · 松管', 'pill')
-          );
-          card.append(top);
-          if (v.description) card.append(el('p', v.description, 'opt-help'));
-          const openBtn = el('button', isDs ? '查看素材仓说明 ↗' : '打开实时交互工作台 ↗', 'btn primary sm');
-          openBtn.type = 'button';
-          openBtn.addEventListener('click', () => cb.onOpenVault?.(v));
-          card.append(openBtn);
-          vAcc.body.append(card);
-        });
-        container.append(vAcc.details);
-      }
-
-      if (stepOpts.length) {
-        const acc = createAccordion('本步运行可调项', `${stepOpts.length} 项`, true);
-        stepOpts.forEach((inp) => {
-          const card = el('div', '', `opt-card${focusOptionKey === inp.key ? ' is-focus' : ''}`);
-          makePickAttrs(card, {
-            type: '可调项',
-            label: inp.label || inp.key,
-            value: String(inp.default ?? ''),
-            step: selectedStep.id,
-            hint: `运行参数 ${inp.key}`,
-            json: inp
-          });
-          const top = el('div', '', 'opt-top');
-          top.append(el('strong', inp.label || inp.key), el('span', inp.key, 'mono-step-id'));
-          card.append(top);
-
-          let ctrl;
-          if (Array.isArray(inp.choices) && inp.choices.length) {
-            ctrl = document.createElement('select');
-            ctrl.className = 'ctrl';
-            inp.choices.forEach((ch) => { const o = el('option', String(ch)); o.value = String(ch); ctrl.append(o); });
-            ctrl.value = String(inp.default ?? inp.choices[0]);
-            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-          } else {
-            ctrl = document.createElement('input');
-            ctrl.type = 'text';
-            ctrl.className = 'ctrl';
-            ctrl.value = String(inp.default ?? '');
-            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-          }
-          card.append(ctrl);
-
-          const shareRow = el('div', '', 'opt-share-row');
-          const lbl = document.createElement('label');
-          const chk = document.createElement('input');
-          chk.type = 'checkbox';
-          chk.checked = inp.public === false;
-          chk.addEventListener('change', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
-          lbl.append(chk, document.createTextNode('分享给他人时锁定此默认值'));
-          shareRow.append(lbl, el('span', inp.public === false ? '🔒 分享时隐藏' : '运行台可调'));
-          card.append(shareRow);
-
-          acc.body.append(card);
-        });
-        container.append(acc.details);
-      }
-
-      linkedSlots.forEach((slot) => renderGenericSlotSection(container, slot, draftState, selectedStep.id, cb));
-      renderGateCardCompact(container, state, cb);
-
-      if (!stepOpts.length && !linkedSlots.length && !attachedVaults.length) {
-        const hint = el('div', '', 'opt-card');
-        hint.append(
-          el('strong', '这一步目前按固定配方自动执行'),
-          el('p', '如果你想给这一步增加新的可调参数（比如语气、模板或数量），直接在左侧告诉 AI 即可自动帮你加上。', 'opt-help')
-        );
-        container.append(hint);
-      }
-      return;
-    }
-
-    // ===== Tab 3: ⚙ 源码与契约 =====
-    renderNodeCodeEntryCard(container, selectedStep, stepXray, cb);
-
-    if (freedom === 'vibe' && stepXray) {
-      renderVibeContractSection(container, selectedStep, stepXray, draftState, cb);
-    }
-
-    const structAcc = createAccordion('内部源码透视（X-Ray）与步骤结构', selectedStep.tool, true);
-    if (stepXray) {
-      const infoCard = el('div', '', 'xray-mini-box');
-      infoCard.append(
-        el('div', stepXray.summary || '', 'xray-summary'),
-        el('div', `自由度边界：${stepXray.label || freedom} · ${stepXray.vibe_guidance || '遵循卡带契约边界'}`, 'xray-guidance')
-      );
-      if (stepXray.source?.snippet) {
-        const src = stepXray.source;
-        const srcDet = el('details', '', 'raw-json');
-        srcDet.open = true;
-        srcDet.append(
-          el('summary', `源码：${src.file} · L${src.start_line}-L${src.end_line} (${src.symbol})`),
-          el('pre', src.snippet)
-        );
-        infoCard.append(srcDet);
-      }
-      structAcc.body.append(infoCard);
-    }
-
-    const steps = draftState.card.steps || [];
-    const idx = steps.indexOf(selectedStep);
-    const toolAliases = Object.keys(draftState.card.tools || {});
-
-    const editGrid = el('div', '', 'recipe-fields-stack');
-    const fId = el('div', '', 'field');
-    fId.append(el('label', '步骤 ID（英文标识）'));
-    const idIn = document.createElement('input');
-    idIn.className = 'ctrl';
-    idIn.value = selectedStep.id;
-    idIn.addEventListener('change', () => cb.onRenameStep(selectedStep, idIn.value.trim()));
-    fId.append(idIn);
-
-    const fTool = el('div', '', 'field');
-    fTool.append(el('label', '绑定工具'));
-    const toolSel = document.createElement('select');
-    toolSel.className = 'ctrl';
-    toolAliases.forEach((alias) => {
-      const t = draftState.card.tools[alias];
-      const o = el('option', `${alias} (${t.role} / ${t.name})`);
-      o.value = alias;
-      toolSel.append(o);
-    });
-    toolSel.value = selectedStep.tool;
-    toolSel.addEventListener('change', () => cb.onChangeTool(selectedStep, toolSel.value));
-    fTool.append(toolSel);
-
-    const fDep = el('div', '', 'field');
-    fDep.append(el('label', '上游依赖步骤'));
-    const depSel = document.createElement('select');
-    depSel.className = 'ctrl';
-    const noneOpt = el('option', '无上游步骤依赖'); noneOpt.value = ''; depSel.append(noneOpt);
-    steps.forEach((other) => {
-      if (other === selectedStep) return;
-      const o = el('option', `依赖：${other.id}`); o.value = other.id; depSel.append(o);
-    });
-    depSel.value = Object.values(selectedStep.args || {}).find((v) => v && Object.hasOwn(v, 'step'))?.step || '';
-    depSel.addEventListener('change', () => cb.onChangeDep(selectedStep, depSel.value));
-    fDep.append(depSel);
-
-    const actRow = el('div', '', 'studio-footer-sub');
-    const addStepBtn = el('button', '+ 新增下游步骤', 'btn sm soft');
-    addStepBtn.type = 'button';
-    addStepBtn.addEventListener('click', () => cb.onAddDownstreamStep());
-    const delBtn = el('button', '删除当前步骤', 'btn sm danger-soft');
-    delBtn.type = 'button';
-    delBtn.disabled = steps.length <= 1;
-    delBtn.addEventListener('click', () => cb.onDeleteStep(idx));
-    actRow.append(addStepBtn, delBtn);
-
-    editGrid.append(fId, fTool, fDep, actRow);
-    structAcc.body.append(editGrid);
-    container.append(structAcc.details);
-
-    const gate = draftState.gates?.[selectedStep.id];
-    if (gate) {
-      const jsonDet = el('details', '', 'raw-json');
-      jsonDet.append(
-        el('summary', '干预口契约 JSON（intervention_gate）'),
-        el('pre', JSON.stringify({
-          step_id: selectedStep.id,
-          enabled: gate.enabled,
-          label: gate.label,
-          allowed_actions: (gate.perms || []).filter((p) => p.on).map((p) => p.key),
-          timeout_policy: gate.timeoutPolicy
-        }, null, 2))
-      );
-      container.append(jsonDet);
-    }
+    // ===== 页签 2: 🎛 运行设置（出厂默认值 + 半自动暂停把关 + 折叠高级开发者入口） =====
+    renderRunSettingsTab(container, state, cb);
   }
 
   const exportsObj = { renderRightRail, inferAnatomyViews };
