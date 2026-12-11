@@ -21,8 +21,8 @@
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
-  const DEFAULT_RIGHT_WIDTH = 420;
-  const MIN_RIGHT_WIDTH = 300;
+  const DEFAULT_RIGHT_WIDTH = 336;
+  const MIN_RIGHT_WIDTH = 280;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {
@@ -1016,11 +1016,10 @@
         const meta = state.stepMeta[step.id] || {};
         const idx = (draftState?.card?.steps || []).indexOf(step);
         const badge = $('r-badge');
-        badge.textContent = `${String(Math.max(0, idx) + 1).padStart(2, '0')} · ${meta.ftext || '步骤'}`;
-        badge.className = `fbadge ${meta.freedom || 'locked'}`;
-        $('r-step-id').textContent = step.id;
-        $('r-title').textContent = meta.title || step.id;
-        $('r-desc').textContent = meta.summary || '';
+        if (badge) badge.textContent = String(Math.max(0, idx) + 1).padStart(2, '0');
+        if ($('r-step-id')) $('r-step-id').textContent = step.id;
+        if ($('r-title')) $('r-title').textContent = meta.title || step.id;
+        if ($('r-desc')) $('r-desc').textContent = meta.summary || '';
       }
       const rightBox = $('right-scroll');
       if (rightBox) {
@@ -2259,7 +2258,7 @@
     $('bd-history-select')?.addEventListener('change', (ev) => uiCallbacks.onSelectTestRunIndex(Number(ev.target.value) || 0));
     $('bd-toggle-btn')?.addEventListener('click', () => {
       const collapsed = $('bottom-dock').classList.toggle('collapsed');
-      $('bd-toggle-btn').textContent = collapsed ? '展开 ▴' : '收起 ▾';
+      $('bd-toggle-btn').textContent = collapsed ? '展开' : '收起';
     });
 
     $('rail-channel-tabs').addEventListener('click', (ev) => {

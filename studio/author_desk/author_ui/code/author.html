@@ -158,48 +158,44 @@
         </div>
       </div>
 
-      <section id="bottom-dock" class="bottom-dock" aria-label="底部宽屏真实试跑舞台">
-        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整底部试跑台高度"></div>
+      <section id="bottom-dock" class="bottom-dock" aria-label="底部真实试跑">
+        <div id="dock-resizer" class="dock-resizer" title="上下拖动调整底部试跑区高度"></div>
         <div class="bd-head">
           <div id="bd-head-left" class="bd-head-left">
-            <strong>▶ 真实试跑舞台</strong>
+            <strong>真实试跑</strong>
           </div>
           <div class="bd-head-right">
-            <select id="bd-history-select" class="bd-history-select hidden" title="切换历史试跑快照"></select>
-            <button id="btn-run-step-test" type="button" class="btn sm primary">▶ 真实试跑本步</button>
-            <button id="btn-run-downstream-test" type="button" class="btn sm soft" title="从本步一路向下级联试跑至最终成品">⤵ 跑到终点</button>
-            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏多栏对比与拉框批注">⤢</button>
-            <button id="bd-toggle-btn" type="button" class="btn sm soft">收起 ▾</button>
+            <select id="bd-history-select" class="bd-history-select hidden" title="切换历史试跑"></select>
+            <button id="btn-run-downstream-test" type="button" class="btn-text-quiet" title="从本步一路向下跑到最终成品">跑到终点</button>
+            <button id="btn-run-step-test" type="button" class="btn sm primary">运行</button>
+            <button id="expand-test-btn" type="button" class="expand-ico" title="宽屏对比与原始回执">⤢</button>
+            <button id="bd-toggle-btn" type="button" class="btn-text-quiet">收起</button>
           </div>
         </div>
         <div id="bd-body" class="bd-body"></div>
       </section>
     </main>
 
-    <!-- 右侧：极简 2 栏（🔍 怎么做的 + 🎛 运行设置）与右上角低调 </> 专业代码入口 -->
-    <aside id="right-stage" class="right-rail" aria-label="节点真视觉解剖与运行设置">
+    <!-- 右侧：Figma 式极简详情栏（怎么做的 / 设置） -->
+    <aside id="right-stage" class="right-rail" aria-label="节点详情与设置">
       <div id="right-resizer" class="right-resizer" role="separator" aria-orientation="vertical" title="左右拖拽调整右侧栏宽度（双击恢复默认）"></div>
-      <div class="right-head">
+      <div class="right-head calm-right-head">
         <div class="right-head-top">
-          <div class="right-head-badges">
-            <span id="r-badge" class="fbadge locked">01 · 步骤</span>
-            <span id="r-step-id" class="mono-step-id">loading…</span>
+          <div class="right-title-inline">
+            <span id="r-badge" class="r-num">01</span>
+            <h2 id="r-title">正在读取卡带…</h2>
           </div>
           <div class="right-head-acts">
-            <button id="right-code-entry-btn" type="button" class="layout-ico-btn code-ico-btn" title="专业视角（小众）：查看当前节点源码、企业接口规范与高级步骤结构">&lt;/&gt;</button>
-            <button id="right-collapse-btn" type="button" class="layout-ico-btn" title="折叠右侧栏，给画布与底部试跑台更大空间">◨</button>
+            <button id="right-code-entry-btn" type="button" class="layout-ico-btn code-ico-btn" title="开发者视角：查看节点源码与企业接口规范">&lt;/&gt;</button>
+            <button id="right-collapse-btn" type="button" class="layout-ico-btn" title="折叠右侧栏">◨</button>
           </div>
         </div>
-        <div>
-          <h2 id="r-title">正在读取卡带…</h2>
-          <p id="r-desc">点画布节点看它是怎么做的，或切到「运行设置」定运行台默认规矩。</p>
-        </div>
-        <div id="rail-channel-tabs" class="rail-channel-tabs two-tabs" role="tablist">
-          <button type="button" class="active" data-rtab="anatomy" role="tab" aria-selected="true">🔍 怎么做的</button>
-          <button type="button" data-rtab="tune" role="tab" aria-selected="false">🎛 运行设置</button>
+        <div id="rail-channel-tabs" class="u-tabs" role="tablist">
+          <button type="button" class="active" data-rtab="anatomy" role="tab" aria-selected="true">怎么做的</button>
+          <button type="button" data-rtab="tune" role="tab" aria-selected="false">设置</button>
         </div>
       </div>
-      <div id="right-scroll" class="right-scroll"></div>
+      <div id="right-scroll" class="right-scroll calm-right-scroll"></div>
     </aside>
   </div>
 
