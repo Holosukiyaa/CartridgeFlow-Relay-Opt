@@ -11,73 +11,43 @@
       "impl_symbol": "build_deck",
       "vibe_guidance": "允许 AI 提炼口播文稿与标题节奏，但所有事实、数字与出处必须严格忠实于 news.db 一手记录，严禁杜撰。",
       "output_contract": {
-        "required_top_keys": ["title", "stories", "story_count"]
+        "required_top_keys": ["title", "shots", "story_count"]
       },
       "anatomy": {
         "views": [
           {
             "kind": "sieve",
-            "tab_label": "🔍 筛子：怎么留精踢水",
-            "widget_badge": "通用可视积木 ①：筛子留弃对照图",
-            "hint": "左边是筛剩留下的硬核新闻，右边是默认被踢除的噪音类型——点任意卡片或红章直接让 AI 改筛法：",
-            "keep_title": "✓ 精选保留",
-            "drop_title": "✕ 默认筛除",
-            "keep_stat": "按官方源+热度排序",
-            "drop_stat": "点红章改规则",
+            "tab_label": "🔍 筛子：留精与筛除规则",
+            "widget_badge": "真视觉解剖：筛子留弃对照图",
+            "hint": "左边展示本次真试跑实际选出的新闻分镜，右边是当前生效的筛除规则——点任意卡片或红章直接让 AI 改：",
             "live_bind": {
-              "kept_keys": ["stories", "items", "slides", "clusters"],
-              "title_keys": ["title", "headline", "zh_title"],
-              "meta_keys": ["source", "shot_id", "motion_template", "category"],
-              "badge_keys": ["score", "heat_score", "shot_id"]
+              "kept_keys": ["shots", "stories", "items", "clusters"],
+              "title_keys": ["title", "headline", "chapter", "zh_title"],
+              "meta_keys": ["source", "kind", "shot_id", "category"],
+              "badge_keys": ["kind", "score", "heat_score"]
             },
-            "keep_items": [
+            "filter_rules": [
               {
-                "title": "Claude 4 发布 200K 上下文，编码推理提速 3.2 倍",
-                "meta": "Anthropic 官方博客 · chart_bar",
-                "badge": "97分",
-                "prompt": "请查看 build_deck 的选稿权重，把官方博客和基准实测类新闻优先级再提高一点。"
-              },
-              {
-                "title": "DeepSeek 开源端侧推理编译器，显存直降 42%",
-                "meta": "GitHub Trending · spec_cards",
-                "badge": "92分",
-                "prompt": "在 build_deck 里给 GitHub 高增长开源项目加双倍权重。"
-              },
-              {
-                "title": "Figma 推出实时动效原型，自然语言秒出 60fps 交互稿",
-                "meta": "Figma 官方更新 · lens_zoom",
-                "badge": "88分",
-                "prompt": "在 build_deck 里优先保留带一手产品实拍截图的新闻。"
-              },
-              {
-                "title": "Apple 公开 3B 端侧小模型实测，离线摘要提速 1.8x",
-                "meta": "Apple ML Research · metric_ring",
-                "badge": "84分",
-                "prompt": "把 build_deck 默认精选条数从 4 条改成 6 条。"
-              }
-            ],
-            "drop_items": [
-              {
-                "title": "营销号二次搬运的同主题重复通稿",
-                "meta": "事件簇自动折叠",
+                "title": "同主题重复搬运通稿合并折叠",
+                "desc": "事件簇去重，避免多条重复播报",
                 "stamp": "重复转载",
                 "prompt": "请调整 build_deck 的重复合并规则，让我看看当前是怎么判定同一件事的。"
               },
               {
-                "title": "常规种子轮/天使轮纯融资快讯",
-                "meta": "低技术信息密度",
+                "title": "常规低信息密度融资快讯过滤",
+                "desc": "优先硬核技术发布与实测基准",
                 "stamp": "融资软文",
                 "prompt": "请修改 build_deck 的过滤规则：保留金额超过 1 亿美元的重大融资事件，不要一刀切踢掉。"
               },
               {
-                "title": "超过 24 小时且已被播报过的旧闻",
-                "meta": "新鲜度窗口截断",
-                "stamp": "超过 24h",
-                "prompt": "请把 build_deck 的新闻回溯窗口从 24 小时放宽到 48 小时。"
+                "title": "超过新鲜度窗口或已播报过的旧闻",
+                "desc": "按时间窗口自动防重排片",
+                "stamp": "防重截断",
+                "prompt": "请把 build_deck 的新闻回溯窗口放宽到 48 小时。"
               },
               {
                 "title": "缺少官方文档/仓库/论文出处的匿名传言",
-                "meta": "一手溯源校验",
+                "desc": "一手溯源校验",
                 "stamp": "缺一手源",
                 "prompt": "请检查 build_deck 的信源准入门槛，允许把 HackerNews 高票讨论纳入候选。"
               }
@@ -85,36 +55,16 @@
           },
           {
             "kind": "diff",
-            "tab_label": "⇄ Diff：AI 怎么改口播",
-            "widget_badge": "通用可视积木 ②：AI 改写前后对照",
+            "tab_label": "⇄ Diff：原料 ↔ 真口播稿",
+            "widget_badge": "真视觉解剖：加工前后对照",
             "prompt_knob": {
-              "label": "💬 给 AI 的口径：像朋友聊天 · 每条 10 秒 · 严禁瞎编数字",
+              "label": "💬 给 AI 的口径：像朋友聊天 · 简短干脆 · 严禁瞎编数字",
               "action_label": "✎ 点改口径",
               "prompt": "请调整 build_deck 的口播改写风格：少用新闻套话，每条结尾加一句“对普通人意味着什么”。"
             },
-            "before_title": "📥 news.db 原始英文事实",
-            "after_title": "📤 AI 改写后的大白话口播",
-            "samples": [
-              {
-                "tag": "#1",
-                "before_text": "Anthropic released Claude 4 with 200K context window and 3.2x faster reasoning throughput on coding benchmarks.",
-                "after_text": "Anthropic 刚发布 Claude 4：支持 20 万字超长上下文，写代码推理速度暴涨 3.2 倍，长文档一次就能读完。",
-                "highlights": [
-                  { "before": "200K context", "after": "20 万字", "tone": "a" },
-                  { "before": "3.2x faster", "after": "3.2 倍", "tone": "b" }
-                ]
-              },
-              {
-                "tag": "#2",
-                "before_text": "DeepSeek open-sources an edge inference compiler cutting VRAM footprint by 42% on consumer RTX GPUs.",
-                "after_text": "DeepSeek 刚刚开源了一套端侧推理编译器，消费级显卡显存直降 42%，笔记本也能流畅跑本地模型了。",
-                "highlights": [
-                  { "before": "open-sources", "after": "开源", "tone": "c" },
-                  { "before": "42%", "after": "42%", "tone": "a" }
-                ]
-              }
-            ],
-            "proof_note": "同色高亮数字与实体一一对应自原始事实，改写过程零杜撰，并由 router.mjs 按题材自动分配不重样动效镜头。"
+            "before_title": "📥 本次送进来的原始条目",
+            "after_title": "📤 本次真实生成的口播稿",
+            "proof_note": "所有条目均取自本次真实试跑输出，并由 router.mjs 按题材自动分配不重样动效镜头。"
           }
         ]
       },
@@ -129,7 +79,7 @@
         "interface_spec": {
           "protocol": "MCP stdio JSON-RPC 2.0",
           "tool": "build_deck",
-          "auth_env": ["CF_NEWS_DB_PATH"],
+          "auth_env": ["CF_NEWS_DB"],
           "input_schema": {
             "story_count": "string (整数字符串，默认 10)",
             "script_file": "string ('auto' 或自定义剧本 JSON 路径)"
@@ -137,7 +87,7 @@
           "output_schema": {
             "title": "string",
             "story_count": "number",
-            "stories": "Array<{id, title, narration, source, shot_id, metrics}>"
+            "shots": "Array<{kind, chapter, title, voiceover, source, captions}>"
           },
           "compliance_note": "所有数据均来自本机 news.db 或显式 script_file；如需对接企业内部资讯中台/CMS API，可点下方让 AI 按接口文档替换 _query_db_clusters。"
         }
@@ -154,20 +104,11 @@
         "views": [
           {
             "kind": "lanes",
-            "widget_badge": "通用可视积木 ③：并行波形时间轨",
+            "widget_badge": "真视觉解剖：并行波形与真音频轨",
             "header_knob": {
-              "label": "🎤 神经语音：晓晓 / 云希 · 语速 +13% · 多路并发合成",
-              "action_label": "✎ 点改声线/语速",
+              "action_label": "✎ 改声线/语速",
               "prompt": "请调整 render_voice 的默认播音音色和语速（例如语速放慢一点，更沉稳自然）。"
             },
-            "lanes_title": "⚡ 多条分镜轨道同时并发合成（比排队快 4 倍）",
-            "lanes_hint": "点任意轨微调语气",
-            "lanes": [
-              { "tag": "#1", "label": "开场导语 + 头条分镜", "duration": "9.8s", "seed": 2, "prompt": "调整 render_voice 第 1 条开场分镜的语气更有冲击力。" },
-              { "tag": "#2", "label": "开源项目快讯分镜", "duration": "10.4s", "seed": 4, "prompt": "调整 render_voice 第 2 条分镜的语速稍微放缓。" },
-              { "tag": "#3", "label": "产品更新实拍分镜", "duration": "9.2s", "seed": 6, "prompt": "调整 render_voice 第 3 条分镜的停顿节奏。" },
-              { "tag": "#4", "label": "端侧模型收尾分镜", "duration": "10.1s", "seed": 8, "prompt": "调整 render_voice 结尾分镜的语气更温和收束。" }
-            ],
             "stitch_title": "拼接为完整主音轨（点橙色气口直接改条间停顿）：",
             "stitch_gap": {
               "label": "120ms",
@@ -190,12 +131,12 @@
           "tool": "render_voice",
           "input_schema": {
             "deck": "object (from step.build_deck)",
-            "voice": "string ('xiaoxiao' | 'yunxi' | 自定义 Edge/企业 TTS 声线)"
+            "voice": "string ('xiaoxiao' | 'yunxi' | 'yunyang' 或企业 TTS 声线)"
           },
           "output_schema": {
-            "audio_path": "string (拼接后主音轨 WAV/MP3 绝对路径)",
-            "total_duration_sec": "number",
-            "segments": "Array<{id, start_sec, end_sec, duration_sec, text}>"
+            "master_wav": "string (拼接后主音轨 WAV 绝对路径)",
+            "duration_sec": "number",
+            "segments": "Array<{a, b, ...}>"
           },
           "compliance_note": "如需切换为公司自建/火山/阿里云企业级 TTS 接口，可点下方直接让 AI 对齐鉴权头与返回音频流规范。"
         }
@@ -212,18 +153,7 @@
         "views": [
           {
             "kind": "layers",
-            "widget_badge": "通用可视积木 ④：PS/Figma 式爆炸图层",
-            "hint": "点下方任意图层的 👁 眼睛开关，实时看每一层在 1080p 画面里负责什么：",
-            "preview": {
-              "badge": "AI DAILY BRIEF · 1080P",
-              "kicker": "HEADLINE #1 · 浅色报刊风",
-              "headline": "Claude 4 发布 200K 上下文，推理提速 3.2 倍",
-              "subline": "Anthropic 刚发布 Claude 4：支持 20 万字上下文，推理提速 3.2 倍",
-              "bg_color": "#f8f6f1",
-              "art_kind": "bars",
-              "art_label": "Motion Lab · chart_bar",
-              "audio_badge": "🔊 神经配音 40.0s"
-            },
+            "widget_badge": "真视觉解剖：真成片爆炸图层",
             "layers": [
               {
                 "id": "l4",
@@ -234,7 +164,6 @@
                 "name": "L4 · 底部双行字幕层",
                 "desc": "按 render_voice 毫秒轴自动切句压字",
                 "default_on": true,
-                "code_anchor": { "file": "motion_lib/compositor.mjs", "line_hint": 1 },
                 "prompt": "请修改 export_video 的 L4 字幕层样式：字号加大 15%，关键词用高对比亮色突出。"
               },
               {
@@ -243,10 +172,9 @@
                 "icon": "📊",
                 "swatch_bg": "#eeedfc",
                 "swatch_fg": "#5752ce",
-                "name": "L3 · Motion Lab 13 模块动效层",
-                "desc": "无头 Chrome 24fps 独立渲染每个分镜动效",
+                "name": "L3 · Motion Lab 动效主画面层",
+                "desc": "无头 Chrome 24fps 逐帧渲染分镜动效",
                 "default_on": true,
-                "code_anchor": { "file": "motion_lib/registry.mjs", "line_hint": 1 },
                 "prompt": "请调整 export_video 的 L3 动效主卡片节奏，让入场动画更利落。"
               },
               {
@@ -255,10 +183,9 @@
                 "icon": "📰",
                 "swatch_bg": "#f8f6f1",
                 "swatch_fg": "#7a7262",
-                "name": "L2 · 浅色报刊纸底板主题",
-                "desc": "#F8F6F1 米白底色 + 顶部刊头细线",
+                "name": "L2 · 报刊纸底板主题层",
+                "desc": "可在「🎛 运行设置」切主题立刻复用上游重渲",
                 "default_on": true,
-                "code_anchor": { "file": "motion_lib/themes.mjs", "line_hint": 1 },
                 "prompt": "请给 export_video 的 L2 底板新增一套深邃科技蓝主题色板。"
               },
               {
@@ -270,7 +197,6 @@
                 "name": "L1 · 神经配音与 FFmpeg 音画合流",
                 "desc": "H.264 + AAC 压出可直接分发的 1080p MP4",
                 "default_on": true,
-                "code_anchor": { "file": "server.py", "symbol": "export_video" },
                 "prompt": "请给 export_video 的 L1 音轨混入 12% 音量的轻快科技感 BGM。"
               }
             ]
@@ -291,13 +217,13 @@
           "input_schema": {
             "deck": "object (from step.build_deck)",
             "voice_plan": "object (from step.render_voice)",
-            "theme": "string ('editorial-morning' | 自定义 themes.mjs 主题键)"
+            "theme": "string ('editorial-morning' | 'studio-slate' | 'night-desk')"
           },
           "output_schema": {
             "video_path": "string (1080p MP4 绝对路径)",
+            "cover_path": "string (封面 PNG 路径)",
             "duration_sec": "number",
-            "resolution": "string ('1920x1080')",
-            "summary": "string"
+            "unique_modules": "string[]"
           },
           "compliance_note": "如需对齐企业品牌 VI（Logo 水印、片头片尾、9:16 竖屏规格或上传 OSS/CDN 回调），点下方让 AI 直接改写 export_video 与 themes.mjs。"
         }

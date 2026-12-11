@@ -15,22 +15,13 @@
         "views": [
           {
             "kind": "sieve",
-            "tab_label": "🔍 筛子：多层信源拉取与初筛",
-            "widget_badge": "通用可视积木 ①：筛子留弃对照图",
-            "hint": "左边是按 L1/L2/L3 采回的 AI 相关条目，右边是被噪音词/冷却机制挡下的无效项——点任意红章直接改 sources.json：",
-            "keep_title": "✓ 命中并入库",
-            "drop_title": "✕ 初筛拦截",
-            "keep_stat": "L1/L2/L3 分层",
-            "drop_stat": "点红章改过滤词",
-            "keep_items": [
-              { "title": "L1 官方博客（OpenAI / Anthropic / DeepMind）", "meta": "最高权重一手源", "badge": "L1 必抓", "prompt": "请给 fetch_sources 的 L1 官方源新增一个 RSS 地址：" },
-              { "title": "L2 开发者社区（GitHub Trending / Hacker News / HF Papers）", "meta": "高信噪比技术讨论", "badge": "L2 高优", "prompt": "请调整 fetch_sources 对 GitHub Trending 和 HF Papers 的抓取得分权重。" },
-              { "title": "L3 精选科技媒体（TechCrunch / The Verge AI）", "meta": "补充行业快讯视角", "badge": "L3 补充", "prompt": "请查看并精简 fetch_sources 的 L3 媒体源清单。" }
-            ],
-            "drop_items": [
-              { "title": "未命中 AI 相关性关键词的泛消费新闻", "meta": "ai_relevance_keywords", "stamp": "非 AI 领域", "prompt": "请扩充 sources.json 的 ai_relevance_keywords，把具身智能和机器人关键词加进去。" },
-              { "title": "命中优惠券/促销/招聘广告屏蔽词", "meta": "noise_keywords", "stamp": "噪音屏蔽", "prompt": "请往 sources.json 的 noise_keywords 增加新的广告屏蔽词。" },
-              { "title": "ETag 未变更或尚在源级冷却期内", "meta": "轻量零重复拉取", "stamp": "冷却跳过", "prompt": "请查看 fetch_sources 的源级冷却时长配置，我需要更高频刷新。" }
+            "tab_label": "🔍 筛子：信源拉取与过滤规则",
+            "widget_badge": "真视觉解剖：筛子留弃对照图",
+            "hint": "左边展示本次真拉回的新闻条目，右边是当前生效的初筛拦截规则——点任意红章直接改 sources.json：",
+            "filter_rules": [
+              { "title": "未命中 AI 相关性关键词的泛消费内容", "desc": "ai_relevance_keywords", "stamp": "非 AI 领域", "prompt": "请扩充 sources.json 的 ai_relevance_keywords，把具身智能和机器人关键词加进去。" },
+              { "title": "命中优惠券/促销/招聘广告屏蔽词", "desc": "noise_keywords", "stamp": "噪音屏蔽", "prompt": "请往 sources.json 的 noise_keywords 增加新的广告屏蔽词。" },
+              { "title": "ETag 未变更或尚在源级冷却期内", "desc": "轻量零重复拉取", "stamp": "冷却跳过", "prompt": "请查看 fetch_sources 的源级冷却时长配置，我需要更高频刷新。" }
             ]
           }
         ]
@@ -66,18 +57,11 @@
           {
             "kind": "sieve",
             "tab_label": "🔍 筛子：去重聚类挑 Top K",
-            "widget_badge": "通用可视积木 ①：筛子留弃对照图",
-            "hint": "把同事件多篇报道折叠为 1 个事件簇，锁定一手出处并按客观热度截断 Top K：",
-            "keep_title": "✓ 锁定一手 Top K 簇",
-            "drop_title": "✕ 折叠 / 淘汰",
-            "keep_stat": "优先官方/GitHub/ArXiv",
-            "drop_stat": "点红章调阈值",
-            "keep_items": [
-              { "title": "多源共同报道且含官方博客/GitHub 一手链接", "meta": "跨源共识 + 一手源锁定", "badge": "Top K 入选", "prompt": "请调整 cluster_and_trace 的 Top K 数量或跨源加权系数。" }
-            ],
-            "drop_items": [
-              { "title": "带不同 UTM 参数的同一篇文章 URL", "meta": "URL 规范化去重", "stamp": "URL 重复", "prompt": "查看 cluster_and_trace 的 URL 去重逻辑。" },
-              { "title": "72 小时内同一事件的跟风转述报道", "meta": "实体相似度聚类合并", "stamp": "并入主簇", "prompt": "调整 cluster_and_trace 的 72 小时事件聚类相似度阈值。" }
+            "widget_badge": "真视觉解剖：筛子留弃对照图",
+            "hint": "左边展示本次真跑出来的 Top K 热点事件簇，右边是当前生效的折叠/淘汰规则：",
+            "filter_rules": [
+              { "title": "带不同追踪参数的同一篇文章 URL", "desc": "URL 规范化去重", "stamp": "URL 重复", "prompt": "查看 cluster_and_trace 的 URL 去重逻辑。" },
+              { "title": "72 小时内同一事件的跟风转述报道", "desc": "实体相似度聚类合并", "stamp": "并入主簇", "prompt": "调整 cluster_and_trace 的 72 小时事件聚类相似度阈值。" }
             ]
           }
         ]
@@ -103,21 +87,8 @@
       "anatomy": {
         "views": [
           {
-            "kind": "lanes",
-            "widget_badge": "通用可视积木 ③：多通道证据采集轨",
-            "header_knob": {
-              "label": "🔎 仅深扒 Top K 热点簇 · 遇反爬/付费墙诚实跳过",
-              "action_label": "✎ 调整采集深度",
-              "prompt": "请调整 harvest_evidence 的抓取超时、图片张数上限或是否截取网页实拍图。"
-            },
-            "lanes_title": "⚡ 4 类一手证据并行沉淀进证据仓",
-            "lanes_hint": "点任意通道微调",
-            "lanes": [
-              { "tag": "正文", "label": "一手官方正文与发布说明提取", "duration": "文本证据", "seed": 2, "prompt": "调整 harvest_evidence 正文截取最大字数。" },
-              { "tag": "原图", "label": "基准图/架构图高清原图下载", "duration": "视觉证据", "seed": 5, "prompt": "调整 harvest_evidence 图片尺寸过滤门槛。" },
-              { "tag": "截图", "label": "无头浏览器官网首屏实拍", "duration": "网页截图", "seed": 7, "prompt": "调整 harvest_evidence 网页截图分辨率与等待时机。" },
-              { "tag": "原话", "label": "作者/HN 高赞评论带出处摘录", "duration": "原话引用", "seed": 9, "prompt": "调整 harvest_evidence 提取人物原话的条数上限。" }
-            ]
+            "kind": "transform",
+            "widget_badge": "真视觉解剖：一手证据深扒"
           }
         ]
       },
@@ -146,17 +117,15 @@
         "views": [
           {
             "kind": "diff",
-            "tab_label": "⇄ Diff：原始证据 → 中文情报档案",
-            "widget_badge": "通用可视积木 ②：AI 精炼前后对照",
+            "tab_label": "⇄ Diff：原始证据 ↔ 中文档案",
+            "widget_badge": "真视觉解剖：AI 精炼前后对照",
             "prompt_knob": {
               "label": "💬 AI 精炼口径：批量一次调用 · 忠实原话精译 · 无 Key 自动降级保原文",
               "action_label": "✎ 点改精炼模板",
               "prompt": "请调整 synthesize_dossier 的中文摘要结构与译文风格："
             },
-            "before_title": "📥 原始一手证据包（英/代码/评论）",
-            "after_title": "📤 精炼中文情报档案（写回 news.db）",
-            "before_text": "Raw release notes, benchmark numbers, author quote & screenshot captured from primary source.",
-            "after_text": "中文硬核标题 + 3 条事实看点 + 带发言人出处的精准中文原话译文 + 截图配文，沉淀供下游 AI 晨报卡带随时读取。",
+            "before_title": "📥 本次送进来的原始证据",
+            "after_title": "📤 本次真实精炼的中文档案",
             "proof_note": "受 output_contract 7 项必填字段强校验保护，严禁虚构发言人或来源。"
           }
         ]

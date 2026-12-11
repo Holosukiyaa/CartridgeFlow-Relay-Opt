@@ -36,8 +36,8 @@
   },
   "C3e": {
     "name": "代理驱动与会话宿主",
-    "code_sha256": "281d41ee5c5b158f8c21c2b2901d1bc9034b4625eb2c8f1fbcee25f0c6433c46",
-    "docs_sha256": "e2aea7f9633b8bf3e3b178ee1f3358bc41ae5b0a1c5f9cf27cebb1c0ad149bc4"
+    "code_sha256": "bc2291430c2172a264d92c0addfedc5d0a994c7ccc902e327932965a275a9abc",
+    "docs_sha256": "7eaebead2c892fc55cec2ee3dc180e52b296fbcd81ca899555c58ea97d53bfd0"
   },
   "C3c": {
     "name": "设计台透视与代理控制",
@@ -46,8 +46,8 @@
   },
   "C3a": {
     "name": "卡带编排与导出",
-    "code_sha256": "f408560ebbf391343b36a8e160d280c3b881a09776babe229b334719e5163838",
-    "docs_sha256": "e0b74679b4e70527d354bff769eccc6101679e59c90138baaffcb6311337ccc4"
+    "code_sha256": "366f06c41c1ae323f28a01273fd0209865cc96ec65aef2ff7c8d6132a8a5f6d2",
+    "docs_sha256": "9e82a43abf408abecabc49551f19622401755bfff8c3457c0c9c7ef033513a45"
   },
   "C3d": {
     "name": "节点试跑实验室",
@@ -61,8 +61,8 @@
   },
   "C3b2": {
     "name": "双渠道节点检查器",
-    "code_sha256": "9355966cb642d95f6f1e451b10ce906ef02428fe484430b7adfb7a49f2e0fd43",
-    "docs_sha256": "fb2456e860700b3f5c3f7cb7567509a7c93c11b0e8adc946914ee0b8566f37bd"
+    "code_sha256": "ed25e6116b771277221d333aac42462fbed1776992b8b2b204ba925c9ffc2121",
+    "docs_sha256": "fdb86de9be8448e0f0cb8d4604c5fa1348beac1bf131115d37afd5c45a0ab777"
   },
   "C3b4": {
     "name": "版本分支与独立浮层",
@@ -71,8 +71,8 @@
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "1198dd280b31618ad6c2b4cd078f4d28e82bdf9b189a076a4ac261a6ec9b30d0",
-    "docs_sha256": "3f7aa8d9f014e5551347acea3242b448c5ca38965802cab110d1d57de852b89b"
+    "code_sha256": "5eb9a5a45f0456a56f7fa482594274a33e37d18a492aed6fe0e1621cb2a5dea4",
+    "docs_sha256": "42aedb2afb457cb13b77dfc6e3302e084a58c6a3addd8790f72dee8aa3b0b503"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
@@ -81,8 +81,8 @@
   },
   "C3b3": {
     "name": "单步试跑与契约台",
-    "code_sha256": "c8243d8b8f99cc529b55aaa6f62e80a87ac6a9327e690d3dbbc48378cc3660f0",
-    "docs_sha256": "30c884297d4b2fdaf5a85cdf7a22c299abb2ecc1008c0307a8e2c577fae3e1c6"
+    "code_sha256": "94f283280f7ddc9e3d97d339e57e68137a72a7c23627eea9e341db841de12d01",
+    "docs_sha256": "a5023cb9bb80df2838007da8dfc391c20b58af4582aa3a276718e62ae7c5e3b3"
   },
   "C3": {
     "name": "作者开发台",

@@ -16,6 +16,8 @@
   const LEFT_COLLAPSED_KEY = 'cf.author.leftCollapsed.v1';
   const RIGHT_WIDTH_KEY = 'cf.author.rightWidth.v1';
   const RIGHT_COLLAPSED_KEY = 'cf.author.rightCollapsed.v1';
+  const AUTO_RETRIAL_KEY = 'cf.author.autoRetrial.v1';
+  const FAST_RETRIAL_THRESHOLD_MS = 5000;
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
@@ -79,6 +81,11 @@
     let hasBindings = false;
     let trialOverrides = {};
     let showStaticProbe = false;
+    let autoRetrialOnChange = (() => {
+      try { return localStorage.getItem(AUTO_RETRIAL_KEY) !== '0'; } catch { return true; }
+    })();
+    let pendingRetrialInfo = null;
+    let retrialDebounceTimer = null;
 
     let rightTab = 'anatomy';
     let focusOptionKey = null;
@@ -964,6 +971,8 @@
         hasBindings,
         trialOverrides,
         showStaticProbe,
+        autoRetrialOnChange,
+        pendingRetrialInfo,
         branchStore,
         viewingBranchId,
         settings,
@@ -1160,8 +1169,35 @@
       refreshAll({ keepPositions: true });
     }
 
+    function findMatchingCachedTrialIndex(step, effectiveInputs) {
+      if (!step) return -1;
+      const runs = stepTests[step.id] || [];
+      if (!runs.length) return -1;
+      const stepInputKeys = [];
+      for (const ref of Object.values(step.args || {})) {
+        if (ref && Object.hasOwn(ref, 'input')) stepInputKeys.push(ref.input);
+      }
+      if (!stepInputKeys.length) return -1;
+      return runs.findIndex((r) => {
+        if (!r?.isRealTrial || !r.ok || !r.inputsUsed || typeof r.inputsUsed !== 'object') return false;
+        return stepInputKeys.every((k) => String(r.inputsUsed[k] ?? '') === String(effectiveInputs[k] ?? ''));
+      });
+    }
+
+    function currentEffectiveInputsMap() {
+      const map = {};
+      for (const inp of draftState?.view_inputs || []) {
+        map[inp.key] = String(inp.default ?? '');
+      }
+      for (const [k, v] of Object.entries(trialOverrides || {})) {
+        if (v !== undefined && v !== null) map[k] = String(v);
+      }
+      return map;
+    }
+
     async function runStepLiveTrial(step, { downstream = false } = {}) {
       if (!draftState || !step || trialRunning) return;
+      if (pendingRetrialInfo?.stepId === step.id) pendingRetrialInfo = null;
       $('bottom-dock')?.classList.remove('collapsed');
       if ($('bd-toggle-btn')) $('bd-toggle-btn').textContent = '收起 ▾';
       if (!transport.connected) {
@@ -1378,8 +1414,66 @@
         const inp = (draftState?.view_inputs || []).find((v) => v.key === key);
         if (!inp) return;
         inp.default = val;
+        // 与底部试跑联动：在运行设置中切换参数时，同步清空该项旧的临时覆盖，保证试跑立刻使用新值
+        if (Object.hasOwn(trialOverrides, key)) delete trialOverrides[key];
         markDirty();
+
+        const selected = getSelectedStep();
+        const ownerStep = (selected && Object.values(selected.args || {}).some((r) => r && r.input === key))
+          ? selected
+          : (draftState?.card?.steps || []).find((s) => Object.values(s.args || {}).some((r) => r && r.input === key)) || selected;
+
+        if (ownerStep && transport.connected && hasBindings) {
+          const effInputs = currentEffectiveInputsMap();
+          const cachedIdx = findMatchingCachedTrialIndex(ownerStep, effInputs);
+          if (cachedIdx >= 0) {
+            // 0 秒命中同参数历史真试跑缓存，直接秒切真结果，不重复渲染/不重花钱！
+            activeTestIndex[ownerStep.id] = cachedIdx;
+            pendingRetrialInfo = null;
+            clearTimeout(retrialDebounceTimer);
+            refreshAll({ keepPositions: true, selectedId: ownerStep.id });
+            showToast(`⚡ 已命中历史真试跑缓存（${inp.label || key} = ${val}），0 秒切换真结果`);
+            return;
+          }
+
+          const latestRun = (stepTests[ownerStep.id] || []).find((r) => r?.isRealTrial);
+          const lastMs = latestRun?.elapsedMs ?? 0;
+          const isFast = !latestRun || lastMs <= FAST_RETRIAL_THRESHOLD_MS;
+
+          if (autoRetrialOnChange && isFast && !trialRunning) {
+            pendingRetrialInfo = null;
+            clearTimeout(retrialDebounceTimer);
+            refreshAll({ keepPositions: true, selectedId: ownerStep.id });
+            showToast(`⚡ 已切换「${inp.label || key} = ${val}」，正在复用上游真试跑…`);
+            retrialDebounceTimer = setTimeout(() => {
+              void runStepLiveTrial(ownerStep, { downstream: false });
+            }, 350);
+            return;
+          }
+
+          // 重型慢步（> 5s，如 24fps 视频渲染）或关闭自动重跑时，亮出醒目一键复用上游重跑条，防连点卡顿
+          pendingRetrialInfo = {
+            stepId: ownerStep.id,
+            key,
+            label: inp.label || key,
+            value: String(val),
+            lastElapsedMs: lastMs
+          };
+        }
         refreshAll({ keepPositions: true });
+      },
+      onToggleAutoRetrial(next) {
+        autoRetrialOnChange = Boolean(next);
+        try { localStorage.setItem(AUTO_RETRIAL_KEY, autoRetrialOnChange ? '1' : '0'); } catch {}
+        renderPanels();
+        showToast(autoRetrialOnChange ? '⚡ 已开启：改完轻步骤自动复用上游真重跑' : '已关闭自动重跑，改为手动一键重跑');
+      },
+      onTriggerPendingRetrial(stepId) {
+        const target = (draftState?.card?.steps || []).find((s) => s.id === stepId) || getSelectedStep();
+        if (target) {
+          pendingRetrialInfo = null;
+          void runStepLiveTrial(target, { downstream: false });
+        }
       },
       onToggleGate(stepId) {
         const g = draftState?.gates?.[stepId];
@@ -1991,6 +2085,8 @@
       stepTests = {};
       activeTestIndex = {};
       trialOverrides = {};
+      pendingRetrialInfo = null;
+      clearTimeout(retrialDebounceTimer);
       showStaticProbe = false;
       testDetailIdx = null;
       lastValidation = null;

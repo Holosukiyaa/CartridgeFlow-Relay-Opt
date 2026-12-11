@@ -187,6 +187,7 @@
       images,
       mediaLinks,
       primaryOutput,
+      inputsUsed: detail.inputs_used && typeof detail.inputs_used === 'object' ? detail.inputs_used : {},
       annotations,
       rawDetail: detail
     };

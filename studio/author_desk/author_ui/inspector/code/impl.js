@@ -1,14 +1,12 @@
-/* C3b2 节点真视觉解剖与双渠道检查器 · 纯内部实现（100% 由 card.json + slots.json + X-Ray + 真实试跑产出动态驱动，零业务硬编码） */
+/* C3b2 节点真视觉解剖与运行设置栏 · 纯内部实现（100% 真实试跑数据驱动，零假样例、零业务硬编码） */
 (function (global) {
   'use strict';
 
-  // 模块局部轻交互态（按 card_id::step_id 隔离，避免污染草稿数据）
   const uiState = {
     viewIdxByKey: {},
     diffSampleByKey: {},
     layerHiddenByKey: {},
-    previewModeByKey: {},
-    playingAudioEl: null
+    previewModeByKey: {}
   };
 
   function el(tag, text, cls) {
@@ -29,47 +27,6 @@
     if (step) node.dataset.pickStep = step;
     if (hint) node.dataset.pickHint = hint;
     if (json !== undefined) node.dataset.pickJson = typeof json === 'string' ? json : JSON.stringify(json);
-  }
-
-  function appendHighlightedText(parent, rawText, highlights, side) {
-    const text = String(rawText || '');
-    if (!Array.isArray(highlights) || !highlights.length) {
-      parent.textContent = text;
-      return;
-    }
-    const tokens = highlights
-      .map((h, idx) => ({
-        needle: String(h?.[side] || '').trim(),
-        tone: h?.tone || (idx % 3 === 0 ? 'a' : idx % 3 === 1 ? 'b' : 'c')
-      }))
-      .filter((t) => t.needle.length > 0);
-    if (!tokens.length) {
-      parent.textContent = text;
-      return;
-    }
-    let cursor = 0;
-    let guard = 0;
-    while (cursor < text.length && guard < 40) {
-      guard += 1;
-      let bestPos = -1;
-      let bestTok = null;
-      for (const tok of tokens) {
-        const p = text.indexOf(tok.needle, cursor);
-        if (p >= 0 && (bestPos < 0 || p < bestPos)) {
-          bestPos = p;
-          bestTok = tok;
-        }
-      }
-      if (bestPos < 0 || !bestTok) {
-        parent.append(document.createTextNode(text.slice(cursor)));
-        break;
-      }
-      if (bestPos > cursor) {
-        parent.append(document.createTextNode(text.slice(cursor, bestPos)));
-      }
-      parent.append(el('span', bestTok.needle, `an-hl an-hl-${bestTok.tone}`));
-      cursor = bestPos + bestTok.needle.length;
-    }
   }
 
   function pickFirstStr(obj, keys) {
@@ -126,17 +83,15 @@
     } else if (kind === 'cards') {
       const grid = el('div', '', 'an-spec-mini');
       const c1 = el('div', '', 'an-spec-cell');
-      c1.append(el('b', '原版'), el('span', '24 GB'));
+      c1.append(el('b', '区块 A'), el('span', '事实'));
       const c2 = el('div', '', 'an-spec-cell is-accent');
-      c2.append(el('b', '优化'), el('span', '-42%'));
+      c2.append(el('b', '区块 B'), el('span', '亮点'));
       grid.append(c1, c2);
       art.append(grid);
     } else if (kind === 'lens') {
-      const ring = el('div', '60fps', 'an-lens-circle');
-      art.append(ring);
+      art.append(el('div', '24fps', 'an-lens-circle'));
     } else if (kind === 'ring') {
-      const ring = el('div', '1.8x', 'an-metric-ring');
-      art.append(ring);
+      art.append(el('div', '1080p', 'an-metric-ring'));
     } else {
       const bars = el('div', '', 'an-editorial-lines');
       bars.append(el('span', '', 'l1'), el('span', '', 'l2'), el('span', '', 'l3'));
@@ -146,273 +101,328 @@
     return art;
   }
 
+  function getUpstreamTrial(step, stepTests) {
+    if (!step || !stepTests) return null;
+    for (const ref of Object.values(step.args || {})) {
+      if (ref && Object.hasOwn(ref, 'step')) {
+        const runs = stepTests[ref.step] || [];
+        const okRun = runs.find((r) => r?.isRealTrial && r.ok);
+        if (okRun) return { stepId: ref.step, run: okRun };
+      }
+    }
+    return null;
+  }
+
+  function formatStepInputsChips(step, inputsUsed, viewInputs) {
+    const out = [];
+    if (!step || !inputsUsed || typeof inputsUsed !== 'object') return out;
+    for (const ref of Object.values(step.args || {})) {
+      if (ref && Object.hasOwn(ref, 'input')) {
+        const k = ref.input;
+        if (inputsUsed[k] !== undefined && String(inputsUsed[k]).trim() !== '') {
+          const vi = (viewInputs || []).find((x) => x.key === k);
+          out.push(`${vi?.label || k}: ${inputsUsed[k]}`);
+        }
+      }
+    }
+    return out;
+  }
+
+  function inferThemeColors(themeVal, linkedSlots) {
+    const t = String(themeVal || '').toLowerCase();
+    for (const slot of linkedSlots || []) {
+      const hit = (slot.items || []).find((it) => it.id === themeVal);
+      if (hit?.content?.bg_top) {
+        const top = hit.content.bg_top;
+        const dark = Array.isArray(top) && (top[0] * 0.299 + top[1] * 0.587 + top[2] * 0.114) < 120;
+        return { bg: rgb(top), dark };
+      }
+    }
+    if (t.includes('night') || t.includes('dark') || t.includes('cyber')) return { bg: '#1b1d28', dark: true };
+    if (t.includes('slate') || t.includes('blue')) return { bg: '#1e293b', dark: true };
+    return { bg: '#f8f6f1', dark: false };
+  }
+
   /**
-   * 100% 通用自动推理引擎：当某卡带尚未在 slots.json 声明 anatomy 时，
-   * 根据真实试跑产物、挂载外挂仓、插槽色板与自由度自动合成最直观的真视觉解剖积木。
+   * 100% 通用自动推理：当卡带未声明 anatomy 时，根据真试跑产物、外挂仓、色板与自由度自动决定最直观的视觉积木类型。
    */
-  function inferAnatomyViews(step, stepXray, draftState, latestTrial, attachedVaults, linkedSlots) {
-    const out = latestTrial?.isReal && latestTrial.ok ? latestTrial.primaryOutput : null;
+  function inferAnatomyViews(step, stepXray, latestTrial, attachedVaults, linkedSlots) {
+    const out = latestTrial?.isRealTrial && latestTrial.ok ? latestTrial.primaryOutput : null;
     const mediaLinks = Array.isArray(latestTrial?.mediaLinks) ? latestTrial.mediaLinks : [];
-    const hasVideo = mediaLinks.some((m) => m.kind === 'video');
-    const hasAudio = mediaLinks.some((m) => m.kind === 'audio');
+    const hasVideo = mediaLinks.some((m) => m.kind === 'video') || Boolean(out?.video_path);
+    const hasAudio = mediaLinks.some((m) => m.kind === 'audio') || Boolean(out?.master_wav || out?.audio_path);
     const hasWorkbenchVault = attachedVaults.some((v) => v.kind === 'workbench');
     const hasPaletteSlot = linkedSlots.some((s) => Array.isArray(s.rgb_keys) && s.rgb_keys.length > 0);
     const freedom = stepXray?.freedom || 'locked';
-    const stepLabel = stepXray?.label || step.id;
 
     if (hasVideo || hasWorkbenchVault || hasPaletteSlot) {
-      const firstPalette = linkedSlots.find((s) => Array.isArray(s.rgb_keys) && s.rgb_keys.length > 0)?.items?.[0]?.content;
-      const bgHex = firstPalette?.bg_top ? rgb(firstPalette.bg_top) : '#f8f6f1';
       return [{
         kind: 'layers',
-        widget_badge: '自动推断积木：爆炸图层叠叠乐',
-        hint: '点下方任意图层的 👁 眼睛开关，直观查看每一层在最终画面里的职责：',
-        preview: {
-          badge: `${step.id} · VISUAL STACK`,
-          headline: draftState?.card?.title || stepLabel,
-          subline: (typeof out?.summary === 'string' && out.summary) || '最终视觉与字幕叠加输出层',
-          bg_color: bgHex,
-          art_kind: 'bars',
-          art_label: hasWorkbenchVault ? (attachedVaults[0]?.title || '动效层') : '主视觉层',
-          audio_badge: hasAudio || hasVideo ? '🔊 同步音轨' : ''
-        },
+        widget_badge: '真视觉解剖：成片爆炸图层',
+        hint: '上方是本次真试跑画面，点图层 👁 开关可切到拆层透视查看每一层的职责：',
         layers: [
-          { id: 'l4', slot: 'sub', icon: '💬', swatch_bg: '#1e202c', swatch_fg: '#fff', name: 'L4 · 字幕与标注前景层', desc: '按节奏叠加文字与标题条', default_on: true, prompt: `请调整步骤 ${step.id} 的前景字幕/文字排版样式。` },
-          { id: 'l3', slot: 'motion', icon: '📊', swatch_bg: '#eeedfc', swatch_fg: '#5752ce', name: 'L3 · 主视觉 / 动效模板层', desc: hasWorkbenchVault ? `挂载自 ${attachedVaults[0]?.title}` : '核心图文卡片与动画组件', default_on: true, prompt: `请调整步骤 ${step.id} 的主视觉卡片或动效风格。` },
-          { id: 'l2', slot: 'bg', icon: '🖼', swatch_bg: bgHex, swatch_fg: '#5d574b', name: 'L2 · 背景底板与配色层', desc: hasPaletteSlot ? '由有界配色插槽控制底色与边框' : '整帧画面背景与刊头布局', default_on: true, prompt: `请更换步骤 ${step.id} 的整体背景配色底板。` },
-          { id: 'l1', slot: 'audio', icon: '🔊', swatch_bg: '#eaf6f0', swatch_fg: '#24724f', name: 'L1 · 同步音轨 / 节拍轴', desc: '对齐每个镜头切换时长', default_on: true, prompt: `请调整步骤 ${step.id} 的音轨节奏或背景音量。` }
+          { id: 'l4', slot: 'sub', icon: '💬', swatch_bg: '#1e202c', swatch_fg: '#fff', name: 'L4 · 字幕与前景文字层', desc: '按时间轴自动切分压字', default_on: true, prompt: `请调整步骤 ${step.id} 的前景字幕或文字样式：` },
+          { id: 'l3', slot: 'motion', icon: '📊', swatch_bg: '#eeedfc', swatch_fg: '#5752ce', name: 'L3 · 主视觉 / 动效模板层', desc: hasWorkbenchVault ? `来自 ${attachedVaults[0]?.title}` : '核心图文卡片与动画组件', default_on: true, prompt: `请调整步骤 ${step.id} 的主视觉卡片或动效风格：` },
+          { id: 'l2', slot: 'bg', icon: '🖼', swatch_bg: '#f8f6f1', swatch_fg: '#5d574b', name: 'L2 · 背景底板与配色主题', desc: '整帧画面背景底色与刊头结构', default_on: true, prompt: `请调整步骤 ${step.id} 的整体配色底板：` },
+          { id: 'l1', slot: 'audio', icon: '🔊', swatch_bg: '#eaf6f0', swatch_fg: '#24724f', name: 'L1 · 同步配音与音画合流', desc: '与各镜头起止秒数严格对齐', default_on: true, prompt: `请调整步骤 ${step.id} 的音轨节奏或背景音量：` }
         ]
       }];
     }
 
-    const segsFound = extractArrayByCandidateKeys(out, ['segments', 'tracks', 'clips', 'audio_tracks', 'timeline', 'voice_segments']);
+    const segsFound = extractArrayByCandidateKeys(out, ['segments', 'tracks', 'clips', 'audio_tracks', 'timeline', 'chapters']);
     if (hasAudio || segsFound) {
-      const list = segsFound?.list || mediaLinks.filter((m) => m.kind === 'audio');
-      const lanes = (list.length ? list : [1, 2, 3]).slice(0, 6).map((seg, i) => ({
-        tag: `#${i + 1}`,
-        label: pickFirstStr(seg, ['title', 'headline', 'label', 'id']) || `分轨 #${i + 1}`,
-        duration: seg?.duration_sec ? `${Number(seg.duration_sec).toFixed(1)}s` : (pickFirstStr(seg, ['duration', 'dur']) || '同步轨'),
-        seed: i + 2,
-        audio_url: seg?.url || '',
-        prompt: `请调整步骤 ${step.id} 第 ${i + 1} 条轨道的节奏、音色或参数。`
-      }));
       return [{
         kind: 'lanes',
-        widget_badge: '自动推断积木：并行波形时间轨',
+        widget_badge: '真视觉解剖：并行波形与真音频轨',
         header_knob: {
-          label: `🎤 多轨处理 · 共 ${lanes.length} 条轨道`,
-          action_label: '✎ 点改配置',
-          prompt: `请调整步骤 ${step.id} 的声音/多轨合成配置。`
+          label: '🎤 声音与多轨合成配置',
+          action_label: '✎ 点改声线/语速',
+          prompt: `请调整步骤 ${step.id} 的声音、语速或并发合成配置：`
         },
-        lanes_title: `⚡ ${lanes.length} 路轨道并行/分段处理`,
-        lanes_hint: '点任意轨可直接让 AI 微调',
-        lanes,
-        stitch_title: '拼接主时间轴（点橙色间隔可调停顿）：',
-        stitch_gap: { label: '气口', prompt: `请调整步骤 ${step.id} 各分段之间的停顿间隔。` }
+        stitch_gap: { label: '气口', prompt: `请调整步骤 ${step.id} 分段之间的停顿气口时长：` }
       }];
     }
 
-    const keptFound = extractArrayByCandidateKeys(out, ['stories', 'items', 'dossiers', 'clusters', 'articles', 'records', 'results', 'slides']);
-    const droppedFound = extractArrayByCandidateKeys(out, ['dropped', 'rejected', 'filtered', 'discarded', 'skipped']);
-    if (keptFound || droppedFound) {
-      const keepItems = (keptFound?.list || []).slice(0, 5).map((it, i) => ({
-        title: pickFirstStr(it, ['title', 'headline', 'name', 'id']) || `保留条目 #${i + 1}`,
-        meta: pickFirstStr(it, ['source', 'domain', 'category', 'motion_template', 'template']) || keptFound.key,
-        badge: pickFirstStr(it, ['score', 'heat_score', 'tag']) || `#${i + 1}`,
-        prompt: `请调整步骤 ${step.id} 对「${pickFirstStr(it, ['title', 'headline', 'id']) || `#${i + 1}`}」这类条目的筛选或展示规则。`
-      }));
-      const dropItems = (droppedFound?.list || []).slice(0, 4).map((it, i) => ({
-        title: pickFirstStr(it, ['title', 'headline', 'name', 'id']) || `已过滤条目 #${i + 1}`,
-        meta: pickFirstStr(it, ['source', 'domain']) || '过滤样本',
-        stamp: pickFirstStr(it, ['reason', 'stamp', 'status']) || '已过滤',
-        prompt: `请检查步骤 ${step.id} 过滤掉「${pickFirstStr(it, ['reason', 'stamp']) || '此类条目'}」的条件并按我要求放宽或收紧。`
-      }));
-      if (!dropItems.length) {
-        dropItems.push({
-          title: '未命中主题或超出截断上限的候选条目',
-          meta: '按步骤规则自动筛除',
-          stamp: '规则筛除',
-          prompt: `请给我看看并调整步骤 ${step.id} 的筛选、去重与排序规则。`
-        });
-      }
+    const keptFound = extractArrayByCandidateKeys(out, ['shots', 'stories', 'items', 'dossiers', 'clusters', 'articles', 'records', 'results', 'slides']);
+    if (keptFound) {
       return [{
         kind: 'sieve',
-        widget_badge: '自动推断积木：筛子留弃对照图',
-        hint: '左边是真实留下的条目，右边是被过滤的条件——点任意卡片或红章可让 AI 改筛法：',
-        keep_title: `✓ 保留 ${keptFound?.list?.length || keepItems.length} 条`,
-        drop_title: '✕ 过滤 / 截断规则',
-        keep_stat: latestTrial?.isReal ? '来自本次真试跑' : '样例',
-        drop_stat: '点红章改规则',
-        keep_items: keepItems,
-        drop_items: dropItems
+        widget_badge: '真视觉解剖：筛子留弃对照图',
+        hint: '左边是本次真试跑真实留下的条目，右边是过滤规则/剔除样本——点任意卡片直接让 AI 改：'
       }];
     }
 
     if (freedom === 'vibe') {
-      const argSummary = Object.entries(step.args || {})
-        .map(([k, v]) => (v && v.step ? `${k} ← 步骤 ${v.step}` : v && v.input ? `${k} ← 参数 ${v.input}` : `${k}`))
-        .join(' · ') || '上游输入上下文';
-      const outSummary = (out && (pickFirstStr(out, ['summary', 'episode_title', 'opening_hook', 'title']) || JSON.stringify(out).slice(0, 220)))
-        || '点击底部「▶ 真实试跑本步」，这里会自动展示 AI 现场生成的真实对比产出。';
       return [{
         kind: 'diff',
-        widget_badge: '自动推断积木：AI 加工前后 Diff',
+        widget_badge: '真视觉解剖：加工前后 Diff 对照',
         prompt_knob: {
-          label: `💬 AI 生成要求：${(stepXray?.vibe_guidance || '按卡带输出契约现场创作').slice(0, 44)}`,
+          label: `💬 AI 口径：${(stepXray?.vibe_guidance || '按契约现场加工产出').slice(0, 44)}`,
           action_label: '✎ 点改口径',
-          prompt: `请调整步骤 ${step.id} 的 AI 生成口径与风格要求：`
-        },
-        before_title: '📥 送进来的上游原料',
-        after_title: '📤 AI 现场产出',
-        before_text: argSummary,
-        after_text: outSummary,
-        proof_note: stepXray?.output_contract?.required_top_keys?.length
-          ? `受运行期强校验契约保护，必填字段：${stepXray.output_contract.required_top_keys.join(' / ')}`
-          : 'AI 在受控契约内生成，随时可点上方虚线框改语气与要求。'
+          prompt: `请调整步骤 ${step.id} 的 AI 生成口径与风格：`
+        }
       }];
     }
 
-    // 兜底万能视觉积木：3 段式「原料 → 规则引擎 → 真产出」
-    const inItems = Object.entries(step.args || {}).map(([k, v]) => {
-      if (v && Object.hasOwn(v, 'step')) return `上游步骤 ${v.step} (${k})`;
-      if (v && Object.hasOwn(v, 'input')) {
-        const vi = (draftState?.view_inputs || []).find((x) => x.key === v.input);
-        return `${vi?.label || v.input} = ${vi?.default ?? ''}`;
-      }
-      return k;
-    });
     return [{
       kind: 'transform',
-      widget_badge: '通用可视积木：原料 → 处理 → 产出',
-      inputs: inItems.length ? inItems : ['无额外外部入参（直接按步骤内置配置执行）'],
-      engine_label: `${stepXray?.label || '执行工具'} · ${step.tool}`,
-      engine_note: stepXray?.summary || `调用授权工具 ${step.tool} 完成这一步的确定性处理。`,
-      vaults: attachedVaults.map((v) => `${v.kind === 'datastore' ? '🗄' : '✦'} ${v.title || v.id}`),
-      output_summary: out
-        ? (pickFirstStr(out, ['summary', 'episode_title', 'title', 'status']) || `已完成（产出 ${Object.keys(out).length} 个字段）`)
-        : '尚未试跑 · 点底部「▶ 真实试跑本步」即可在这里同步看到真实产出信号'
+      widget_badge: '真视觉解剖：原料 → 处理 → 真产出'
     }];
   }
 
-  /* ===== 5 种通用可视化解剖积木渲染器 ===== */
+  /* ===== 未真试跑 / 试跑中 / 报错时的诚实引导态（绝不拿假数据充数！） ===== */
+
+  function renderAwaitRealTrialCard(container, view, ctx, cb) {
+    const { step, stepXray, attachedVaults, state } = ctx;
+    const kind = view?.kind || 'transform';
+    const kindMeta = {
+      sieve: { ico: '🔍', name: '筛子留弃对照图', desc: '跑通后，这里会直接展示本次真实留下来的条目，以及对应的筛除样本/规则，点哪条改哪条。' },
+      diff: { ico: '⇄', name: '真实原料 ↔ 产出 Diff 对照', desc: '跑通后，这里会把本次真实送进来的上游原料与本步真实产出左右对照摆出来。' },
+      lanes: { ico: '🎚', name: '并行波形与真音频试听轨', desc: '跑通后，这里会列出每一段真实配音的精确秒数、声线和可直接试听的真音轨。' },
+      layers: { ico: '🧩', name: '真成片画面 + 爆炸图层拆解', desc: '跑通后，这里会直接贴出本次渲染的真封面/真成片，并拆出底板、动效、字幕与音轨四层。' },
+      transform: { ico: '⚙', name: '真实输入 → 处理 → 真产出图解', desc: '跑通后，这里会直接展示本次真实吃进来的参数与真实产出摘要。' }
+    }[kind] || { ico: '🔍', name: '真数据视觉解剖', desc: '跑通后立刻用本次真实数据拆解这一步怎么做。' };
+
+    const card = el('div', '', 'an-await-card');
+
+    if (state.trialRunning) {
+      card.classList.add('is-running');
+      card.append(
+        el('div', `⏳ 正在真实试跑「${step.id}」…`, 'an-await-title'),
+        el('p', '正在执行真实工具（会自动复用上游已跑好的缓存），跑完立刻在这里呈现 100% 真实数据解剖，无需切去运行台。', 'an-await-desc')
+      );
+      container.append(card);
+      return;
+    }
+
+    card.append(
+      el('div', `${kindMeta.ico} ${kindMeta.name} · 待真实试跑激活`, 'an-await-title'),
+      el('p', kindMeta.desc, 'an-await-desc')
+    );
+
+    // 展示真实的静态工序骨架事实（绝不编造假条目！）
+    const factChips = el('div', '', 'chip-row');
+    const depSteps = Object.values(step.args || {}).filter((v) => v && Object.hasOwn(v, 'step')).map((v) => v.step);
+    const inKeys = Object.values(step.args || {}).filter((v) => v && Object.hasOwn(v, 'input')).map((v) => v.input);
+    if (depSteps.length) factChips.append(el('span', `承接上游：${depSteps.join('、')}`, 'mini-chip'));
+    if (inKeys.length) factChips.append(el('span', `可调项：${inKeys.join('、')}`, 'mini-chip'));
+    (attachedVaults || []).forEach((v) => factChips.append(el('span', `${v.kind === 'datastore' ? '🗄' : '✦'} ${v.title || v.id}`, 'mini-chip')));
+    if (factChips.childElementCount) card.append(factChips);
+
+    // 如果有声明生效过滤规则 / 图层名称，只列出“规则标签”（绝不编假新闻标题！）
+    const rules = Array.isArray(view?.filter_rules) ? view.filter_rules : [];
+    if (rules.length) {
+      const rWrap = el('div', '', 'an-await-rules');
+      rWrap.append(el('small', '本步当前生效规则（跑完可对照真数据直接点改）：'));
+      const rRow = el('div', '', 'chip-row');
+      rules.forEach((r) => {
+        const b = el('button', r.stamp || r.title, 'an-rule-chip');
+        b.type = 'button';
+        b.title = r.desc || '点击让左侧 AI 调整此规则';
+        b.addEventListener('click', () => cb.onPrefillAi?.(r.prompt || `请调整步骤 ${step.id} 的规则「${r.stamp || r.title}」：`, { stepId: step.id, type: '筛选规则', label: r.stamp || r.title }));
+        rRow.append(b);
+      });
+      rWrap.append(rRow);
+      card.append(rWrap);
+    }
+
+    const acts = el('div', '', 'an-await-acts');
+    if (state.hasBindings) {
+      const runBtn = el('button', '▶ 真实跑一次本步，拿真数据拆给你看', 'btn primary sm');
+      runBtn.type = 'button';
+      runBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
+      const downBtn = el('button', '⤵ 一路跑到终点看成品', 'btn sm soft');
+      downBtn.type = 'button';
+      downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
+      acts.append(runBtn, downBtn);
+    } else {
+      const aiBtn = el('button', '🤖 尚未接通真实工具 · 让左侧 AI 帮我接好并试跑', 'btn primary sm');
+      aiBtn.type = 'button';
+      aiBtn.addEventListener('click', () => {
+        cb.onPrefillAi?.(`当前卡带还没接好真实执行工具（bindings.json），请帮我把步骤 ${step.id} 接通可运行的工具并立刻调用 cf_step_trial 跑出真实数据给我看。`, { stepId: step.id, type: '工具接入', label: step.id });
+      });
+      acts.append(aiBtn);
+    }
+    card.append(acts);
+
+    if (stepXray?.summary) {
+      card.append(el('div', `💡 本步说明：${stepXray.summary}`, 'an-await-foot'));
+    }
+    container.append(card);
+  }
+
+  function renderErrorTrialCard(container, latestTrial, step, cb) {
+    const card = el('div', '', 'an-await-card is-err');
+    card.append(
+      el('div', `✗ 最近一次真实试跑报错（${latestTrial.errorCode || '运行异常'}）`, 'an-await-title'),
+      el('p', (latestTrial.errorMessage || latestTrial.stderrTail || '执行未能产出有效结果').slice(0, 260), 'an-await-desc')
+    );
+    const acts = el('div', '', 'an-await-acts');
+    const fixBtn = el('button', '🤖 发给左侧 AI 立刻修复并重跑', 'btn primary sm');
+    fixBtn.type = 'button';
+    fixBtn.addEventListener('click', () => cb.onAskAiFixOrImproveTrial?.(latestTrial, step, true));
+    const retryBtn = el('button', '↻ 重新试跑', 'btn sm');
+    retryBtn.type = 'button';
+    retryBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
+    acts.append(fixBtn, retryBtn);
+    card.append(acts);
+    container.append(card);
+  }
+
+  /* ===== 5 种 100% 真实数据驱动的可视化解剖积木 ===== */
 
   function renderSieveWidget(container, view, ctx, cb) {
     const { step, latestTrial } = ctx;
-    const out = latestTrial?.isReal && latestTrial.ok ? latestTrial.primaryOutput : null;
+    const out = latestTrial.primaryOutput || {};
 
-    let keepItems = Array.isArray(view.keep_items) ? view.keep_items : [];
-    let dropItems = Array.isArray(view.drop_items) ? view.drop_items : [];
-    let isLiveFused = false;
-    let keepTotal = keepItems.length;
+    const bindKeys = view.live_bind?.kept_keys || ['shots', 'stories', 'items', 'dossiers', 'clusters', 'articles', 'slides', 'records', 'results', 'top_clusters'];
+    const found = extractArrayByCandidateKeys(out, bindKeys);
+    const keepItems = (found?.list || []).slice(0, 8).map((it, i) => {
+      const title = pickFirstStr(it, view.live_bind?.title_keys || ['title', 'headline', 'zh_title', 'chapter', 'name', 'id']) || `真实条目 #${i + 1}`;
+      const meta = pickFirstStr(it, view.live_bind?.meta_keys || ['source', 'publisher', 'kind', 'shot_id', 'motion_template', 'template', 'category', 'domain']) || found.key;
+      const badge = pickFirstStr(it, view.live_bind?.badge_keys || ['score', 'heat_score', 'kind', 'weight', 'tag']) || `#${i + 1}`;
+      return {
+        title,
+        meta,
+        badge,
+        raw: it,
+        prompt: `关于步骤 ${step.id} 这次真实留下的「${title}」，我想调整筛选或呈现方式：`
+      };
+    });
 
-    if (out) {
-      const bindKeys = view.live_bind?.kept_keys || ['stories', 'items', 'dossiers', 'clusters', 'articles', 'slides', 'records', 'results'];
-      const found = extractArrayByCandidateKeys(out, bindKeys);
-      if (found && found.list.length) {
-        isLiveFused = true;
-        keepTotal = found.list.length;
-        keepItems = found.list.slice(0, 5).map((it, i) => {
-          const title = pickFirstStr(it, view.live_bind?.title_keys || ['title', 'headline', 'zh_title', 'name', 'id']) || `保留条目 #${i + 1}`;
-          const meta = pickFirstStr(it, view.live_bind?.meta_keys || ['source', 'publisher', 'domain', 'motion_template', 'template', 'tag']) || found.key;
-          const badge = pickFirstStr(it, view.live_bind?.badge_keys || ['score', 'heat_score', 'weight', 'rank']) || `#${i + 1}`;
-          return {
-            title,
-            meta,
-            badge,
-            prompt: `关于步骤 ${step.id} 这次真实留下的「${title}」，我想调整它的筛选优先级或展示方式：`
-          };
-        });
-      }
-      const dropBindKeys = view.live_bind?.dropped_keys || ['dropped', 'rejected', 'filtered', 'discarded', 'skipped'];
-      const dropFound = extractArrayByCandidateKeys(out, dropBindKeys);
-      if (dropFound && dropFound.list.length) {
-        dropItems = dropFound.list.slice(0, 5).map((it, i) => {
-          const title = pickFirstStr(it, ['title', 'headline', 'name', 'id']) || `被过滤条目 #${i + 1}`;
-          const stamp = pickFirstStr(it, ['reason', 'stamp', 'tag', 'status']) || '规则筛除';
-          return {
-            title,
-            meta: pickFirstStr(it, ['source', 'domain']) || '本次被踢样本',
-            stamp,
-            prompt: `步骤 ${step.id} 因「${stamp}」过滤掉了《${title}》，请帮我调整这项筛选门槛。`
-          };
-        });
-      }
-    }
+    const dropBindKeys = view.live_bind?.dropped_keys || ['dropped', 'dropped_samples', 'rejected', 'filtered', 'discarded', 'skipped'];
+    const dropFound = extractArrayByCandidateKeys(out, dropBindKeys);
+    const realDropped = (dropFound?.list || []).slice(0, 6).map((it, i) => ({
+      title: pickFirstStr(it, ['title', 'headline', 'name', 'id']) || `已筛除 #${i + 1}`,
+      meta: pickFirstStr(it, ['source', 'domain', 'category']) || '本次筛除',
+      stamp: pickFirstStr(it, ['reason', 'stamp', 'status']) || '规则筛除',
+      prompt: `步骤 ${step.id} 这次因「${pickFirstStr(it, ['reason', 'stamp']) || '规则'}」筛掉了《${pickFirstStr(it, ['title', 'headline']) || ''}》，请调整该筛选门槛：`
+    }));
+
+    const rulesList = realDropped.length
+      ? null
+      : (Array.isArray(view.filter_rules) && view.filter_rules.length
+          ? view.filter_rules
+          : [{ title: '按当前配置自动去重、过滤噪音与条数截断', desc: '点此可让左侧 AI 精确放宽或收紧筛选规则', stamp: '生效规则', prompt: `请展示并调整步骤 ${step.id} 的筛选、去重与排序规则：` }]);
 
     const hintRow = el('div', '', 'an-hint-row');
-    hintRow.append(
-      el('span', view.hint || '左边是留下来的真结果，右边是被筛掉的样本——点任意卡片或红章可直接让 AI 改筛法：', 'an-hint-txt'),
-      el('span', isLiveFused ? '● 已同步本次真试跑' : '样例视图 · 试跑后自动换真数据', `an-live-pill${isLiveFused ? ' is-live' : ''}`)
-    );
+    hintRow.append(el('span', view.hint || '左边是这次真实跑出来的保留条目，右边是过滤规则/筛除样本——点哪条就能让 AI 改哪条：', 'an-hint-txt'));
     container.append(hintRow);
 
     const grid = el('div', '', 'an-sieve-grid');
 
-    // 左列：留下
+    // 左列：本次真实留下
     const keepCol = el('div', '', 'an-sieve-col keep');
     const keepHead = el('div', '', 'an-sieve-head');
     keepHead.append(
-      el('span', isLiveFused ? `✓ 留下 ${keepTotal} 条` : (view.keep_title || `✓ 留下 ${keepItems.length} 条`)),
-      el('span', view.keep_stat || '')
+      el('span', `✓ 本次真留下 ${found?.list?.length ?? keepItems.length} 条`),
+      el('span', found?.key || '真产出')
     );
     keepCol.append(keepHead);
-    keepItems.forEach((it) => {
-      const card = el('button', '', 'an-sieve-card');
-      card.type = 'button';
-      makePickAttrs(card, { type: '筛子保留项', label: it.title, value: it.badge || '', step: step.id, json: it });
-      card.append(el('strong', it.title));
-      const meta = el('div', '', 'an-sieve-meta');
-      meta.append(el('span', it.meta || ''), el('b', it.badge || '保留'));
-      card.append(meta);
-      card.addEventListener('click', () => {
-        cb.onPrefillAi?.(it.prompt || `请解释或调整步骤 ${step.id} 为什么保留「${it.title}」：`, {
-          stepId: step.id,
-          type: '筛子保留规则',
-          label: it.title
+    if (keepItems.length) {
+      keepItems.forEach((it) => {
+        const card = el('button', '', 'an-sieve-card');
+        card.type = 'button';
+        makePickAttrs(card, { type: '真实留下条目', label: it.title, value: it.badge, step: step.id, json: it.raw });
+        card.append(el('strong', it.title));
+        const meta = el('div', '', 'an-sieve-meta');
+        meta.append(el('span', it.meta), el('b', it.badge));
+        card.append(meta);
+        card.addEventListener('click', () => {
+          cb.onPrefillAi?.(it.prompt, { stepId: step.id, type: '真实留下条目', label: it.title, json: it.raw });
         });
+        keepCol.append(card);
       });
-      keepCol.append(card);
-    });
+    } else {
+      keepCol.append(el('div', pickFirstStr(out, ['summary', 'title']) || '本次产出不含列表字段（可点底栏查看明细）', 'opt-help'));
+    }
 
-    // 右列：踢掉
+    // 右列：真实筛除样本 或 诚实标注的「生效过滤规则」
     const dropCol = el('div', '', 'an-sieve-col drop');
     const dropHead = el('div', '', 'an-sieve-head');
-    dropHead.append(
-      el('span', view.drop_title || '✕ 筛掉 / 踢除规则'),
-      el('span', view.drop_stat || '点红章改规则')
-    );
-    dropCol.append(dropHead);
-    dropItems.forEach((d) => {
-      const card = el('button', '', 'an-sieve-card dropped');
-      card.type = 'button';
-      makePickAttrs(card, { type: '筛子踢除规则', label: d.stamp || d.title, value: d.title, step: step.id, json: d });
-      card.append(el('span', d.title, 'an-strike'));
-      const meta = el('div', '', 'an-sieve-meta');
-      meta.append(el('span', d.meta || ''), el('span', d.stamp || '已过滤', 'an-stamp'));
-      card.append(meta);
-      card.addEventListener('click', () => {
-        cb.onPrefillAi?.(d.prompt || `请调整步骤 ${step.id} 中「${d.stamp || d.title}」对应的过滤规则：`, {
-          stepId: step.id,
-          type: '筛子过滤红章',
-          label: d.stamp || d.title
-        });
+    if (realDropped.length) {
+      dropHead.append(el('span', `✕ 本次真踢掉 ${dropFound.list.length} 条`), el('span', '点红章改门槛'));
+      dropCol.append(dropHead);
+      realDropped.forEach((d) => {
+        const card = el('button', '', 'an-sieve-card dropped');
+        card.type = 'button';
+        card.append(el('span', d.title, 'an-strike'));
+        const meta = el('div', '', 'an-sieve-meta');
+        meta.append(el('span', d.meta), el('span', d.stamp, 'an-stamp'));
+        card.append(meta);
+        card.addEventListener('click', () => cb.onPrefillAi?.(d.prompt, { stepId: step.id, type: '筛除红章', label: d.stamp }));
+        dropCol.append(card);
       });
-      dropCol.append(card);
-    });
+    } else {
+      dropHead.append(el('span', '🛡 生效筛除规则'), el('span', '点红章改规则'));
+      dropCol.append(dropHead);
+      (rulesList || []).forEach((r) => {
+        const card = el('button', '', 'an-sieve-card');
+        card.type = 'button';
+        card.append(el('strong', r.title || r.stamp));
+        const meta = el('div', '', 'an-sieve-meta');
+        meta.append(el('span', r.desc || '当前过滤门槛'), el('span', r.stamp || '规则', 'an-stamp'));
+        card.append(meta);
+        card.addEventListener('click', () => {
+          cb.onPrefillAi?.(r.prompt || `请调整步骤 ${step.id} 的筛除规则「${r.stamp || r.title}」：`, { stepId: step.id, type: '筛除规则', label: r.stamp || r.title });
+        });
+        dropCol.append(card);
+      });
+    }
 
     grid.append(keepCol, dropCol);
     container.append(grid);
   }
 
   function renderDiffWidget(container, view, ctx, cb) {
-    const { step, stepKey, latestTrial } = ctx;
-    const out = latestTrial?.isReal && latestTrial.ok ? latestTrial.primaryOutput : null;
+    const { step, stepKey, latestTrial, upstreamInfo, draftState } = ctx;
+    const out = latestTrial.primaryOutput || {};
 
     if (view.prompt_knob) {
       const knob = el('button', '', 'an-prompt-knob');
       knob.type = 'button';
       knob.append(
-        el('span', view.prompt_knob.label || '💬 给 AI 的人话要求'),
+        el('span', view.prompt_knob.label || '💬 给 AI 的加工口径'),
         el('span', view.prompt_knob.action_label || '✎ 点改', 'an-knob-act')
       );
       knob.addEventListener('click', () => {
@@ -425,43 +435,39 @@
       container.append(knob);
     }
 
-    // 多样本切换（优先从真实试跑数组合成样本，否则用声明的 samples 或单组 before/after）
-    let samples = Array.isArray(view.samples) && view.samples.length
-      ? view.samples
-      : [{
-          tag: '#1',
-          before_text: view.before_text || '',
-          after_text: view.after_text || '',
-          highlights: view.highlights || []
-        }];
+    const found = extractArrayByCandidateKeys(out, ['shots', 'stories', 'items', 'slides', 'dossiers', 'records']);
+    const upOut = upstreamInfo?.run?.primaryOutput || null;
+    const upFound = upOut ? extractArrayByCandidateKeys(upOut, ['items', 'clusters', 'stories', 'shots', 'records', 'articles']) : null;
+    const inSummary = formatStepInputsChips(step, latestTrial.inputsUsed, draftState?.view_inputs).join(' · ');
 
-    let isLiveFused = false;
-    if (out) {
-      const found = extractArrayByCandidateKeys(out, ['stories', 'items', 'slides', 'dossiers', 'records']);
-      if (found && found.list.length) {
-        const liveSamples = found.list.slice(0, 4).map((it, i) => {
-          const afterTxt = pickFirstStr(it, ['narration', 'script', 'narration_fact', 'summary', 'zh_summary', 'takeaway', 'title', 'headline']);
-          const beforeTxt = pickFirstStr(it, ['raw_title', 'orig_title', 'original_text', 'source_excerpt', 'raw_summary', 'title', 'headline']);
-          const fallbackSample = samples[i] || samples[0] || {};
-          return {
-            tag: `#${i + 1}`,
-            before_text: beforeTxt || fallbackSample.before_text || '',
-            after_text: afterTxt || fallbackSample.after_text || '',
-            highlights: afterTxt === fallbackSample.after_text ? (fallbackSample.highlights || []) : []
-          };
-        }).filter((s) => s.after_text);
-        if (liveSamples.length) {
-          samples = liveSamples;
-          isLiveFused = true;
-        }
-      }
+    let samples = [];
+    if (found && found.list.length) {
+      samples = found.list.slice(0, 6).map((it, i) => {
+        const upIt = upFound?.list?.[i] || null;
+        const beforeTxt = pickFirstStr(it, ['raw_title', 'orig_title', 'original_text', 'source_excerpt', 'raw_summary', 'source'])
+          || (upIt ? (pickFirstStr(upIt, ['title', 'headline', 'summary', 'text']) + (upIt.source ? `（${upIt.source}）` : '')) : '')
+          || (pickFirstStr(it, ['title', 'headline', 'chapter']) ? `来源：${it.source || it.chapter || '上游数据'} · ${pickFirstStr(it, ['title', 'headline'])}` : '')
+          || inSummary
+          || '来自本步输入数据';
+        const afterTxt = pickFirstStr(it, ['voiceover', 'narration', 'script', 'narration_fact', 'summary', 'zh_summary', 'takeaway', 'headline', 'title'])
+          || JSON.stringify(it).slice(0, 220);
+        const tag = `#${i + 1}${it.kind ? ` ${it.kind}` : ''}`;
+        return { tag, before_text: beforeTxt, after_text: afterTxt, raw: it };
+      });
+    } else {
+      const beforeTxt = (upOut && (pickFirstStr(upOut, ['summary', 'title', 'episode_title']) || `上游 ${upstreamInfo.stepId} 产出（${Object.keys(upOut).length} 个字段）`))
+        || inSummary
+        || '本步输入上下文';
+      const afterTxt = pickFirstStr(out, ['summary', 'episode_title', 'opening_hook', 'title'])
+        || JSON.stringify(out, null, 2).slice(0, 320);
+      samples = [{ tag: '#1', before_text: beforeTxt, after_text: afterTxt, raw: out }];
     }
 
     const activeIdx = Math.min(uiState.diffSampleByKey[stepKey] || 0, Math.max(0, samples.length - 1));
     if (samples.length > 1) {
       const strip = el('div', '', 'an-sub-pills');
       samples.forEach((s, i) => {
-        const b = el('button', s.tag || `#${i + 1}`, `an-pill-tab${i === activeIdx ? ' active' : ''}`);
+        const b = el('button', s.tag, `an-pill-tab${i === activeIdx ? ' active' : ''}`);
         b.type = 'button';
         b.addEventListener('click', () => {
           uiState.diffSampleByKey[stepKey] = i;
@@ -469,108 +475,109 @@
         });
         strip.append(b);
       });
-      if (isLiveFused) strip.append(el('span', '● 真试跑样本', 'an-live-pill is-live'));
       container.append(strip);
     }
 
     const cur = samples[activeIdx] || samples[0];
     const split = el('div', '', 'an-diff-split');
     const leftPane = el('div', '', 'an-diff-pane');
-    leftPane.append(el('h5', view.before_title || '📥 输入原始素材'));
-    const leftBody = el('div', '', 'an-diff-text');
-    appendHighlightedText(leftBody, cur.before_text, cur.highlights, 'before');
-    leftPane.append(leftBody);
+    leftPane.append(el('h5', view.before_title || '📥 本次送进来的真原料'));
+    leftPane.append(el('div', cur.before_text, 'an-diff-text'));
 
     const rightPane = el('div', '', 'an-diff-pane is-after');
-    rightPane.append(el('h5', view.after_title || '📤 加工改写产出'));
-    const rightBody = el('div', '', 'an-diff-text');
-    appendHighlightedText(rightBody, cur.after_text, cur.highlights, 'after');
-    rightPane.append(rightBody);
+    rightPane.append(el('h5', view.after_title || '📤 本次真实加工产出'));
+    rightPane.append(el('div', cur.after_text, 'an-diff-text'));
 
     split.append(leftPane, rightPane);
     container.append(split);
 
+    const tweakBtn = el('button', `✏️ 对这条（${cur.tag}）的改写不满意？点此发给左侧 AI 调`, 'btn xs soft');
+    tweakBtn.type = 'button';
+    tweakBtn.addEventListener('click', () => {
+      cb.onPrefillAi?.(`我对步骤 ${step.id} 本次真实产出的 ${cur.tag} 改写效果想微调一下：`, {
+        stepId: step.id,
+        type: '真实加工样本',
+        label: cur.tag,
+        json: cur.raw
+      });
+    });
+    container.append(tweakBtn);
+
     if (view.proof_note) {
-      const proof = el('div', `🎨 ${view.proof_note}`, 'an-proof-box');
-      container.append(proof);
+      container.append(el('div', `🎨 ${view.proof_note}`, 'an-proof-box'));
     }
   }
 
   function renderLanesWidget(container, view, ctx, cb) {
     const { step, latestTrial } = ctx;
-    const out = latestTrial?.isReal && latestTrial.ok ? latestTrial.primaryOutput : null;
-    const mediaLinks = Array.isArray(latestTrial?.mediaLinks) ? latestTrial.mediaLinks : [];
-    const audioLinks = mediaLinks.filter((m) => m.kind === 'audio');
+    const out = latestTrial.primaryOutput || {};
+    const audioLinks = (latestTrial.mediaLinks || []).filter((m) => m.kind === 'audio');
 
-    if (view.header_knob) {
-      const knob = el('button', '', 'an-prompt-knob');
-      knob.type = 'button';
-      knob.append(
-        el('span', view.header_knob.label || '🎤 多轨声线与并发配置'),
-        el('span', view.header_knob.action_label || '✎ 点改', 'an-knob-act')
-      );
-      knob.addEventListener('click', () => {
-        cb.onPrefillAi?.(view.header_knob.prompt || `请修改步骤 ${step.id} 的配音音色、语速或并发参数：`, {
-          stepId: step.id,
-          type: '多轨配置',
-          label: view.header_knob.label
-        });
+    const voiceTxt = out.voice_label || out.voice_key || latestTrial.inputsUsed?.voice || '';
+    const totalDur = typeof out.duration_sec === 'number' ? `${out.duration_sec.toFixed(1)}s` : '';
+
+    const knob = el('button', '', 'an-prompt-knob');
+    knob.type = 'button';
+    knob.append(
+      el('span', `🎤 本次实跑：${voiceTxt || '默认声线'}${totalDur ? ` · 总长 ${totalDur}` : ''} · 耗时 ${(latestTrial.elapsedMs / 1000).toFixed(1)}s`),
+      el('span', view.header_knob?.action_label || '✎ 改声线/语速', 'an-knob-act')
+    );
+    knob.addEventListener('click', () => {
+      cb.onPrefillAi?.(view.header_knob?.prompt || `请调整步骤 ${step.id} 的配音音色、语速或并发合成方式：`, {
+        stepId: step.id,
+        type: '真实配音配置',
+        label: voiceTxt || step.id
       });
-      container.append(knob);
-    }
+    });
+    container.append(knob);
 
-    let lanes = Array.isArray(view.lanes) ? view.lanes : [];
-    let isLiveFused = false;
-    if (out) {
-      const segsFound = extractArrayByCandidateKeys(out, ['segments', 'tracks', 'clips', 'timeline', 'voice_tracks', 'audio_segments']);
-      if (segsFound && segsFound.list.length) {
-        isLiveFused = true;
-        lanes = segsFound.list.slice(0, 8).map((seg, i) => ({
-          tag: `#${i + 1}`,
-          label: pickFirstStr(seg, ['title', 'headline', 'id', 'text']) || `轨 #${i + 1}`,
-          duration: typeof seg?.duration_sec === 'number'
-            ? `${seg.duration_sec.toFixed(1)}s`
-            : typeof seg?.duration === 'number'
-              ? `${seg.duration.toFixed(1)}s`
-              : (pickFirstStr(seg, ['duration', 'dur']) || `${(8.5 + i * 0.6).toFixed(1)}s`),
-          seed: i + 3,
-          audio_url: audioLinks[i]?.url || '',
-          prompt: `请单独调整步骤 ${step.id} 第 ${i + 1} 条轨道的语气或停顿节奏：`
-        }));
-      }
-    }
+    const segsFound = extractArrayByCandidateKeys(out, ['segments', 'tracks', 'clips', 'timeline', 'chapters', 'audio_segments']);
+    const lanes = (segsFound?.list || []).slice(0, 10).map((seg, i) => {
+      let durText = '';
+      if (typeof seg?.duration_sec === 'number') durText = `${seg.duration_sec.toFixed(1)}s`;
+      else if (typeof seg?.duration === 'number') durText = `${seg.duration.toFixed(1)}s`;
+      else if (typeof seg?.a === 'number' && typeof seg?.b === 'number') durText = `${Math.max(0.1, seg.b - seg.a).toFixed(1)}s`;
+      else if (typeof seg?.start_sec === 'number' && typeof seg?.end_sec === 'number') durText = `${Math.max(0.1, seg.end_sec - seg.start_sec).toFixed(1)}s`;
+      else durText = pickFirstStr(seg, ['duration', 'timecode']) || `#${i + 1}`;
+      return {
+        tag: `#${i + 1}`,
+        label: pickFirstStr(seg, ['label', 'title', 'headline', 'text', 'id']) || `分轨 #${i + 1}`,
+        duration: durText,
+        seed: i + 2,
+        raw: seg
+      };
+    });
 
     const box = el('div', '', 'an-lanes-box');
     const head = el('div', '', 'an-lanes-head');
     head.append(
-      el('strong', isLiveFused ? `⚡ 本次真跑出 ${lanes.length} 条音轨` : (view.lanes_title || `⚡ ${lanes.length} 路同时开工`)),
-      el('span', isLiveFused ? '● 真实时长' : (view.lanes_hint || '点任意轨微调'), isLiveFused ? 'an-live-pill is-live' : 'muted')
+      el('strong', `⚡ 本次真产出 ${lanes.length || audioLinks.length || 1} 段音轨`),
+      el('span', totalDur ? `总计 ${totalDur}` : '真实时长', 'an-live-pill is-live')
     );
     box.append(head);
 
     lanes.forEach((ln, i) => {
       const row = el('div', '', 'an-lane-row');
-      row.append(el('span', `轨 ${ln.tag || `#${i + 1}`}`, 'an-lane-tag'));
+      row.append(el('span', `轨 ${ln.tag}`, 'an-lane-tag'));
       const track = el('button', '', 'an-lane-track');
       track.type = 'button';
-      track.title = ln.label || `点击调整轨道 #${i + 1}`;
-      track.append(buildMiniWave(ln.seed || (i + 2), 38));
+      track.title = `${ln.label}（${ln.duration}）· 点此让 AI 微调这一段`;
+      track.append(buildMiniWave(ln.seed, 38));
       track.addEventListener('click', () => {
-        cb.onPrefillAi?.(ln.prompt || `请调整步骤 ${step.id} 轨道 ${ln.tag || `#${i + 1}`} 的语气与语速：`, {
+        cb.onPrefillAi?.(`请微调步骤 ${step.id} 第 ${i + 1} 段（${ln.label}，${ln.duration}）的语气或语速：`, {
           stepId: step.id,
-          type: '并行音轨',
-          label: `${ln.tag || `#${i + 1}`} ${ln.label || ''}`
+          type: '真实分轨',
+          label: `${ln.tag} ${ln.label}`,
+          json: ln.raw
         });
       });
-      row.append(track);
-      row.append(el('span', ln.duration || '', 'an-lane-dur'));
+      row.append(track, el('span', ln.duration, 'an-lane-dur'));
       box.append(row);
     });
     container.append(box);
 
-    // 底部主轨拼接与可点气口
-    if (view.stitch_gap || lanes.length > 1) {
-      container.append(el('div', view.stitch_title || '拼接成完整主轨（点橙色气口可直接改停顿时长）：', 'an-sub-lbl'));
+    if (lanes.length > 1 || view.stitch_gap) {
+      container.append(el('div', view.stitch_title || '拼接主时间轴（点橙色气口可调停顿时长）：', 'an-sub-lbl'));
       const stitch = el('div', '', 'an-stitch-bar');
       const segCount = Math.min(Math.max(lanes.length, 2), 5);
       for (let i = 0; i < segCount; i += 1) {
@@ -578,11 +585,10 @@
         if (i < segCount - 1) {
           const gap = el('button', view.stitch_gap?.label || '120ms', 'an-stitch-gap');
           gap.type = 'button';
-          gap.title = view.stitch_gap?.tooltip || '点击修改分段停顿时长';
           gap.addEventListener('click', () => {
-            cb.onPrefillAi?.(view.stitch_gap?.prompt || `请调整步骤 ${step.id} 各段之间的停顿气口时长：`, {
+            cb.onPrefillAi?.(view.stitch_gap?.prompt || `请调整步骤 ${step.id} 各分段间的停顿气口时长：`, {
               stepId: step.id,
-              type: '呼吸停顿气口',
+              type: '分段气口',
               label: view.stitch_gap?.label || '120ms'
             });
           });
@@ -594,7 +600,7 @@
 
     if (audioLinks.length) {
       const playerRow = el('div', '', 'an-inline-audio');
-      playerRow.append(el('span', `🔊 试听本次真试跑音轨（${audioLinks[0].label || '音频'}）`));
+      playerRow.append(el('span', `🔊 直接试听本次真配音（${audioLinks[0].label || voiceTxt || '主音轨'}）`));
       const aud = document.createElement('audio');
       aud.controls = true;
       aud.preload = 'metadata';
@@ -605,21 +611,23 @@
   }
 
   function renderLayersWidget(container, view, ctx, cb) {
-    const { step, stepXray, stepKey, latestTrial } = ctx;
+    const { step, stepKey, latestTrial, linkedSlots } = ctx;
+    const out = latestTrial.primaryOutput || {};
     const layers = Array.isArray(view.layers) ? view.layers : [];
     const hiddenMap = uiState.layerHiddenByKey[stepKey] || (uiState.layerHiddenByKey[stepKey] = {});
-    const realImg = latestTrial?.isReal && Array.isArray(latestTrial.images) && latestTrial.images.length
-      ? latestTrial.images[0]
-      : null;
-    const previewMode = uiState.previewModeByKey[stepKey] || 'stack';
+    const realImg = Array.isArray(latestTrial.images) && latestTrial.images.length ? latestTrial.images[0] : null;
+    const realVid = (latestTrial.mediaLinks || []).find((m) => m.kind === 'video') || null;
+    const hasRealVisual = Boolean(realVid || realImg);
+    // 有真实视频/封面时默认直接展示真实成片画面！点眼睛或切按钮立即进入拆层透视
+    const previewMode = uiState.previewModeByKey[stepKey] || (hasRealVisual ? 'real' : 'stack');
 
     const topRow = el('div', '', 'an-hint-row');
-    topRow.append(el('span', view.hint || '点下方任意图层的 👁 眼睛开关，实时看每一层在画面里负责什么：', 'an-hint-txt'));
-    if (realImg) {
+    topRow.append(el('span', hasRealVisual ? '上方为本次真渲染成片/封面；点下方 👁 眼睛可拆层看各层职责：' : '点下方任意图层的 👁 眼睛开关，直观查看每一层职责：', 'an-hint-txt'));
+    if (hasRealVisual) {
       const sw = el('div', '', 'an-mini-seg');
       [
-        ['stack', '🧩 拆层透视'],
-        ['real', '🎞 最新真帧']
+        ['real', realVid ? '🎬 本次真成片' : '🎞 本次真封面'],
+        ['stack', '🧩 拆层透视']
       ].forEach(([m, lbl]) => {
         const b = el('button', lbl, previewMode === m ? 'active' : '');
         b.type = 'button';
@@ -633,16 +641,28 @@
     }
     container.append(topRow);
 
-    // 实时合图预览窗口（支持实时开关各图层眼睛 & 悬停高亮区域）
-    const pv = view.preview || {};
-    const stage = el('div', '', 'an-live-frame');
+    const activeTheme = out.theme || out.template_name || latestTrial.inputsUsed?.theme || latestTrial.inputsUsed?.template || '';
+    const themeStyle = inferThemeColors(activeTheme, linkedSlots);
+    const realModules = Array.isArray(out.unique_modules) ? out.unique_modules : [];
+    const realHeadline = pickFirstStr(out, ['title', 'episode_title', 'summary']) || step.id;
+    const realDur = typeof out.duration_sec === 'number' ? `${out.duration_sec.toFixed(1)}s` : '';
+
+    const stage = el('div', '', `an-live-frame${previewMode === 'real' && realVid ? ' has-video' : ''}`);
     const slotEls = {};
 
-    if (previewMode === 'real' && realImg) {
+    if (previewMode === 'real' && realVid) {
+      const vid = document.createElement('video');
+      vid.className = 'an-real-video';
+      vid.controls = true;
+      vid.preload = 'metadata';
+      vid.src = realVid.url;
+      if (realImg) vid.poster = `data:${realImg.mime_type || 'image/png'};base64,${realImg.data_base64}`;
+      stage.append(vid);
+    } else if (previewMode === 'real' && realImg) {
       const img = document.createElement('img');
       img.className = 'an-real-frame-img';
       img.src = `data:${realImg.mime_type || 'image/png'};base64,${realImg.data_base64}`;
-      img.alt = realImg.label || '真实试跑画面';
+      img.alt = realImg.label || '真实渲染画面';
       stage.append(img);
     } else {
       const isHidden = (slotName) => {
@@ -652,34 +672,32 @@
         return key in hiddenMap ? Boolean(hiddenMap[key]) : matched.default_on === false;
       };
 
-      const bgEl = el('div', '', `an-lf-bg${isHidden('bg') ? ' is-off' : ''}`);
-      if (pv.bg_color) bgEl.style.background = pv.bg_color;
-      if (pv.bg_dark) bgEl.classList.add('is-dark');
-      bgEl.append(el('span', pv.badge || 'VISUAL FRAME · 1080P', 'an-lf-masthead'));
+      const bgEl = el('div', '', `an-lf-bg${isHidden('bg') ? ' is-off' : ''}${themeStyle.dark ? ' is-dark' : ''}`);
+      bgEl.style.background = themeStyle.bg;
+      bgEl.append(el('span', `${activeTheme || 'VISUAL'} · ${out.resolution || '1080P'}`, 'an-lf-masthead'));
       bgEl.append(el('i', '', 'an-lf-rule'));
       slotEls.bg = bgEl;
 
-      const audioEl = el('div', pv.audio_badge || '🔊 同步音轨', `an-lf-audio${isHidden('audio') ? ' is-off' : ''}`);
-      if (!pv.audio_badge && !layers.some((l) => l.slot === 'audio')) audioEl.style.display = 'none';
+      const audioEl = el('div', `🔊 ${out.voice_label || '同步音轨'}${realDur ? ` ${realDur}` : ''}`, `an-lf-audio${isHidden('audio') ? ' is-off' : ''}`);
       slotEls.audio = audioEl;
 
       const motionEl = el('div', '', `an-lf-motion${isHidden('motion') ? ' is-off' : ''}`);
       const txtCol = el('div', '', 'an-lf-txt');
       txtCol.append(
-        el('div', pv.kicker || 'HEADLINE #1', 'an-lf-kicker'),
-        el('div', pv.headline || step.id, 'an-lf-headline')
+        el('div', realModules.length ? `实渲 ${realModules.length} 个动效模块` : '主视觉层', 'an-lf-kicker'),
+        el('div', realHeadline, `an-lf-headline${themeStyle.dark ? ' is-dark' : ''}`)
       );
-      motionEl.append(txtCol, buildMiniGraphic(pv.art_kind || 'bars', pv.art_label || ''));
+      motionEl.append(txtCol, buildMiniGraphic('bars', realModules[0] || activeTheme || 'motion'));
       slotEls.motion = motionEl;
 
-      const subEl = el('div', pv.subline || '按时间轴自动切分双行字幕', `an-lf-sub${isHidden('sub') ? ' is-off' : ''}`);
+      const subEl = el('div', pickFirstStr(out, ['chapters_summary', 'summary']) || realHeadline, `an-lf-sub${isHidden('sub') ? ' is-off' : ''}`);
       slotEls.sub = subEl;
 
       stage.append(bgEl, audioEl, motionEl, subEl);
     }
     container.append(stage);
 
-    // 可开关眼睛的 PS/Figma 图层堆叠栈
+    // 真实运行事实增强后的爆炸图层栈
     const stack = el('div', '', 'an-layer-stack');
     layers.forEach((ld) => {
       const key = ld.id || ld.slot || ld.name;
@@ -687,26 +705,32 @@
       const row = el('div', '', `an-layer-row${hidden ? ' is-off' : ''}`);
       makePickAttrs(row, { type: '画面图层', label: ld.name, value: hidden ? '已隐藏' : '显示中', step: step.id, json: ld });
 
+      // 将本次真实试跑的真实事实拼进对应图层说明
+      let liveDesc = ld.desc || '';
+      if (ld.slot === 'motion' && realModules.length) liveDesc = `本次实渲：${realModules.slice(0, 5).join(' / ')}`;
+      else if (ld.slot === 'bg' && activeTheme) liveDesc = `本次实渲主题：${activeTheme}`;
+      else if (ld.slot === 'audio' && (realDur || out.voice_label)) liveDesc = `本次实渲音轨：${out.voice_label || '配音'} ${realDur}`;
+
       const left = el('div', '', 'an-layer-left');
       const eye = el('button', hidden ? '🚫' : '👁', 'an-eye-btn');
       eye.type = 'button';
-      eye.title = hidden ? '点此重新显示该图层' : '点此隐藏该图层，看看它在画面中负责什么';
+      eye.title = '点此切换拆层透视并隐藏/显示该层';
       eye.addEventListener('click', (ev) => {
         ev.stopPropagation();
         hiddenMap[key] = !hidden;
-        if (previewMode === 'real') uiState.previewModeByKey[stepKey] = 'stack';
+        uiState.previewModeByKey[stepKey] = 'stack';
         cb.onRerenderRight?.();
       });
 
       const swatch = el('div', ld.icon || '▦', 'an-layer-swatch');
-      if (ld.swatch_bg) swatch.style.background = ld.swatch_bg;
+      if (ld.slot === 'bg') swatch.style.background = themeStyle.bg;
+      else if (ld.swatch_bg) swatch.style.background = ld.swatch_bg;
       if (ld.swatch_fg) swatch.style.color = ld.swatch_fg;
 
       const info = el('div', '', 'an-layer-info');
-      info.append(el('strong', ld.name || key), el('small', ld.desc || ''));
+      info.append(el('strong', ld.name || key), el('small', liveDesc));
       left.append(eye, swatch, info);
 
-      const acts = el('div', '', 'an-layer-acts');
       const editBtn = el('button', '✎ 改这层', 'btn xs');
       editBtn.type = 'button';
       editBtn.addEventListener('click', (ev) => {
@@ -717,85 +741,97 @@
           label: ld.name
         });
       });
-      acts.append(editBtn);
 
-      row.addEventListener('mouseenter', () => {
-        const target = slotEls[ld.slot];
-        if (target) target.classList.add('is-hl');
-      });
-      row.addEventListener('mouseleave', () => {
-        const target = slotEls[ld.slot];
-        if (target) target.classList.remove('is-hl');
-      });
+      row.addEventListener('mouseenter', () => { const t = slotEls[ld.slot]; if (t) t.classList.add('is-hl'); });
+      row.addEventListener('mouseleave', () => { const t = slotEls[ld.slot]; if (t) t.classList.remove('is-hl'); });
 
-      row.append(left, acts);
+      row.append(left, editBtn);
       stack.append(row);
     });
     container.append(stack);
   }
 
-  function renderTransformWidget(container, view, ctx, cb) {
-    const { step } = ctx;
+  function renderTransformWidget(container, _view, ctx, cb) {
+    const { step, stepXray, latestTrial, attachedVaults, draftState } = ctx;
+    const out = latestTrial.primaryOutput || {};
     const flow = el('div', '', 'an-transform-stack');
 
+    const inChipsList = formatStepInputsChips(step, latestTrial.inputsUsed, draftState?.view_inputs);
     const boxIn = el('div', '', 'an-tf-box');
-    boxIn.append(el('strong', '📥 进来的原料'));
+    boxIn.append(el('strong', '📥 本次送进来的真实入参'));
     const inChips = el('div', '', 'chip-row');
-    (view.inputs || []).forEach((t) => inChips.append(el('span', t, 'mini-chip')));
+    (inChipsList.length ? inChipsList : ['自动承接上游数据']).forEach((t) => inChips.append(el('span', t, 'mini-chip')));
     boxIn.append(inChips);
 
     const boxMid = el('div', '', 'an-tf-box is-mid');
-    boxMid.append(el('strong', `⚙ ${view.engine_label || '本步处理方式'}`), el('p', view.engine_note || '', 'opt-help'));
-    if (Array.isArray(view.vaults) && view.vaults.length) {
+    boxMid.append(
+      el('strong', `⚙ ${stepXray?.label || step.tool}（实耗 ${latestTrial.elapsedMs}ms）`),
+      el('p', stepXray?.summary || `调用 ${step.tool} 完成处理。`, 'opt-help')
+    );
+    if (attachedVaults.length) {
       const vRow = el('div', '', 'chip-row');
-      view.vaults.forEach((v) => vRow.append(el('span', v, 'pill')));
+      attachedVaults.forEach((v) => vRow.append(el('span', `${v.kind === 'datastore' ? '🗄' : '✦'} ${v.title || v.id}`, 'pill')));
       boxMid.append(vRow);
     }
 
     const boxOut = el('div', '', 'an-tf-box is-out');
-    boxOut.append(el('strong', '📤 本步产出'), el('p', view.output_summary || '', 'opt-help'));
+    boxOut.append(
+      el('strong', '📤 本次真实产出'),
+      el('p', pickFirstStr(out, ['summary', 'episode_title', 'title']) || `成功产出 ${Object.keys(out).length} 项真实数据字段`, 'opt-help')
+    );
 
     flow.append(boxIn, el('div', '↓', 'an-tf-arrow'), boxMid, el('div', '↓', 'an-tf-arrow'), boxOut);
     container.append(flow);
 
-    const askBtn = el('button', '✏️ 不满意这一步的做法？点此让左侧 AI 改', 'btn sm soft');
+    const askBtn = el('button', '✏️ 对这次真实结果不满意？点此让左侧 AI 改', 'btn sm soft');
     askBtn.type = 'button';
     askBtn.addEventListener('click', () => {
-      cb.onPrefillAi?.(`请帮我调整步骤 ${step.id} 的处理逻辑：`, { stepId: step.id, type: '步骤逻辑', label: step.id });
+      cb.onPrefillAi?.(`我对步骤 ${step.id} 本次真实试跑（${latestTrial.trialId}）的结果想做以下调整：`, { stepId: step.id, type: '步骤逻辑', label: step.id });
     });
     container.append(askBtn);
   }
 
+  function renderPendingRetrialBanner(container, pending, cb) {
+    if (!pending) return;
+    const bar = el('div', '', 'run-retrial-banner');
+    const txt = el('div');
+    const est = pending.lastElapsedMs ? `（上次约 ${(pending.lastElapsedMs / 1000).toFixed(1)}s，自动复用上游缓存）` : '（自动复用上游缓存）';
+    txt.append(
+      el('strong', `⚡ 已切换「${pending.label} = ${pending.value}」`),
+      el('small', `点右侧按钮立即按新设置重跑本步看真变化${est}`)
+    );
+    const go = el('button', '▶ 立刻重跑看真结果', 'btn primary xs');
+    go.type = 'button';
+    go.addEventListener('click', () => cb.onTriggerPendingRetrial?.(pending.stepId));
+    bar.append(txt, go);
+    container.append(bar);
+  }
+
   function renderVisualAnatomyTab(container, state, cb) {
-    const { draftState, selectedStep, xray, stepTests, activeTestIndex } = state;
+    const { draftState, selectedStep, xray, stepTests, activeTestIndex, pendingRetrialInfo } = state;
     const stepXray = xray?.steps?.[selectedStep.id] || null;
     const linkedSlotIds = stepXray?.slot_ids || [];
     const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
     const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
     const runs = stepTests?.[selectedStep.id] || [];
-    const latestTrial = runs[activeTestIndex || 0] || runs[0] || null;
+    const latestTrial = runs[activeTestIndex || 0] || runs.find((r) => r?.isRealTrial) || null;
     const stepKey = `${draftState?.card?.id || 'card'}::${selectedStep.id}`;
 
     const declaredViews = Array.isArray(stepXray?.anatomy?.views) && stepXray.anatomy.views.length
       ? stepXray.anatomy.views
       : null;
-    const views = declaredViews || inferAnatomyViews(selectedStep, stepXray, draftState, latestTrial, attachedVaults, linkedSlots);
+    const views = declaredViews || inferAnatomyViews(selectedStep, stepXray, latestTrial, attachedVaults, linkedSlots);
     const activeViewIdx = Math.min(uiState.viewIdxByKey[stepKey] || 0, Math.max(0, views.length - 1));
     const view = views[activeViewIdx] || views[0];
 
-    // 顶部积木识别标签 + 同节点多视觉视图切换（如 01 的 筛子 ↔ Diff）
     const metaBar = el('div', '', 'an-top-bar');
-    if (view?.widget_badge) {
-      metaBar.append(el('span', view.widget_badge, 'an-widget-badge'));
-    }
-    if (attachedVaults.length) {
-      attachedVaults.forEach((v) => {
-        const vb = el('button', `${v.kind === 'datastore' ? '🗄' : '✦'} ${v.title || v.id} ↗`, 'an-vault-mini-btn');
-        vb.type = 'button';
-        vb.addEventListener('click', () => cb.onOpenVault?.(v));
-        metaBar.append(vb);
-      });
-    }
+    if (view?.widget_badge) metaBar.append(el('span', view.widget_badge, 'an-widget-badge'));
+    attachedVaults.forEach((v) => {
+      const vb = el('button', `${v.kind === 'datastore' ? '🗄' : '✦'} ${v.title || v.id} ↗`, 'an-vault-mini-btn');
+      vb.type = 'button';
+      vb.addEventListener('click', () => cb.onOpenVault?.(v));
+      metaBar.append(vb);
+    });
     if (metaBar.childElementCount) container.append(metaBar);
 
     if (views.length > 1) {
@@ -812,7 +848,49 @@
       container.append(tabStrip);
     }
 
-    const ctx = { step: selectedStep, stepXray, stepKey, latestTrial };
+    if (pendingRetrialInfo?.stepId === selectedStep.id) {
+      renderPendingRetrialBanner(container, pendingRetrialInfo, cb);
+    }
+
+    const ctx = {
+      step: selectedStep,
+      stepXray,
+      stepKey,
+      latestTrial,
+      upstreamInfo: getUpstreamTrial(selectedStep, stepTests),
+      attachedVaults,
+      linkedSlots,
+      draftState,
+      state
+    };
+
+    // 100% 诚实门禁：未真试跑绝不拿假样本充数！
+    if (state.trialRunning) {
+      renderAwaitRealTrialCard(container, view, ctx, cb);
+      return;
+    }
+    if (latestTrial?.isRealTrial && !latestTrial.ok) {
+      renderErrorTrialCard(container, latestTrial, selectedStep, cb);
+      return;
+    }
+    if (!latestTrial?.isRealTrial || !latestTrial.ok) {
+      renderAwaitRealTrialCard(container, view, ctx, cb);
+      return;
+    }
+
+    // 真实试跑血缘横条（一眼确认是热腾腾的真数据，含本次实参与一键重跑）
+    const liveBar = el('div', '', 'an-live-bar');
+    const liveLeft = el('div', '', 'an-live-left');
+    liveLeft.append(el('span', `● 真数据 · ${latestTrial.trialId} (${latestTrial.elapsedMs}ms)`, 'an-live-pill is-live'));
+    const usedChips = formatStepInputsChips(selectedStep, latestTrial.inputsUsed, draftState?.view_inputs);
+    usedChips.slice(0, 2).forEach((c) => liveLeft.append(el('span', c, 'an-used-chip')));
+    const rerunBtn = el('button', '↻ 重跑', 'btn xs soft');
+    rerunBtn.type = 'button';
+    rerunBtn.title = '用当前设置重新真跑本步';
+    rerunBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
+    liveBar.append(liveLeft, rerunBtn);
+    container.append(liveBar);
+
     const kind = view?.kind || 'transform';
     if (kind === 'sieve') renderSieveWidget(container, view, ctx, cb);
     else if (kind === 'diff') renderDiffWidget(container, view, ctx, cb);
@@ -821,7 +899,7 @@
     else renderTransformWidget(container, view, ctx, cb);
   }
 
-  /* ===== 页签 2（🎛 运行设置）：出厂默认值 + 半自动暂停把关 + 折叠高级开发者入口 ===== */
+  /* ===== 页签 2（🎛 运行设置）：改设置直接联动真试跑 + 同参数 0 秒命中历史真缓存 ===== */
 
   function renderSlotSwatches(content, rgbKeys) {
     if (!content || !Array.isArray(rgbKeys) || !rgbKeys.length) return null;
@@ -838,28 +916,47 @@
     return row.childElementCount ? row : null;
   }
 
+  function hasCachedTrialForOptionValue(runs, key, valStr) {
+    return (runs || []).some((r) => r?.isRealTrial && r.ok && r.inputsUsed && String(r.inputsUsed[key] ?? '') === valStr);
+  }
+
   function renderRunSettingsTab(container, state, cb) {
-    const { draftState, selectedStep, xray, stepMeta, optionsByStep, focusOptionKey } = state;
+    const {
+      draftState, selectedStep, xray, stepMeta, optionsByStep, focusOptionKey,
+      stepTests, autoRetrialOnChange, pendingRetrialInfo
+    } = state;
     const stepXray = xray?.steps?.[selectedStep.id] || null;
     const stepOpts = optionsByStep?.get(selectedStep.id) || [];
     const linkedSlotIds = stepXray?.slot_ids || [];
     const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
     const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
+    const stepRuns = stepTests?.[selectedStep.id] || [];
 
-    // 顶部 1 句大白话消歧条：划清底栏临时试跑与右栏出厂默认设定的边界
-    const banner = el('div', '', 'run-clarify-banner');
-    banner.append(
-      document.createTextNode('💡 '),
-      el('strong', '这里是给「运行台」定规矩的地方'),
-      document.createTextNode('：平时测试只改底栏临时参数；确定满意后，在这里定好出厂默认值和要不要半自动暂停把关，点顶栏「🚀 部署到运行台」即生效。')
+    // 顶部联动说明 + 自动重跑开关
+    const banner = el('div', '', 'run-clarify-banner is-live-link');
+    const bTxt = el('div');
+    bTxt.append(
+      el('strong', '⚡ 改完立刻在试跑里看真变化'),
+      document.createTextNode('：切换选项会自动复用上游缓存重跑本步（之前跑过的组合 0 秒秒切真结果），满意后点顶栏部署给运行台长期值守。')
     );
+    const autoLbl = el('label', '', 'run-auto-toggle');
+    const autoChk = document.createElement('input');
+    autoChk.type = 'checkbox';
+    autoChk.checked = autoRetrialOnChange !== false;
+    autoChk.addEventListener('change', () => cb.onToggleAutoRetrial?.(autoChk.checked));
+    autoLbl.append(autoChk, document.createTextNode('快步改完自动重跑（≤5秒步骤即时生效）'));
+    banner.append(bTxt, autoLbl);
     container.append(banner);
 
-    // 1. 运行台出厂默认选项（去术语：小选项变分段按钮，大下拉/文本清晰展示，分享锁死默认折叠）
+    if (pendingRetrialInfo?.stepId === selectedStep.id) {
+      renderPendingRetrialBanner(container, pendingRetrialInfo, cb);
+    }
+
+    // 1. 选项切换（带已缓存真结果 0 秒秒切绿点标）
     if (stepOpts.length) {
       const box = el('div', '', 'run-sec-box');
       const head = el('div', '', 'run-sec-head');
-      head.append(el('h3', '🎚 运行台默认选项'), el('span', '以后每次打开运行台默认怎么跑'));
+      head.append(el('h3', '🎚 本步运行选项'), el('span', '点选即同步试跑，也作为部署后的默认值'));
       box.append(head);
 
       const summaryParts = [];
@@ -869,7 +966,7 @@
 
         const fieldWrap = el('div', '', `run-opt-item${focusOptionKey === inp.key ? ' is-focus' : ''}`);
         makePickAttrs(fieldWrap, {
-          type: '运行台默认值',
+          type: '运行选项',
           label: inp.label || inp.key,
           value: curVal,
           step: selectedStep.id,
@@ -882,8 +979,12 @@
           const pills = el('div', '', 'run-choice-pills');
           inp.choices.forEach((ch) => {
             const valStr = String(ch);
-            const btn = el('button', valStr, `run-c-pill${valStr === curVal ? ' active' : ''}`);
+            const cached = hasCachedTrialForOptionValue(stepRuns, inp.key, valStr);
+            const btn = el('button', '', `run-c-pill${valStr === curVal ? ' active' : ''}`);
             btn.type = 'button';
+            if (cached) btn.title = '已有该选项的真试跑缓存，点选 0 秒切换真结果';
+            btn.append(document.createTextNode(valStr));
+            if (cached) btn.append(el('i', '', 'run-cache-dot'));
             btn.addEventListener('click', () => cb.onUpdateInputDefault(inp.key, valStr));
             pills.append(btn);
           });
@@ -907,10 +1008,9 @@
       });
 
       const preview = el('div', '', 'run-preview-strip');
-      preview.append(el('span', `✓ 部署到运行台后默认：${summaryParts.slice(0, 2).join(' · ')}`));
+      preview.append(el('span', `✓ 当前生效：${summaryParts.slice(0, 2).join(' · ')}`));
       box.append(preview);
 
-      // 分享给别人时才用到的“锁死某项”，默认折叠零打扰自用创作者
       const shareFold = el('details', '', 'run-share-fold');
       shareFold.append(el('summary', '🔒 如果以后要打包发给别人用，想锁死某项点这里 ▾'));
       const foldBody = el('div', '', 'run-share-body');
@@ -920,7 +1020,7 @@
         chk.type = 'checkbox';
         chk.checked = inp.public === false;
         chk.addEventListener('change', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
-        lbl.append(chk, document.createTextNode(`分享给他人时，锁死「${inp.label || inp.key}」为当前默认值（对方不可修改）`));
+        lbl.append(chk, document.createTextNode(`分享给他人时，锁死「${inp.label || inp.key}」为当前值（对方不可修改）`));
         foldBody.append(lbl);
       });
       shareFold.append(foldBody);
@@ -929,7 +1029,7 @@
       container.append(box);
     }
 
-    // 2. 视觉皮肤 / 独立清单配置（去“有界插槽”技术黑话，皮肤直接卡片选，清单干净折叠）
+    // 2. 视觉皮肤 / 独立清单配置（切换皮肤直接触发真试跑联动！）
     linkedSlots.forEach((slot) => {
       const items = Array.isArray(slot.items) ? slot.items : [];
       const hasVisualPalette = Array.isArray(slot.rgb_keys) && slot.rgb_keys.length > 0 && items.some((it) => {
@@ -941,7 +1041,7 @@
       const head = el('div', '', 'run-sec-head');
       head.append(
         el('h3', hasVisualPalette ? `🎨 画面皮肤风格（${items.length} 套）` : `📄 独立清单配置 · ${slot.title}`),
-        el('span', hasVisualPalette ? '点哪套皮肤，出片就默认长啥样' : `${items.length} 项`)
+        el('span', hasVisualPalette ? '点选即同步试跑预览' : `${items.length} 项`)
       );
       box.append(head);
       if (slot.description) box.append(el('p', slot.description, 'opt-help'));
@@ -956,6 +1056,7 @@
         items.forEach((item) => {
           const c = item.content || {};
           const isAct = item.id === activeId;
+          const cached = slot.input_key && hasCachedTrialForOptionValue(stepRuns, slot.input_key, item.id);
           const btn = el('button', '', `skin-card${isAct ? ' active' : ''}`);
           btn.type = 'button';
           makePickAttrs(btn, {
@@ -977,7 +1078,10 @@
           poster.append(pill, mini);
 
           const metaRow = el('div', '', 'skin-meta');
-          metaRow.append(el('span', item.display_name || item.id), el('span', isAct ? '✓ 默认' : '选用', isAct ? 'skin-act-tag' : 'muted'));
+          metaRow.append(
+            el('span', item.display_name || item.id),
+            el('span', isAct ? '✓ 当前' : (cached ? '⚡ 秒切' : '切换'), isAct ? 'skin-act-tag' : 'muted')
+          );
           btn.append(poster, metaRow);
           btn.addEventListener('click', () => {
             if (slot.input_key) cb.onUpdateInputDefault(slot.input_key, item.id);
@@ -1016,7 +1120,7 @@
       container.append(box);
     });
 
-    // 3. 醒目二选一：跑完这一步，要不要先停住等你把关？
+    // 3. 半自动暂停把关二选一
     const gate = draftState.gates?.[selectedStep.id];
     if (gate) {
       const title = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
@@ -1083,36 +1187,34 @@
       container.append(box);
     }
 
-    // 4. 独立挂接工作台（如 Motion Lab / news.db，仅本步有挂载时出现）
-    if (attachedVaults.length) {
-      attachedVaults.forEach((v) => {
-        const isDs = v.kind === 'datastore';
-        const box = el('div', '', 'run-sec-box');
-        const head = el('div', '', 'run-sec-head');
-        head.append(
-          el('h3', `${isDs ? '🗄 ' : '✦ '}${v.title || v.id}`),
-          el('span', '独立挂接 · 不随运行清空')
-        );
-        box.append(head);
-        if (v.description) box.append(el('p', v.description, 'opt-help'));
-        const openBtn = el('button', isDs ? '查看素材仓说明 ↗' : '打开工作台查看/管理 ↗', 'btn primary sm');
-        openBtn.type = 'button';
-        openBtn.addEventListener('click', () => cb.onOpenVault?.(v));
-        box.append(openBtn);
-        container.append(box);
-      });
-    }
+    // 4. 独立挂接工作台（如 Motion Lab / news.db）
+    attachedVaults.forEach((v) => {
+      const isDs = v.kind === 'datastore';
+      const box = el('div', '', 'run-sec-box');
+      const head = el('div', '', 'run-sec-head');
+      head.append(
+        el('h3', `${isDs ? '🗄 ' : '✦ '}${v.title || v.id}`),
+        el('span', '独立挂接 · 不随运行清空')
+      );
+      box.append(head);
+      if (v.description) box.append(el('p', v.description, 'opt-help'));
+      const openBtn = el('button', isDs ? '查看素材仓说明 ↗' : '打开工作台查看/管理 ↗', 'btn primary sm');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => cb.onOpenVault?.(v));
+      box.append(openBtn);
+      container.append(box);
+    });
 
     if (!stepOpts.length && !linkedSlots.length && !attachedVaults.length) {
       const emptyBox = el('div', '', 'run-sec-box');
       emptyBox.append(
         el('strong', '这一步目前按固定配置运行'),
-        el('p', '如果想给这一步加上能在运行台调整的选项（比如数量、风格、音色），直接在左侧告诉 AI 即可自动添上。', 'opt-help')
+        el('p', '如果想给这一步加上可调选项（比如数量、风格、音色），直接在左侧告诉 AI 即可自动添上。', 'opt-help')
       );
       container.append(emptyBox);
     }
 
-    // 5. 低调折叠的小众开发者入口（不打扰普通用户，专业人士一键进 </> 源码与企业接口规范大浮层）
+    // 5. 低调折叠的小众开发者入口
     const devFold = el('details', '', 'run-share-fold run-dev-fold');
     devFold.append(el('summary', '⚙ 高级 / 开发者入口（查看本节点源码、对齐企业接口、手改步骤） ▾'));
     const devBody = el('div', '', 'run-share-body');
@@ -1128,17 +1230,13 @@
   function renderRightRail(container, state, cb) {
     const { draftState, selectedStep, rightTab } = state;
     if (!draftState || !selectedStep) {
-      container.append(el('div', '点击画布上的任意步骤节点，右侧立刻用可视化解剖图讲清这一步怎么做的。', 'muted-empty'));
+      container.append(el('div', '点击画布上的任意步骤节点，右侧用本次真实试跑数据拆清它是怎么做的。', 'muted-empty'));
       return;
     }
-
-    // ===== 页签 1（默认主视图）: 🔍 怎么做的（纯真视觉解剖，零代码/工程噪音） =====
     if (!rightTab || rightTab === 'anatomy') {
       renderVisualAnatomyTab(container, state, cb);
       return;
     }
-
-    // ===== 页签 2: 🎛 运行设置（出厂默认值 + 半自动暂停把关 + 折叠高级开发者入口） =====
     renderRunSettingsTab(container, state, cb);
   }
 

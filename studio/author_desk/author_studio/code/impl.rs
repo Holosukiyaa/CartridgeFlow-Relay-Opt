@@ -581,25 +581,13 @@ pub fn build_starter_card_and_slots(card_id: &str, title: &str, goal: &str) -> (
                     "views": [
                         {
                             "kind": "sieve",
-                            "tab_label": "🔍 筛子：原料采集与留弃",
-                            "widget_badge": "通用可视积木：筛子留弃对照",
-                            "hint": "点下方任意条目或红章，可直接让左侧 AI 接入你的真实数据源与过滤规则。",
-                            "keep_title": "✓ 采回并保留",
-                            "drop_title": "✕ 默认过滤规则",
-                            "keep_stat": "按条数截断",
-                            "drop_stat": "点红章可改",
-                            "keep_items": [
+                            "tab_label": "🔍 筛子：原料采集与过滤规则",
+                            "widget_badge": "真视觉解剖：筛子留弃对照图",
+                            "hint": "跑完真实试跑后，左边自动展示本次采回的真实条目，右边为当前生效过滤规则：",
+                            "filter_rules": [
                                 {
-                                    "title": format!("按主题「{default_topic}」采集到的结构化原料"),
-                                    "meta": "starter-mcp · 真实试跑后自动替换为真数据",
-                                    "badge": "保留",
-                                    "prompt": "请把 collect 步骤接入我真实想抓取的数据源，并保留最有价值的条目。"
-                                }
-                            ],
-                            "drop_items": [
-                                {
-                                    "title": "重复或空标题噪声数据",
-                                    "meta": "默认清洗规则",
+                                    "title": "重复或空标题噪声数据过滤",
+                                    "desc": "默认清洗规则",
                                     "stamp": "去重清洗",
                                     "prompt": "请帮我为 collect 步骤定制精确的去重与过滤规则。"
                                 }
@@ -637,18 +625,16 @@ pub fn build_starter_card_and_slots(card_id: &str, title: &str, goal: &str) -> (
                     "views": [
                         {
                             "kind": "diff",
-                            "tab_label": "⇄ 对照：原料如何变成品",
-                            "widget_badge": "通用可视积木：加工前后 Diff",
+                            "tab_label": "⇄ 对照：真原料 ↔ 真产出",
+                            "widget_badge": "真视觉解剖：加工前后 Diff",
                             "prompt_knob": {
                                 "label": "💬 加工口径：整理核心亮点与结构化摘要",
                                 "action_label": "✎ 点改口径",
                                 "prompt": "请调整 produce 步骤的加工/改写风格与输出版式。"
                             },
-                            "before_title": "📥 上游采集原料",
-                            "after_title": "📤 加工后成品摘要",
-                            "before_text": format!("来自 collect 步骤的「{default_topic}」原始条目列表。"),
-                            "after_text": "提取标题亮点、生成结构化摘要与最终交付结果（点击底部试跑后自动填入真实产出）。",
-                            "proof_note": "所有加工结果严格对齐上游真实字段，不凭空编造数据。"
+                            "before_title": "📥 本次送进来的真原料",
+                            "after_title": "📤 本次真实加工产出",
+                            "proof_note": "所有结果严格取自本次真实试跑输出，不编造任何占位数据。"
                         }
                     ]
                 },

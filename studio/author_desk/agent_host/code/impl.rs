@@ -946,7 +946,7 @@ pub fn build_cf_system_adaptation(ctx: &CfCardContext, profile: PermissionProfil
          4. **一句话从零造卡带闭环**：当用户用一句话提出新卡带需求时，快速规划最少必要步骤，写入真实可运行的 MCP 工具代码与 `slots.json`（含可挂载的无生命周期外挂仓 `attached_vaults` 如素材库/研收台），确保 `bindings.json` 已就绪，并立刻真跑一次向用户展示首批真实产出。\n\
          5. **结果导向与参数血缘**：向用户汇报时保持精简清晰，明确写出「本次改了什么 → 用了哪组参数/哪次 `trial_id` → 真实产出与下一步建议」，不倾倒冗余流水账。\n\
          6. **优先复用已挂载的 `cartridgeflow-author` MCP 10 工具**：通过工具操作会自动与设计台画布、实验分支快照和底部真结果舞台实时联动。\n\
-         7. **同步维护单节点「真视觉解剖（anatomy）」与「专业代码/接口规范入口（code_entry）」**：搭建或修改任意步骤时，务必在 `slots.json` 的 `steps.<id>` 中按步骤性质填写 `anatomy.views`（优先使用 4 种通用可视积木：`sieve` 筛子留弃对照、`diff` AI/加工前后对照、`lanes` 并行波形时间轨、`layers` 可开关眼睛的爆炸图层），并填写 `code_entry`（真实函数符号 `file/symbol`、关键子函数 `anchors` 与外部/企业接口契约 `interface_spec`），让创作者一眼看懂且专业工程师可一键追溯代码并对齐接口规范。\n\
+         7. **同步维护单节点「真视觉解剖（anatomy）」与「专业代码/接口规范入口（code_entry）」**：搭建或修改任意步骤时，务必在 `slots.json` 的 `steps.<id>` 中声明 `anatomy.views` 的积木类型（`sieve` / `diff` / `lanes` / `layers`）、`live_bind` 与真实 `filter_rules`（**严禁在 `slots.json` 中编造假新闻/假秒数/假样例数据**，必须靠 `cf_step_trial` 跑出真实数据来填充解剖视图），并填写 `code_entry`（真实函数 `file/symbol`、子函数 `anchors` 与外部/企业接口契约 `interface_spec`）。\n\
          \n\
          ## 当前卡带一跳 JSON 认知索引\n\
          ```json\n{index_json}\n```"
