@@ -254,19 +254,23 @@
     }
 
     const records = bestArr.slice(0, 20).map((rec, i) => {
-      const title = rec.zh_title || rec.title || rec.headline || rec.name || rec.label || rec.topic || rec.id || `条目 #${i + 1}`;
-      const summary = rec.summary || rec.zh_summary || rec.description || rec.snippet || rec.content || rec.narration || rec.text || rec.body || '';
-      const source = rec.source || rec.source_name || rec.site || rec.domain || rec.author || rec.category || rec.shot_type || rec.kind || '';
+      const title = rec.zh_title || rec.title || rec.headline || rec.chapter || rec.name || rec.label || rec.topic || rec.id || `条目 #${i + 1}`;
+      const summary = rec.voiceover || rec.narration || rec.narration_fact || rec.script || rec.summary || rec.zh_summary || rec.description || rec.snippet || rec.content || rec.text || rec.body || '';
+      const source = rec.source || rec.source_name || rec.site || rec.domain || rec.author || rec.category || '';
+      const shotTag = rec.kind || rec.shot_id || rec.motion_template || rec.shot_type || rec.tag || '';
       const url = rec.url || rec.link || rec.source_url || rec.href || '';
       const metaParts = [];
       if (rec.published_at || rec.pub_date || rec.date || rec.time) metaParts.push(String(rec.published_at || rec.pub_date || rec.date || rec.time));
       if (rec.heat_score !== undefined) metaParts.push(`热度 ${rec.heat_score}`);
-      if (rec.duration_sec !== undefined) metaParts.push(`${rec.duration_sec}s`);
+      if (rec.score !== undefined) metaParts.push(`${rec.score}分`);
+      if (typeof rec.duration_sec === 'number') metaParts.push(`${rec.duration_sec.toFixed(1)}s`);
+      else if (typeof rec.a === 'number' && typeof rec.b === 'number') metaParts.push(`${Math.max(0.1, rec.b - rec.a).toFixed(1)}s`);
       return {
         index: i,
         title: String(title),
         summary: typeof summary === 'string' ? summary : (summary ? JSON.stringify(summary) : ''),
         source: source ? String(source) : '',
+        shotTag: shotTag ? String(shotTag) : '',
         url: typeof url === 'string' && /^https?:\/\//i.test(url) ? url : '',
         meta: metaParts.join(' · '),
         raw: rec
@@ -964,9 +968,28 @@
     return runs.find((r, i) => i !== curIdx && r.isRealTrial && r.images?.length) || null;
   }
 
+  function formatRunParamsSummary(step, inputsUsed, viewInputs) {
+    if (!step || !inputsUsed || typeof inputsUsed !== 'object') return '';
+    const parts = [];
+    for (const ref of Object.values(step.args || {})) {
+      if (ref && Object.hasOwn(ref, 'input')) {
+        const k = ref.input;
+        const val = inputsUsed[k];
+        if (val !== undefined && String(val).trim() !== '') {
+          const vi = (viewInputs || []).find((x) => x.key === k);
+          const lbl = vi?.label ? vi.label.split(/[（(]/)[0].trim() : k;
+          const vStr = String(val).length > 20 ? `${String(val).slice(0, 18)}…` : String(val);
+          parts.push(`${lbl}：${vStr}`);
+        }
+      }
+    }
+    return parts.slice(0, 3).join(' · ');
+  }
+
   function renderBottomDock(els, state, cb) {
     const { headLeft, historySelect, runBtn, downstreamBtn, body } = els;
     const {
+      draftState,
       selectedStep,
       stepMeta,
       stepTests,
@@ -975,7 +998,7 @@
       hasBindings
     } = state;
     if (!selectedStep) {
-      headLeft.replaceChildren(el('strong', '真实试跑'));
+      headLeft.replaceChildren(el('strong', '本次试跑结果', 'bd-title'));
       historySelect?.classList.add('hidden');
       body.replaceChildren();
       return;
@@ -988,28 +1011,52 @@
     const curRun = runs.length ? runs[curIdx] : null;
     const compareRun = curRun ? findCompareRun(runs, curIdx) : null;
     const hasRealOk = Boolean(curRun?.isRealTrial && curRun.ok);
+    const out = hasRealOk ? (curRun.primaryOutput || {}) : {};
+    const parsed = hasRealOk ? extractHumanOutput(out) : { kpis: [], records: [], recordsKey: '', textPreview: '' };
+    const videoLink = hasRealOk ? (curRun.mediaLinks || []).find((m) => m.kind === 'video') : null;
+    const audioLink = hasRealOk ? (curRun.mediaLinks || []).find((m) => m.kind === 'audio') : null;
 
+    // 顶栏左侧：标题 + 1 条高清晰度「本次实跑回执胶囊」（一眼看清这次跑了什么参数、产出了什么！）
     headLeft.replaceChildren();
-    headLeft.append(el('strong', `真实试跑 · ${stepTitle}`));
-    const metaNote = trialRunning
-      ? '正在运行…'
-      : (hasRealOk
-          ? `${(curRun.elapsedMs / 1000).toFixed(1)}s`
-          : (curRun?.isRealTrial && !curRun.ok
-              ? '运行报错'
-              : (hasBindings ? '未运行' : '待接入工具')));
-    headLeft.append(el('span', metaNote, 'bd-head-meta'));
+    headLeft.append(el('strong', `本次试跑结果 · ${stepTitle}`, 'bd-title'));
+    if (trialRunning) {
+      headLeft.append(el('span', '⏳ 正在执行真实试跑…', 'craft-receipt is-running'));
+    } else if (hasRealOk) {
+      const durStr = `${(curRun.elapsedMs / 1000).toFixed(1)}s`;
+      const paramStr = formatRunParamsSummary(selectedStep, curRun.inputsUsed, draftState?.view_inputs);
+      let mainFact = '✓ 已产出真实结果';
+      if (videoLink) {
+        const vd = typeof out.duration_sec === 'number' ? ` (${out.duration_sec.toFixed(1)}s)` : '';
+        mainFact = `✓ 成片 ${out.resolution || '1080p'}${vd}`;
+      } else if (audioLink) {
+        const ad = typeof out.duration_sec === 'number' ? ` (${out.duration_sec.toFixed(1)}s)` : '';
+        const segCnt = Array.isArray(out.segments) ? out.segments.length : parsed.records.length;
+        mainFact = `✓ 合成 ${segCnt || 1} 段音频${ad}`;
+      } else if (parsed.records.length) {
+        mainFact = `✓ 产出 ${parsed.records.length} 条结果`;
+      }
+      const rc = el('span', '', 'craft-receipt');
+      rc.append(el('span', mainFact));
+      if (paramStr) {
+        rc.append(el('span', '|', 'sep'), el('span', paramStr, 'param'));
+      }
+      rc.append(el('span', '|', 'sep'), el('span', durStr));
+      headLeft.append(rc);
+    } else if (curRun?.isRealTrial && !curRun.ok) {
+      headLeft.append(el('span', `✗ 试跑报错 · ${curRun.errorCode || '异常'}`, 'craft-receipt is-err'));
+    } else {
+      headLeft.append(el('span', hasBindings ? '尚未运行' : '待接入工具', 'bd-head-meta'));
+    }
 
     if (runBtn) {
       runBtn.disabled = Boolean(trialRunning);
-      runBtn.textContent = trialRunning ? '运行中…' : (hasRealOk ? '重跑' : '运行');
+      runBtn.textContent = trialRunning ? '运行中…' : (hasRealOk ? '↻ 重跑本步' : '▶ 运行本步');
       runBtn.className = hasRealOk ? 'btn sm' : 'btn sm primary';
     }
     if (downstreamBtn) {
       downstreamBtn.disabled = Boolean(trialRunning);
     }
 
-    // 只有存在 >=2 条历史记录时才显示极简切换下拉，平时隐藏不占视觉
     if (historySelect) {
       if (runs.length > 1) {
         historySelect.classList.remove('hidden');
@@ -1026,13 +1073,16 @@
     }
 
     body.replaceChildren();
-    const scroll = el('div', '', `bd-stage-scroll calm-bd-scroll${trialRunning ? ' is-updating' : ''}`);
+    const scroll = el('div', '', `bd-stage-scroll craft-bd-stage${trialRunning ? ' is-updating' : ''}`);
 
-    // 1. 未连接真工具：极简居中引导
+    // 1. 未连接真工具
     if (!hasBindings && (!curRun || !curRun.isRealTrial)) {
-      const empty = el('div', '', 'calm-empty');
-      empty.append(el('p', '当前卡带尚未接入可执行工具，让左侧 AI 接好后即可在这里看真实产出'));
-      const askAiBtn = el('button', '让 AI 接入并试跑', 'btn sm primary');
+      const empty = el('div', '', 'craft-empty-box');
+      empty.append(
+        el('strong', '当前卡带尚未接入可执行工具'),
+        el('p', '让左侧 AI 接好真实工具并运行一次，这里会立刻呈现清晰的真实产出卡片或成片预览。')
+      );
+      const askAiBtn = el('button', '✨ 让左侧 AI 接入并试跑', 'btn sm primary');
       askAiBtn.type = 'button';
       askAiBtn.addEventListener('click', () => cb.onAskAiConnectTools?.(selectedStep));
       empty.append(askAiBtn);
@@ -1041,25 +1091,34 @@
       return;
     }
 
-    // 2. 尚未试跑：极简留白空态（只有 1 句话 + 1 颗按钮）
+    // 2. 尚未试跑空态
     if (!curRun || !curRun.isRealTrial) {
-      const empty = el('div', '', 'calm-empty');
-      empty.append(el('p', `点击运行，在这里直接查看「${stepTitle}」的真实产出`));
-      const goBtn = el('button', '运行本步', 'btn sm primary');
+      const empty = el('div', '', 'craft-empty-box');
+      empty.append(
+        el('strong', `点「▶ 运行本步」，当场看清「${stepTitle}」跑出了什么`),
+        el('p', '直接真跑并在这里完整展示本次真实条目、音频分段或 1080p 成片，无需切去运行台验证。')
+      );
+      const acts = el('div', '', 'craft-empty-acts');
+      const goBtn = el('button', '▶ 运行本步', 'btn sm primary');
       goBtn.type = 'button';
       goBtn.disabled = Boolean(trialRunning);
       goBtn.addEventListener('click', () => cb.onTestSelectedStep?.());
-      empty.append(goBtn);
+      const downBtn = el('button', '跑到终点看最终成片', 'btn sm');
+      downBtn.type = 'button';
+      downBtn.disabled = Boolean(trialRunning);
+      downBtn.addEventListener('click', () => cb.onRunDownstreamTrial?.());
+      acts.append(goBtn, downBtn);
+      empty.append(acts);
       scroll.append(empty);
       body.append(scroll);
       return;
     }
 
-    // 3. 真实报错：简洁明了 + 1 颗修复按钮
+    // 3. 真实报错
     if (!curRun.ok) {
       renderUnsanitizedErrorBox(scroll, curRun);
       const fixRow = el('div', '', 'calm-err-foot');
-      const fixBtn = el('button', '发给 AI 修复并重跑', 'btn sm primary');
+      const fixBtn = el('button', '🛠 发给左侧 AI 修复并重跑', 'btn sm primary');
       fixBtn.type = 'button';
       fixBtn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, true));
       fixRow.append(fixBtn);
@@ -1068,86 +1127,153 @@
       return;
     }
 
-    // 4. 真实成品主角：视频 / 音频播放器（极简无多余装饰）
-    const hasMedia = Array.isArray(curRun.mediaLinks) && curRun.mediaLinks.length > 0;
-    if (hasMedia) {
-      const mRow = el('div', '', 'calm-media-row');
-      curRun.mediaLinks.forEach((m) => {
-        const box = el('div', '', 'calm-media-box');
-        if (m.kind === 'video') {
-          const v = document.createElement('video');
-          v.controls = true;
-          v.preload = 'metadata';
-          v.src = m.url;
-          box.append(v);
-        } else {
-          const a = document.createElement('audio');
-          a.controls = true;
-          a.preload = 'metadata';
-          a.src = m.url;
-          box.append(a);
-        }
-        const cap = el('div', '', 'calm-media-cap');
-        cap.append(el('span', m.path.split(/[\\/]/).pop() || m.label || '真实产出'));
-        const tweak = el('button', '不满意，让 AI 改', 'btn-text-quiet');
-        tweak.type = 'button';
-        tweak.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, false));
-        cap.append(tweak);
-        box.append(cap);
-        mRow.append(box);
-      });
-      scroll.append(mRow);
+    // 4. 成片视频舞台（左 16:9 播放器 + 右侧成片规格与章节清单）
+    if (videoLink) {
+      const stage = el('div', '', 'craft-video-stage');
+      const vWrap = el('div', '', 'craft-video-player');
+      const v = document.createElement('video');
+      v.controls = true;
+      v.preload = 'metadata';
+      v.src = videoLink.url;
+      if (curRun.images?.[0]?.data_url) {
+        v.poster = curRun.images[0].data_url;
+      }
+      vWrap.append(v);
+
+      const manifest = el('div', '', 'craft-video-manifest');
+      const mTop = el('div', '', 'cvm-title');
+      mTop.append(el('strong', out.title || out.episode_title || stepTitle));
+      const tweakBtn = el('button', '让 AI 调整成片', 'btn xs');
+      tweakBtn.type = 'button';
+      tweakBtn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, false));
+      mTop.append(tweakBtn);
+      manifest.append(mTop);
+
+      const specs = el('div', '', 'cvm-specs');
+      if (out.resolution) specs.append(el('span', out.resolution, 'cvm-spec'));
+      if (typeof out.duration_sec === 'number') specs.append(el('span', `时长 ${out.duration_sec.toFixed(1)} 秒`, 'cvm-spec'));
+      if (out.theme || curRun.inputsUsed?.theme) specs.append(el('span', `主题：${out.theme || curRun.inputsUsed.theme}`, 'cvm-spec'));
+      if (out.voice_label || curRun.inputsUsed?.voice) specs.append(el('span', `主播：${out.voice_label || curRun.inputsUsed.voice}`, 'cvm-spec'));
+      if (Array.isArray(out.unique_modules) && out.unique_modules.length) specs.append(el('span', `${out.unique_modules.length} 个不重样动效`, 'cvm-spec'));
+      if (out.slide_count) specs.append(el('span', `${out.slide_count} 个镜头`, 'cvm-spec'));
+      if (specs.childElementCount) manifest.append(specs);
+
+      const chapList = Array.isArray(out.chapters) ? out.chapters : (parsed.records.length ? parsed.records : []);
+      if (chapList.length) {
+        const chWrap = el('div', '', 'cvm-chaps');
+        chapList.slice(0, 6).forEach((ch, idx) => {
+          const row = el('div', '', 'cvm-chap');
+          const name = ch.label || ch.title || `镜头 #${idx + 1}`;
+          const right = ch.timecode || ch.shotTag || ch.meta || (typeof ch.start_sec === 'number' ? `${ch.start_sec.toFixed(1)}s` : '');
+          row.append(el('span', `${String(idx + 1).padStart(2, '0')}  ${name}`), el('span', right));
+          chWrap.append(row);
+        });
+        manifest.append(chWrap);
+      } else if (out.chapters_summary) {
+        manifest.append(el('div', out.chapters_summary, 'cvm-summary'));
+      }
+
+      stage.append(vWrap, manifest);
+      scroll.append(stage);
+      body.append(scroll);
+      return;
     }
 
-    // 5. 若无视频但有真实渲染预览图（封面/截图），呈现干净的图像舞台
-    if (!curRun.mediaLinks?.some((m) => m.kind === 'video') && curRun.images?.length) {
+    // 5. 音频舞台（主播放器卡 + 清晰分镜时长与口播词网格）
+    if (audioLink) {
+      const aStage = el('div', '', 'craft-audio-stage');
+      const hero = el('div', '', 'craft-audio-hero');
+      const aud = document.createElement('audio');
+      aud.controls = true;
+      aud.preload = 'metadata';
+      aud.src = audioLink.url;
+      const metaCol = el('div', '', 'cah-meta');
+      metaCol.append(
+        el('strong', typeof out.duration_sec === 'number' ? `${out.duration_sec.toFixed(1)}s` : '真实音频'),
+        el('small', out.voice_label || curRun.inputsUsed?.voice || audioLink.label || '主音轨')
+      );
+      const tweakBtn = el('button', '让 AI 调配音', 'btn xs');
+      tweakBtn.type = 'button';
+      tweakBtn.addEventListener('click', () => cb.onSendTrialToAi?.(curRun, selectedStep, false));
+      hero.append(aud, metaCol, tweakBtn);
+      aStage.append(hero);
+
+      const segs = Array.isArray(out.segments) ? out.segments : (Array.isArray(out.chapters) ? out.chapters : []);
+      if (segs.length) {
+        const grid = el('div', '', 'craft-seg-grid');
+        segs.slice(0, 12).forEach((seg, i) => {
+          const card = el('div', '', 'craft-seg-card');
+          const dur = typeof seg.duration_sec === 'number'
+            ? `${seg.duration_sec.toFixed(1)}s`
+            : (typeof seg.a === 'number' && typeof seg.b === 'number' ? `${Math.max(0.1, seg.b - seg.a).toFixed(1)}s` : (seg.timecode || `#${i + 1}`));
+          const top = el('div', '', 'csc-top');
+          top.append(el('strong', seg.label || `分镜 #${i + 1}`), el('span', dur));
+          card.append(top);
+          const text = seg.text || seg.voiceover || seg.narration || seg.title || '';
+          if (text) card.append(el('p', String(text)));
+          grid.append(card);
+        });
+        aStage.append(grid);
+      }
+      scroll.append(aStage);
+      body.append(scroll);
+      return;
+    }
+
+    // 6. 预览图舞台（非视频但有真实渲染截图/封面时）
+    if (curRun.images?.length) {
       renderVisualStage(scroll, curRun, compareRun, state, cb);
     }
 
-    // 6. 结构化真实数据：极简两栏阅读卡片（平时零按钮，hover 才淡出「让 AI 改」）
-    const parsed = extractHumanOutput(curRun.primaryOutput);
+    // 7. 清晰立体分镜/新闻内容卡片（3 层视觉层级 + hover 才露「让 AI 改」）
     if (parsed.records.length) {
-      const cardsGrid = el('div', '', 'calm-news-grid');
+      const cardsGrid = el('div', '', 'craft-story-grid');
       parsed.records.forEach((rec) => {
-        const card = el('article', '', 'calm-news-item');
+        const card = el('article', '', 'craft-story-card');
         makePickAttrs(card, {
           type: '真实产出条目',
           label: rec.title,
-          value: rec.source || `#${rec.index + 1}`,
+          value: rec.source || rec.shotTag || `#${rec.index + 1}`,
           step: selectedStep.id,
           hint: rec.summary.slice(0, 140),
           json: rec.raw
         });
-        const tweakBtn = el('button', '让 AI 改', 'calm-hover-edit');
+        const tweakBtn = el('button', '让 AI 改', 'craft-hover-act');
         tweakBtn.type = 'button';
         tweakBtn.addEventListener('click', () => cb.onSendItemToAi?.({
           title: rec.title,
-          provenance: rec.source || selectedStep.id,
+          provenance: rec.source || rec.shotTag || selectedStep.id,
           snippet: rec.summary,
           raw: rec.raw
         }, selectedStep.id));
         card.append(tweakBtn);
-        card.append(el('h4', `${rec.index + 1}. ${rec.title}`));
-        if (rec.summary) card.append(el('p', rec.summary));
-        const foot = el('div', '', 'calm-news-meta');
-        const metaStr = [rec.source, rec.meta].filter(Boolean).join(' · ');
-        if (metaStr) foot.append(el('span', metaStr));
-        if (rec.url) {
+
+        const top = el('div', '', 'csc-head');
+        top.append(el('span', String(rec.index + 1).padStart(2, '0'), 'csc-num'), el('h4', rec.title, 'csc-title'));
+        card.append(top);
+
+        if (rec.summary) card.append(el('p', rec.summary, 'csc-script'));
+
+        const foot = el('div', '', 'csc-foot');
+        const leftMeta = [rec.source, rec.meta].filter(Boolean).join(' · ');
+        foot.append(el('span', leftMeta || `条目 #${rec.index + 1}`));
+        if (rec.shotTag) {
+          foot.append(el('span', rec.shotTag, 'csc-shot-tag'));
+        } else if (rec.url) {
           const a = el('a', '原文 ↗', 'calm-orig-link');
           a.href = rec.url;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           foot.append(a);
         }
-        if (foot.childElementCount) card.append(foot);
+        card.append(foot);
         cardsGrid.append(card);
       });
       scroll.append(cardsGrid);
-    } else if (!hasMedia && !curRun.images?.length) {
+    } else if (!curRun.images?.length) {
       const txt = parsed.textPreview
-        || (parsed.kpis.length ? parsed.kpis.slice(0, 4).map((k) => `${k.label}：${k.value}`).join('\n') : '步骤已执行完成（可点右上角 ⤢ 查看原始回执）。');
-      const box = el('div', txt, 'calm-text-result');
-      scroll.append(box);
+        || (parsed.kpis.length ? parsed.kpis.slice(0, 6).map((k) => `${k.label}：${k.value}`).join('\n') : '已产出真实结果（点右上角 ⤢ 可查看完整原始回执）。');
+      scroll.append(el('div', txt, 'craft-text-card'));
     }
 
     body.append(scroll);

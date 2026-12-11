@@ -21,8 +21,8 @@
   const DEFAULT_LEFT_WIDTH = 390;
   const MIN_LEFT_WIDTH = 290;
   const WIDE_LEFT_THRESHOLD = 540;
-  const DEFAULT_RIGHT_WIDTH = 336;
-  const MIN_RIGHT_WIDTH = 280;
+  const DEFAULT_RIGHT_WIDTH = 390;
+  const MIN_RIGHT_WIDTH = 300;
 
   function resolveTransport() {
     if (typeof global.__CF_AUTHOR_TRANSPORT__ === 'function') {

@@ -14,6 +14,7 @@
         "required_top_keys": ["title", "shots", "story_count"]
       },
       "anatomy": {
+        "why_summary": "先用写死的硬规则把杂乱资讯筛精（稳、不乱编），只把「改写成大白话口播」交给 AI，再按内容自动配不重样的动效镜头。",
         "views": [
           {
             "kind": "sieve",
@@ -28,26 +29,26 @@
             },
             "filter_rules": [
               {
-                "title": "同主题重复搬运通稿合并折叠",
-                "desc": "事件簇去重，避免多条重复播报",
+                "title": "踢掉重复转载",
+                "desc": "同一件事被多家媒体搬运时自动合并，避免晨报里翻来覆去讲同一条",
                 "stamp": "重复转载",
                 "prompt": "请调整 build_deck 的重复合并规则，让我看看当前是怎么判定同一件事的。"
               },
               {
-                "title": "常规低信息密度融资快讯过滤",
-                "desc": "优先硬核技术发布与实测基准",
+                "title": "过滤低密度软文",
+                "desc": "挡掉常规融资推广贴，优先留官方发布与硬核开源实测",
                 "stamp": "融资软文",
                 "prompt": "请修改 build_deck 的过滤规则：保留金额超过 1 亿美元的重大融资事件，不要一刀切踢掉。"
               },
               {
-                "title": "超过新鲜度窗口或已播报过的旧闻",
-                "desc": "按时间窗口自动防重排片",
+                "title": "24 小时防重窗口",
+                "desc": "已经播报过或超时的旧闻自动跳过，保证每期内容新鲜",
                 "stamp": "防重截断",
                 "prompt": "请把 build_deck 的新闻回溯窗口放宽到 48 小时。"
               },
               {
-                "title": "缺少官方文档/仓库/论文出处的匿名传言",
-                "desc": "一手溯源校验",
+                "title": "一手出处溯源校验",
+                "desc": "缺少官方文档、仓库或论文出处的匿名传言自动挡在外面",
                 "stamp": "缺一手源",
                 "prompt": "请检查 build_deck 的信源准入门槛，允许把 HackerNews 高票讨论纳入候选。"
               }
@@ -101,6 +102,7 @@
       "impl_symbol": "render_voice",
       "vibe_guidance": "保持并发配音与精确时间戳计算逻辑稳定；如需换音色或语速，请优先通过 voice 参数或 _synth_batch_edge_tts 调整。",
       "anatomy": {
+        "why_summary": "多条分镜同时并发配音，把等待时间压到原来的几分之一；条间自动插一小段呼吸停顿，并算好毫秒轴让下一步字幕严丝合缝。",
         "views": [
           {
             "kind": "lanes",
@@ -150,6 +152,7 @@
       "impl_symbol": "export_video",
       "vibe_guidance": "建议先点开下方挂载的「✦ Motion Lab 动效仓库」60FPS 逐个验收动效模块，再微调底板主题或字幕样式。",
       "anatomy": {
+        "why_summary": "把背景底板、动效卡片、双行字幕和配音拆成 4 层独立叠加——这样你随时换主题或改字幕，完全不用推翻重做整套动效。",
         "views": [
           {
             "kind": "layers",
@@ -161,8 +164,8 @@
                 "icon": "💬",
                 "swatch_bg": "#1e202c",
                 "swatch_fg": "#ffffff",
-                "name": "L4 · 底部双行字幕层",
-                "desc": "按 render_voice 毫秒轴自动切句压字",
+                "name": "L4 · 底部双行字幕",
+                "desc": "跟着配音毫秒轴自动切句，不遮挡核心图表",
                 "default_on": true,
                 "prompt": "请修改 export_video 的 L4 字幕层样式：字号加大 15%，关键词用高对比亮色突出。"
               },
@@ -170,10 +173,10 @@
                 "id": "l3",
                 "slot": "motion",
                 "icon": "📊",
-                "swatch_bg": "#eeedfc",
-                "swatch_fg": "#5752ce",
-                "name": "L3 · Motion Lab 动效主画面层",
-                "desc": "无头 Chrome 24fps 逐帧渲染分镜动效",
+                "swatch_bg": "#5752ce",
+                "swatch_fg": "#ffffff",
+                "name": "L3 · Motion Lab 动效卡片",
+                "desc": "每条新闻套不同动效模块，保证整片不单调",
                 "default_on": true,
                 "prompt": "请调整 export_video 的 L3 动效主卡片节奏，让入场动画更利落。"
               },
@@ -183,8 +186,8 @@
                 "icon": "📰",
                 "swatch_bg": "#f8f6f1",
                 "swatch_fg": "#7a7262",
-                "name": "L2 · 报刊纸底板主题层",
-                "desc": "可在「🎛 运行设置」切主题立刻复用上游重渲",
+                "name": "L2 · 底板主题",
+                "desc": "统一整片视觉基调，在「运行设置」里可一键换肤",
                 "default_on": true,
                 "prompt": "请给 export_video 的 L2 底板新增一套深邃科技蓝主题色板。"
               },
@@ -192,10 +195,10 @@
                 "id": "l1",
                 "slot": "audio",
                 "icon": "🔊",
-                "swatch_bg": "#eaf6f0",
-                "swatch_fg": "#24724f",
-                "name": "L1 · 神经配音与 FFmpeg 音画合流",
-                "desc": "H.264 + AAC 压出可直接分发的 1080p MP4",
+                "swatch_bg": "#2f7758",
+                "swatch_fg": "#ffffff",
+                "name": "L1 · 同步配音音轨",
+                "desc": "与所有镜头切换点严丝合缝合流压出 1080p MP4",
                 "default_on": true,
                 "prompt": "请给 export_video 的 L1 音轨混入 12% 音量的轻快科技感 BGM。"
               }

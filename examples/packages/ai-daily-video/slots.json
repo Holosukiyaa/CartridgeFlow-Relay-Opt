@@ -10,7 +10,37 @@
       "impl_file": "server.py",
       "impl_symbol": "fetch_ai_rss",
       "slot_ids": ["rss_feeds"],
-      "vibe_guidance": "如需增减新闻来源，编辑 feeds.json 的 feeds 数组即可；无需改动 Python 抓取逻辑。"
+      "vibe_guidance": "如需增减新闻来源，编辑 feeds.json 的 feeds 数组即可；无需改动 Python 抓取逻辑。",
+      "anatomy": {
+        "why_summary": "把 RSS 订阅源抽成独立的 feeds.json，先做断链清洗与条数截断，让你随时增减资讯频道而不用动抓取代码。",
+        "views": [
+          {
+            "kind": "sieve",
+            "tab_label": "🔍 筛子：RSS 频道抓取与清洗",
+            "widget_badge": "真视觉解剖：筛子留弃对照图",
+            "hint": "左边展示本次真拉回的资讯，右边是当前生效过滤规则——点红章直接改频道或过滤词：",
+            "filter_rules": [
+              { "title": "清洗 HTML 标签与断链源", "desc": "自动剥离杂乱标签并跳过超时的异常订阅源", "stamp": "噪声清洗", "prompt": "请调整 fetch_rss 的抓取超时或清洗字数上限。" },
+              { "title": "按条数上限截断候选", "desc": "只留最新最相关的前 max_items 条进入下游，控制视频时长", "stamp": "条数截断", "prompt": "请把 fetch_rss 默认抓取条数调高一些。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "fetch_ai_rss",
+        "anchors": [
+          { "id": "single_feed", "label": "单源拉取 _fetch_single_feed", "file": "server.py", "symbol": "_fetch_single_feed", "note": "单个 RSS/Atom 源解析与超时控制" },
+          { "id": "clean_txt", "label": "正文清洗 _clean_text", "file": "server.py", "symbol": "_clean_text", "note": "去 HTML 标签与最大字数截断" },
+          { "id": "feeds_cfg", "label": "频道配置 feeds.json", "file": "feeds.json", "symbol": "", "line_hint": 1, "note": "增删 RSS 源清单" }
+        ],
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + RSS/Atom",
+          "tool": "fetch_ai_rss",
+          "input_schema": { "topic_focus": "string", "max_items": "string (numeric)" },
+          "output_schema": { "items": "Array<{title, source, link, summary}>", "fetched_count": "number" }
+        }
+      }
     },
     "search_trends": {
       "freedom": "locked",
@@ -19,7 +49,34 @@
       "impl_file": "server.py",
       "impl_symbol": "search_ai_trends",
       "slot_ids": [],
-      "vibe_guidance": "固定配方步骤：如需更改检索主题焦点，请通过公开参数 topic_focus 调整，不要修改底层联网调用。"
+      "vibe_guidance": "固定配方步骤：如需更改检索主题焦点，请通过公开参数 topic_focus 调整，不要修改底层联网调用。",
+      "anatomy": {
+        "why_summary": "单靠 RSS 摘要往往缺背景；这一步只读联网补齐近期热点上下文，同时锁死超时与重试边界保证稳。",
+        "views": [
+          {
+            "kind": "diff",
+            "widget_badge": "真视觉解剖：检索补全前后对照",
+            "prompt_knob": {
+              "label": "💬 检索关注方向：由 topic_focus 控制只读联网热点补充",
+              "action_label": "✎ 调整检索侧重",
+              "prompt": "请调整 search_trends 的联网检索关键词侧重："
+            },
+            "before_title": "📥 本次送进来的上游 RSS 线索",
+            "after_title": "📤 本次联网补全的热点背景",
+            "proof_note": "只读联网查询，锁定超时重试边界，无外部副作用。"
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "search_ai_trends",
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + DeepSeek Search API",
+          "tool": "search_ai_trends",
+          "auth_env": ["DEEPSEEK_API_KEY"],
+          "compliance_note": "如需切换为企业内部搜索/知识库接口，点下方让 AI 直接对齐 endpoint 与认证头。"
+        }
+      }
     },
     "write_script": {
       "freedom": "vibe",
@@ -32,7 +89,36 @@
         "required_top_keys": ["episode_title", "opening_subtitle", "opening_hook", "outro_cta", "items"],
         "item_keys": ["index", "tag", "headline", "source", "heat_score", "fact_bullets", "opinion_quote", "narration_fact", "narration_opinion"]
       },
-      "vibe_guidance": "允许 AI 现场发挥口播语气、观点锐评和标题钩子，但必须满足分镜 JSON 契约（至少 2 条 items，每条含事实要点与观点金句）。"
+      "vibe_guidance": "允许 AI 现场发挥口播语气、观点锐评和标题钩子，但必须满足分镜 JSON 契约（至少 2 条 items，每条含事实要点与观点金句）。",
+      "anatomy": {
+        "why_summary": "把「写口播与锐评」放开给 AI 现场发挥，但用强分镜 JSON 契约兜底，保证文案有活人感又绝不会把下游渲染搞崩。",
+        "views": [
+          {
+            "kind": "diff",
+            "widget_badge": "真视觉解剖：AI 写稿前后对照",
+            "prompt_knob": {
+              "label": "💬 写稿口径：真实报道 + 活人锐评 · 严格输出结构化分镜 JSON",
+              "action_label": "✎ 点改人设与语气",
+              "prompt": "请修改 write_script 的口播人设与锐评风格："
+            },
+            "before_title": "📥 本次上游 RSS + 联网热点原料",
+            "after_title": "📤 本次真实生成的分镜口播稿",
+            "proof_note": "由 _extract_json_block 强校验输出结构，确保下游渲染零崩溃。"
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "write_daily_script",
+        "anchors": [
+          { "id": "parse_json", "label": "契约解析 _extract_json_block", "file": "server.py", "symbol": "_extract_json_block", "note": "从模型返回中安全提取并校验分镜 JSON" }
+        ],
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + LLM",
+          "tool": "write_daily_script",
+          "auth_env": ["DEEPSEEK_API_KEY"]
+        }
+      }
     },
     "render_video": {
       "freedom": "slot",
@@ -41,7 +127,36 @@
       "impl_file": "server.py",
       "impl_symbol": "render_daily_video",
       "slot_ids": ["motion_template"],
-      "vibe_guidance": "用户或外部 AI 可参考 templates/cyber-editorial.json 等样例自由创作新动效模板 JSON，写入 templates/<id>.json 即可被运行台直接选用。"
+      "vibe_guidance": "用户或外部 AI 可参考 templates/cyber-editorial.json 等样例自由创作新动效模板 JSON，写入 templates/<id>.json 即可被运行台直接选用。",
+      "anatomy": {
+        "why_summary": "把背景、信息卡、字幕和配音拆成 4 层，配色全抽进 templates/*.json 皮肤包——随时换肤不用重改渲染管线。",
+        "views": [
+          {
+            "kind": "layers",
+            "widget_badge": "真视觉解剖：真成片爆炸图层",
+            "layers": [
+              { "id": "l4", "slot": "sub", "icon": "💬", "swatch_bg": "#1e202c", "swatch_fg": "#fff", "name": "L4 · 字幕条与滚动跑马灯", "desc": "底部高对比字幕条，跟着语音自动切句不挡正文", "default_on": true, "prompt": "请调整 render_video 的底部字幕条样式与跑马灯配色。" },
+              { "id": "l3", "slot": "motion", "icon": "🪪", "swatch_bg": "#5752ce", "swatch_fg": "#fff", "name": "L3 · 事实卡 + 锐评卡 + 波形", "desc": "配色与动效由 templates/*.json 皮肤包驱动", "default_on": true, "prompt": "请帮我新增一套新的动效模板 JSON 皮肤。" },
+              { "id": "l2", "slot": "bg", "icon": "🎨", "swatch_bg": "#f6f3ec", "swatch_fg": "#7a7262", "name": "L2 · 渐变网格底板", "desc": "在「运行设置」里点选皮肤即可一键换肤看真画面", "default_on": true, "prompt": "请修改 render_video 的背景渐变和光晕强弱。" },
+              { "id": "l1", "slot": "audio", "icon": "🔊", "swatch_bg": "#2f7758", "swatch_fg": "#fff", "name": "L1 · 语音合成与声波同步", "desc": "本地 TTS 合成配音并实时驱动画面声波律动", "default_on": true, "prompt": "请调整 render_video 的配音语速或切换更自然的语音接口。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "render_daily_video",
+        "anchors": [
+          { "id": "tts", "label": "TTS 合成 _synthesize_windows_tts", "file": "server.py", "symbol": "_synthesize_windows_tts" },
+          { "id": "bg", "label": "渐变底板 _build_gradient_bg", "file": "server.py", "symbol": "_build_gradient_bg" },
+          { "id": "vis", "label": "律动波形 _draw_visualizer", "file": "server.py", "symbol": "_draw_visualizer" },
+          { "id": "sub", "label": "字幕与跑马灯 _draw_subtitle_and_ticker", "file": "server.py", "symbol": "_draw_subtitle_and_ticker" }
+        ],
+        "interface_spec": {
+          "protocol": "MCP stdio JSON-RPC 2.0 + Pillow/FFmpeg",
+          "tool": "render_daily_video"
+        }
+      }
     }
   },
   "slots": [

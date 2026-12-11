@@ -12,6 +12,7 @@
       "slot_ids": ["news_sources"],
       "vibe_guidance": "增减信源、调整刷新间隔或噪音过滤词只需编辑 sources.json，无需修改 Python 抓取器。",
       "anatomy": {
+        "why_summary": "把信源清单和屏蔽词抽成独立的 sources.json，先按 ETag 冷却轻量拉取并挡掉非 AI 噪音，增减站点完全不用改爬虫代码。",
         "views": [
           {
             "kind": "sieve",
@@ -19,9 +20,9 @@
             "widget_badge": "真视觉解剖：筛子留弃对照图",
             "hint": "左边展示本次真拉回的新闻条目，右边是当前生效的初筛拦截规则——点任意红章直接改 sources.json：",
             "filter_rules": [
-              { "title": "未命中 AI 相关性关键词的泛消费内容", "desc": "ai_relevance_keywords", "stamp": "非 AI 领域", "prompt": "请扩充 sources.json 的 ai_relevance_keywords，把具身智能和机器人关键词加进去。" },
-              { "title": "命中优惠券/促销/招聘广告屏蔽词", "desc": "noise_keywords", "stamp": "噪音屏蔽", "prompt": "请往 sources.json 的 noise_keywords 增加新的广告屏蔽词。" },
-              { "title": "ETag 未变更或尚在源级冷却期内", "desc": "轻量零重复拉取", "stamp": "冷却跳过", "prompt": "请查看 fetch_sources 的源级冷却时长配置，我需要更高频刷新。" }
+              { "title": "挡掉非 AI 泛消费内容", "desc": "只放行命中 ai_relevance_keywords 的硬核科技动态", "stamp": "非 AI 领域", "prompt": "请扩充 sources.json 的 ai_relevance_keywords，把具身智能和机器人关键词加进去。" },
+              { "title": "过滤促销与招聘广告", "desc": "命中 noise_keywords 屏蔽词的推广贴直接拦截", "stamp": "噪音屏蔽", "prompt": "请往 sources.json 的 noise_keywords 增加新的广告屏蔽词。" },
+              { "title": "ETag 冷却零重复拉取", "desc": "源内容未变化或仍在冷却期内自动跳过，省带宽不扰源", "stamp": "冷却跳过", "prompt": "请查看 fetch_sources 的源级冷却时长配置，我需要更高频刷新。" }
             ]
           }
         ]
@@ -53,6 +54,7 @@
       "slot_ids": [],
       "vibe_guidance": "固定确定性规则步骤，保障全库去重一致性与零幻觉溯源。",
       "anatomy": {
+        "why_summary": "同一热点往往被几十家媒体转载；先用本地确定性算法做 URL 去重和 72 小时事件聚类，锁定官方一手出处后再按热度挑出 Top K。",
         "views": [
           {
             "kind": "sieve",
@@ -60,8 +62,8 @@
             "widget_badge": "真视觉解剖：筛子留弃对照图",
             "hint": "左边展示本次真跑出来的 Top K 热点事件簇，右边是当前生效的折叠/淘汰规则：",
             "filter_rules": [
-              { "title": "带不同追踪参数的同一篇文章 URL", "desc": "URL 规范化去重", "stamp": "URL 重复", "prompt": "查看 cluster_and_trace 的 URL 去重逻辑。" },
-              { "title": "72 小时内同一事件的跟风转述报道", "desc": "实体相似度聚类合并", "stamp": "并入主簇", "prompt": "调整 cluster_and_trace 的 72 小时事件聚类相似度阈值。" }
+              { "title": "URL 追踪参数去重", "desc": "自动剥离 utm 等追踪参数，同一链接只记一次", "stamp": "URL 重复", "prompt": "查看 cluster_and_trace 的 URL 去重逻辑。" },
+              { "title": "72 小时同事件合并", "desc": "同一发布的多家跟风转述自动折叠进官方主簇", "stamp": "并入主簇", "prompt": "调整 cluster_and_trace 的 72 小时事件聚类相似度阈值。" }
             ]
           }
         ]
@@ -85,6 +87,7 @@
       "slot_ids": [],
       "vibe_guidance": "固定证据采集边界：遇反爬验证码或付费墙诚实跳过，不绕过安全校验。",
       "anatomy": {
+        "why_summary": "只对筛出来的 Top K 热点深扒原文、高清原图和人物原话，省去全量抓取的慢耗时；遇到付费墙或验证码诚实跳过。",
         "views": [
           {
             "kind": "transform",
@@ -114,6 +117,7 @@
       },
       "vibe_guidance": "允许 AI 提炼中文标题、看点和原话翻译，但必须忠实于已扒取的一手事实与原话，不得虚构发言人或出处。",
       "anatomy": {
+        "why_summary": "把多条新证据打包一次调用大模型批量精炼中文摘要与原话译文（更省耗时和费用），且受强字段契约约束严禁杜撰。",
         "views": [
           {
             "kind": "diff",
