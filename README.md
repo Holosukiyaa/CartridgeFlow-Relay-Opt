@@ -1,44 +1,144 @@
-# CF-Relay · 房间式可观测工程
+# CartridgeFlow-Relay (`CF-Relay-Opt`)
 
-这是 `CartridgeFlow-Relay` 按**房间式可观测施工框架**彻底拆解重构后的新工程（原 `Code/CartridgeFlow-Relay` 保留未动）。
+> **把“聊天式 AI 作坊”固化为“可观测、可复现、可挂机”的确定性卡带内容工厂。**
+>
+> 基于 **Rust + Tauri + Room-Based Observable Architecture（房间式可观测施工框架，3 大模块 / 43 间房）** 打造的 AI 卡带编排、试跑、授权执行与多平台运行台工程。
 
-- **全景结构图与轨迹亮灯**：双击打开 [index.html](index.html)
-- **拆分理由与三格铁律**：阅读 [ARCHITECTURE.md](ARCHITECTURE.md)
+- **全景结构图与实时轨迹亮灯**：本地双击打开 [`index.html`](index.html)
+- **43 间房拆分判据与三格铁律**：阅读 [`ARCHITECTURE.md`](ARCHITECTURE.md)
+- **分平台运行台部署指南**：查看 [`deploy/README.md`](deploy/README.md)（[`deploy/windows/`](deploy/windows/README.md) ｜ [`deploy/linux/`](deploy/linux/README-holosukiya.md)）
 
-## 房间分工一览（3 大模块 / 43 间房）
+---
 
-- **接口与底座（B 族 · 7 间房）**：`B0 接口与底座`、`B1 命令行入口`、`B2 MCP服务端`、`B3 严格JSON与摘要`、`B4 安全路径与系统原语`、`B5 运行事件与轨迹`、`B6 无头运行服务与通知`。
-- **卡带与创作台（C 族 · 16 间房）**：`C0 卡带与创作台`、`C1 卡带规则校验`、`C2 目录卡带管理（C2a 整包检查 / C2b 本机准备）`、`C3 作者开发台（C3a 卡带编排与导出 / C3b 设计台前端总装 → C3b1~C3b5 / C3c 设计台透视与代理控制 / C3d 节点试跑实验室 / C3e 代理驱动与会话宿主）`。
-- **运行台（R 族 · 20 间房）**：`R0 运行台`、`R1 本机授权与绑定`、`R2 单轮执行引擎（R2a~R2e）`、`R3 持久保险库（R3a 运行记录库 / R3b 文件产物库）`、`R4 运行实例与管家（R4a~R4e）`、`R5 客户运行台（R5a 单次运行舞台 / R5b 长期实例守护台）`。
+## 一、核心理念：为什么用卡带（Cartridge）替代纯聊天？
 
-## 运行台分平台目录（Windows / Linux）
+直接和 AI 聊天生产复杂多步骤产物（如长视频、漫剧、数据动画、深度研报）时，容易出现提示词漂移、角色换脸、步骤漏检和来回拉扯。`CartridgeFlow-Relay` 通过 **三档自由度契约（`slots.json`）** 把生产过程拆成隔离的房间：
 
-- **Windows 桌面版运行台 + 作者开发台**：[`deploy/windows/`](deploy/windows/README.md)（配合 `desktop/` Tauri 桌面壳、`runtime/` 运行台与 `studio/` 作者台源码，提供一键编译脚本 `build_windows_desks.ps1`、启动脚本 `launch_windows_desks.ps1` 与脱敏配置模板）
-- **Linux 无头运行台 + Web 守护服务**：[`deploy/linux/`](deploy/linux/README-holosukiya.md)（Debian 13 + systemd + Cloudflare Tunnel，持续研制中）
-- **平台总览**：[`deploy/README.md`](deploy/README.md)
+| 自由度 | 英文代号 | 职责分工 | 典型示例 |
+| :--- | :---: | :--- | :--- |
+| **规则锁死** | `locked` | 100% 确定性代码接管脏活累活，0 幻觉 | 5 大铁律正则门禁、配音时钟切 SRT、第 5 幕硬静音混音、30fps FFmpeg 并发压制、`-14 LUFS` 响度标准化、`ffprobe` 硬验真 |
+| **有界插槽** | `slot` | 结构化配置、原料仓、预设与评分权重，与代码解耦 | 原料库 `dungeon_materials.json` / `arsenal.db`、预设参数 `presets.json`、红线规则表 |
+| **创意生成** | `vibe` | 只把 AI 放在最需要创意的窄切口，受上下游契约约束 | DeepSeek/Gemini 剧本扩写、Nano Banana 3 携定妆锚点锁脸连画 |
 
-## 内置旗舰内容工厂卡带（`examples/packages/`）
+---
 
-- `viral-kernel-forge`：爆款作品选题与 C2V 做法逆向复刻厂（上游原料蓄水池）
-- `c2v-mechanism-studio`：C2V 程序化机制动画制片厂（16:9 / 9:16 30fps 动态科普动画）
-- `life-dungeon-studio`：人生副本 V2 · 原料消料与锁脸漫剧制片厂（6 套高质原料仓 + 5 大铁律门禁 + Nano Banana 3 锁脸 12 镜 + 第 5 幕硬静音）
-- `ai-radar-pulse` / `ai-radar-daily-brief` / `ai-daily-brief`：AI 前沿 24h 溯源雷达与自动日更制片管线
+## 二、总体架构与双端联动
 
-## 常用命令
+```mermaid
+flowchart LR
+    subgraph Author["作者开发台 · Author Desk (C3)"]
+        A1["蓝图画布 / 参数检查器"]
+        A2["单步试跑实验室 (C3d)"]
+        A3["author-mcp (外部 AI 代理直连)"]
+    end
 
-```powershell
-# 编译并运行全部 Rust 集成与边界测试（完全离线）
-cargo test --offline --locked
+    subgraph Core["Rust 核心执行引擎 (B + R1~R4)"]
+        C1["卡带规则校验 (C1) & 目录包授权 (C2)"]
+        C2["单轮执行引擎 (R2a~R2e) & 32 槽准入"]
+        C3["持久保险库 (R3) & 长期实例守护管家 (R4)"]
+    end
 
-# 启动作者设计台外部 Agent stdio MCP 服务（与打开的桌面设计台零锁冲突联动）
-cargo run --offline --locked -- author-mcp --config <author.json>
+    subgraph Runtime["客户运行台 · Client Runtime Desk (R5 / B6)"]
+        W1["Windows 桌面运行台<br/>deploy/windows/ (Tauri)"]
+        L1["Linux 无头运行台<br/>deploy/linux/ (Web + CLI + systemd)"]
+    end
 
-# 生成真实运行轨迹（点亮全景图）
-cargo run --offline --locked -- demo-traces traces
+    subgraph Cards["旗舰卡带矩阵 (examples/packages/)"]
+        P1["viral-kernel-forge<br/>爆款选题与做法拆解厂"]
+        P2["c2v-mechanism-studio<br/>C2V 程序化机制动画厂"]
+        P3["life-dungeon-studio<br/>人生副本 V2 锁脸漫剧厂"]
+        P4["ai-radar-pulse<br/>AI 前沿 24h 溯源雷达"]
+    end
 
-# 刷新全景结构图数据
-python -B tools/build_viewer_data.py
-
-# 运行 Rust/JS/Python 跨房边界与文档保鲜施工体检
-python -B tools/health_check.py
+    Author -->|"校验 / 试跑 / 导出卡带包"| Core
+    Core --> Runtime
+    P1 -->|"沉淀母版与待拍原料 (arsenal.db)"| P2
+    P1 -->|"联动上游原料仓"| P3
+    Runtime --> Cards
 ```
+
+---
+
+## 三、运行台分平台目录（Windows / Linux）
+
+同一套 Rust 核心引擎与 `R5` 客户运行台前端，按部署形态拆分为独立平台目录：
+
+| 平台目录 | 定位与形态 | 核心产物 | 当前状态 |
+| :--- | :--- | :--- | :---: |
+| [`deploy/windows/`](deploy/windows/README.md) | **Windows 桌面版运行台 + 作者开发台**<br/>Tauri + WebView2 图形双端、本地卡带热调试与成片预览 | `cartridgeflow-relay.exe`<br/>`relay-author.exe`<br/>`relay-runtime.exe` | 已实战跑通（主力生产） |
+| [`deploy/linux/`](deploy/linux/README-holosukiya.md) | **Linux 无头运行台 + Web 守护服务**<br/>Debian 13 + systemd + Cloudflare Tunnel + `ctl` 命令行 | `cartridgeflow-relay`（无头 Web/CLI） | 持续研制中（下一阶段重点） |
+
+> 提示：客户运行台前端（`runtime/client_desk/code/ui/`）同时服务于 **Windows Tauri 运行台** 与 **Linux B6 无头 Web 面板**，一次 UI 优化双端同步生效。
+
+---
+
+## 四、内置旗舰内容工厂卡带（`examples/packages/`）
+
+| 卡带 ID | 定位 | 核心生产链路 |
+| :--- | :--- | :--- |
+| `viral-kernel-forge` | 爆款作品选题与 C2V 做法逆向复刻厂 | 4 猎场自动巡航 / VIP 指定链接 → 双阶段过滤排序 → 抽评论与 9 宫格真实分镜 → 提炼母版与待拍施工单入 `arsenal.db` |
+| `c2v-mechanism-studio` | C2V 程序化机制动画制片厂 | 对接上游 `arsenal.db` 按序消料防重 → 分镜编排 → Gemini/Edge TTS 时钟 → 1080p 30fps（`16:9` / `9:16`）程序化机制动画 + 封面 + 6 格验真表 |
+| `life-dungeon-studio` | 人生副本 V2 · 原料消料与锁脸漫剧制片厂 | 内置 6 套高现实颗粒度原创原料仓（兼通上游库）→ 六幕 5 大铁律反说教门禁 → Nano Banana 3 定妆锁脸 12 镜 + 中文 UI 叠印 → 第 5 幕硬切静音混音 → 1080p 动态漫剧成片 |
+| `ai-radar-pulse` | AI 前沿 24h 一手溯源与实拍证据雷达 | 多源抓取 → 红线过滤与关注度排序 → 原文实拍截图留证 → 结构化入库 |
+| `ai-radar-daily-brief` / `ai-daily-brief` | AI 资讯自动日更制片管线 | 雷达选题 → 编剧 → 动效分镜 → 配音压制 |
+| `google-flow-drama` / `life-dungeon-drama` | 早期短剧实验卡带（保留参考） | 角色锚点、首帧连画与音画实验 |
+
+---
+
+## 五、房间式工程地图（3 大模块 / 43 间房）
+
+每间房严格遵守 **三格铁律（`ports/` `code/` `docs/`）**，由 `tools/health_check.py` 与 `.githooks` 自动守门：
+
+- **接口与底座（B 族 · 7 间房，`platform/` + `src/`）**：`B0` 顶层汇总、`B1` CLI、`B2` MCP 服务端、`B3` 严格 JSON/摘要、`B4` 安全路径与系统原语、`B5` 运行事件与轨迹、`B6` 无头运行服务与通知。
+- **卡带与创作台（C 族 · 16 间房，`studio/`）**：`C1` 卡带校验、`C2` 目录包检查与本机准备、`C3` 作者开发台（`C3a` 编排导出、`C3b` 模块化前端总装 `C3b1~C3b5`、`C3c` X-Ray 透视与 `author-mcp`、`C3d` 隔离试跑实验室、`C3e` AI 代理驱动与会话宿主）。
+- **运行台（R 族 · 20 间房，`runtime/`）**：`R1` 本机授权与绑定、`R2` 单轮执行引擎（`R2a~R2e`）、`R3` 持久保险库、`R4` 长期实例调度与管家（`R4a~R4e`）、`R5` 客户运行台前端（`R5a` 单次舞台 / `R5b` 长期守护台）。
+
+---
+
+## 六、Windows 快速上手
+
+### 1. 环境准备
+- Rust MSVC 工具链（`stable-x86_64-pc-windows-msvc`）与 Windows WebView2 Runtime
+- Python 3.12+（执行卡带内部房间逻辑）
+- 在本机环境变量中配置所需模型 API Key（如 `GEMINI_API_KEY`、`DEEPSEEK_API_KEY`）；**严禁写入仓库文件**
+
+### 2. 一键编译与拉起 Windows 双桌面台
+```powershell
+# 1) 编译核心引擎、Windows 作者开发台与客户运行台
+powershell -ExecutionPolicy Bypass -File .\deploy\windows\build_windows_desks.ps1 -Profile release
+
+# 2) 初始化脱敏配置并一键启动作者台 + 运行台
+powershell -ExecutionPolicy Bypass -File .\deploy\windows\launch_windows_desks.ps1 -Role both -Profile release
+```
+
+### 3. 工程校验与常用开发命令
+```powershell
+# 离线运行全部 50 项 Rust 集成与安全边界测试
+cargo +stable-x86_64-pc-windows-msvc test --offline --locked
+
+# 运行 43 间房跨房边界与文档保鲜体检
+$env:PYTHONUTF8 = "1"; python -B tools/health_check.py
+
+# 刷新全景可观测结构图数据（供 index.html 展示）
+$env:PYTHONUTF8 = "1"; python -B tools/build_viewer_data.py
+
+# 启动作者开发台外部 Agent stdio MCP 服务（与打开的桌面台零锁冲突联动）
+cargo run --offline --locked -- author-mcp --config <author.json>
+```
+
+---
+
+## 七、安全与运行态隔离（O-010）
+
+仓库通过 `.gitignore` 与 `.githooks/pre-commit` 硬隔离所有敏感与运行态文件：
+- 永不入库：`*.env`、私钥（`*_ed25519` / `*.pem`）、探针 Token、本机 `*.local.json`、运行记录（`*-runs/`、`*-instances/`、`examples/packages/*/data/*.db`、`examples/packages/*/out/`）与编译产物（`target/`）。
+
+---
+
+## 八、近期演进路线
+
+- [x] 核心 43 间房可观测架构、隔离试跑实验室（`C3d`）与 `author-mcp` 联动
+- [x] 上下游内容工厂闭环跑通（`viral-kernel-forge` → `c2v-mechanism-studio` & `life-dungeon-studio`）
+- [x] 分平台运行台目录拆分（`deploy/windows/` 与 `deploy/linux/`）
+- [ ] **UI / 交互深度升级**：重构作者开发台（`C3b`）与客户运行台（`R5`）的视觉层级、信息密度与操作体验（联动 Google Stitch 设计规范）
+- [ ] **Linux 无头运行台完整上线**：在 Debian 13 VPS 实机编译部署，打通 7×24 长期实例巡航、外网 Web 面板与卡带跨平台兼容
