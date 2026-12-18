@@ -1,0 +1,124 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "presets.json",
+    "slots.json",
+    "server.py",
+    "README.md",
+    "config/sources/viral_sources.json",
+    "config/sources/vip_inbox.json",
+    "config/redlines/redline_rules.json",
+    "config/ranking/ranking_ladder.json",
+    "rooms/__init__.py",
+    "rooms/probe_bridge.py",
+    "rooms/decision_client.py",
+    "rooms/room01_crawl.py",
+    "rooms/room02_redline.py",
+    "rooms/room03_rank.py",
+    "rooms/room04_extract.py",
+    "rooms/room05_evidence.py",
+    "rooms/room06_forge.py",
+    "rooms/room07_store.py"
+  ],
+  "dependencies": {
+    "python": "Python 3.12+ with mcp, requests, aiohttp, Pillow"
+  },
+  "roles": {
+    "viral_forge": {
+      "source": { "dependency": "python" },
+      "args": [
+        { "literal": "-u" },
+        { "literal": "-B" },
+        { "file": "server.py" }
+      ],
+      "tools": [
+        "crawl_viral_pool",
+        "decision_redline_gate",
+        "decision_potential_rank",
+        "extract_script_comments",
+        "capture_hook_evidence",
+        "forge_kernel_feedstock",
+        "archive_kernel_arsenal"
+      ],
+      "pass_env": [
+        "TEMP",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "USERNAME",
+        "SYSTEMROOT"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "track_profile",
+        "label": "高流量作品拆解猎场",
+        "default": "all_4_priority",
+        "choices": [
+          "all_4_priority",
+          "ai_gen_video_flow",
+          "c2v_only",
+          "c2v_sim_science",
+          "c2v_money_mechanism",
+          "series_life_dungeon",
+          "c2v_psych_fable",
+          "vip_inbox_only"
+        ],
+        "max_chars": 32
+      },
+      {
+        "key": "vip_urls",
+        "label": "指定作品链接拆解槽（自动猎取填 auto）",
+        "default": "auto",
+        "choices": [],
+        "max_chars": 600
+      },
+      {
+        "key": "focus_keywords",
+        "label": "题材母题偏好词（逗号分隔）",
+        "default": "人生副本,底层逻辑,博弈论,商业模式,心理学效应,动画科普",
+        "choices": [],
+        "max_chars": 200
+      },
+      {
+        "key": "max_age_hours",
+        "label": "作品时间范围（拆经典神作选 all_classic）",
+        "default": "all_classic",
+        "choices": ["all_classic", "720", "168"],
+        "max_chars": 16
+      },
+      {
+        "key": "min_kernel_score",
+        "label": "Decision 2 作品复刻价值最低分",
+        "default": "7.6",
+        "choices": ["7.0", "7.6", "8.3"],
+        "max_chars": 8
+      },
+      {
+        "key": "forge_engine",
+        "label": "选题与 C2V 做法逆向引擎",
+        "default": "vt_deepseek_gemini",
+        "choices": ["vt_deepseek_gemini", "vt_gemini_only", "local_deepseek_gemini"],
+        "max_chars": 32
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      { "label": "作品拆解主标题", "pointer": "/outputs/forge/title" },
+      { "label": "猎场与作品评级", "pointer": "/outputs/forge/track_badge" },
+      { "label": "复刻价值与原片播放", "pointer": "/outputs/forge/kernel_score" },
+      { "label": "我方技术复刻路线", "pointer": "/outputs/forge/recommended_pipeline" },
+      { "label": "高概念选题钩子公式", "pointer": "/outputs/forge/hook_formula" },
+      { "label": "原片做法与幕次结构", "pointer": "/outputs/forge/slot_chain" },
+      { "label": "3份高流量复刻施工单", "pointer": "/outputs/forge/feedstock_summary" },
+      { "label": "被拆原作品链接", "pointer": "/outputs/forge/origin_url" },
+      { "label": "母版与待拍库储备", "pointer": "/outputs/forge/total_archived" },
+      { "label": "原片全片9宫格真实分镜", "pointer": "/outputs/forge/origin_screenshot_path" },
+      { "label": "选题+做法逆向档案卡", "pointer": "/outputs/forge/card_image_path" },
+      { "label": "C2V/漫剧复刻完整施工单", "pointer": "/outputs/forge/blueprint_md_path" }
+    ]
+  }
+}

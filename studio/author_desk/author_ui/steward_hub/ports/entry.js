@@ -9,6 +9,8 @@
   const port = {
     renderDriverSelect: impl.renderDriverSelect,
     renderSessionBar: impl.renderSessionBar,
+    renderFullscreenHistoryRail: impl.renderFullscreenHistoryRail,
+    renderRestoreOverlay: impl.renderRestoreOverlay,
     renderAgentTimeline: impl.renderAgentTimeline,
     renderRichCard: impl.renderRichCard,
     renderSlashPalette: impl.renderSlashPalette,

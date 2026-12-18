@@ -1,0 +1,52 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "c2v-mechanism-studio",
+  "default_preset_id": "bili-16x9-obsidian",
+  "presets": [
+    {
+      "id": "bili-16x9-obsidian",
+      "name": "B站/油管 16:9 横屏 · 黑金硬核推演（自动消料）",
+      "badge": "1080p 横屏 · 自动消料",
+      "purpose": "从 viral-kernel-forge 的 arsenal.db 自动拉取 1 条未生产 2D C2V 原料，按 3Blue1Brown/Primer 黑金硬核风格渲染 1920x1080 30fps 成片、生成封面与6格接触表并标记已消化。",
+      "inputs": {
+        "pick_mode": "next_ready",
+        "seed_override": "",
+        "aspect_ratio": "16:9",
+        "theme": "obsidian-gold",
+        "voice_mode": "auto_gemini_or_edge"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "douyin-9x16-vertical",
+      "name": "抖音/小红书 9:16 竖屏 · 蓝图高能动画（自动消料）",
+      "badge": "1080x1920 竖屏",
+      "purpose": "专为竖屏短视频流适配布局与大字号字幕，从原料仓自动消化 1 条 2D C2V 机制动画原料并输出竖屏成片。",
+      "inputs": {
+        "pick_mode": "next_ready",
+        "seed_override": "",
+        "aspect_ratio": "9:16",
+        "theme": "blueprint-cyan",
+        "voice_mode": "auto_gemini_or_edge"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "preview-no-consume",
+      "name": "试片预览模式（不消耗原料仓库存）",
+      "badge": "试片免记账",
+      "purpose": "拉取当前排首原料完整跑通配音、C2V渲染与6格帧验真，但不把原料标记为已消化，方便反复微调视觉皮肤。",
+      "inputs": {
+        "pick_mode": "preview_no_mark",
+        "seed_override": "",
+        "aspect_ratio": "16:9",
+        "theme": "obsidian-gold",
+        "voice_mode": "edge_yunxi"
+      },
+      "stop_after": null,
+      "steps": {}
+    }
+  ]
+}

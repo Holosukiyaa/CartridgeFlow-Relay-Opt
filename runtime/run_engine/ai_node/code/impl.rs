@@ -503,12 +503,45 @@ async fn post_json_via_curl(
     use tokio::io::AsyncWriteExt;
 
     let seq = HTTP_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let body_path = std::env::temp_dir().join(format!(
-        "cf-relay-http-{}-{seq}.json",
-        std::process::id()
-    ));
+    let fname = format!("cf-relay-http-{}-{seq}.json", std::process::id());
     let body_bytes = serde_json::to_vec(body).map_err(|e| format!("序列化请求体失败：{e}"))?;
-    std::fs::write(&body_path, &body_bytes).map_err(|e| format!("写入临时请求体失败：{e}"))?;
+
+    let mut candidate_dirs = vec![std::env::temp_dir()];
+    if let Ok(la) = std::env::var("LOCALAPPDATA")
+        && !la.trim().is_empty()
+    {
+        candidate_dirs.push(std::path::PathBuf::from(la).join("CartridgeFlow").join("tmp"));
+    }
+    if let Ok(home) = std::env::var("USERPROFILE").or_else(|_| std::env::var("HOME"))
+        && !home.trim().is_empty()
+    {
+        candidate_dirs.push(std::path::PathBuf::from(home).join(".cf-relay-tmp"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        candidate_dirs.push(cwd);
+    }
+
+    let mut written_path = None;
+    let mut last_err = None;
+    for dir in candidate_dirs {
+        let _ = std::fs::create_dir_all(&dir);
+        let cand = dir.join(&fname);
+        match std::fs::write(&cand, &body_bytes) {
+            Ok(()) => {
+                written_path = Some(cand);
+                break;
+            }
+            Err(e) => last_err = Some(e),
+        }
+    }
+    let body_path = written_path.ok_or_else(|| {
+        format!(
+            "写入临时请求体失败：{}",
+            last_err
+                .map(|e| e.to_string())
+                .unwrap_or_else(|| "无可用临时目录".into())
+        )
+    })?;
     let _cleanup = TempFileGuard(body_path.clone());
 
     let mut cfg = String::new();

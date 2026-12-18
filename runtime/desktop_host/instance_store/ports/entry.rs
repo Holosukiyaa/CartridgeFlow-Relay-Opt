@@ -10,7 +10,7 @@ use std::path::Path;
 pub use actual::{
     FleetStewardDiskState, InstanceLogEntry, InstanceMemory, InstanceRecord, InstanceStatus,
     InstanceStewardDiskState, MemoryRoundEntry, PolicyOverrideSnap, TriggerKind, TriggerSpec,
-    now_epoch_secs,
+    WatchdogConfig, now_epoch_secs,
 };
 
 const CODE_PATH: &str = "runtime/desktop_host/instance_store/code/impl.rs";
@@ -171,5 +171,16 @@ impl InstanceStore {
 
     pub fn save_steward_engine_raw(&self, val: &Value) -> Result<(), String> {
         self.core.save_steward_engine_raw(val)
+    }
+
+    pub fn update_memory_facts<F>(&self, id: &str, mutate: F) -> Result<InstanceMemory, String>
+    where
+        F: FnOnce(&mut std::collections::BTreeMap<String, Value>),
+    {
+        self.core.update_memory_facts(id, &is_safe_instance_id, mutate)
+    }
+
+    pub fn delete(&self, id: &str) -> Result<(), String> {
+        self.core.delete(id, &is_safe_instance_id)
     }
 }

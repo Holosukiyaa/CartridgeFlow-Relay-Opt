@@ -1,0 +1,5 @@
+{
+  "schema": "relay.life-dungeon-overrides/1",
+  "note": "按 shot_id（如 s01、s10）微调单镜的 subtitle / visual_prompt / sfx_cue，不影响其他镜头。",
+  "shot_overrides": {}
+}

@@ -1,0 +1,126 @@
+{
+  "schema": "relay.card/1",
+  "id": "viral-kernel-forge",
+  "title": "爆款作品选题与C2V做法逆向复刻厂",
+  "inputs": {
+    "track_profile": {
+      "type": "string",
+      "required": true
+    },
+    "vip_urls": {
+      "type": "string",
+      "required": true
+    },
+    "focus_keywords": {
+      "type": "string",
+      "required": true
+    },
+    "max_age_hours": {
+      "type": "string",
+      "required": true
+    },
+    "min_kernel_score": {
+      "type": "string",
+      "required": true
+    },
+    "forge_engine": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "crawl_tool": {
+      "role": "viral_forge",
+      "name": "crawl_viral_pool"
+    },
+    "redline_tool": {
+      "role": "viral_forge",
+      "name": "decision_redline_gate"
+    },
+    "rank_tool": {
+      "role": "viral_forge",
+      "name": "decision_potential_rank"
+    },
+    "extract_tool": {
+      "role": "viral_forge",
+      "name": "extract_script_comments"
+    },
+    "evidence_tool": {
+      "role": "viral_forge",
+      "name": "capture_hook_evidence"
+    },
+    "forge_tool": {
+      "role": "viral_forge",
+      "name": "forge_kernel_feedstock"
+    },
+    "archive_tool": {
+      "role": "viral_forge",
+      "name": "archive_kernel_arsenal"
+    }
+  },
+  "steps": [
+    {
+      "id": "crawl_viral_pool",
+      "tool": "crawl_tool",
+      "args": {
+        "track_profile": { "input": "track_profile" },
+        "vip_urls": { "input": "vip_urls" },
+        "focus_keywords": { "input": "focus_keywords" }
+      }
+    },
+    {
+      "id": "decision_redline_gate",
+      "tool": "redline_tool",
+      "args": {
+        "crawl_pack": { "step": "crawl_viral_pool" },
+        "max_age_hours": { "input": "max_age_hours" }
+      }
+    },
+    {
+      "id": "decision_potential_rank",
+      "tool": "rank_tool",
+      "args": {
+        "redline_pack": { "step": "decision_redline_gate" },
+        "focus_keywords": { "input": "focus_keywords" },
+        "min_kernel_score": { "input": "min_kernel_score" }
+      }
+    },
+    {
+      "id": "extract_script_comments",
+      "tool": "extract_tool",
+      "args": {
+        "ranked_pack": { "step": "decision_potential_rank" }
+      }
+    },
+    {
+      "id": "capture_hook_evidence",
+      "tool": "evidence_tool",
+      "args": {
+        "extracted_pack": { "step": "extract_script_comments" }
+      }
+    },
+    {
+      "id": "forge_kernel_feedstock",
+      "tool": "forge_tool",
+      "args": {
+        "evidence_pack": { "step": "capture_hook_evidence" },
+        "focus_keywords": { "input": "focus_keywords" },
+        "forge_engine": { "input": "forge_engine" },
+        "min_kernel_score": { "input": "min_kernel_score" }
+      }
+    },
+    {
+      "id": "archive_kernel_arsenal",
+      "tool": "archive_tool",
+      "args": {
+        "forged_pack": { "step": "forge_kernel_feedstock" }
+      }
+    }
+  ],
+  "outputs": {
+    "forge": {
+      "type": "object",
+      "from": { "step": "archive_kernel_arsenal" }
+    }
+  }
+}

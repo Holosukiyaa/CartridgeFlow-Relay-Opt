@@ -1,0 +1,131 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "ai-daily-brief",
+  "default_preset_id": "morning-flash",
+  "presets": [
+    {
+      "id": "morning-flash",
+      "name": "早报极速版",
+      "purpose": "每天早晨自动产出 6 条短平快浅色报刊成片，跳过深度论文拆解，全自动直出免打扰。",
+      "badge": "全自动 · 6条 · 浅色报刊",
+      "inputs": {
+        "story_count": "6",
+        "voice": "xiaoxiao",
+        "theme": "editorial-morning",
+        "script_file": "auto"
+      },
+      "stop_after": null,
+      "steps": {
+        "build_deck": {
+          "enabled": true,
+          "mode": "flash_brief",
+          "disabled_substeps": ["deep_context"],
+          "guidance": "像朋友通勤聊天，每条 35 秒内讲清核心变化与影响，短平快、严禁杜撰数字。",
+          "rules": {
+            "window_hours": 24,
+            "drop_pr_funding": true
+          },
+          "gate": { "enabled": false }
+        },
+        "render_voice": {
+          "enabled": true,
+          "mode": "fast_news",
+          "params": { "rate": "+13%", "gap_ms": 180 },
+          "gate": { "enabled": false }
+        },
+        "export_video": {
+          "enabled": true,
+          "mode": "broadsheet_16_9",
+          "disabled_substeps": [],
+          "gate": { "enabled": false }
+        }
+      },
+      "execution": {
+        "schedule_hint": "每日 08:00 自动执行",
+        "on_failure": "notify_email"
+      }
+    },
+    {
+      "id": "deep-broadcast",
+      "name": "深度演播版",
+      "purpose": "周末深度专题：放宽至 72 小时回溯并开启论文/社区争议拆解，剧本产出后暂停等人工审稿再渲染成片。",
+      "badge": "审稿把关 · 深度 · 暗夜演播",
+      "inputs": {
+        "story_count": "3",
+        "voice": "yunxi",
+        "theme": "night-desk",
+        "script_file": "auto"
+      },
+      "stop_after": null,
+      "steps": {
+        "build_deck": {
+          "enabled": true,
+          "mode": "deep_dive",
+          "disabled_substeps": [],
+          "guidance": "深度科技编辑口吻：讲透技术原理、各方观点分歧与长期格局，保留完整一手出处。",
+          "rules": {
+            "window_hours": 72,
+            "drop_pr_funding": false
+          },
+          "gate": {
+            "enabled": true,
+            "label": "审阅深度剧本",
+            "timeoutPolicy": "一直等待使用者确认后再继续"
+          }
+        },
+        "render_voice": {
+          "enabled": true,
+          "mode": "calm_broadcast",
+          "params": { "rate": "+4%", "gap_ms": 280 },
+          "gate": { "enabled": false }
+        },
+        "export_video": {
+          "enabled": true,
+          "mode": "broadsheet_16_9",
+          "disabled_substeps": [],
+          "gate": { "enabled": false }
+        }
+      },
+      "execution": {
+        "schedule_hint": "每周日 20:00 触发",
+        "on_failure": "pause_and_brief"
+      }
+    },
+    {
+      "id": "text-insider",
+      "name": "纯图文内参版",
+      "purpose": "只跑到剧本整理即提前止步交付高密度文字内参，跳过动效路由、配音与视频渲染，秒级出稿。",
+      "badge": "提前止步 · 跳 2 步 · 极速出稿",
+      "inputs": {
+        "story_count": "10",
+        "voice": "xiaoxiao",
+        "theme": "editorial-morning",
+        "script_file": "auto"
+      },
+      "stop_after": "build_deck",
+      "steps": {
+        "build_deck": {
+          "enabled": true,
+          "mode": "insider_memo",
+          "disabled_substeps": ["route_motion"],
+          "guidance": "高密度内参口径：零客套开场白，每条仅列事实结论、量化数据与对业务/研发的直接影响。",
+          "rules": {
+            "window_hours": 48,
+            "drop_pr_funding": true
+          },
+          "gate": { "enabled": false }
+        },
+        "render_voice": {
+          "enabled": false
+        },
+        "export_video": {
+          "enabled": false
+        }
+      },
+      "execution": {
+        "schedule_hint": "工作日 09:30 自动推送",
+        "on_failure": "notify_email"
+      }
+    }
+  ]
+}

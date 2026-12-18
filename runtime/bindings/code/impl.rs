@@ -72,8 +72,8 @@ pub fn load_bindings_core(
     let timeout_ms = match root.get("timeout_ms") {
         Some(v) => v
             .as_u64()
-            .filter(|n| (100..=300_000).contains(n))
-            .ok_or("timeout_ms 必须在 100..=300000 毫秒之间")?,
+            .filter(|n| (100..=1_800_000).contains(n))
+            .ok_or("timeout_ms 必须在 100..=1800000 毫秒之间")?,
         None => 10_000,
     };
     let entries = root["roles"].as_object().ok_or("roles 必须是对象")?;

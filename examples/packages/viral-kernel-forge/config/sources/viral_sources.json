@@ -1,0 +1,112 @@
+{
+  "schema": "relay.viral-sources/2",
+  "vps_probe": {
+    "local_tunnel_url": "http://127.0.0.1:18787",
+    "ssh_host": "",
+    "ssh_port": 22,
+    "ssh_user": "root",
+    "ssh_key_relpath": "data/vps_probe_ed25519",
+    "note": "请通过环境变量 CF_VPS_HOST / CF_VPS_PORT / CF_PROBE_TOKEN 或本地未入库的 data/vps_probe.local.json 填写你的 VPS 地址与密钥路径，严禁提交真实 IP 与私钥到 Git。"
+  },
+  "tracks": [
+    {
+      "id": "ai_gen_video_flow",
+      "name": "猎场1 · AI生成视频爆款与脑洞微电影",
+      "priority_rank": 1,
+      "track_weight": 1.02,
+      "tech_stack_hint": "Google Flow Creative Agent (Ultra 订阅内含 0 额外 API 费 · Gemini 4 Neon 导演 Agent + Veo 多镜头连续成片 + 角色锁脸 + 原生音效对白)",
+      "bilibili_queries": [
+        "AI短片 脑洞",
+        "AI微电影 悬疑",
+        "AI全民制作人",
+        "AI短剧 反转",
+        "AI生成 微观世界",
+        "AI动画短片 创意",
+        "AI科幻短片",
+        "AI奇观 短片"
+      ],
+      "youtube_queries": [
+        "AI short film viral",
+        "AI generated short movie",
+        "AI miniature world short viral",
+        "AI sci fi short film"
+      ]
+    },
+    {
+      "id": "c2v_sim_science",
+      "name": "猎场2 · C2V模拟推演与硬核原理解剖动画",
+      "priority_rank": 2,
+      "track_weight": 1.00,
+      "tech_stack_hint": "2D Code-to-Video (Canvas/SVG 时间函数 frame(t) 状态机、博弈粒子模拟、动态曲线) 或 3D场景钩子+2D原理解剖",
+      "bilibili_queries": [
+        "博弈论 科普 动画",
+        "进化论 模拟 动画",
+        "悖论 动画 科普",
+        "底层原理 动画 一口气讲清楚",
+        "数学 概率 反直觉 动画",
+        "物理 制度 原理 动画科普"
+      ],
+      "youtube_queries": [
+        "game theory simulation animation explained",
+        "paradox visual animation explained",
+        "how systems work 2d animation",
+        "probability simulation visual explained"
+      ]
+    },
+    {
+      "id": "c2v_money_mechanism",
+      "name": "猎场3 · C2V商业搞钱与资本运作图解作品",
+      "priority_rank": 3,
+      "track_weight": 0.96,
+      "tech_stack_hint": "2D Code-to-Video (资金流向拓扑图 + 动态账本计数器 + 商业角色博弈时间轴动画)",
+      "bilibili_queries": [
+        "动画 商业模式 底层逻辑",
+        "一口气看懂 赚钱 商业逻辑",
+        "庄家 割韭菜 原理 动画",
+        "庞氏骗局 资本 运作 动画",
+        "暴利 小生意 底层逻辑 拆解"
+      ],
+      "youtube_queries": [
+        "how money works animated breakdown",
+        "business model explained animation",
+        "financial scam mechanism animated"
+      ]
+    },
+    {
+      "id": "series_life_dungeon",
+      "name": "猎场4 · 人生副本与强设定人性职场闯关作品",
+      "priority_rank": 4,
+      "track_weight": 0.95,
+      "tech_stack_hint": "第二人称沉浸式闯关漫剧 / Google Flow 多镜头剧情片 / 3D木偶+2D C2V 规则进度面板混排",
+      "bilibili_queries": [
+        "今天体验的人生副本",
+        "今天要体验的人生副本是",
+        "第一视角 职场 潜规则 故事",
+        "如何管理 犯人 博弈 故事",
+        "人性博弈 沙盘 生存法则"
+      ],
+      "youtube_queries": [
+        "second person survival scenario animated story",
+        "social experiment human nature animated"
+      ]
+    },
+    {
+      "id": "c2v_psych_fable",
+      "name": "猎场5 · 心理学效应与认知陷阱视觉寓言动画",
+      "priority_rank": 5,
+      "track_weight": 0.90,
+      "tech_stack_hint": "极简几何/火柴人 Code-to-Video 寓言动画 + 心理实验双对照组动态可视化",
+      "bilibili_queries": [
+        "心理学效应 动画",
+        "暗黑心理学 效应 科普动画",
+        "认知偏差 心理实验 动画",
+        "火柴人 心理学 人性 动画"
+      ],
+      "youtube_queries": [
+        "psychological effect animated story",
+        "cognitive bias stick figure animation",
+        "social psychology experiment animated"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+{
+  "schema": "relay.card/1",
+  "id": "google-flow-drama",
+  "title": "Google Flow 图生视频短剧工厂",
+  "inputs": {
+    "story_premise": {
+      "type": "string",
+      "required": true
+    },
+    "visual_style": {
+      "type": "string",
+      "required": true
+    },
+    "shot_count": {
+      "type": "string",
+      "required": true
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "required": true
+    },
+    "audio_mode": {
+      "type": "string",
+      "required": true
+    },
+    "voice_name": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "cast_tool": {
+      "role": "drama_factory",
+      "name": "plan_cast_relay"
+    },
+    "frames_tool": {
+      "role": "drama_factory",
+      "name": "plan_first_frames_relay"
+    },
+    "clips_tool": {
+      "role": "drama_factory",
+      "name": "plan_i2v_clips_relay"
+    },
+    "assemble_tool": {
+      "role": "drama_factory",
+      "name": "assemble_drama_video"
+    }
+  },
+  "steps": [
+    {
+      "id": "cast_design",
+      "tool": "cast_tool",
+      "args": {
+        "story_premise": { "input": "story_premise" },
+        "visual_style": { "input": "visual_style" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "storyboard_frames",
+      "tool": "frames_tool",
+      "args": {
+        "cast_pack": { "step": "cast_design" },
+        "story_premise": { "input": "story_premise" },
+        "visual_style": { "input": "visual_style" },
+        "shot_count": { "input": "shot_count" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "flow_video_clips",
+      "tool": "clips_tool",
+      "args": {
+        "frames_pack": { "step": "storyboard_frames" },
+        "visual_style": { "input": "visual_style" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "assemble_drama",
+      "tool": "assemble_tool",
+      "args": {
+        "clips_pack": { "step": "flow_video_clips" },
+        "aspect_ratio": { "input": "aspect_ratio" },
+        "audio_mode": { "input": "audio_mode" },
+        "voice_name": { "input": "voice_name" }
+      }
+    }
+  ],
+  "outputs": {
+    "drama": {
+      "type": "object",
+      "from": { "step": "assemble_drama" }
+    }
+  }
+}

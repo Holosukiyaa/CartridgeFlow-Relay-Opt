@@ -1,0 +1,186 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "viral-kernel-forge",
+  "summary": "高技术壁垒自媒体作品逆向复刻厂（专攻 Code-to-Video 程序化动画 & 人生副本强设定剧）：彻底剔除工具推荐等新闻资讯，定向捕猎几十万~数百万播放的成名爆款作品，免下视频直抽『全片9宫格时间轴分镜雪碧图 + 逐字稿 + 高赞热评』，深度拆解人家的『高流量选题切口 + 视听叙事做法』，并直接转化为可上机渲染的 C2V frame(t) 代码画面原语施工单与 3 个同内核复刻剧本。",
+  "input_meta": {
+    "track_profile": {
+      "label": "高流量作品拆解猎场",
+      "description": "专注有视听工艺与结构壁垒的爆款作品（绝不抓新闻资讯与工具盘点）",
+      "choice_labels": {
+        "all_4_priority": "五大作品猎场全开（AI生成视频 + C2V原理解剖 + C2V商业图解 + 人生副本 + 心理寓言）",
+        "ai_gen_video_flow": "猎场1 · AI生成视频爆款与脑洞微电影（直出 Google Flow Agent 多镜头导演工单）",
+        "c2v_only": "纯 Code-to-Video 动画专场（模拟推演 + 商业资金流图解 + 心理几何动画）",
+        "c2v_sim_science": "猎场2 · C2V 博弈模拟与硬核科学/制度原理解剖动画",
+        "c2v_money_mechanism": "猎场3 · C2V 商业搞钱与资本运作流体图解作品",
+        "series_life_dungeon": "猎场4 · 『人生副本』与第二人称人性职场闯关爆款",
+        "c2v_psych_fable": "猎场5 · 心理学效应与认知陷阱视觉寓言短片",
+        "vip_inbox_only": "模式 A · 仅拆解下方粘贴的指定爆款作品链接"
+      }
+    },
+    "vip_urls": {
+      "label": "指定作品链接拆解槽（日常自动猎取填 auto）",
+      "description": "粘贴任意 1~5 条你想复刻的 B站 / YouTube 爆款作品链接直接做选题+做法拆解；填 auto 自动从百万级爆款池按序挑未拆神作",
+      "placeholder": "填 auto 自动猎取高流量神作；或粘贴 B站 BV链接 / YouTube 作品链接"
+    },
+    "focus_keywords": {
+      "label": "题材母题偏好词（逗号分隔，命中优先排前）",
+      "description": "引导排榜器优先挑出你最想复刻的题材切口",
+      "placeholder": "如：人生副本, 博弈论, 商业模式, 庄家割韭菜, 心理学效应"
+    },
+    "max_age_hours": {
+      "label": "作品时间范围（拆经典神作建议选不限时间）",
+      "description": "学作品做法不同于追新闻：百万播放经典爆款的选题与动画做法永不过时（已拆作品自动永久去重）",
+      "choice_labels": {
+        "all_classic": "不限时间 · 优先抓百万播放殿堂级爆款作品（推荐）",
+        "720": "近 30 天内新晋爆款作品",
+        "168": "近 7 天内新蹿红黑马作品"
+      }
+    },
+    "min_kernel_score": {
+      "label": "Decision 2 作品复刻价值最低分",
+      "description": "低于该分数的平庸作品直接淘汰不烧精炼 Token",
+      "choice_labels": {
+        "7.0": "广储作品库（≥ 7.0 分入仓）",
+        "7.6": "严选高流量神作（≥ 7.6 分入仓）",
+        "8.3": "只拆百万级教科书母版（≥ 8.3 分入仓）"
+      }
+    },
+    "forge_engine": {
+      "label": "选题与 C2V 做法逆向引擎",
+      "description": "默认走香港 VPS 上的 Vertex AI 网关消耗 GCP 赠金（DeepSeek V4.1 Flash + Gemini 3.8 Flash）",
+      "choice_labels": {
+        "vt_deepseek_gemini": "VT 赠金双核优选（DeepSeek V4.1 Flash 优先，Gemini 3.8 Flash 兜底）",
+        "vt_gemini_only": "VT 迎新赠金多模态看分镜（Vertex AI Gemini 3.8 Flash）",
+        "local_deepseek_gemini": "本机直连 Key 兜底"
+      }
+    }
+  },
+  "steps": {
+    "crawl_viral_pool": {
+      "freedom": "slot",
+      "label": "捕猎成名神作",
+      "summary": "通过 B站高播放/高收藏定向搜索与香港 VPS YouTube 动画爆款搜索，专抓『C2V图解/模拟动画』与『人生副本』级高流量作品。",
+      "vibe_guidance": "作品铁律：彻底砍断 GitHub/HN/工具推荐类新闻源，只抓经过数十万~数百万播放验证的真作品。",
+      "impl_file": "rooms/room01_crawl.py",
+      "impl_symbol": "crawl_viral_pool",
+      "slot_ids": ["viral_sources", "vip_inbox"]
+    },
+    "decision_redline_gate": {
+      "freedom": "slot",
+      "label": "去水帖红线闸",
+      "summary": "第一道闸：调用 Gemini Decision 2 (0 输出 Token) 一票否决科技资讯/工具盘点、纯露脸Vlog、游戏歌单与不可复刻实拍。",
+      "vibe_guidance": "只留『有强选题钩子 + 能用 Code-to-Video 代码动画或强设定漫剧复刻』的高壁垒作品。",
+      "impl_file": "rooms/room02_redline.py",
+      "impl_symbol": "decision_redline_gate",
+      "slot_ids": ["redline_rules"]
+    },
+    "decision_potential_rank": {
+      "freedom": "slot",
+      "label": "高流复刻排榜",
+      "summary": "第二道闸：调用 Gemini Decision 2 按『高概念选题杀伤力 × C2V/漫剧技术复刻适配度 × 真实播放收藏量级』排总榜取 #1。",
+      "vibe_guidance": "优先挑出既拿了巨大流量、画面做法又非常适合转化为代码动画或强设定副本的标杆作品。",
+      "impl_file": "rooms/room03_rank.py",
+      "impl_symbol": "decision_potential_rank",
+      "slot_ids": ["ranking_ladder"]
+    },
+    "extract_script_comments": {
+      "freedom": "locked",
+      "label": "深提文稿热评",
+      "summary": "对榜首作品免下载视频提取完整字幕/章节简介 + Top 20 高赞观众神评（看观众到底被哪个点戳中）。",
+      "vibe_guidance": "评论区就是观众的爽点验尸报告：抓出观众讨论最疯的桥段与衍生呼声。",
+      "impl_file": "rooms/room04_extract.py",
+      "impl_symbol": "extract_script_comments",
+      "slot_ids": []
+    },
+    "capture_hook_evidence": {
+      "freedom": "locked",
+      "label": "直抽9格分镜",
+      "summary": "0 视频下载直取原片时间轴 videoshot 分镜帧，拼合带精确 MM:SS 时间戳的『3×3 全片画面做法拉片图』，一眼看清人家的动画与排版工艺。",
+      "vibe_guidance": "不下载 MP4 也能看全片：从开场黄金3秒到结尾高潮均匀抽 9 帧拼图，直接暴露原片的配色、几何原语、字幕与构图做法。",
+      "impl_file": "rooms/room05_evidence.py",
+      "impl_symbol": "capture_hook_evidence",
+      "slot_ids": []
+    },
+    "forge_kernel_feedstock": {
+      "freedom": "vibe",
+      "label": "逆向拆透做法",
+      "summary": "深度拆解：①选题为什么爆；②原片视听与叙事做法；③如何用 Code-to-Video frame(t) 代码原语（或漫剧状态机）复刻；④3份可直接开拍的高流量复刻施工单。",
+      "vibe_guidance": "拒绝空话：C2V 复刻方案必须给出具体的画面组件（Canvas/SVG 状态节点、计数器、曲线、规则弹窗）与逐幕时间函数设计。",
+      "impl_file": "rooms/room06_forge.py",
+      "impl_symbol": "forge_kernel_feedstock",
+      "slot_ids": []
+    },
+    "archive_kernel_arsenal": {
+      "freedom": "locked",
+      "label": "入库母版施工",
+      "summary": "原子写入 arsenal.db 与运行台待拍队列 feedstock_queue.jsonl，输出含 9 宫格真实分镜的双栏拆解档案卡 PNG 与完整复刻施工图 MD。",
+      "impl_file": "rooms/room07_store.py",
+      "impl_symbol": "archive_kernel_arsenal",
+      "slot_ids": []
+    }
+  },
+  "slots": [
+    {
+      "id": "viral_sources",
+      "title": "四大高流量作品猎场词库（viral_sources.json）",
+      "description": "配置 C2V 模拟推演动画、C2V 商业搞钱图解、人生副本闯关剧、心理学视觉寓言的定向捕猎词库",
+      "file": "config/sources/viral_sources.json",
+      "kind": "json"
+    },
+    {
+      "id": "vip_inbox",
+      "title": "模式 A · 指定神作拆解收件箱（vip_inbox.json）",
+      "description": "放入你在 B站/YouTube/抖音刷到的想复刻的爆款作品链接，下一轮优先拆透其选题与做法",
+      "file": "config/sources/vip_inbox.json",
+      "kind": "json"
+    },
+    {
+      "id": "redline_rules",
+      "title": "反新闻盘点 & 纯作品复刻红线（redline_rules.json）",
+      "description": "一票否决工具推荐/科技快讯/纯露脸Vlog，只放行可用 C2V 代码动画或强设定漫剧复刻的高流量作品",
+      "file": "config/redlines/redline_rules.json",
+      "kind": "json"
+    },
+    {
+      "id": "ranking_ladder",
+      "title": "高概念选题×C2V可复刻排序量表（ranking_ladder.json）",
+      "description": "按流量爆发力、高概念选题钩子与 C2V/漫剧技术复刻契合度综合排榜",
+      "file": "config/ranking/ranking_ladder.json",
+      "kind": "json"
+    }
+  ],
+  "attached_vaults": [
+    {
+      "id": "viral-sources-vault",
+      "kind": "docs_vault",
+      "title": "四大高流量作品猎场仓",
+      "description": "管理 C2V 动画与人生副本系列作品的定向搜索词库与指定拆解收件箱",
+      "dir": "config/sources",
+      "attached_to_step": "crawl_viral_pool"
+    },
+    {
+      "id": "viral-redline-vault",
+      "kind": "docs_vault",
+      "title": "反新闻盘点·纯作品红线仓",
+      "description": "拦截工具盘点资讯号、露脸日常Vlog与泛娱乐混剪",
+      "dir": "config/redlines",
+      "attached_to_step": "decision_redline_gate"
+    },
+    {
+      "id": "viral-ranking-vault",
+      "kind": "docs_vault",
+      "title": "选题爆发力×C2V复刻权重仓",
+      "description": "评估高概念选题吸引力与 Code-to-Video / 强设定剧复刻契合度",
+      "dir": "config/ranking",
+      "attached_to_step": "decision_potential_rank"
+    },
+    {
+      "id": "viral-arsenal-datastore",
+      "kind": "datastore",
+      "title": "爆款作品做法母版与复刻施工库 · arsenal.db",
+      "description": "沉淀已拆解的百万播放作品选题逻辑、全片9宫格分镜、C2V代码画面原语规格与即拍剧本队列",
+      "db_path": "data/arsenal.db",
+      "attached_to_step": "archive_kernel_arsenal"
+    }
+  ]
+}

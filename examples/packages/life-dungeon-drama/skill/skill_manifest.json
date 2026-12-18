@@ -1,0 +1,27 @@
+{
+  "schema": "relay.skill-bundle/1",
+  "display_name": "life-dungeon-drama 内置创作 Skill 规范包",
+  "skill_id": "life-dungeon-drama",
+  "entrypoint": "skill/SKILL.md",
+  "files": {
+    "main_skill": "skill/SKILL.md",
+    "style_bible": "skill/references/style-bible.md",
+    "topic_bank": "skill/references/topic-bank.md",
+    "gold_example_ep01": "skill/examples/ep01-civil-exam-poser.md"
+  },
+  "five_iron_rules": [
+    "铁律 1 · 开篇倒叙剧透钩子（00:00 3秒闪前最惨终局 + 「今天体验的人生副本是：…」）",
+    "铁律 2 · 全程严格第二人称「你」现在时沉浸视角（严禁漂移到第三人称旁观）",
+    "铁律 3 · 高密度中国式现实颗粒度（每百字 ≥2 个真实金额/时间/地名/道具锚点）",
+    "铁律 4 · 温情道具零过渡背叛刀子法（前期温暖细节 → 零过渡冷硬切入荒诞消耗 → 结局静物回响）",
+    "铁律 5 · 零说教静物留白结尾（0 命中反AI味说教黑名单，用冰冷微信消息/空桌静物收尾）"
+  ],
+  "six_act_curve": [
+    { "act": 1, "name": "副本定调", "ratio": "5%", "bgm": "hook + glitch_drop" },
+    { "act": 2, "name": "初尝甜头", "ratio": "15%", "bgm": "warm -> deceptive" },
+    { "act": 3, "name": "骑虎难下", "ratio": "30%", "bgm": "deceptive -> knife_vacuum" },
+    { "act": 4, "name": "险象环生", "ratio": "15%", "bgm": "tension + clock_tick" },
+    { "act": 5, "name": "硬核审判", "ratio": "25%", "bgm": "silence (硬切彻底静音 + 鼠标声/挂钟)" },
+    { "act": 6, "name": "冷峻余震", "ratio": "10%", "bgm": "aftermath (孤独低音钢琴 + 微信叮)" }
+  ]
+}

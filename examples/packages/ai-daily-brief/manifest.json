@@ -4,6 +4,7 @@
   "files": [
     "card.json",
     "slots.json",
+    "presets.json",
     "render_c2v.mjs",
     "server.py",
     "README.md",

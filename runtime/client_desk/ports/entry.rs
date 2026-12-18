@@ -5,7 +5,7 @@ mod actual;
 
 use crate::desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole, api_error};
 use serde_json::Value;
-use std::path::Path;
+use std::{path::Path, sync::Arc};
 use tokio::sync::broadcast;
 
 pub use actual::{WINDOW_LABEL, is_allowed_runtime_path};
@@ -20,6 +20,10 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
         "/common.css" => Some((
             "text/css; charset=utf-8",
             include_str!("../code/ui/common.css"),
+        )),
+        "/runtime_icons.js" => Some((
+            "application/javascript; charset=utf-8",
+            include_str!("../code/ui/runtime_icons.js"),
         )),
         "/runtime_single_impl.js" => Some((
             "application/javascript; charset=utf-8",
@@ -48,19 +52,140 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
 #[derive(Clone)]
 pub struct ClientDesk {
     host: DesktopHost,
+    media: Option<Arc<actual::RuntimeMediaServer>>,
 }
 
 impl ClientDesk {
     pub fn open(config_path: &Path) -> Result<Self, String> {
         let host = DesktopHost::open(config_path, DesktopRole::Runtime)?;
-        Ok(Self { host })
+        let media = actual::RuntimeMediaServer::start().ok().map(Arc::new);
+        Ok(Self { host, media })
     }
 
     pub async fn handle_request(&self, window_label: &str, raw: Value) -> Result<Value, ApiError> {
         if !actual::window_label_matches(window_label) {
             return Err(api_error("operation.denied"));
         }
-        self.host.request(raw).await
+        match raw["op"].as_str() {
+            Some("runtime_vault_list") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().filter(|s| !s.trim().is_empty());
+                match actual::runtime_vault_list(self.host.cards_root(), card_id, vault_id) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_vault_read") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().filter(|s| !s.trim().is_empty());
+                let rel_path = raw["rel_path"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match actual::runtime_vault_read(self.host.cards_root(), card_id, vault_id, rel_path) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_input_preview") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let input_key = raw["input_key"].as_str().unwrap_or("");
+                let value = raw["value"].as_str().unwrap_or("");
+                match actual::runtime_input_preview(self.host.cards_root(), card_id, input_key, value) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_vault_curate") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let item_id = raw["item_id"].as_i64().ok_or_else(|| api_error("input.invalid"))?;
+                let flag = raw["editorial_flag"].as_str().unwrap_or("normal");
+                let cards_root = self.host.cards_root().to_path_buf();
+                let cid = card_id.to_owned();
+                let vid = vault_id.to_owned();
+                let flg = flag.to_owned();
+                let res = tokio::task::spawn_blocking(move || {
+                    actual::runtime_vault_curate(&cards_root, &cid, &vid, item_id, &flg)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
+                match res {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_supply_chain") => {
+                let cards_root = self.host.cards_root().to_path_buf();
+                let entries = self.host.card_entries();
+                let res = tokio::task::spawn_blocking(move || {
+                    actual::runtime_supply_chain(&cards_root, &entries)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
+                match res {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_env_health") => {
+                let res = tokio::task::spawn_blocking(actual::runtime_env_health)
+                    .await
+                    .map_err(|_| api_error("run.unavailable"))?;
+                Ok(res)
+            }
+            Some("runtime_env_save_keys") => {
+                let patch = raw["keys"].clone();
+                let res = tokio::task::spawn_blocking(move || actual::runtime_env_save_keys(&patch))
+                    .await
+                    .map_err(|_| api_error("run.unavailable"))?;
+                match res {
+                    Ok(v) => {
+                        if v["saved_deepseek"].as_bool() == Some(true) {
+                            if let Ok(eng) = self
+                                .host
+                                .request(serde_json::json!({"op": "steward_engine_get"}))
+                                .await
+                            {
+                                let has_key = eng["config"]["has_api_key"].as_bool().unwrap_or(false);
+                                if !has_key {
+                                    let _ = self
+                                        .host
+                                        .request(serde_json::json!({
+                                            "op": "steward_engine_save",
+                                            "config": {
+                                                "provider": "deepseek",
+                                                "api_key": "env:DEEPSEEK_API_KEY",
+                                                "search_api_key": "env:DEEPSEEK_API_KEY"
+                                            }
+                                        }))
+                                        .await;
+                                }
+                            }
+                        }
+                        Ok(v)
+                    }
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                }
+            }
+            Some("runtime_resolve_media") => {
+                let outputs = raw["outputs"].as_array().cloned().unwrap_or_default();
+                if let Some(media) = &self.media {
+                    Ok(media.resolve_outputs(self.host.cards_root(), self.host.runs_root(), &outputs))
+                } else {
+                    Ok(serde_json::json!({"ok": false, "error": "本地媒体服务未启动", "items": []}))
+                }
+            }
+            Some("runtime_reveal_media") => {
+                let token = raw["token"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                if let Some(media) = &self.media {
+                    match media.reveal_token(token) {
+                        Ok(v) => Ok(v),
+                        Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
+                    }
+                } else {
+                    Ok(serde_json::json!({"ok": false, "error": "本地媒体服务未启动"}))
+                }
+            }
+            _ => self.host.request(raw).await,
+        }
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<DesktopPushEvent> {
@@ -80,6 +205,9 @@ impl ClientDesk {
     }
 
     pub async fn shutdown(&self) -> bool {
+        if let Some(media) = &self.media {
+            media.stop();
+        }
         self.host.shutdown().await
     }
 }

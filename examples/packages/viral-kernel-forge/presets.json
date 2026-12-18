@@ -1,0 +1,71 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "viral-kernel-forge",
+  "default_preset_id": "google-flow-ai-video",
+  "presets": [
+    {
+      "id": "google-flow-ai-video",
+      "name": "专拆『AI生成视频爆款』→ Google Flow Agent 复刻工单",
+      "badge": "Flow Agent · Gemini 4 Neon",
+      "purpose": "专为 Ultra 订阅的 Google Flow Creative Agent（Gemini 4 Neon）定制：定向捕猎高播放 AI 短片/脑洞微电影/AI微缩奇观/AI悬疑短剧，免下视频直抽9宫格分镜拆透锁脸锚点与运镜节奏，直出3份可粘进 Flow Agent 一键出多镜头成片的导演工单！",
+      "inputs": {
+        "track_profile": "ai_gen_video_flow",
+        "vip_urls": "auto",
+        "focus_keywords": "AI短片,脑洞反转,微电影,微观奇观,悬疑故事,Google Flow多镜头",
+        "max_age_hours": "all_classic",
+        "min_kernel_score": "7.6",
+        "forge_engine": "vt_deepseek_gemini"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "c2v-animation-master",
+      "name": "专拆 Code-to-Video 图解与模拟动画神作",
+      "badge": "2D C2V · frame(t) 动画",
+      "purpose": "专攻 Primer 风格博弈模拟、商业资金流向图解、科学制度原理解剖与火柴人心理实验动画，直接反推 Canvas/SVG/Manim 代码画面原语。",
+      "inputs": {
+        "track_profile": "c2v_only",
+        "vip_urls": "auto",
+        "focus_keywords": "博弈论,商业模式,底层原理,模拟,动画,心理学效应",
+        "max_age_hours": "all_classic",
+        "min_kernel_score": "7.6",
+        "forge_engine": "vt_deepseek_gemini"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "life-dungeon-sniper",
+      "name": "专拆『人生副本』与强设定人性闯关爆款",
+      "badge": "人生副本 · 百万爆款",
+      "purpose": "定向抓几十万至五百万播放的『今天体验的人生副本是...』及第一视角人性/职场生存沙盘爆款，拆解其高概念选题、规则陷阱与六幕节奏做法。",
+      "inputs": {
+        "track_profile": "series_life_dungeon",
+        "vip_urls": "auto",
+        "focus_keywords": "人生副本,第一视角,生存法则,职场潜规则,人性博弈",
+        "max_age_hours": "all_classic",
+        "min_kernel_score": "7.6",
+        "forge_engine": "vt_deepseek_gemini"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "high-craft-all",
+      "name": "五大高流量作品全猎场（AI视频 + C2V动画 + 人生副本）",
+      "badge": "全猎场 · 拆选题&做法",
+      "purpose": "五大高壁垒作品猎场全开（AI生成视频爆款 + C2V原理解剖 + C2V商业图解 + 人生副本闯关剧 + 心理视觉寓言），自动按原片形态智能匹配 Google Flow Agent 或 C2V 代码动画复刻路线。",
+      "inputs": {
+        "track_profile": "all_4_priority",
+        "vip_urls": "auto",
+        "focus_keywords": "AI短片,人生副本,底层逻辑,博弈论,商业模式,动画科普",
+        "max_age_hours": "all_classic",
+        "min_kernel_score": "7.6",
+        "forge_engine": "vt_deepseek_gemini"
+      },
+      "stop_after": null,
+      "steps": {}
+    }
+  ]
+}

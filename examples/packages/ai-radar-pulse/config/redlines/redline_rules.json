@@ -1,0 +1,28 @@
+{
+  "schema": "relay.radar-redlines/1",
+  "engine": "gemini-decision-2",
+  "pass_probability_threshold": 0.52,
+  "max_age_hours_default": 24,
+  "visual_screenshot_threshold": 0.55,
+  "redline_instructions": "Does this item pass ALL strict tech-news editorial redlines? Answer YES only if it is genuine, substantive tech/AI/engineering news with real informational value. Answer NO immediately if it hits ANY redline: (1) hiring, job post, coupon, promo code, course/webinar ad, or PR marketing fluff; (2) an obscure personal weekend toy wrapper, hello-world demo, or trivial prompt list with no real industry/technical significance; (3) routine typo/dependency bump/minor patch without notable new capability; (4) clickbait, pure emotional rant, or non-tech gossip unrelated to AI, software, hardware, or science.",
+  "visual_redline_instructions": "Inspect this webpage screenshot: is it a clean, legible, genuine content page (article, post, paper, or repository) rather than a CAPTCHA/Cloudflare block screen, login wall covering the entire page, blank screen, or 404/500 error page?",
+  "hard_block_keywords": [
+    "who is hiring",
+    "job opening",
+    "apply now",
+    "promo code",
+    "coupon",
+    "black friday",
+    "cyber monday",
+    "sponsored post",
+    "webinar registration",
+    "giveaway"
+  ],
+  "redlines_human_list": [
+    "红线 1【超期旧闻一票否决】：发布距今超过设定时效（默认 24 小时）或缺失真实发布时间戳，直接物理砍除。",
+    "红线 2【软广招聘一票否决】：招聘帖、卖课、优惠码、付费讲座引流、公关通稿水文一律淘汰。",
+    "红线 3【个人玩具套壳一票否决】：无公众认知度且无硬核技术突破的个人周末小套壳（Toy Wrapper / 提示词搬运小仓库）一律拦截，不准抢占新闻版面。",
+    "红线 4【日常琐碎提交一票否决】：常规修 Typo、升依赖、无关紧要的小补丁或纯情绪发泄水帖一律淘汰。",
+    "红线 5【证据截图失真一票否决】：实拍网页截图若被 Decision 2 视觉判定为验证码拦截页、全屏登录墙、404 报错或空白页，禁止当证据入库。"
+  ]
+}

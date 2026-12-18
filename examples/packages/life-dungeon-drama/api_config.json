@@ -1,0 +1,74 @@
+{
+  "schema": "relay.card-api-config/1",
+  "display_name": "Gemini 顶配媒体全家桶 API 配置（已实测 200 OK）",
+  "base_url": "https://generativelanguage.googleapis.com/v1beta",
+  "auth": {
+    "header_name": "X-goog-api-key",
+    "env_vars": ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+    "win_user_env_fallback": true,
+    "local_env_file": "~/.gemini/config/gemini-studio.env",
+    "note": "严禁硬编码 API Key；已通过 Windows 用户环境变量 GEMINI_API_KEY 动态读取并关联 Ultra 20x 每月 $100 (HK$783.73) 赠金付费项目。"
+  },
+  "models": {
+    "script_llm": {
+      "model": "gemini-flash-latest",
+      "verified": true,
+      "cost_hint": "< $0.005 / 集",
+      "purpose": "当填写 custom_premise 新副本梗概时，严格读取卡带内置 skill/SKILL.md 与 style-bible.md 自动生成六幕双轨剧本"
+    },
+    "image": {
+      "model": "gemini-nano-banana-3",
+      "fallback_models": ["gemini-3.1-flash-image", "gemini-nano-banana-2.1"],
+      "verified": true,
+      "cost_hint": "约 $0.034 / 张 (1K 竖屏 9:16)",
+      "character_lock_ref_chain": true,
+      "purpose": "先生成主角与温情道具定妆锚点并沉淀至共享仓 life-dungeon-cast，后续每镜携带参考图锁脸生成 2D 国漫分镜"
+    },
+    "video": {
+      "model": "gemini-omni-1.2-flash",
+      "verified": true,
+      "cost_hint": "约 $0.07 ~ $0.10 / 秒 (24fps 音画同步)",
+      "purpose": "在 visual_mode=gemini_omni_hybrid 下为关键高潮反转镜生成原生动态视频片段"
+    },
+    "tts": {
+      "model": "gemini-3.8-flash-tts",
+      "fallback_model": "gemini-3.8-flash-lite-tts",
+      "voice_name": "Charon",
+      "send_pure_text_only": true,
+      "trim_silence": true,
+      "offline_fallback": "edge_tts:zh-CN-YunjianNeural:+8%",
+      "verified": true,
+      "cost_hint": "约 $0.02 ~ $0.03 / 集",
+      "purpose": "冷静克制男中音旁白（实测必须仅传纯台词正文，不可把风格指令拼进朗读文本）"
+    },
+    "bgm": {
+      "model": "lyria-3.5",
+      "verified": true,
+      "cost_hint": "固定 $0.08 / 首 (MP3)",
+      "act_curved_mix": true,
+      "act5_hard_silence": true,
+      "purpose": "可调用 Lyria 3.5 生成原生配乐，或走内置 48kHz 立体声分幕情绪混音（第 5 幕硬切彻底静音 + 第 6 幕孤音与微信叮）"
+    },
+    "transcribe": {
+      "model": "gemini-3.5-transcribe",
+      "verified": true,
+      "purpose": "音视频逐字转写与台词核对"
+    }
+  },
+  "mcp_companion": {
+    "server_name": "gemini-media-studio",
+    "tools": [
+      "gemini_studio_status",
+      "gemini_generate_image",
+      "gemini_generate_video",
+      "gemini_text_to_speech",
+      "gemini_generate_music",
+      "gemini_transcribe_media"
+    ]
+  },
+  "caching": {
+    "panel_prompt_hash_cache": true,
+    "cache_dir": "out/panels_cache",
+    "note": "同镜头 Prompt 未改动时自动命中本地缓存，改台词/字幕/配音绝不重复生图扣费。"
+  }
+}

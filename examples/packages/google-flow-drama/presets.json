@@ -1,0 +1,71 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "google-flow-drama",
+  "default_preset_id": "full-i2v-drama",
+  "presets": [
+    {
+      "id": "full-i2v-drama",
+      "name": "完整短剧制作 · 全4步接力成片",
+      "purpose": "从 0 开始制作一集新短剧：角色定妆入库 → 首帧图 → Flow 图生视频 → FFmpeg 自动配音字幕剪辑成片。",
+      "inputs": {
+        "visual_style": "neon-noir",
+        "shot_count": "4",
+        "aspect_ratio": "9:16",
+        "audio_mode": "edge_tts_mix",
+        "voice_name": "zh-CN-YunxiNeural"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "cast-setup",
+      "name": "新建剧集 · 仅角色与场景定妆",
+      "purpose": "只跑第 1 步，集中把主角、反派与核心场景在 Google Flow 定妆满意并存入跨卡带共享仓，不触发后续分镜与剪辑。",
+      "inputs": {
+        "visual_style": "neon-noir",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": "cast_design",
+      "steps": {
+        "cast_design": {
+          "enabled": true,
+          "mode": "standard"
+        }
+      }
+    },
+    {
+      "id": "episode-reuse-cast",
+      "name": "续集出片 · 复用已定妆角色",
+      "purpose": "旁路跳过第 1 步角色定妆，直接读取跨卡带共享仓里已锁定的角色定妆图，从第 2 步分镜首帧一路出片。",
+      "inputs": {
+        "visual_style": "neon-noir",
+        "shot_count": "4",
+        "aspect_ratio": "9:16",
+        "audio_mode": "edge_tts_mix",
+        "voice_name": "zh-CN-YunxiNeural"
+      },
+      "stop_after": null,
+      "steps": {
+        "cast_design": {
+          "enabled": false
+        }
+      }
+    },
+    {
+      "id": "reedit-post",
+      "name": "仅后制重剪 · 换配音与字幕",
+      "purpose": "跳过前 3 步生图/生视频接力，直接复用已回传的第 3 步 .mp4 视频片段，快速切换音色、字幕或 Flow 原声模式重新导出成片。",
+      "inputs": {
+        "aspect_ratio": "9:16",
+        "audio_mode": "flow_native",
+        "voice_name": "zh-CN-XiaoxiaoNeural"
+      },
+      "stop_after": null,
+      "steps": {
+        "cast_design": { "enabled": false },
+        "storyboard_frames": { "enabled": false },
+        "flow_video_clips": { "enabled": false }
+      }
+    }
+  ]
+}

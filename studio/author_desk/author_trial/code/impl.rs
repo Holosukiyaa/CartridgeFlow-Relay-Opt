@@ -277,6 +277,16 @@ pub struct TrialRecord {
     pub stderr_truncated: bool,
     pub stderr_lines_omitted: usize,
     pub stderr_log_path: String,
+    #[serde(default)]
+    pub preset_id: Option<String>,
+    #[serde(default)]
+    pub preset_name: Option<String>,
+    #[serde(default)]
+    pub stop_after: Option<String>,
+    #[serde(default)]
+    pub skipped_steps: BTreeMap<String, String>,
+    #[serde(default)]
+    pub awaiting_human_step: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -303,6 +313,11 @@ pub struct TrialRequest {
     pub downstream: bool,
     pub auto_upstream: bool,
     pub sweep: Option<TrialSweepSpec>,
+    pub preset_id: Option<String>,
+    pub preset_name: Option<String>,
+    pub stop_after: Option<String>,
+    pub skipped_steps: BTreeMap<String, String>,
+    pub step_strategies: BTreeMap<String, Value>,
 }
 
 pub struct TrialCallbacks<'a> {
@@ -560,6 +575,7 @@ struct LiveRoleConn {
 async fn spawn_live_role(
     role_name: &str,
     spec: &TrialRoleSpec,
+    extra_env: &[(OsString, OsString)],
     cwd: &Path,
     timeout: Duration,
 ) -> Result<LiveRoleConn, (String, Option<i32>, StderrBuffer)> {
@@ -569,6 +585,7 @@ async fn spawn_live_role(
         .current_dir(cwd)
         .env_clear()
         .envs(spec.env.iter().cloned())
+        .envs(extra_env.iter().cloned())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1215,6 +1232,7 @@ async fn invoke_single_step_on_conn(
     inputs: &Value,
     step_values: &BTreeMap<String, Value>,
     roles_map: &BTreeMap<String, TrialRoleSpec>,
+    extra_env: &[(OsString, OsString)],
     conns: &mut BTreeMap<String, LiveRoleConn>,
     cwd: &Path,
     timeout: Duration,
@@ -1264,7 +1282,7 @@ async fn invoke_single_step_on_conn(
     }
 
     if !conns.contains_key(&role) {
-        match spawn_live_role(&role, spec, cwd, timeout).await {
+        match spawn_live_role(&role, spec, extra_env, cwd, timeout).await {
             Ok(conn) => {
                 conns.insert(role.clone(), conn);
             }
@@ -1447,18 +1465,132 @@ pub async fn run_trial_core(
     let trial_dir = store_root.join("trials").join(&trial_id);
     fs::create_dir_all(&trial_dir).map_err(|e| format!("创建试跑目录失败：{e}"))?;
 
-    // 1. 组装最终入参（草稿默认值 + 本次 overrides）
+    // 1. 组装最终入参（草稿默认值 + 本次 overrides）与预设策略上下文文件
     let mut merged_inputs = default_inputs.clone();
     for (k, v) in &req.overrides {
         merged_inputs.insert(k.clone(), v.clone());
     }
 
-    // 2. 计算计划执行步骤与外部上游依赖
-    let (selected_steps, external_deps) = plan_trial_steps(card, &req.step_id, req.downstream)?;
+    let mut extra_env: Vec<(OsString, OsString)> = Vec::new();
+    // 平台原生人工接力与跨卡带共享媒体资产仓路径注入（隔离于 R3a 正式存证库）
+    let runs_parent = runs_root.parent().unwrap_or(runs_root);
+    let relays_root_name = runs_root
+        .file_name()
+        .map(|n| format!("{}-relays", n.to_string_lossy()))
+        .unwrap_or_else(|| "relay-relays".to_owned());
+    let safe_cid = if !req.card_id.is_empty()
+        && req.card_id.len() <= 64
+        && req.card_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+    {
+        req.card_id.as_str()
+    } else {
+        "_default"
+    };
+    let relay_card_dir = runs_parent.join(&relays_root_name).join(safe_cid);
+    let media_vault_root = runs_parent.join("vaults");
+    extra_env.push((
+        OsString::from("CF_RELAY_STATE_DIR"),
+        OsString::from(relay_card_dir.to_string_lossy().trim_start_matches(r"\\?\")),
+    ));
+    extra_env.push((
+        OsString::from("CF_MEDIA_VAULT_ROOT"),
+        OsString::from(media_vault_root.to_string_lossy().trim_start_matches(r"\\?\")),
+    ));
+    if req.preset_id.is_some() || !req.step_strategies.is_empty() {
+        let strat_path = trial_dir.join("preset_strategy.json");
+        let strat_doc = json!({
+            "schema": "relay.preset-runtime/1",
+            "preset_id": req.preset_id,
+            "preset_name": req.preset_name,
+            "stop_after": req.stop_after,
+            "skipped_steps": req.skipped_steps,
+            "steps": req.step_strategies,
+        });
+        atomic_write_json(&strat_path, &strat_doc)?;
+        extra_env.push((
+            OsString::from("CF_RELAY_PRESET_FILE"),
+            OsString::from(strat_path.to_string_lossy().trim_start_matches(r"\\?\")),
+        ));
+        if let Some(pid) = &req.preset_id {
+            extra_env.push((OsString::from("CF_RELAY_PRESET_ID"), OsString::from(pid)));
+        }
+    }
 
-    // 3. 解析上游依赖：upstream_overrides > locked > latest
+    // 2. 计算计划执行步骤与外部上游依赖（若处于预设裁枝/提前止步模式，按预设过滤下游跳过步骤）
+    let (raw_selected_steps, _) = plan_trial_steps(card, &req.step_id, req.downstream)?;
+    let mut effective_skipped: BTreeMap<String, String> = req.skipped_steps.clone();
+    if let Some(sa) = req.stop_after.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let all_ids: Vec<&str> = card["steps"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s["id"].as_str())
+            .collect();
+        if let Some(pos) = all_ids.iter().position(|id| *id == sa) {
+            for sid in all_ids.iter().skip(pos + 1) {
+                effective_skipped
+                    .entry((*sid).to_owned())
+                    .or_insert_with(|| "stop_after".to_owned());
+            }
+        }
+    }
+    let selected_steps: Vec<String> = if req.downstream {
+        raw_selected_steps
+            .iter()
+            .filter(|sid| !effective_skipped.contains_key(*sid))
+            .cloned()
+            .collect()
+    } else {
+        raw_selected_steps.clone()
+    };
+    let skipped_in_plan: Vec<(String, String)> = if req.downstream {
+        raw_selected_steps
+            .iter()
+            .filter_map(|sid| effective_skipped.get(sid).map(|r| (sid.clone(), r.clone())))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let selected_set: BTreeSet<String> = selected_steps.iter().cloned().collect();
+    let mut external_deps = Vec::new();
+    for sid in &selected_steps {
+        if let Some(step_obj) = card["steps"]
+            .as_array()
+            .and_then(|arr| arr.iter().find(|s| s["id"].as_str() == Some(sid.as_str())))
+        {
+            if let Some(args_obj) = step_obj["args"].as_object() {
+                for v in args_obj.values() {
+                    if let Some(dep) = v.get("step").and_then(Value::as_str) {
+                        if !selected_set.contains(dep)
+                            && !effective_skipped.contains_key(dep)
+                            && !external_deps.iter().any(|x| x == dep)
+                        {
+                            external_deps.push(dep.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. 解析上游依赖：upstream_overrides > locked > latest；被预设 bypass 跳过的上游优先复用已锁定/最近结果，否则注入旁路占位对象
     let mut step_values: BTreeMap<String, Value> = BTreeMap::new();
     let mut upstream_sources: BTreeMap<String, String> = BTreeMap::new();
+    for (skipped_dep, reason) in &effective_skipped {
+        if let Some(ov) = req.upstream_overrides.get(skipped_dep) {
+            step_values.insert(skipped_dep.clone(), ov.clone());
+            upstream_sources.insert(skipped_dep.clone(), format!("bypass_override({reason})"));
+        } else if let Some(locked) = pins.locked.get(skipped_dep) {
+            step_values.insert(skipped_dep.clone(), locked.output.clone());
+            upstream_sources.insert(skipped_dep.clone(), format!("bypass_locked:v{}({})", locked.version, locked.trial_id));
+        } else if let Some(latest) = pins.latest.get(skipped_dep) {
+            step_values.insert(skipped_dep.clone(), latest.output.clone());
+            upstream_sources.insert(skipped_dep.clone(), format!("bypass_latest({})", latest.trial_id));
+        } else {
+            step_values.insert(skipped_dep.clone(), json!({"skipped_by_preset": reason, "relay_status": "bypassed"}));
+            upstream_sources.insert(skipped_dep.clone(), format!("skipped_by_preset({reason})"));
+        }
+    }
     let mut missing_deps = Vec::new();
     for dep in &external_deps {
         if let Some(ov) = req.upstream_overrides.get(dep) {
@@ -1499,8 +1631,13 @@ pub async fn run_trial_core(
     let prev_snapshot = pins.latest.get(&req.step_id).cloned();
     let locked_snapshot = pins.locked.get(&req.step_id).cloned();
 
-    // 图片扫描目录：cards_root、bindings.cwd、各角色 artifacts_root
-    let mut search_dirs = vec![cards_root.to_path_buf(), cwd.to_path_buf()];
+    // 图片扫描目录：cards_root、bindings.cwd、人工接力仓、跨卡带共享媒体仓与各角色 artifacts_root
+    let mut search_dirs = vec![
+        cards_root.to_path_buf(),
+        cwd.to_path_buf(),
+        relay_card_dir.join("assets"),
+        media_vault_root.clone(),
+    ];
     if let Some(parent) = cards_root.parent() {
         search_dirs.push(parent.to_path_buf());
     }
@@ -1519,6 +1656,7 @@ pub async fn run_trial_core(
     let mut first_error: Option<(String, String)> = None;
     let mut spawn_err_stderr: Option<StderrBuffer> = None;
     let mut spawn_err_exit: Option<i32> = None;
+    let mut awaiting_human_step: Option<String> = None;
 
     let mode = if req.sweep.is_some() {
         "sweep"
@@ -1537,6 +1675,7 @@ pub async fn run_trial_core(
             &base_inputs_val,
             &step_values,
             roles_map,
+            &extra_env,
             &mut conns,
             cwd,
             timeout,
@@ -1573,6 +1712,11 @@ pub async fn run_trial_core(
                         preview_rel_path: first_rel,
                     },
                 );
+                let pre_awaiting = parsed
+                    .get("relay_status")
+                    .and_then(Value::as_str)
+                    .map(|s| s == "awaiting_human")
+                    .unwrap_or(false);
                 step_values.insert(pre.clone(), parsed.clone());
                 step_outcomes.push(TrialStepOutcome {
                     step_id: pre.clone(),
@@ -1588,6 +1732,10 @@ pub async fn run_trial_core(
                     output: Some(parsed),
                     output_digest: Some(digest),
                 });
+                if pre_awaiting {
+                    awaiting_human_step = Some(pre.clone());
+                    break;
+                }
             }
             Err((role, tool_name, code, msg, elapsed_ms, exit_code, sbuf)) => {
                 overall_ok = false;
@@ -1613,8 +1761,8 @@ pub async fn run_trial_core(
         }
     }
 
-    // 5. 执行目标步骤（扫频模式 or 单步/向下级联模式）
-    if overall_ok {
+    // 5. 执行目标步骤（扫频模式 or 单步/向下级联模式；若上游自动前置停在人工接力节点，则优雅停下交棒）
+    if overall_ok && awaiting_human_step.is_none() {
         if let Some(sweep) = &req.sweep {
             let vals: Vec<Value> = sweep.values.iter().take(MAX_SWEEP_VALUES).cloned().collect();
             for val in vals {
@@ -1634,6 +1782,7 @@ pub async fn run_trial_core(
                     &var_val,
                     &step_values,
                     roles_map,
+                    &extra_env,
                     &mut conns,
                     cwd,
                     timeout,
@@ -1708,6 +1857,7 @@ pub async fn run_trial_core(
                     &base_inputs_val,
                     &step_values,
                     roles_map,
+                    &extra_env,
                     &mut conns,
                     cwd,
                     timeout,
@@ -1745,6 +1895,11 @@ pub async fn run_trial_core(
                                 preview_rel_path: first_rel,
                             },
                         );
+                        let is_awaiting_human = parsed
+                            .get("relay_status")
+                            .and_then(Value::as_str)
+                            .map(|s| s == "awaiting_human")
+                            .unwrap_or(false);
                         step_values.insert(sid.clone(), parsed.clone());
                         step_outcomes.push(TrialStepOutcome {
                             step_id: sid.clone(),
@@ -1760,6 +1915,10 @@ pub async fn run_trial_core(
                             output: Some(parsed),
                             output_digest: Some(digest),
                         });
+                        if is_awaiting_human {
+                            awaiting_human_step = Some(sid.clone());
+                            break;
+                        }
                     }
                     Err((role, tool_name, code, msg, elapsed_ms, exit_code, sbuf)) => {
                         overall_ok = false;
@@ -1782,6 +1941,29 @@ pub async fn run_trial_core(
                         });
                         break;
                     }
+                }
+            }
+            if overall_ok {
+                for (skipped_sid, reason) in &skipped_in_plan {
+                    let step_obj = card["steps"]
+                        .as_array()
+                        .and_then(|arr| arr.iter().find(|s| s["id"].as_str() == Some(skipped_sid.as_str())));
+                    let alias = step_obj.and_then(|s| s["tool"].as_str()).unwrap_or("");
+                    let tool_decl = &card["tools"][alias];
+                    step_outcomes.push(TrialStepOutcome {
+                        step_id: skipped_sid.clone(),
+                        tool_name: tool_decl["name"].as_str().unwrap_or(alias).to_owned(),
+                        role: tool_decl["role"].as_str().unwrap_or("").to_owned(),
+                        ok: true,
+                        elapsed_ms: 0,
+                        variant: Some(format!("skipped_by_preset:{reason}")),
+                        error_code: None,
+                        error_message: None,
+                        exit_code: Some(0),
+                        checks: json!({"skipped_by_preset": reason}),
+                        output: None,
+                        output_digest: None,
+                    });
                 }
             }
         }
@@ -1857,6 +2039,11 @@ pub async fn run_trial_core(
             .to_string_lossy()
             .trim_start_matches(r"\\?\")
             .to_owned(),
+        preset_id: req.preset_id.clone(),
+        preset_name: req.preset_name.clone(),
+        stop_after: req.stop_after.clone(),
+        skipped_steps: effective_skipped,
+        awaiting_human_step,
     };
 
     atomic_write_json(&trial_dir.join("record.json"), &record)?;
@@ -1915,6 +2102,11 @@ pub fn build_compact_trial_payload(record: &TrialRecord, next_hint: &str) -> Val
         "card_id": record.card_id,
         "step_id": record.step_id,
         "mode": record.mode,
+        "preset_id": record.preset_id,
+        "preset_name": record.preset_name,
+        "stop_after": record.stop_after,
+        "skipped_steps": record.skipped_steps,
+        "awaiting_human_step": record.awaiting_human_step,
         "elapsed_ms": record.elapsed_ms,
         "exit_code": record.exit_code,
         "error": record.error_code.as_ref().map(|c| json!({

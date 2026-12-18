@@ -1,0 +1,48 @@
+{
+  "schema": "relay.radar-vip-watchlist/1",
+  "description": "追踪 AI 与科技圈关键人物的一手公开表态（仅收录 24 小时内直发原帖，自动截取原帖网页证据与原话）",
+  "figures": [
+    {
+      "name": "Thomas Wolf",
+      "role": "HuggingFace 联合创始人兼首席科学官 (CSO)",
+      "platform": "bluesky",
+      "actor": "thomwolf.bsky.social",
+      "focus": "开源大模型、欧洲与全球 AI 生态政策、多模态研究"
+    },
+    {
+      "name": "Simon Willison",
+      "role": "Django 联合创始人 / AI 工程独立研究者",
+      "platform": "bluesky",
+      "actor": "simonwillison.net",
+      "focus": "LLM 评测、Coding Agent、MCP 工具链与一手实测"
+    },
+    {
+      "name": "Sebastian Raschka",
+      "role": "知名 LLM 研究学者 /《Build a Large Language Model》作者",
+      "platform": "bluesky",
+      "actor": "rasbt.bsky.social",
+      "focus": "大模型架构拆解、推理训练前沿论文深度点评"
+    },
+    {
+      "name": "Nathan Lambert",
+      "role": "Allen Institute for AI (Ai2) 后训练负责人 / Interconnects 作者",
+      "platform": "bluesky",
+      "actor": "natolambert.bsky.social",
+      "focus": "RLHF、推理模型后训练、开源模型真实水平横评"
+    },
+    {
+      "name": "Ethan Mollick",
+      "role": "沃顿商学院教授 / AI 生产力一线实测意见领袖",
+      "platform": "bluesky",
+      "actor": "emollick.bsky.social",
+      "focus": "前沿模型能力边界实测、企业与个人 AI 落地洞察"
+    },
+    {
+      "name": "Philipp Schmid",
+      "role": "Google DeepMind AI 开发者体验负责人（原 HuggingFace 技术主管）",
+      "platform": "bluesky",
+      "actor": "philippschmid.bsky.social",
+      "focus": "Gemini / Agent 工程实践与生产部署"
+    }
+  ]
+}

@@ -102,8 +102,8 @@ fn verify_authority(input: &PrepareInput<'_>, local: &Value, is_ident: &dyn Fn(&
     }
     if let Some(t) = local.get("timeout_ms") {
         t.as_u64()
-            .filter(|n| (100..=300_000).contains(n))
-            .ok_or_else(|| PrepareError::new("package.limit", "local.timeout_ms 必须在 100..=300000 毫秒之间"))?;
+            .filter(|n| (100..=1_800_000).contains(n))
+            .ok_or_else(|| PrepareError::new("package.limit", "local.timeout_ms 必须在 100..=1800000 毫秒之间"))?;
     }
     let programs = named(&local["programs"], is_ident)?;
     for (dep_name, prog) in programs {

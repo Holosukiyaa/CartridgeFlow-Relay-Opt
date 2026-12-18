@@ -1,0 +1,176 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "google-flow-drama",
+  "summary": "面向 Google Flow 图生视频（I2V）的 4 步短剧生产卡带：前 3 步使用平台原生「人工接力节点」完成角色定妆（跨卡带共享仓复用）、分镜首帧图、Flow Veo 图生视频回传与满意微调闭环，第 4 步由 FFmpeg + Edge-TTS 全自动剪辑、配音与烧录短剧字幕成片。",
+  "attached_vaults": [
+    {
+      "id": "drama-cast",
+      "kind": "media_vault",
+      "title": "共享角色与场景资产仓",
+      "description": "跨卡带共享的已定妆角色、主场景与参考图库；任意卡带满意锁定后，续集或新短剧卡带均可直接复用。",
+      "attached_to_step": "cast_design",
+      "lifecycle": "stateless",
+      "vault_path": "../../vaults/drama-cast",
+      "categories": ["character", "scene", "prop", "frame", "clip"]
+    }
+  ],
+  "slots": [
+    {
+      "id": "visual_styles",
+      "title": "短剧视觉风格皮肤",
+      "freedom": "slot",
+      "kind": "directory_json",
+      "dir": "styles",
+      "input_key": "visual_style",
+      "description": "控制角色定妆、首帧构图与 Veo 运镜提示词的统一光影、镜头焦段与色彩风格。",
+      "required_keys": ["id", "name", "lighting", "lens", "color_grade", "motion_style"],
+      "vibe_guidance": "新增或修改风格皮肤时保持英文提示词简洁具象，利于 Google Flow Imagen / Veo 稳定还原。"
+    },
+    {
+      "id": "episode_overrides",
+      "title": "单项提示词与台词精修表",
+      "freedom": "vibe",
+      "kind": "file_json",
+      "file": "episode_overrides.json",
+      "description": "当创作者在人工接力工作台对某单个角色/首帧/镜头点「↺ 不满意要改」时，AI 仅覆盖此处对应 item_id 的提示词或台词，不干扰其他已满意锁定项。",
+      "required_keys": ["items"],
+      "vibe_guidance": "只修改用户反馈的 item_id 键值，不要改动或删除其他已经锁定的条目。"
+    }
+  ],
+  "steps": {
+    "cast_design": {
+      "freedom": "vibe",
+      "label": "角色与场景定妆",
+      "summary": "生成主角与核心场景的 Google Flow 定妆提示词；人类在 Flow 生图回传并标满意，可一键存入跨卡带共享仓复用。",
+      "slot_ids": ["visual_styles", "episode_overrides"],
+      "human_relay": {
+        "enabled": true,
+        "mode": "image",
+        "external_tool_name": "Google Flow",
+        "external_tool_url": "https://labs.google/flow",
+        "vault_id": "drama-cast",
+        "vault_role": "read_write",
+        "instructions": "复制左侧角色/场景定妆提示词去 Google Flow 生图，完成后点「📥 扫描最新下载」一键回填；满意就点「⭐ 存共享仓复用」，续集可直接跳过本步！"
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "plan_cast_relay",
+        "anchors": [
+          { "id": "load_vault_cast", "label": "检索共享角色仓", "file": "server.py", "symbol": "_load_locked_vault_assets", "note": "从跨卡带共享媒体资产仓读取已锁定角色与场景" },
+          { "id": "build_cast_prompts", "label": "生成定妆提示词包", "file": "server.py", "symbol": "plan_cast_relay", "note": "结合故事梗概、风格皮肤与单项精修表生成角色/场景接力卡" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "短剧创意梗概 + 视觉风格 + 共享角色仓",
+        "output_label": "已定妆角色与主场景参考图包",
+        "bypassable": true,
+        "stop_after_allowed": true,
+        "modes": [
+          { "id": "standard", "label": "标准定妆（2主角+1主场景）" },
+          { "id": "fast_reuse", "label": "优先复用共享仓已定妆角色" }
+        ],
+        "nodes": [
+          { "id": "load_vault", "label": "检查共享仓已定妆资产", "kind": "rule", "summary": "先读取 ../../vaults/drama-cast 中已锁定的角色与场景，避免重复生图", "edge_out_label": "已有角色", "anchor_id": "load_vault_cast" },
+          { "id": "prompt_pack", "label": "生成定妆英文 Prompt", "kind": "ai", "summary": "输出可一键复制给 Google Flow Imagen 的角色三视图/定妆照与场景参考提示词", "edge_out_label": "外发提示词", "anchor_id": "build_cast_prompts", "linked_inputs": ["story_premise", "visual_style", "aspect_ratio"] },
+          { "id": "human_collect", "label": "人工接力回传 & 满意存仓", "kind": "slot", "summary": "拖入或从 Downloads 一键填入生成图；满意即锁定并存入共享仓，不满意可单独让 AI 改这一项", "edge_out_label": "锁定定妆图", "anchor_id": "build_cast_prompts" }
+        ]
+      }
+    },
+    "storyboard_frames": {
+      "freedom": "vibe",
+      "label": "分镜剧本与首帧图",
+      "summary": "基于已锁定角色参考图拆解分镜与首帧提示词；人类在 Flow 使用 Ingredients/参考图生成每镜首帧图并回传验收。",
+      "slot_ids": ["visual_styles", "episode_overrides"],
+      "human_relay": {
+        "enabled": true,
+        "mode": "image",
+        "external_tool_name": "Google Flow",
+        "external_tool_url": "https://labs.google/flow",
+        "vault_id": "drama-cast",
+        "vault_role": "read",
+        "instructions": "带左侧显示的「角色定妆参考图」与首帧 Prompt 去 Google Flow 生成各镜头首帧图，再用「📥 扫描最新下载」一键按序填入右侧槽位。"
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "plan_first_frames_relay",
+        "anchors": [
+          { "id": "split_beats", "label": "拆解短剧分镜节拍", "file": "server.py", "symbol": "_build_story_beats", "note": "将创意梗概拆分为钩子、冲突、反转、悬念分镜与中文台词" },
+          { "id": "build_frame_prompts", "label": "绑定角色参考生成首帧包", "file": "server.py", "symbol": "plan_first_frames_relay", "note": "为每镜挂载上游/共享仓锁定角色图，生成首帧接力清单" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "锁定角色图 + 故事梗概 + 分镜数",
+        "output_label": "每镜首帧图 + 中文台词剧本",
+        "bypassable": true,
+        "stop_after_allowed": true,
+        "modes": [
+          { "id": "hook_fast", "label": "快节奏强反转（竖屏短剧）" },
+          { "id": "cinematic", "label": "电影感慢推（情绪拉满）" }
+        ],
+        "nodes": [
+          { "id": "beat_sheet", "label": "拆解分镜节拍与台词", "kind": "ai", "summary": "按分镜数拆分起承转合、每镜秒数与字幕台词", "edge_out_label": "分镜表", "anchor_id": "split_beats", "linked_inputs": ["story_premise", "shot_count"] },
+          { "id": "anchor_cast", "label": "挂载定妆参考图生成首帧词", "kind": "rule", "summary": "自动附带第 1 步或共享仓已锁定的角色图路径，保证跨镜头人脸一致", "edge_out_label": "首帧接力包", "anchor_id": "build_frame_prompts", "linked_inputs": ["visual_style", "aspect_ratio"] },
+          { "id": "human_frames", "label": "人工接力回传首帧图", "kind": "slot", "summary": "拖入或一键扫描 Downloads 回填各镜首帧图并满意锁定", "edge_out_label": "已锁定首帧", "anchor_id": "build_frame_prompts" }
+        ]
+      }
+    },
+    "flow_video_clips": {
+      "freedom": "vibe",
+      "label": "首帧图生视频 I2V",
+      "summary": "将每镜首帧图配对 Veo 运镜与表演动作提示词；人类在 Google Flow Frames-to-Video 生成视频片段并回传预览。",
+      "slot_ids": ["visual_styles", "episode_overrides"],
+      "human_relay": {
+        "enabled": true,
+        "mode": "video",
+        "external_tool_name": "Google Flow (Veo I2V)",
+        "external_tool_url": "https://labs.google/flow",
+        "instructions": "在 Google Flow 选择「Frames to Video」，上传左侧对应的首帧图并复制运镜 Prompt 生成视频；下载全部 .mp4 后点「📥 扫描最新下载」一键按顺序填满槽位！"
+      },
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "plan_i2v_clips_relay",
+        "anchors": [
+          { "id": "build_i2v_prompts", "label": "生成 Veo I2V 运镜提示词", "file": "server.py", "symbol": "plan_i2v_clips_relay", "note": "为每张已锁定首帧图配对运镜速度、主体表演与环境声效 Prompt" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "已锁定分镜首帧图 + 运镜风格",
+        "output_label": "各分镜真实 .mp4 视频片段清单",
+        "bypassable": true,
+        "stop_after_allowed": true,
+        "modes": [
+          { "id": "veo3_audio", "label": "Veo 3 原声环境音模式" },
+          { "id": "veo_silent", "label": "纯画面模式（留给第4步全配音）" }
+        ],
+        "nodes": [
+          { "id": "pair_i2v", "label": "首帧图配对 Veo 运镜词", "kind": "ai", "summary": "组合每镜首帧图、镜头推拉摇移与角色微表情动作描述", "edge_out_label": "I2V 接力包", "anchor_id": "build_i2v_prompts", "linked_inputs": ["visual_style", "aspect_ratio"] },
+          { "id": "human_clips", "label": "回传 Flow .mp4 并逐镜预览", "kind": "slot", "summary": "在工作台内直接播放每段回传 .mp4，满意锁定后点「继续往下跑」自动进入 FFmpeg 剪辑", "edge_out_label": "真实片段列表", "anchor_id": "build_i2v_prompts" }
+        ]
+      }
+    },
+    "assemble_drama": {
+      "freedom": "locked",
+      "label": "自动配音/字幕/剪辑成片",
+      "summary": "真实调用 FFmpeg + Edge-TTS，将你回传的全部 Google Flow .mp4 片段统一分辨率/帧率拼接、混入中文配音与烧录短剧字幕，直接产出可播放成片。",
+      "code_entry": {
+        "file": "server.py",
+        "symbol": "assemble_drama_video",
+        "anchors": [
+          { "id": "tts_voice", "label": "Edge-TTS 角色旁白配音", "file": "server.py", "symbol": "_synthesize_shot_voice", "note": "按音频模式合成中文配音或保留 Flow 原声" },
+          { "id": "burn_sub", "label": "Pillow 透明字幕条与 FFmpeg 混剪", "file": "server.py", "symbol": "assemble_drama_video", "note": "统一 1080x1920/1920x1080 24fps 裁剪、烧录短剧字幕并拼接输出 MP4" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "第 3 步真实 .mp4 片段 + 配音/字幕配置",
+        "output_label": "1080p 短剧成片 MP4 + 封面 + SRT 字幕",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "probe_clips", "label": "统一分辨率与帧率规格", "kind": "rule", "summary": "将各段 Flow MP4 自动裁剪至 9:16 (1080×1920) 或 16:9 (1920×1080) 24fps", "edge_out_label": "标准片段", "anchor_id": "burn_sub", "linked_inputs": ["aspect_ratio"] },
+          { "id": "mix_audio", "label": "配音合成与原声混音", "kind": "slot", "summary": "支持保留 Flow 原声、Edge-TTS 中文配音混音或纯中文配音三种音轨策略", "edge_out_label": "混音音轨", "anchor_id": "tts_voice", "linked_inputs": ["audio_mode", "voice_name"] },
+          { "id": "concat_mp4", "label": "烧录短剧字幕并输出成片", "kind": "rule", "summary": "叠加高清透明中文短剧字幕并 FFmpeg 无缝拼接为可直接播放发布的 MP4", "edge_out_label": "最终短剧成片", "anchor_id": "burn_sub" }
+        ]
+      }
+    }
+  }
+}

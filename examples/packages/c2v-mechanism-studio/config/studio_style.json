@@ -1,0 +1,19 @@
+{
+  "schema": "relay.c2v-style/1",
+  "fps": 30,
+  "target_duration_sec": 75,
+  "subtitle_max_chars_per_line": 22,
+  "available_scenes": [
+    "hook_duel",
+    "payoff_matrix",
+    "swarm_sim",
+    "evolution_curve",
+    "mechanism_flow",
+    "rule_takeaway"
+  ],
+  "narration_rules": [
+    "每幕拆成 2 到 3 句短促有力的口播短句，每句 14 到 26 个中文字，严禁空话废话。",
+    "用第二人称『你』直接和观众对话，优先用具体数字、年份、博弈收益或百分比建立硬核说服力。",
+    "每一幕的画面参数必须与台词里的数字 100% 对齐，杜绝画面画一套、嘴上讲一套。"
+  ]
+}

@@ -5,6 +5,7 @@
     "frontendDist": [
       "ui/runtime.html",
       "ui/common.css",
+      "ui/runtime_icons.js",
       "ui/runtime_single_impl.js",
       "ui/runtime_single.js",
       "ui/runtime_instances_impl.js",
@@ -26,6 +27,7 @@
       }
     ],
     "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
       "capabilities": [
         "runtime"
       ]

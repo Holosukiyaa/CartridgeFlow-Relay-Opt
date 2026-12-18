@@ -1,7 +1,8 @@
-/* C3b2 节点原理与运行设置栏 · 纯内部实现
+/* C3b2 节点内部数据流与预设特调栏 · 纯内部实现
  * 黄金标准：清晰 > 易懂 > 美观
- * - 「为什么这么干」：设计意图卡 + 可视化逻辑图解（漏斗 / 原文对照 / 并发对比 / 4层叠加），100% 真实试跑数据驱动，零重复内容、零假样例
- * - 「运行设置」：精致分组参数卡（含主题色卡网格） + 跑完暂停开关 + 静默分享锁定/代码入口
+ * - 自上而下展示节点内部数据流（internal_flow：入口 → 子环节链 → 出口），100% 接入真实试跑数字；
+ * - 点击任意子环节原位展开业务规则/参数/AI口径/视觉透视，并 1:1 对应开发者代码锚点（code_entry.anchors）；
+ * - 策略级预设联动：做法模式切换、子环节启用/跳过、提前止步/旁路、停顿把关口实时同步画布与底栏。
  */
 (function (global) {
   'use strict';
@@ -27,6 +28,29 @@
     if (text !== undefined && text !== null && text !== '') node.textContent = text;
     if (cls) node.className = cls;
     return node;
+  }
+
+  function ico(name, size = 13, fallback = '') {
+    if (global.CFIcons?.el) return global.CFIcons.el(name, { size });
+    return el('span', fallback);
+  }
+
+  const GENERIC_CHOICE_HINTS = {
+    '9:16': '9:16 竖屏（短视频）',
+    '16:9': '16:9 横屏（宽屏视频）',
+    '1:1': '1:1 方形画面',
+    '3:4': '3:4 竖版图文',
+    '4:3': '4:3 标准横版'
+  };
+
+  function formatChoiceOptionLabel(inp, rawVal) {
+    const key = String(rawVal ?? '');
+    const declared = inp?.choice_labels && typeof inp.choice_labels === 'object' ? inp.choice_labels[key] : '';
+    if (declared) {
+      return declared.includes(key) ? declared : `${declared}（${key}）`;
+    }
+    if (GENERIC_CHOICE_HINTS[key]) return GENERIC_CHOICE_HINTS[key];
+    return key;
   }
 
   function rgb(arr) {
@@ -566,132 +590,107 @@
     container.append(card);
   }
 
-  function renderWhyTab(container, state, cb) {
-    const { draftState, selectedStep, xray, stepTests, activeTestIndex, stepMeta } = state;
-    const stepXray = xray?.steps?.[selectedStep.id] || null;
-    const linkedSlotIds = stepXray?.slot_ids || [];
-    const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
-    const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
-    const runs = stepTests?.[selectedStep.id] || [];
-    const latestTrial = runs[activeTestIndex || 0] || runs.find((r) => r?.isRealTrial) || null;
-    const stepKey = `${draftState?.card?.id || 'card'}::${selectedStep.id}`;
-    const stepTitle = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
-
-    // 1. 顶部温润「为什么这样设计这一步」设计意图卡（先讲清楚 WHY！）
-    const whyText = stepXray?.anatomy?.why_summary
-      || stepXray?.summary
-      || stepMeta?.[selectedStep.id]?.summary
-      || `通过「${stepTitle}」将上游数据加工为标准结果，供后续步骤复用。`;
-    const intent = el('div', '', 'craft-intent-card');
-    intent.append(el('small', '为什么这样设计这一步'), el('p', whyText));
-    container.append(intent);
-
-    // 2. 真实试跑状态条（诚实提示，绝不伪造数据）
-    if (state.trialRunning) {
-      const nudge = el('div', '', 'craft-run-nudge is-running');
-      nudge.append(el('span', `⏳ 正在运行「${stepTitle}」，完成后下方原理图将自动接入本次真实数字…`));
-      container.append(nudge);
-    } else if (latestTrial?.isRealTrial && !latestTrial.ok) {
-      const errCard = el('div', '', 'craft-logic-card is-err');
-      errCard.append(
-        el('strong', '最近一次真实试跑报错'),
-        el('div', latestTrial.errorMessage || latestTrial.errorCode || '执行异常', 'craft-explain-p')
-      );
-      const fixBtn = el('button', '🛠 发给左侧 AI 修复并重跑', 'btn sm primary');
-      fixBtn.type = 'button';
-      fixBtn.addEventListener('click', () => cb.onSendTrialToAi?.(latestTrial, selectedStep, true));
-      errCard.append(fixBtn);
-      container.append(errCard);
-    } else if (!latestTrial?.isRealTrial) {
-      const nudge = el('div', '', 'craft-run-nudge');
-      nudge.append(el('span', '运行一次后，下方原理图会接入本次真实数字与对照'));
-      const goBtn = el('button', state.hasBindings ? '▶ 运行本步' : '接入工具', 'btn xs primary');
-      goBtn.type = 'button';
-      goBtn.addEventListener('click', () => {
-        if (state.hasBindings) cb.onTestSelectedStep?.();
-        else cb.onAskAiConnectTools?.(selectedStep);
-      });
-      nudge.append(goBtn);
-      container.append(nudge);
-    }
-
-    // 3. 逻辑可视化卡片（<= 2 个视图时直接纵向平铺，免切换；>= 3 个视图时给精简切换胶囊）
-    const declaredViews = Array.isArray(stepXray?.anatomy?.views) && stepXray.anatomy.views.length ? stepXray.anatomy.views : null;
-    const views = declaredViews || inferAnatomyViews(selectedStep, stepXray, latestTrial, attachedVaults, linkedSlots);
-    const ctx = {
-      draftState,
-      step: selectedStep,
-      stepXray,
-      stepKey,
-      latestTrial,
-      upstreamInfo: getUpstreamTrial(selectedStep, stepTests),
-      linkedSlots,
-      attachedVaults
-    };
-
-    const renderOneView = (v) => {
-      const kind = v?.kind || 'transform';
-      if (kind === 'sieve') renderSieveLogic(container, v, ctx, cb);
-      else if (kind === 'diff') renderDiffLogic(container, v, ctx, cb);
-      else if (kind === 'lanes') renderLanesLogic(container, v, ctx, cb);
-      else if (kind === 'layers') renderLayersLogic(container, v, ctx, cb);
-      else renderTransformLogic(container, ctx, cb);
-    };
-
-    if (views.length <= 2) {
-      views.forEach(renderOneView);
-    } else {
-      const activeViewIdx = Math.min(uiState.viewIdxByKey[stepKey] || 0, Math.max(0, views.length - 1));
-      const pills = el('div', '', 'craft-mini-pills');
-      views.forEach((v, idx) => {
-        const cleanLbl = String(v.tab_label || `视图 ${idx + 1}`).replace(/^[^\u4e00-\u9fa5A-Za-z0-9]+/, '').split('：')[0];
-        const b = el('button', cleanLbl, idx === activeViewIdx ? 'active' : '');
-        b.type = 'button';
-        b.addEventListener('click', () => { uiState.viewIdxByKey[stepKey] = idx; cb.onRerenderRight?.(); });
-        pills.append(b);
-      });
-      container.append(pills);
-      renderOneView(views[activeViewIdx] || views[0]);
-    }
-  }
-
-  /* =====================================================================
-     页签 2：「运行设置」 —— 精致白卡分组（本步参数 / 主题色卡 / 暂停把关 / 底部次级入口）
-     ===================================================================== */
-
   function shortLabel(text) {
     const clean = String(text || '').split(/[（(]/)[0].trim();
     return clean || String(text || '');
   }
 
-  function renderSettingsTab(container, state, cb) {
-    const {
-      draftState, selectedStep, xray, optionsByStep, focusOptionKey, pendingRetrialInfo
-    } = state;
-    const stepXray = xray?.steps?.[selectedStep.id] || null;
-    const stepOpts = optionsByStep?.get(selectedStep.id) || [];
-    const linkedSlotIds = stepXray?.slot_ids || [];
-    const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
+  function kindMeta(kind) {
+    const map = {
+      source: { label: '原料', cls: 'k-source' },
+      rule: { label: '规则', cls: 'k-rule' },
+      ai: { label: 'AI 整理', cls: 'k-ai' },
+      slot: { label: '配方', cls: 'k-slot' },
+      render: { label: '合成', cls: 'k-render' },
+      transform: { label: '加工', cls: 'k-transform' },
+      output: { label: '输出', cls: 'k-output' }
+    };
+    return map[kind] || { label: '处理', cls: 'k-rule' };
+  }
+
+  function resolveLiveMetric(liveMetric, out) {
+    if (!liveMetric || !out || typeof out !== 'object') return '';
+    const unit = liveMetric.unit || '';
+    if (Array.isArray(liveMetric.count_of)) {
+      const found = extractArrayByCandidateKeys(out, liveMetric.count_of);
+      if (found?.list?.length) return `${found.list.length} ${unit}`.trim();
+    }
+    const readVal = (key) => {
+      if (!key) return null;
+      const v = out[key];
+      if (typeof v === 'number' && Number.isFinite(v)) return Number.isInteger(v) ? String(v) : v.toFixed(1);
+      if (Array.isArray(v) && v.length) return String(v.length);
+      if (typeof v === 'string' && v.trim() && v.length <= 20) return v.trim();
+      return null;
+    };
+    const primary = readVal(liveMetric.path);
+    if (primary !== null) return `${primary} ${unit}`.trim();
+    const fb = readVal(liveMetric.fallback_path);
+    if (fb !== null) return `${fb} ${unit}`.trim();
+    return '';
+  }
+
+  function buildFallbackInternalFlow(step, stepXray, stepMeta) {
+    const anchors = stepXray?.code_entry?.anchors || [];
+    const freedom = stepXray?.freedom || 'locked';
+    const defKind = freedom === 'vibe' ? 'ai' : (freedom === 'slot' ? 'slot' : 'rule');
+    const title = stepMeta?.[step.id]?.title || step.id;
+    const inParts = [];
+    for (const [k, ref] of Object.entries(step.args || {})) {
+      if (ref && Object.hasOwn(ref, 'step')) inParts.push(`上游 ${ref.step}`);
+      else if (ref && Object.hasOwn(ref, 'input')) inParts.push(`参数 ${ref.input}`);
+      else inParts.push(k);
+    }
+    const nodes = anchors.length
+      ? anchors.map((a, i) => ({
+          id: a.id || `sub_${i + 1}`,
+          label: a.label || a.symbol || `环节 ${i + 1}`,
+          kind: defKind,
+          summary: a.note || stepXray?.summary || '',
+          edge_out_label: i + 1 === anchors.length ? '节点产出' : '流向下一环节',
+          anchor_id: a.id || '',
+          code_anchor: a
+        }))
+      : [{
+          id: 'main_exec',
+          label: title,
+          kind: defKind,
+          freedom,
+          summary: stepXray?.summary || `执行工具 ${step.tool}`,
+          edge_out_label: '节点产出',
+          code_anchor: {
+            id: 'main_exec',
+            label: stepXray?.tool_name || step.tool,
+            file: stepXray?.code_entry?.file || 'server.py',
+            symbol: stepXray?.code_entry?.symbol || step.tool,
+            start_line: stepXray?.code_entry?.start_line || null,
+            end_line: stepXray?.code_entry?.end_line || null
+          }
+        }];
+    return {
+      synthesized: true,
+      input_label: inParts.length ? inParts.join(' + ') : '当前预设参数',
+      output_label: `${title}产出`,
+      bypassable: false,
+      stop_after_allowed: true,
+      modes: [],
+      nodes
+    };
+  }
+
+  function renderInlineParamControls(parent, inputs, linkedSlots, stepId, focusOptionKey, cb, opts = {}) {
+    if (!inputs.length) return;
+    const inlineLock = Boolean(opts.inlineLock);
     const paletteSlots = linkedSlots.filter((s) => Array.isArray(s.rgb_keys) && s.rgb_keys.length > 0 && (s.items || []).some((it) => Array.isArray(it.content?.bg_top)));
-    const handledInputKeys = new Set(paletteSlots.map((s) => s.input_key).filter(Boolean));
-    const stepKey = `${draftState?.card?.id || 'card'}::${selectedStep.id}`;
+    const handledKeys = new Set();
 
-    // 卡片 1：画面主题视觉色卡（如有 palette slot 或视觉主题 choice 项）+ 本步参数表单
-    const themeChoiceOpts = stepOpts.filter((inp) => !handledInputKeys.has(inp.key) && isVisualThemeChoiceInput(inp));
-    themeChoiceOpts.forEach((inp) => handledInputKeys.add(inp.key));
-    const plainOpts = stepOpts.filter((inp) => !handledInputKeys.has(inp.key));
-
-    // 1A. 主题皮肤分组卡
-    if (paletteSlots.length || themeChoiceOpts.length) {
-      const themeCard = el('section', '', 'craft-logic-card');
-      const head = el('div', '', 'craft-lc-head');
-      head.append(el('strong', '画面主题皮肤'), el('span', '点选即更新底栏'));
-      themeCard.append(head);
-
-      paletteSlots.forEach((slot) => {
-        const items = slot.items || [];
-        const linkedInput = slot.input_key ? (draftState.view_inputs || []).find((v) => v.key === slot.input_key) : null;
-        const activeId = linkedInput?.default || items[0]?.id;
+    // 1. 视觉主题色卡网格
+    inputs.forEach((inp) => {
+      const pSlot = paletteSlots.find((s) => s.input_key === inp.key);
+      if (pSlot) {
+        handledKeys.add(inp.key);
+        const items = pSlot.items || [];
+        const activeId = inp.default || items[0]?.id;
         const grid = el('div', '', 'craft-theme-grid');
         items.forEach((item) => {
           const c = item.content || {};
@@ -703,13 +702,14 @@
           bar.style.background = Array.isArray(c.accent) ? rgb(c.accent) : 'var(--accent)';
           poster.append(bar);
           btn.append(poster, el('span', item.display_name || item.id));
-          btn.addEventListener('click', () => { if (slot.input_key) cb.onUpdateInputDefault(slot.input_key, item.id); });
+          btn.addEventListener('click', (ev) => { ev.stopPropagation(); cb.onUpdateInputDefault(inp.key, item.id); });
           grid.append(btn);
         });
-        themeCard.append(grid);
-      });
-
-      themeChoiceOpts.forEach((inp) => {
+        parent.append(grid);
+        return;
+      }
+      if (isVisualThemeChoiceInput(inp)) {
+        handledKeys.add(inp.key);
         const curVal = String(inp.default ?? inp.choices[0] ?? '');
         const grid = el('div', '', 'craft-theme-grid');
         inp.choices.forEach((ch) => {
@@ -723,141 +723,434 @@
           bar.style.background = th.accent;
           poster.append(bar);
           btn.append(poster, el('span', th.name));
-          btn.addEventListener('click', () => cb.onUpdateInputDefault(inp.key, val));
+          btn.addEventListener('click', (ev) => { ev.stopPropagation(); cb.onUpdateInputDefault(inp.key, val); });
           grid.append(btn);
         });
-        themeCard.append(grid);
-      });
-
-      if (pendingRetrialInfo?.stepId === selectedStep.id && !plainOpts.length) {
-        themeCard.append(buildPendingRetrialBar(pendingRetrialInfo, selectedStep.id, cb));
+        parent.append(grid);
       }
-      container.append(themeCard);
-    }
+    });
 
-    // 1B. 本步参数分组卡
-    if (plainOpts.length || (!paletteSlots.length && !themeChoiceOpts.length)) {
-      const paramCard = el('section', '', 'craft-logic-card');
-      const head = el('div', '', 'craft-lc-head');
-      head.append(el('strong', '本步参数'), el('span', plainOpts.length ? '改完自动同步试跑' : '无外部参数'));
-      paramCard.append(head);
+    // 2. 人话化表单参数卡片（下拉选项自动展示中文含义+代号注释，支持内联公开/锁定按钮）
+    inputs.filter((inp) => !handledKeys.has(inp.key)).forEach((inp) => {
+      const curVal = String(inp.default ?? '');
+      const cleanName = inp.short_label || shortLabel(inp.label || inp.key);
+      const isPub = inp.public !== false;
 
-      if (plainOpts.length) {
-        plainOpts.forEach((inp) => {
-          const curVal = String(inp.default ?? '');
-          const row = el('div', '', `craft-prop-row${focusOptionKey === inp.key ? ' is-focus' : ''}`);
-          makePickAttrs(row, { type: '运行选项', label: inp.label || inp.key, value: curVal, step: selectedStep.id, json: inp });
-          const lbl = el('label', shortLabel(inp.label || inp.key));
-          lbl.title = inp.label || inp.key;
-          let ctrl;
-          if (Array.isArray(inp.choices) && inp.choices.length) {
-            ctrl = document.createElement('select');
-            ctrl.className = 'craft-prop-ctrl';
-            inp.choices.forEach((ch) => { const o = el('option', String(ch)); o.value = String(ch); ctrl.append(o); });
-            if (!inp.choices.map(String).includes(curVal) && curVal) {
-              const extra = el('option', curVal); extra.value = curVal; ctrl.append(extra);
-            }
-            ctrl.value = curVal || String(inp.choices[0]);
-            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-          } else {
-            ctrl = document.createElement('input');
-            ctrl.type = 'text';
-            ctrl.className = 'craft-prop-ctrl';
-            ctrl.value = curVal;
-            ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
-          }
-          row.append(lbl, ctrl);
-          paramCard.append(row);
+      let ctrl;
+      if (Array.isArray(inp.choices) && inp.choices.length) {
+        ctrl = document.createElement('select');
+        ctrl.className = 'craft-prop-ctrl nsp-ctrl';
+        inp.choices.forEach((ch) => {
+          const val = String(ch);
+          const o = el('option', formatChoiceOptionLabel(inp, val));
+          o.value = val;
+          ctrl.append(o);
         });
-      } else {
-        paramCard.append(el('div', '这一步当前没有可调外部参数；想把某项开放出来调节，直接跟左侧 AI 说即可。', 'craft-explain-p'));
-      }
-
-      if (pendingRetrialInfo?.stepId === selectedStep.id) {
-        paramCard.append(buildPendingRetrialBar(pendingRetrialInfo, selectedStep.id, cb));
-      }
-      container.append(paramCard);
-    }
-
-    // 卡片 2：跑完先停住等我确认（清晰 1 行标题+解释 + 开关）
-    const gate = draftState.gates?.[selectedStep.id];
-    if (gate) {
-      const gateCard = el('section', '', 'craft-logic-card');
-      const row = el('div', '', 'craft-toggle-row');
-      row.setAttribute('role', 'switch');
-      row.setAttribute('aria-checked', gate.enabled ? 'true' : 'false');
-      const txt = el('div');
-      txt.append(
-        el('strong', '跑完先停住等我确认'),
-        el('small', '开启后放到运行台自动跑时，会在这步暂停让你把关')
-      );
-      row.append(txt, el('span', '', `cf-switch${gate.enabled ? ' on' : ''}`));
-      row.addEventListener('click', () => cb.onToggleGate(selectedStep.id));
-      gateCard.append(row);
-
-      if (gate.enabled) {
-        const sub = el('div', '', 'craft-sub-checks');
-        (gate.perms || []).forEach((p, idx) => {
-          const l = el('label', '', 'craft-sub-chk');
-          const c = document.createElement('input');
-          c.type = 'checkbox';
-          c.checked = Boolean(p.on);
-          c.addEventListener('change', () => cb.onToggleGatePerm(selectedStep.id, idx, c.checked));
-          l.append(c, document.createTextNode(p.label));
-          sub.append(l);
-        });
-        const toSel = document.createElement('select');
-        toSel.className = 'craft-prop-ctrl';
-        ['10 分钟无操作自动继续', '一直等待确认后再继续', '超时中止本次运行并留证'].forEach((v) => {
-          const o = el('option', v); o.value = v; toSel.append(o);
-        });
-        if (![...toSel.options].some((o) => o.value === gate.timeoutPolicy)) {
-          const ex = el('option', gate.timeoutPolicy); ex.value = gate.timeoutPolicy; toSel.append(ex);
+        if (!inp.choices.map(String).includes(curVal) && curVal) {
+          const extra = el('option', formatChoiceOptionLabel(inp, curVal));
+          extra.value = curVal;
+          ctrl.append(extra);
         }
-        toSel.value = gate.timeoutPolicy;
-        toSel.addEventListener('change', () => cb.onChangeGateTimeout(selectedStep.id, toSel.value));
-        sub.append(toSel);
-        gateCard.append(sub);
+        ctrl.value = curVal || String(inp.choices[0]);
+        ctrl.addEventListener('click', (ev) => ev.stopPropagation());
+        ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
+      } else {
+        ctrl = document.createElement('input');
+        ctrl.type = 'text';
+        ctrl.className = 'craft-prop-ctrl nsp-ctrl';
+        ctrl.value = curVal;
+        ctrl.placeholder = inp.placeholder || `输入${cleanName}（留空使用默认）`;
+        ctrl.addEventListener('click', (ev) => ev.stopPropagation());
+        ctrl.addEventListener('change', () => cb.onUpdateInputDefault(inp.key, ctrl.value));
       }
-      container.append(gateCard);
+
+      if (inlineLock) {
+        const field = el('div', '', `nsp-field${focusOptionKey === inp.key ? ' is-focus' : ''}`);
+        makePickAttrs(field, { type: '预设参数', label: cleanName, value: formatChoiceOptionLabel(inp, curVal), step: stepId, json: inp });
+        const fHead = el('div', '', 'nsp-field-head');
+        const fTitle = el('div', '', 'nsp-field-title');
+        fTitle.append(el('label', cleanName));
+        if (inp.key && inp.key !== cleanName) {
+          fTitle.append(el('code', inp.key, 'nsp-code-note'));
+        }
+        const lockBtn = el('button', '', `nsp-lock-btn${isPub ? ' is-pub' : ' is-locked'}`);
+        lockBtn.type = 'button';
+        lockBtn.title = isPub ? '已开放给使用者修改（点击锁定为默认值）' : '已锁定为预设默认值（点击开放给使用者）';
+        lockBtn.append(ico(isPub ? 'lock-open' : 'lock', 12, ''), el('span', isPub ? '可调' : '锁定'));
+        lockBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          cb.onToggleInputPublic?.(inp.key);
+        });
+        fHead.append(fTitle, lockBtn);
+        field.append(fHead, ctrl);
+        if (inp.description) {
+          field.append(el('div', inp.description, 'nsp-field-desc'));
+        }
+        parent.append(field);
+      } else {
+        const row = el('div', '', `craft-prop-row${focusOptionKey === inp.key ? ' is-focus' : ''}`);
+        makePickAttrs(row, { type: '预设参数', label: cleanName, value: curVal, step: stepId, json: inp });
+        const lbl = el('label', cleanName);
+        lbl.title = inp.label || inp.key;
+        row.append(lbl, ctrl);
+        parent.append(row);
+      }
+    });
+  }
+
+  function renderEmbeddedDetailView(parent, viewKind, stepXray, ctx, cb) {
+    if (!viewKind) return;
+    const declaredViews = Array.isArray(stepXray?.anatomy?.views) ? stepXray.anatomy.views : [];
+    const matched = declaredViews.find((v) => v?.kind === viewKind) || { kind: viewKind };
+    const holder = el('div', '', 'mf-embed-anatomy');
+    if (viewKind === 'sieve') renderSieveLogic(holder, matched, ctx, cb);
+    else if (viewKind === 'diff') renderDiffLogic(holder, matched, ctx, cb);
+    else if (viewKind === 'lanes') renderLanesLogic(holder, matched, ctx, cb);
+    else if (viewKind === 'layers') renderLayersLogic(holder, matched, ctx, cb);
+    else return;
+    parent.append(holder);
+  }
+
+  function renderMicroFlowRail(container, state, cb) {
+    const {
+      draftState,
+      selectedStep,
+      selectedSubstepId,
+      xray,
+      stepMeta,
+      optionsByStep,
+      focusOptionKey,
+      stepTests,
+      activeTestIndex,
+      activePreset,
+      presetPlan,
+      pendingRetrialInfo
+    } = state;
+
+    const stepXray = xray?.steps?.[selectedStep.id] || null;
+    const stepTitle = stepMeta?.[selectedStep.id]?.title || selectedStep.id;
+    const stepOpts = optionsByStep?.get(selectedStep.id) || [];
+    const linkedSlotIds = stepXray?.slot_ids || [];
+    const linkedSlots = (xray?.slots || []).filter((s) => linkedSlotIds.includes(s.id));
+    const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === selectedStep.id);
+    const runs = stepTests?.[selectedStep.id] || [];
+    const latestTrial = runs[activeTestIndex || 0] || runs.find((r) => r?.isRealTrial) || null;
+    const hasRealOk = Boolean(latestTrial?.isRealTrial && latestTrial.ok);
+    const runMatchesPreset = Boolean(
+      hasRealOk && (!latestTrial.presetId || !activePreset?.id || latestTrial.presetId === activePreset.id)
+    );
+    const out = runMatchesPreset ? (latestTrial.primaryOutput || {}) : {};
+    const traceStages = Array.isArray(out?.data_trace?.stages) ? out.data_trace.stages : [];
+    const traceByNode = new Map(traceStages.map((s) => [s.node_id, s]));
+
+    const flow = stepXray?.internal_flow && Array.isArray(stepXray.internal_flow.nodes) && stepXray.internal_flow.nodes.length
+      ? stepXray.internal_flow
+      : buildFallbackInternalFlow(selectedStep, stepXray, stepMeta);
+
+    const pStep = presetPlan?.steps?.[selectedStep.id] || null;
+    const isSkipped = pStep?.action === 'skipped_by_preset';
+    const disabledSet = new Set(pStep?.disabled_substeps || []);
+    const presetName = activePreset?.name || '默认全链';
+    const isLastStep = (draftState?.card?.steps || []).slice(-1)[0]?.id === selectedStep.id;
+    const nodes = flow.nodes || [];
+
+    // ============ 统一自上而下流程图（点击任意子节点原位展开抽屉，绝不切页跳转割裂上下文） ============
+
+    // 1. 整步被跳过提示（仅跳过时显示）
+    if (isSkipped) {
+      const skipBar = el('div', '', 'mf-skip-bar');
+      skipBar.append(el('span', `当前场景预设「${presetName}」已跳过此节点`));
+      const restoreBtn = el('button', '恢复执行', 'btn xs');
+      restoreBtn.type = 'button';
+      restoreBtn.addEventListener('click', () => cb.onRestoreStepInPreset?.(selectedStep.id));
+      skipBar.append(restoreBtn);
+      container.append(skipBar);
     }
 
-    // 底部安静次级入口行：分享时锁定选项 + 代码与企业接口
-    const foot = el('div', '', 'craft-foot-muted');
-    if (stepOpts.length) {
-      const shareBtn = el('button', uiState.shareLocksOpenByKey[stepKey] ? '🔒 收起分享锁定 ▴' : '🔒 分享时锁定选项', '');
-      shareBtn.type = 'button';
-      shareBtn.addEventListener('click', () => {
-        uiState.shareLocksOpenByKey[stepKey] = !uiState.shareLocksOpenByKey[stepKey];
-        cb.onRerenderRight?.();
-      });
-      foot.append(shareBtn);
-    } else {
-      foot.append(el('span', ''));
+    // 2. 报错条（仅报错时显示）
+    if (latestTrial?.isRealTrial && !latestTrial.ok) {
+      const errCard = el('div', '', 'craft-logic-card is-err');
+      errCard.append(
+        el('strong', '最近一次试跑报错'),
+        el('div', latestTrial.errorMessage || latestTrial.errorCode || '执行异常', 'craft-explain-p')
+      );
+      const fixBtn = el('button', '发给 AI 修复', 'btn xs primary');
+      fixBtn.type = 'button';
+      fixBtn.addEventListener('click', () => cb.onSendTrialToAi?.(latestTrial, selectedStep, true));
+      errCard.append(fixBtn);
+      container.append(errCard);
     }
-    const codeBtn = el('button', '</> 代码与企业接口 ↗', '');
-    codeBtn.type = 'button';
-    codeBtn.addEventListener('click', () => cb.onOpenNodeCodeEntry?.({ step: selectedStep, stepXray }));
-    foot.append(codeBtn);
-    container.append(foot);
 
-    if (stepOpts.length && uiState.shareLocksOpenByKey[stepKey]) {
-      const lockCard = el('section', '', 'craft-logic-card');
-      const head = el('div', '', 'craft-lc-head');
-      head.append(el('strong', '分享给他人时锁定以下选项'), el('span', '自己用时不受影响'));
-      lockCard.append(head);
-      const sub = el('div', '', 'craft-sub-checks');
-      stepOpts.forEach((inp) => {
-        const l = el('label', '', 'craft-sub-chk');
-        const c = document.createElement('input');
-        c.type = 'checkbox';
-        c.checked = inp.public === false;
-        c.addEventListener('change', () => cb.onToggleInputPublic(inp.key, selectedStep.id));
-        l.append(c, document.createTextNode(`分享时锁死「${shortLabel(inp.label || inp.key)}」`));
-        sub.append(l);
+    // 决定将本步「处理做法」归属到哪个核心处理子环节抽屉内（避免顶部再放一个像预设一样的切换条引起混淆）
+    const modes = Array.isArray(flow.modes) ? flow.modes : [];
+    const modeOwnerNodeId = modes.length >= 2
+      ? (nodes.find((n) => n.kind === 'ai' || n.freedom === 'vibe')?.id
+        || nodes.find((n) => n.kind === 'transform' || n.kind === 'render')?.id
+        || nodes[0]?.id)
+      : null;
+
+    // 3. 纯净自上而下暖纸流程图本体（原位手风琴展开，零重复源码按钮，上下文不断裂）
+    const diagram = el('div', '', `mf-diagram${isSkipped ? ' is-dimmed' : ''}`);
+
+    const firstStage = traceStages[0] || null;
+    const inBadge = runMatchesPreset && firstStage?.in_count ? `${firstStage.in_count} 条` : '';
+    const inCap = el('div', '', 'mf-cap is-in');
+    inCap.append(
+      el('span', `输入 · ${flow.input_label || '上游数据'}`),
+      inBadge ? el('strong', inBadge) : el('span', '')
+    );
+    diagram.append(inCap);
+
+    nodes.forEach((node, idx) => {
+      const numStr = String(idx + 1).padStart(2, '0');
+      const subDisabled = disabledSet.has(node.id);
+      const isOpen = selectedSubstepId === node.id;
+      const km = kindMeta(node.kind);
+      const anchor = node.code_anchor || null;
+      const stage = runMatchesPreset ? (traceByNode.get(node.id) || null) : null;
+      const isHero = node.kind === 'ai' || node.freedom === 'vibe';
+      const toggleSub = () => cb.onSelectSubstep?.(isOpen ? null : node.id);
+
+      const conn = el('div', '', `mf-conn${subDisabled ? ' is-dim' : ''}`);
+      conn.append(el('span', '', 'mf-conn-line'));
+      diagram.append(conn);
+
+      // 未展开的已跳过子环节：维持低调细虚线条，点击即原位展开以便恢复启用
+      if (subDisabled && !isOpen) {
+        const slim = el('button', '', 'mf-step-skipped');
+        slim.type = 'button';
+        slim.title = '点击原位展开并可启用此环节';
+        const sLeft = el('span', '', 'mf-ss-left');
+        sLeft.append(el('span', numStr, 'mf-ss-num'), el('span', node.label || node.id, 'mf-ss-name'));
+        slim.append(sLeft, el('span', '本预设跳过 ▸', 'mf-ss-tag'));
+        slim.addEventListener('click', toggleSub);
+        diagram.append(slim);
+        return;
+      }
+
+      const card = el('div', '', `mf-step-card${isHero ? ' is-hero' : ''}${isOpen ? ' is-open' : ''}${subDisabled ? ' is-sub-skipped' : ''}`);
+      makePickAttrs(card, {
+        type: '内部流程节点',
+        label: `${stepTitle} › ${node.label}`,
+        value: stage?.badge || km.label,
+        step: selectedStep.id,
+        hint: node.summary || '',
+        json: { step_id: selectedStep.id, substep: node, stage }
       });
-      lockCard.append(sub);
-      container.append(lockCard);
+
+      const head = el('div', '', 'mf-sc-head');
+      head.setAttribute('role', 'button');
+      head.tabIndex = 0;
+      head.setAttribute('aria-expanded', String(isOpen));
+      head.addEventListener('click', toggleSub);
+      head.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); toggleSub(); }
+      });
+
+      const left = el('div', '', 'mf-sc-left');
+      left.append(el('span', numStr, `mf-step-idx${(isHero || isOpen) ? ' is-accent' : ''}`));
+      const titleBox = el('div', '', 'mf-sc-titles');
+      titleBox.append(el('strong', node.label || node.id, 'mf-sc-title'));
+      if (subDisabled) titleBox.append(el('small', '本预设已跳过', 'mf-sc-role is-skip'));
+      else if (isHero) titleBox.append(el('small', '核心改写', 'mf-sc-role is-accent'));
+      else titleBox.append(el('small', km.label, 'mf-sc-role'));
+      left.append(titleBox);
+
+      const right = el('div', '', 'mf-sc-right');
+      const liveText = stage?.badge || (runMatchesPreset ? resolveLiveMetric(node.live_metric, out) : '');
+      if (liveText) {
+        right.append(el('span', liveText, `mf-metric-pill${isHero ? ' is-accent' : ''}`));
+      } else if (Array.isArray(node.linked_inputs) && node.linked_inputs.length) {
+        const firstKey = node.linked_inputs[0];
+        const inp = stepOpts.find((o) => o.key === firstKey);
+        if (inp?.default) {
+          const rawV = String(inp.default).trim();
+          const mappedV = inp.choice_labels?.[rawV] ? String(inp.choice_labels[rawV]).split(/[（(]/)[0].trim() : rawV;
+          const shortV = mappedV.length > 48 ? `${mappedV.slice(0, 47)}…` : mappedV;
+          right.append(el('span', shortV, 'mf-param-pill'));
+        }
+      }
+      right.append(el('span', isOpen ? '▾' : '›', `mf-sc-arrow${isOpen ? ' is-open' : ''}`));
+
+      head.append(left, right);
+      card.append(head);
+
+      // 原位展开抽屉：本步做法、参数、启用开关、实跑摘要、AI 口径与精确源码锚点一并就地展开
+      if (isOpen) {
+        const drawer = el('div', '', 'mf-sc-drawer');
+        drawer.addEventListener('click', (ev) => ev.stopPropagation());
+
+        if (node.summary) {
+          drawer.append(el('p', node.summary, 'mf-dr-desc'));
+        }
+        if (stage?.summary) {
+          const liveNote = el('div', '', 'mf-live-callout');
+          liveNote.append(
+            el('span', stage.badge || '实跑', 'mf-lc-pill'),
+            el('span', stage.summary)
+          );
+          drawer.append(liveNote);
+        }
+
+        if (modeOwnerNodeId === node.id && modes.length >= 2) {
+          const mBlock = el('div', '', 'mf-dr-block');
+          const mRow = el('div', '', 'craft-prop-row');
+          mRow.append(el('label', '本步做法'));
+          const mSel = document.createElement('select');
+          mSel.className = 'craft-prop-ctrl';
+          const activeModeId = pStep?.mode || modes[0].id;
+          modes.forEach((m) => {
+            const opt = el('option', m.label || m.id);
+            opt.value = m.id;
+            mSel.append(opt);
+          });
+          mSel.value = activeModeId;
+          mSel.addEventListener('change', () => {
+            const hit = modes.find((x) => x.id === mSel.value);
+            cb.onSelectStepMode?.(selectedStep.id, mSel.value, hit?.disabled_nodes || []);
+          });
+          mRow.append(mSel);
+          mBlock.append(mRow);
+          drawer.append(mBlock);
+        }
+
+        if (node.optional) {
+          const optRow = el('div', '', 'craft-toggle-row mf-dr-toggle');
+          optRow.setAttribute('role', 'switch');
+          optRow.setAttribute('aria-checked', String(!subDisabled));
+          const oTxt = el('div');
+          oTxt.append(
+            el('strong', '当前预设启用此环节'),
+            el('small', subDisabled ? `已跳过（点此开启）` : `已启用（属于「${presetName}」）`)
+          );
+          optRow.append(oTxt, el('span', '', `cf-switch${!subDisabled ? ' on' : ''}`));
+          optRow.addEventListener('click', () => cb.onToggleSubstepEnabled?.(selectedStep.id, node.id));
+          drawer.append(optRow);
+        }
+
+        const linkedKeys = Array.isArray(node.linked_inputs) ? node.linked_inputs : [];
+        const nodeInputs = stepOpts.filter((inp) => linkedKeys.includes(inp.key));
+        if (nodeInputs.length) {
+          const pWrap = el('div', '', 'mf-dr-block');
+          renderInlineParamControls(pWrap, nodeInputs, linkedSlots, selectedStep.id, focusOptionKey, cb);
+          if (pendingRetrialInfo?.stepId === selectedStep.id) {
+            pWrap.append(buildPendingRetrialBar(pendingRetrialInfo, selectedStep.id, cb));
+          }
+          drawer.append(pWrap);
+        }
+
+        if (node.kind === 'ai' || node.freedom === 'vibe') {
+          const gWrap = el('div', '', 'mf-dr-block');
+          const gHead = el('div', '', 'mf-gb-head');
+          gHead.append(el('strong', `整理口径 · ${presetName}`));
+          const askBtn = el('button', '让 AI 调整', 'craft-link-btn');
+          askBtn.type = 'button';
+          askBtn.addEventListener('click', () => cb.onPrefillAi?.(
+            `请帮我调整预设「${presetName}」中「${stepTitle} › ${node.label}」的处理口径：`,
+            { stepId: selectedStep.id, type: '预设口径', label: node.label, json: { preset_id: activePreset?.id, guidance: pStep?.guidance || '' } }
+          ));
+          gHead.append(askBtn);
+          const ta = document.createElement('textarea');
+          ta.className = 'mf-guidance-input';
+          ta.rows = 2;
+          ta.placeholder = stepXray?.vibe_guidance || '填写本预设下的整理风格与要求…';
+          ta.value = pStep?.guidance || '';
+          ta.addEventListener('change', () => cb.onUpdateStepGuidance?.(selectedStep.id, ta.value));
+          gWrap.append(gHead, ta);
+          drawer.append(gWrap);
+        }
+
+        const linkedVault = node.linked_vault
+          ? attachedVaults.find((v) => v.id === node.linked_vault) || null
+          : null;
+        if (linkedVault) {
+          if (linkedVault.kind === 'datastore') {
+            const dsRow = el('div', '', 'mf-ds-actions');
+            const openRecBtn = el('button', '🗂 浏览库内数据', 'btn xs soft');
+            openRecBtn.type = 'button';
+            openRecBtn.addEventListener('click', () => cb.onOpenVault?.(linkedVault, { tab: 'records' }));
+            const openSrcBtn = el('button', '✎ 调整抓取地址', 'btn xs soft');
+            openSrcBtn.type = 'button';
+            openSrcBtn.addEventListener('click', () => cb.onOpenVault?.(linkedVault, { tab: 'sources' }));
+            dsRow.append(openRecBtn, openSrcBtn);
+            drawer.append(dsRow);
+          } else {
+            const vBtn = el('button', `打开「${linkedVault.title}」 ↗`, 'btn xs soft mf-vault-full');
+            vBtn.type = 'button';
+            vBtn.addEventListener('click', () => cb.onOpenVault?.(linkedVault));
+            drawer.append(vBtn);
+          }
+        }
+
+        const codeFoot = el('div', '', 'mf-dr-code');
+        const codeLoc = anchor?.file
+          ? `${anchor.file}${anchor.symbol ? ` :: ${anchor.symbol}` : ''}${anchor.start_line ? ` · L${anchor.start_line}` : ''}`
+          : `${stepXray?.code_entry?.file || 'server.py'} :: ${stepXray?.code_entry?.symbol || selectedStep.tool}`;
+        codeFoot.append(el('span', `</> ${codeLoc}`, 'mf-code-path'));
+        const openBtn = el('button', '源码 ↗', 'craft-link-btn');
+        openBtn.type = 'button';
+        openBtn.addEventListener('click', () => cb.onOpenNodeCodeEntry?.({
+          step: selectedStep,
+          stepXray,
+          file: anchor?.file || stepXray?.code_entry?.file,
+          symbol: anchor?.symbol || stepXray?.code_entry?.symbol,
+          lineHint: anchor?.start_line || stepXray?.code_entry?.start_line,
+          anchorLabel: node.label
+        }));
+        codeFoot.append(openBtn);
+        drawer.append(codeFoot);
+
+        card.append(drawer);
+      }
+
+      diagram.append(card);
+    });
+
+    // 底部输出胶囊
+    const endConn = el('div', '', 'mf-conn');
+    endConn.append(el('span', '', 'mf-conn-line'));
+    diagram.append(endConn);
+
+    const outCap = el('div', '', `mf-cap is-out${runMatchesPreset ? ' is-live' : ''}`);
+    outCap.append(el('span', `输出 · ${flow.output_label || `${stepTitle}成品`}`));
+    if (runMatchesPreset) {
+      const endCount = typeof out.story_count === 'number' ? `${out.story_count} 条 · ` : '';
+      outCap.append(el('strong', `✓ ${endCount}${(latestTrial.elapsedMs / 1000).toFixed(1)}s`));
+    } else if (!isSkipped) {
+      const goLbl = hasRealOk && !runMatchesPreset
+        ? '按此预设重跑'
+        : (state.hasBindings ? '▶ 试跑本步' : '接入工具');
+      const go = el('button', goLbl, 'mf-cap-run');
+      go.type = 'button';
+      go.addEventListener('click', () => {
+        if (state.hasBindings) cb.onTestSelectedStep?.();
+        else cb.onAskAiConnectTools?.(selectedStep);
+      });
+      outCap.append(go);
+    }
+    diagram.append(outCap);
+    container.append(diagram);
+
+    // 5. 待重跑提醒条（仅改完参数未重跑时出现）
+    if (pendingRetrialInfo?.stepId === selectedStep.id) {
+      container.append(buildPendingRetrialBar(pendingRetrialInfo, selectedStep.id, cb));
+    }
+
+    // 6. 仅当当前预设在本步开启了「跑完等我确认」或「提前止步终点」时，呈现 1 条清晰人话状态卡（不常驻多余按钮与重复源码入口）
+    const gate = draftState.gates?.[selectedStep.id];
+    if (gate?.enabled || pStep?.is_stop_after) {
+      const noteCard = el('div', '', `mf-policy-note${gate?.enabled ? ' is-amber' : ' is-green'}`);
+      const msg = gate?.enabled
+        ? '已开启「跑完等我确认」：自动跑完本步后暂停，等你核验放行再继续下一步'
+        : '当前场景预设将在此步交付止步，自动跳过后续步骤';
+      const editBtn = el('button', '在预设管理调整', 'craft-link-btn');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', () => {
+        cb.onSetPresetModalTab?.('presets');
+        cb.openModal?.('runtime-mirror');
+      });
+      noteCard.append(el('span', msg), editBtn);
+      container.append(noteCard);
     }
   }
 
@@ -871,22 +1164,262 @@
     return bar;
   }
 
+  /**
+   * 节点就地参数/插槽轻量浮窗（替代常驻右侧详情栏）：
+   * 点开画布节点的参数芯片或 ⚙ 图标后原位呈现，聚焦「改参数/切插槽/调本步预设策略/只重跑此步」。
+   */
+  function renderNodePopover(container, state, cb) {
+    const {
+      draftState,
+      xray,
+      selectedStep,
+      stepMeta,
+      optionsByStep,
+      focusOptionKey,
+      activePreset,
+      presetPlan,
+      pendingRetrialInfo
+    } = state;
+    container.replaceChildren();
+    if (!draftState || !selectedStep) return;
+
+    const step = selectedStep;
+    const steps = draftState.card?.steps || [];
+    const stepIdx = Math.max(0, steps.findIndex((s) => s.id === step.id));
+    const stepNum = String(stepIdx + 1).padStart(2, '0');
+    const meta = stepMeta?.[step.id] || {};
+    const stepTitle = meta.title || step.id;
+    const stepXray = xray?.steps?.[step.id] || {};
+    const freedom = stepXray.freedom || meta.freedom || 'locked';
+    const stepOpts = optionsByStep?.get(step.id) || [];
+    const linkedSlots = (xray?.slots || []).filter(
+      (s) => (stepXray.slot_ids || []).includes(s.id) || (s.step_ids || []).includes(step.id)
+    );
+    const attachedVaults = (xray?.attached_vaults || []).filter((v) => v.attached_to_step === step.id);
+    const pStep = presetPlan?.steps?.[step.id] || null;
+    const isSkipped = pStep?.action === 'skipped_by_preset';
+    const isStopAfter = Boolean(pStep?.is_stop_after);
+    const presetName = activePreset?.name || '默认全链';
+    const modes = Array.isArray(stepXray?.internal_flow?.modes) ? stepXray.internal_flow.modes : [];
+    const optionalSubsteps = (stepXray?.internal_flow?.nodes || []).filter((n) => n?.optional);
+    const disabledSet = new Set(pStep?.disabled_substeps || []);
+
+    // 1. 顶部精简标题条（编号 + 节点名 + 代码入口 + 关闭）
+    const head = el('div', '', 'nsp-head');
+    const hLeft = el('div', '', 'nsp-head-left');
+    hLeft.append(
+      el('span', stepNum, 'nsp-num'),
+      el('strong', stepTitle, 'nsp-title')
+    );
+    const hActs = el('div', '', 'nsp-head-acts');
+    const codeBtn = el('button', '', 'nsp-ico-btn');
+    codeBtn.type = 'button';
+    codeBtn.title = '查看本节点源码与接口';
+    codeBtn.append(ico('code', 13, '</>'));
+    codeBtn.addEventListener('click', () => {
+      cb.onCloseNodePopover?.();
+      cb.onOpenNodeCodeEntry?.({ step, stepXray });
+    });
+    const closeBtn = el('button', '', 'nsp-ico-btn');
+    closeBtn.type = 'button';
+    closeBtn.title = '关闭 (Esc)';
+    closeBtn.append(ico('x', 13, '×'));
+    closeBtn.addEventListener('click', () => cb.onCloseNodePopover?.());
+    hActs.append(codeBtn, closeBtn);
+    head.append(hLeft, hActs);
+    container.append(head);
+
+    const body = el('div', '', 'nsp-body');
+
+    // 2. 参数与可见性调节区（中文选项 + 内联锁图标 + 用途说明，彻底消灭重复公开胶囊与裸代号）
+    if (stepOpts.length) {
+      const sec = el('section', '', 'nsp-sec');
+      const secHead = el('div', '', 'nsp-sec-head');
+      secHead.append(
+        el('span', '参数设置', 'nsp-sec-title'),
+        el('small', '右侧可切是否开放给使用者', 'nsp-sec-sub')
+      );
+      sec.append(secHead);
+      renderInlineParamControls(sec, stepOpts, linkedSlots, step.id, focusOptionKey, cb, { inlineLock: true });
+      if (pendingRetrialInfo?.stepId === step.id) {
+        sec.append(buildPendingRetrialBar(pendingRetrialInfo, step.id, cb));
+      }
+      body.append(sec);
+    }
+
+    // 3. 有界插槽 & 外挂仓替换入口（完整中文名 + 一句话解释 + 文件注释，绝不裸丢英文 ID）
+    if (linkedSlots.length || attachedVaults.length) {
+      const sec = el('section', '', 'nsp-sec');
+      sec.append(el('div', '可替换插槽与下挂仓库', 'nsp-sec-title'));
+      const list = el('div', '', 'nsp-slot-list');
+      linkedSlots.forEach((sl) => {
+        const row = el('div', '', 'nsp-slot-card');
+        const top = el('div', '', 'nsp-sc-top');
+        const titleBox = el('div', '', 'nsp-sc-title');
+        const displayTitle = sl.title || sl.label || sl.id;
+        titleBox.append(ico('puzzle', 13, ''), el('strong', displayTitle));
+        if (sl.id && sl.id !== displayTitle) {
+          titleBox.append(el('code', sl.id, 'nsp-code-note'));
+        }
+        const aiBtn = el('button', '', 'btn xs soft');
+        aiBtn.type = 'button';
+        aiBtn.append(ico('wand', 12, ''), el('span', '让 AI 改'));
+        aiBtn.addEventListener('click', () => {
+          cb.onCloseNodePopover?.();
+          cb.onPrefillAi?.(
+            `请帮我调整节点「${stepTitle}」关联的插槽「${displayTitle}」（${sl.file || sl.dir || sl.id}）：`,
+            { stepId: step.id, type: '有界插槽', label: displayTitle, json: { slot_id: sl.id, file: sl.file, dir: sl.dir } }
+          );
+        });
+        top.append(titleBox, aiBtn);
+        row.append(top);
+        if (sl.description) {
+          row.append(el('div', sl.description, 'nsp-sc-desc'));
+        }
+        const countTxt = Array.isArray(sl.items) && sl.items.length
+          ? `当前 ${sl.items.length} 项配置`
+          : (sl.kind === 'single_json' ? '单文件配置槽' : '目录配置槽');
+        const fileMeta = sl.file || sl.dir ? `存储位置：${sl.file || sl.dir} · ${countTxt}` : countTxt;
+        row.append(el('div', fileMeta, 'nsp-sc-meta'));
+        list.append(row);
+      });
+      attachedVaults.forEach((v) => {
+        const row = el('div', '', 'nsp-slot-card is-vault');
+        const top = el('div', '', 'nsp-sc-top');
+        const titleBox = el('div', '', 'nsp-sc-title');
+        const vIco = v.kind === 'media_vault' ? 'package' : (v.kind === 'datastore' ? 'database' : 'book-open');
+        titleBox.append(ico(vIco, 13, ''), el('strong', v.title || v.id));
+        const openBtn = el('button', '', 'btn xs soft');
+        openBtn.type = 'button';
+        openBtn.append(el('span', '打开预览'), ico('external-link', 11, '↗'));
+        openBtn.addEventListener('click', () => {
+          cb.onCloseNodePopover?.();
+          cb.onOpenVault?.(v);
+        });
+        top.append(titleBox, openBtn);
+        row.append(top);
+        if (v.description) {
+          row.append(el('div', v.description, 'nsp-sc-desc'));
+        }
+        list.append(row);
+      });
+      sec.append(list);
+      body.append(sec);
+    }
+
+    // 4. 当前预设下本节点的分支与做法策略（直接联动画布灰化/旁路弧线）
+    const pSec = el('section', '', 'nsp-sec');
+    const pHead = el('div', '', 'nsp-sec-head');
+    pHead.append(
+      el('span', `当前预设策略 · ${presetName}`, 'nsp-sec-title')
+    );
+    const manageBtn = el('button', '管理预设', 'craft-link-btn');
+    manageBtn.type = 'button';
+    manageBtn.addEventListener('click', () => {
+      cb.onCloseNodePopover?.();
+      cb.onSetPresetModalTab?.('presets');
+      cb.openModal?.('runtime-mirror');
+    });
+    pHead.append(manageBtn);
+    pSec.append(pHead);
+
+    const policyBar = el('div', '', 'nsp-policy-bar');
+    const skipBtn = el('button', '', `nsp-policy-btn${isSkipped ? ' is-active-skip' : ''}`);
+    skipBtn.type = 'button';
+    skipBtn.append(ico(isSkipped ? 'check' : 'skip-forward', 12, ''), el('span', isSkipped ? '恢复执行本步' : '本预设跳过'));
+    skipBtn.addEventListener('click', () => {
+      if (isSkipped) cb.onRestoreStepInPreset?.(step.id);
+      else cb.onToggleStepBypass?.(step.id);
+    });
+    const stopBtn = el('button', '', `nsp-policy-btn${isStopAfter ? ' is-active-stop' : ''}`);
+    stopBtn.type = 'button';
+    stopBtn.append(ico('flag', 12, ''), el('span', isStopAfter ? '已设为终点' : '跑到本步即止步'));
+    stopBtn.addEventListener('click', () => cb.onToggleStopAfter?.(step.id));
+    policyBar.append(skipBtn, stopBtn);
+    pSec.append(policyBar);
+
+    if (modes.length >= 2) {
+      const mRow = el('div', '', 'craft-prop-row');
+      mRow.append(el('label', '处理做法'));
+      const mSel = document.createElement('select');
+      mSel.className = 'craft-prop-ctrl';
+      const activeModeId = pStep?.mode || modes[0].id;
+      modes.forEach((m) => {
+        const opt = el('option', m.label || m.id);
+        opt.value = m.id;
+        mSel.append(opt);
+      });
+      mSel.value = activeModeId;
+      mSel.addEventListener('change', () => {
+        const hit = modes.find((x) => x.id === mSel.value);
+        cb.onSelectStepMode?.(step.id, mSel.value, hit?.disabled_nodes || []);
+      });
+      mRow.append(mSel);
+      pSec.append(mRow);
+    }
+
+    if (optionalSubsteps.length) {
+      const subWrap = el('div', '', 'nsp-sub-pills');
+      optionalSubsteps.forEach((n) => {
+        const off = disabledSet.has(n.id);
+        const b = el('button', '', `nsp-vis-pill${off ? '' : ' is-pub'}`);
+        b.type = 'button';
+        b.append(ico(off ? 'skip-forward' : 'check', 11, ''), el('span', `${off ? '已跳' : '启用'} · ${n.label}`));
+        b.addEventListener('click', () => cb.onToggleSubstepEnabled?.(step.id, n.id));
+        subWrap.append(b);
+      });
+      pSec.append(subWrap);
+    }
+
+    if (freedom === 'vibe' || pStep?.guidance || stepXray?.vibe_guidance) {
+      const ta = document.createElement('textarea');
+      ta.className = 'mf-guidance-input';
+      ta.rows = 2;
+      ta.placeholder = stepXray?.vibe_guidance || '补充当前预设下本节点的生成/整理口径要求…';
+      ta.value = pStep?.guidance || '';
+      ta.addEventListener('change', () => cb.onUpdateStepGuidance?.(step.id, ta.value));
+      pSec.append(ta);
+    }
+    body.append(pSec);
+    container.append(body);
+
+    // 5. 底部直达动作（让 AI 改本步 + 只重跑此步）
+    const foot = el('div', '', 'nsp-foot');
+    const aiBtn = el('button', '', 'btn sm soft');
+    aiBtn.type = 'button';
+    aiBtn.append(ico('sparkles', 13, ''), el('span', '让 AI 改这步'));
+    aiBtn.addEventListener('click', () => {
+      cb.onCloseNodePopover?.();
+      cb.onPrefillAi?.(
+        `请帮我优化节点「${stepTitle}」（${step.id}）：`,
+        { stepId: step.id, type: '流程节点', label: stepTitle, json: { step_id: step.id, tool: step.tool } }
+      );
+    });
+    const runBtn = el('button', '', 'btn sm primary');
+    runBtn.type = 'button';
+    runBtn.disabled = Boolean(state.trialRunning);
+    runBtn.append(ico('play', 12, ''), el('span', '只重跑此步'));
+    runBtn.addEventListener('click', () => {
+      cb.onCloseNodePopover?.();
+      if (state.hasBindings) cb.onTestSelectedStep?.();
+      else cb.onAskAiConnectTools?.(step);
+    });
+    foot.append(aiBtn, runBtn);
+    container.append(foot);
+  }
+
   function renderRightRail(container, state, cb) {
-    const { draftState, selectedStep, rightTab } = state;
+    const { draftState, selectedStep } = state;
     if (!draftState || !selectedStep) {
       const empty = el('div', '', 'craft-empty-box');
-      empty.append(el('strong', '在中间画布点击任意步骤'), el('p', '右侧会为你拆解这一步「为什么这么干」与可调参数。'));
+      empty.append(el('strong', '在中间画布点击任意步骤'), el('p', '点击节点芯片或 ⚙ 图标即可就地调参、切插槽或查看代码。'));
       container.append(empty);
       return;
     }
-    if (!rightTab || rightTab === 'anatomy') {
-      renderWhyTab(container, state, cb);
-      return;
-    }
-    renderSettingsTab(container, state, cb);
+    renderMicroFlowRail(container, state, cb);
   }
 
-  const exportsObj = { renderRightRail, inferAnatomyViews };
+  const exportsObj = { renderRightRail, renderNodePopover, inferAnatomyViews, buildFallbackInternalFlow };
   if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;
   global.CFAuthorInspectorImpl = exportsObj;
 })(typeof window !== 'undefined' ? window : globalThis);

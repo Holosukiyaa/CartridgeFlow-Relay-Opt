@@ -353,6 +353,9 @@ def fetch_sources(focus_keywords: str) -> FetchReport:
     sources_skipped = 0
     try:
         for src in cfg.get("sources") or []:
+            if src.get("enabled") is False:
+                sources_skipped += 1
+                continue
             sid = str(src["id"])
             state = get_source_state(conn, sid)
             if int(state.get("cooldown_until") or 0) > now_ts:

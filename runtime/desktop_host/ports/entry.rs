@@ -12,11 +12,12 @@ use crate::{
     instance_scheduler::{self, RecoveryDecision},
     instance_steward::{
         self, FleetCardCatalogItem, FleetInstanceDigest, FleetPublicView, OnDutyBriefing,
-        PendingStewardProposal, PublicInputSpec, StewardAction, StewardEngineConfig,
+        PendingStewardProposal, PublicInputSpec, RoundTelemetrySnap, StewardAction,
+        StewardEngineConfig,
     },
     instance_store::{
         InstanceRecord, InstanceStatus, InstanceStore, MemoryRoundEntry, PolicyOverrideSnap,
-        TriggerKind, TriggerSpec, now_epoch_secs,
+        TriggerKind, TriggerSpec, WatchdogConfig, now_epoch_secs,
     },
     records_vault::RecordStore,
     run_engine::RunManager,
@@ -220,6 +221,18 @@ impl DesktopHost {
                             }
                         }
                     };
+                    if inst.status == InstanceStatus::Active
+                        && let Some(stop_at) = inst.watchdog.auto_pause_at_epoch
+                        && now_epoch >= stop_at
+                    {
+                        inst.status = InstanceStatus::Paused;
+                        inst.watchdog.auto_pause_at_epoch = None;
+                        inst.notice = Some("离线期间已达预定限时截止时间，已自动暂停归档。".into());
+                        inst.updated_at_epoch = now_epoch;
+                        save_inst(&inst);
+                        let _ = instances.append_log(&inst.id, "quota_completed", "离线期间到达限时截止时间，重开后自动暂停归档");
+                        continue;
+                    }
                     match instance_scheduler::evaluate_recovery(&inst, &eff_policy, now_epoch, trace) {
                         RecoveryDecision::KeepPaused
                         | RecoveryDecision::KeepNeedsAttention
@@ -360,6 +373,15 @@ impl DesktopHost {
         &self.inner.config.cards_root
     }
 
+    pub fn card_entries(&self) -> Vec<(String, String)> {
+        self.inner
+            .config
+            .cards
+            .iter()
+            .map(|c| (c.id.clone(), c.path.clone()))
+            .collect()
+    }
+
     pub fn runs_root(&self) -> &Path {
         &self.inner.config.runs_root
     }
@@ -425,13 +447,24 @@ impl DesktopHost {
                 .inner
                 .instances
                 .load(&inst_id)
-                .map(|i| i.status != InstanceStatus::Active)
+                .map(|i| {
+                    if reminder.starts_with("[pipeline]") {
+                        false
+                    } else {
+                        i.status != InstanceStatus::Active
+                    }
+                })
                 .unwrap_or(true)
             {
                 continue;
             }
+            let (reason, clean_note) = if let Some(stripped) = reminder.strip_prefix("[pipeline]") {
+                ("pipeline_handoff", stripped.to_owned())
+            } else {
+                ("auto_catchup", reminder)
+            };
             if self
-                .run_instance_round(&inst_id, "auto_catchup", Some(reminder), now_epoch, trace.clone())
+                .run_instance_round(&inst_id, reason, Some(clean_note), now_epoch, trace.clone())
                 .await
                 .is_ok()
             {
@@ -439,18 +472,60 @@ impl DesktopHost {
             }
         }
 
-        // 2. 检查所有到点的活跃定时实例
+        // 2. 检查所有到点的活跃定时实例（先检查限时自动停机截止时间）
         if let Ok(all) = self.inner.instances.load_all() {
             for inst in all {
+                if inst.status == InstanceStatus::Active
+                    && let Some(stop_at) = inst.watchdog.auto_pause_at_epoch
+                    && now_epoch >= stop_at
+                {
+                    let ds_target = inst.watchdog.on_complete_wake_instance_id.clone();
+                    let inst_name = inst.name.clone();
+                    if let Ok(paused) = self.inner.instances.update(&inst.id, |latest| {
+                        latest.status = InstanceStatus::Paused;
+                        latest.watchdog.auto_pause_at_epoch = None;
+                        latest.notice = Some("已完成预定限时运行目标，自动暂停归档。".into());
+                        latest.updated_at_epoch = now_epoch;
+                    }) {
+                        let _ = self.inner.instances.append_log(
+                            &paused.id,
+                            "quota_completed",
+                            "已跑满预定限时时长，自动暂停归档",
+                        );
+                        self.emit_instance_updated(&paused.card_id, &paused.id, "paused");
+                        if let Some(ds_id) = ds_target.filter(|s| !s.is_empty() && s != &paused.id) {
+                            let _ = self.inner.instances.append_log(
+                                &paused.id,
+                                "pipeline_handoff",
+                                &format!("限时任务收官，自动联动唤醒下游房间 {ds_id}"),
+                            );
+                            self.inner
+                                .catchup_queue
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .push_back((
+                                    ds_id,
+                                    format!("[pipeline]由上游「{inst_name}」完成限时任务后自动联动唤醒生产"),
+                                ));
+                        }
+                    }
+                    continue;
+                }
+                let is_sched = matches!(inst.trigger.kind, TriggerKind::Interval | TriggerKind::DailyAt);
                 let due = instance_scheduler::is_interval_due(
                     inst.status == InstanceStatus::Active,
-                    inst.trigger.kind == TriggerKind::Interval,
+                    is_sched,
                     inst.trigger.next_due_epoch,
                     now_epoch,
                 );
                 if due {
+                    let reason = if inst.trigger.kind == TriggerKind::DailyAt {
+                        "daily_trigger"
+                    } else {
+                        "interval_trigger"
+                    };
                     if self
-                        .run_instance_round(&inst.id, "interval_trigger", None, now_epoch, trace.clone())
+                        .run_instance_round(&inst.id, reason, None, now_epoch, trace.clone())
                         .await
                         .is_ok()
                     {
@@ -507,6 +582,9 @@ impl DesktopHost {
                 | "instance_create"
                 | "instance_update_inputs"
                 | "instance_update_trigger"
+                | "instance_update_watchdog"
+                | "instance_run_reflection"
+                | "instance_delete"
                 | "instance_toggle"
                 | "instance_wake"
                 | "instance_resolve_missed"
@@ -560,16 +638,28 @@ impl DesktopHost {
                 name,
                 trigger_kind,
                 interval_secs,
+                daily_time,
+                tz_offset_mins,
                 inputs,
                 missed_ask_threshold,
+                run_for_secs,
+                max_rounds,
+                on_complete_wake_instance_id,
+                auto_wake_on_fresh_count,
             } => {
                 self.instance_create(
                     &card_id,
                     &name,
                     &trigger_kind,
                     interval_secs,
+                    daily_time.as_deref(),
+                    tz_offset_mins,
                     inputs,
                     missed_ask_threshold,
+                    run_for_secs,
+                    max_rounds,
+                    on_complete_wake_instance_id,
+                    auto_wake_on_fresh_count,
                     trace.as_ref(),
                 )
                 .await
@@ -607,7 +697,51 @@ impl DesktopHost {
                 instance_id,
                 trigger_kind,
                 interval_secs,
-            } => self.instance_update_trigger(&instance_id, &trigger_kind, interval_secs),
+                daily_time,
+                tz_offset_mins,
+                run_for_secs,
+                max_rounds,
+                on_complete_wake_instance_id,
+                auto_wake_on_fresh_count,
+            } => self.instance_update_trigger(
+                &instance_id,
+                &trigger_kind,
+                interval_secs,
+                daily_time.as_deref(),
+                tz_offset_mins,
+                run_for_secs,
+                max_rounds,
+                on_complete_wake_instance_id,
+                auto_wake_on_fresh_count,
+            ),
+            actual::DesktopRequest::InstanceUpdateWatchdog {
+                instance_id,
+                enabled,
+                empty_output_streak_threshold,
+                duration_spike_multiplier,
+                reflect_every_n_rounds,
+                run_for_secs,
+                max_rounds,
+                on_complete_wake_instance_id,
+                auto_wake_on_fresh_count,
+            } => self.instance_update_watchdog(
+                &instance_id,
+                enabled,
+                empty_output_streak_threshold,
+                duration_spike_multiplier,
+                reflect_every_n_rounds,
+                run_for_secs,
+                max_rounds,
+                on_complete_wake_instance_id,
+                auto_wake_on_fresh_count,
+            ),
+            actual::DesktopRequest::InstanceRunReflection { instance_id } => {
+                self.instance_run_reflection(&instance_id, trace.as_ref())
+                    .await
+            }
+            actual::DesktopRequest::InstanceDelete { instance_id } => {
+                self.instance_delete(&instance_id)
+            }
             actual::DesktopRequest::StewardAsk {
                 instance_id,
                 message,
@@ -661,17 +795,69 @@ impl DesktopHost {
     }
 
     fn serialize_instance_view(&self, inst: &InstanceRecord) -> Value {
-        let mem_count = self
-            .inner
-            .instances
-            .read_memory(&inst.id)
-            .map(|m| m.rounds.len())
-            .unwrap_or(0);
+        let mem = self.inner.instances.read_memory(&inst.id).ok();
+        let mem_count = mem.as_ref().map(|m| m.rounds.len()).unwrap_or(0);
+        let last_reflection_summary = mem
+            .as_ref()
+            .and_then(|m| m.facts.get("last_reflection_summary"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let recent_success_rate_pct = mem
+            .as_ref()
+            .and_then(|m| m.facts.get("recent_success_rate_pct"))
+            .and_then(Value::as_u64);
+        let recent_avg_duration_ms = mem
+            .as_ref()
+            .and_then(|m| m.facts.get("recent_avg_duration_ms"))
+            .and_then(Value::as_u64);
+        let last_outputs = mem
+            .as_ref()
+            .and_then(|m| {
+                m.facts
+                    .get("last_outputs")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .or_else(|| {
+                        m.rounds
+                            .iter()
+                            .rev()
+                            .find_map(|r| {
+                                r.outputs_summary
+                                    .as_array()
+                                    .filter(|a| !a.is_empty())
+                                    .cloned()
+                            })
+                    })
+            })
+            .unwrap_or_default();
+        let last_succeeded_round = mem.as_ref().and_then(|m| {
+            m.rounds
+                .iter()
+                .rev()
+                .find(|r| r.status == "succeeded" && r.outputs_summary.as_array().is_some_and(|a| !a.is_empty()))
+                .map(|r| {
+                    json!({
+                        "round_id": r.round_id,
+                        "timestamp_epoch": r.timestamp_epoch,
+                        "duration_ms": r.duration_ms,
+                        "outputs_summary": r.outputs_summary,
+                    })
+                })
+        });
         let st = self.inner.instances.read_steward_state(&inst.id).ok();
-        let has_active_briefing = st
+        let active_brief = st
             .as_ref()
             .and_then(|s| s.latest_briefing.as_ref())
-            .is_some_and(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
+            .filter(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
+        let has_active_briefing = active_brief.is_some();
+        let briefing_summary = active_brief
+            .and_then(|b| b.get("summary"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let briefing_severity = active_brief
+            .and_then(|b| b.get("severity"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
         let pending_proposal_count = st
             .as_ref()
             .map(|s| {
@@ -687,6 +873,7 @@ impl DesktopHost {
             "card_id": inst.card_id,
             "status": inst.status,
             "trigger": inst.trigger,
+            "watchdog": inst.watchdog,
             "active_inputs": inst.active_inputs,
             "pending_inputs": inst.pending_inputs,
             "has_pending_hot_update": inst.pending_inputs.is_some(),
@@ -696,7 +883,14 @@ impl DesktopHost {
             "last_round_status": inst.last_round_status,
             "memory_count": mem_count,
             "has_active_briefing": has_active_briefing,
+            "briefing_summary": briefing_summary,
+            "briefing_severity": briefing_severity,
             "pending_proposal_count": pending_proposal_count,
+            "last_reflection_summary": last_reflection_summary,
+            "recent_success_rate_pct": recent_success_rate_pct,
+            "recent_avg_duration_ms": recent_avg_duration_ms,
+            "last_outputs": last_outputs,
+            "last_succeeded_round": last_succeeded_round,
             "notice": inst.notice,
             "policy_overrides": inst.policy_overrides,
             "updated_at_epoch": inst.updated_at_epoch,
@@ -724,8 +918,14 @@ impl DesktopHost {
         name: &str,
         trigger_kind: &str,
         interval_secs: Option<u64>,
+        daily_time: Option<&str>,
+        tz_offset_mins: Option<i32>,
         supplied: Map<String, Value>,
         missed_ask_threshold: Option<u32>,
+        run_for_secs: Option<u64>,
+        max_rounds: Option<u64>,
+        on_complete_wake_instance_id: Option<String>,
+        auto_wake_on_fresh_count: Option<u64>,
         trace: Option<&TraceCollector>,
     ) -> Result<Value, ApiError> {
         if !actual::is_valid_instance_name(name) {
@@ -763,6 +963,8 @@ impl DesktopHost {
             "manual" => TriggerSpec {
                 kind: TriggerKind::Manual,
                 interval_secs: None,
+                daily_time: None,
+                tz_offset_mins: None,
                 last_run_at_epoch: None,
                 next_due_epoch: None,
             },
@@ -773,12 +975,47 @@ impl DesktopHost {
                 TriggerSpec {
                     kind: TriggerKind::Interval,
                     interval_secs: Some(secs),
+                    daily_time: None,
+                    tz_offset_mins: None,
                     last_run_at_epoch: None,
                     next_due_epoch: Some(instance_scheduler::compute_next_due_after(now, secs)),
                 }
             }
+            "daily_at" => {
+                let raw_t = daily_time.unwrap_or("08:00");
+                let (_, _, norm_t) = instance_scheduler::parse_daily_hhmm(raw_t)
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                let tz = tz_offset_mins.unwrap_or(480).clamp(-720, 840);
+                let due = instance_scheduler::compute_next_daily_due(now, &norm_t, tz)
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                TriggerSpec {
+                    kind: TriggerKind::DailyAt,
+                    interval_secs: Some(86_400),
+                    daily_time: Some(norm_t),
+                    tz_offset_mins: Some(tz),
+                    last_run_at_epoch: None,
+                    next_due_epoch: Some(due),
+                }
+            }
             _ => return Err(api_error("input.invalid")),
         };
+
+        let mut watchdog = WatchdogConfig::default();
+        if let Some(secs) = run_for_secs.filter(|&s| s > 0) {
+            watchdog.auto_pause_at_epoch = Some(now.saturating_add(secs));
+        }
+        if let Some(mr) = max_rounds.filter(|&n| n > 0) {
+            watchdog.max_rounds_remaining = Some(mr);
+        }
+        if let Some(ds) = on_complete_wake_instance_id
+            .map(|s| s.trim().to_owned())
+            .filter(|s| !s.is_empty())
+        {
+            watchdog.on_complete_wake_instance_id = Some(ds);
+        }
+        if let Some(fc) = auto_wake_on_fresh_count.filter(|&n| n > 0) {
+            watchdog.auto_wake_on_fresh_count = Some(fc);
+        }
 
         let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
         let id = format!("inst-{now}-{seq}");
@@ -797,6 +1034,7 @@ impl DesktopHost {
                 missed_ask_threshold: Some(eff_policy.missed_ask_threshold),
                 memory_max_entries: Some(eff_policy.memory_max_entries),
             },
+            watchdog,
             missed_pending_count: 0,
             total_rounds: 0,
             last_round_id: None,
@@ -884,6 +1122,11 @@ impl DesktopHost {
                             let secs = inst.trigger.interval_secs.unwrap_or(60);
                             inst.trigger.next_due_epoch =
                                 Some(instance_scheduler::compute_next_due_after(now, secs));
+                        } else if inst.trigger.kind == TriggerKind::DailyAt {
+                            let hhmm = inst.trigger.daily_time.as_deref().unwrap_or("08:00");
+                            let tz = inst.trigger.tz_offset_mins.unwrap_or(480);
+                            inst.trigger.next_due_epoch =
+                                instance_scheduler::compute_next_daily_due(now, hhmm, tz);
                         }
                         inst.notice = Some("实例已恢复守护。".into());
                         inst.updated_at_epoch = now;
@@ -918,6 +1161,11 @@ impl DesktopHost {
                     let secs = inst.trigger.interval_secs.unwrap_or(60);
                     inst.trigger.next_due_epoch =
                         Some(instance_scheduler::compute_next_due_after(now, secs));
+                } else if inst.trigger.kind == TriggerKind::DailyAt {
+                    let hhmm = inst.trigger.daily_time.as_deref().unwrap_or("08:00");
+                    let tz = inst.trigger.tz_offset_mins.unwrap_or(480);
+                    inst.trigger.next_due_epoch =
+                        instance_scheduler::compute_next_daily_due(now, hhmm, tz);
                 }
                 inst.notice = Some("已跳过离线漏跑轮次，继续按计划等待下一轮。".into());
                 inst.updated_at_epoch = now;
@@ -1008,17 +1256,26 @@ impl DesktopHost {
         }))
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn instance_update_trigger(
         &self,
         instance_id: &str,
         trigger_kind: &str,
         interval_secs: Option<u64>,
+        daily_time: Option<&str>,
+        tz_offset_mins: Option<i32>,
+        run_for_secs: Option<u64>,
+        max_rounds: Option<u64>,
+        on_complete_wake_instance_id: Option<String>,
+        auto_wake_on_fresh_count: Option<u64>,
     ) -> Result<Value, ApiError> {
         let now = now_epoch_secs();
         let new_trigger = match trigger_kind {
             "manual" => TriggerSpec {
                 kind: TriggerKind::Manual,
                 interval_secs: None,
+                daily_time: None,
+                tz_offset_mins: None,
                 last_run_at_epoch: None,
                 next_due_epoch: None,
             },
@@ -1029,16 +1286,41 @@ impl DesktopHost {
                 TriggerSpec {
                     kind: TriggerKind::Interval,
                     interval_secs: Some(secs),
+                    daily_time: None,
+                    tz_offset_mins: None,
                     last_run_at_epoch: None,
                     next_due_epoch: Some(instance_scheduler::compute_next_due_after(now, secs)),
                 }
             }
+            "daily_at" => {
+                let raw_t = daily_time.unwrap_or("08:00");
+                let (_, _, norm_t) = instance_scheduler::parse_daily_hhmm(raw_t)
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                let tz = tz_offset_mins.unwrap_or(480).clamp(-720, 840);
+                let due = instance_scheduler::compute_next_daily_due(now, &norm_t, tz)
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                TriggerSpec {
+                    kind: TriggerKind::DailyAt,
+                    interval_secs: Some(86_400),
+                    daily_time: Some(norm_t),
+                    tz_offset_mins: Some(tz),
+                    last_run_at_epoch: None,
+                    next_due_epoch: Some(due),
+                }
+            }
             _ => return Err(api_error("input.invalid")),
         };
-        let desc = match new_trigger.kind {
+        let mut desc = match new_trigger.kind {
             TriggerKind::Manual => "手动触发".to_owned(),
             TriggerKind::Interval => format!("每 {} 秒自动触发", new_trigger.interval_secs.unwrap_or(60)),
+            TriggerKind::DailyAt => format!("每天 {} 自动触发", new_trigger.daily_time.as_deref().unwrap_or("08:00")),
         };
+        if let Some(secs) = run_for_secs.filter(|&s| s > 0) {
+            desc.push_str(&format!(" · 限时 {:.1} 小时自动停机", secs as f64 / 3600.0));
+        }
+        if let Some(mr) = max_rounds.filter(|&n| n > 0) {
+            desc.push_str(&format!(" · 定量 {mr} 轮自动停机"));
+        }
         let updated = self
             .inner
             .instances
@@ -1046,6 +1328,28 @@ impl DesktopHost {
                 let prev_last = latest.trigger.last_run_at_epoch;
                 latest.trigger = new_trigger.clone();
                 latest.trigger.last_run_at_epoch = prev_last;
+                if let Some(secs) = run_for_secs {
+                    latest.watchdog.auto_pause_at_epoch = if secs == 0 {
+                        None
+                    } else {
+                        Some(now.saturating_add(secs))
+                    };
+                }
+                if let Some(mr) = max_rounds {
+                    latest.watchdog.max_rounds_remaining = if mr == 0 { None } else { Some(mr) };
+                }
+                if let Some(ref ds) = on_complete_wake_instance_id {
+                    let clean = ds.trim();
+                    latest.watchdog.on_complete_wake_instance_id =
+                        if clean.is_empty() || clean == instance_id {
+                            None
+                        } else {
+                            Some(clean.to_owned())
+                        };
+                }
+                if let Some(fc) = auto_wake_on_fresh_count {
+                    latest.watchdog.auto_wake_on_fresh_count = if fc == 0 { None } else { Some(fc) };
+                }
                 latest.notice = Some(format!("触发计划已更新为：{desc}。"));
                 latest.updated_at_epoch = now;
             })
@@ -1133,10 +1437,18 @@ impl DesktopHost {
             StewardAction::UpdateTriggerSchedule {
                 trigger_kind,
                 interval_secs,
+                run_for_secs,
+                max_rounds,
             } => Ok(Some(self.instance_update_trigger(
                 instance_id,
                 &trigger_kind,
                 interval_secs,
+                None,
+                None,
+                run_for_secs,
+                max_rounds,
+                None,
+                None,
             )?)),
             StewardAction::WakeRound => Ok(Some(
                 self.run_instance_round(
@@ -1352,10 +1664,12 @@ impl DesktopHost {
             let trigger_kind = match inst.trigger.kind {
                 TriggerKind::Manual => "manual".to_owned(),
                 TriggerKind::Interval => "interval".to_owned(),
+                TriggerKind::DailyAt => "daily_at".to_owned(),
             };
             let trigger_summary = match inst.trigger.kind {
                 TriggerKind::Manual => "手动 / 外部接口唤醒".to_owned(),
                 TriggerKind::Interval => format!("每 {} 秒自动触发", inst.trigger.interval_secs.unwrap_or(60)),
+                TriggerKind::DailyAt => format!("每天 {} 自动触发", inst.trigger.daily_time.as_deref().unwrap_or("08:00")),
             };
             digests.push(FleetInstanceDigest {
                 id: inst.id.clone(),
@@ -1521,8 +1835,14 @@ impl DesktopHost {
                                 &name,
                                 &trigger_kind,
                                 interval_secs,
+                                None,
+                                None,
                                 inputs,
                                 missed_ask_threshold,
+                                None,
+                                None,
+                                None,
+                                None,
                                 trace.as_ref(),
                             )
                             .await?;
@@ -1787,8 +2107,14 @@ impl DesktopHost {
                     &name,
                     &trigger_kind,
                     interval_secs,
+                    None,
+                    None,
                     inputs,
                     missed_ask_threshold,
+                    None,
+                    None,
+                    None,
+                    None,
                     trace.as_ref(),
                 )
                 .await?,
@@ -1938,6 +2264,7 @@ impl DesktopHost {
             status: "running".into(),
         });
 
+        let round_started = std::time::Instant::now();
         for attempt in 0..max_attempts {
             attempts_used = attempt + 1;
             let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -2023,12 +2350,38 @@ impl DesktopHost {
 
         let mut steward_diagnosis = None;
         let mut diag_notice: Option<String> = None;
+        let raw_err_code = report["error"]["code"].as_str().map(str::to_owned);
+        let raw_err_msg = report["error"]["message"].as_str().map(str::to_owned);
+        let steps_arr = report.get("steps").cloned();
+        let step_progress_summary = steps_arr
+            .as_ref()
+            .and_then(Value::as_array)
+            .and_then(|arr| {
+                if arr.is_empty() {
+                    return None;
+                }
+                let ok_cnt = arr
+                    .iter()
+                    .filter(|s| s["status"].as_str() == Some("succeeded"))
+                    .count();
+                let stopped = arr.iter().find(|s| {
+                    matches!(s["status"].as_str(), Some("failed") | Some("unknown"))
+                });
+                stopped.map(|s| {
+                    format!(
+                        "已完成 {}/{} 步，中止于步骤「{}」",
+                        ok_cnt,
+                        arr.len(),
+                        s["id"].as_str().unwrap_or("unknown")
+                    )
+                })
+            });
+
         if status == "unknown" || status == "failed" {
-            let err_code = if status == "unknown" {
-                "unknown"
-            } else {
-                report["error"]["code"].as_str().unwrap_or("run.failed")
-            };
+            let err_code = raw_err_code
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or(if status == "unknown" { "unknown" } else { "run.failed" });
             let mem_snap = self
                 .inner
                 .instances
@@ -2064,24 +2417,31 @@ impl DesktopHost {
                 attempts_used,
                 trace.as_ref(),
             );
-            diag_notice = Some(format!("{} {}", diag.summary, diag.recommended_action));
+            let step_prefix = step_progress_summary
+                .as_deref()
+                .map(|s| format!("{s} · "))
+                .unwrap_or_default();
+            diag_notice = Some(format!("{step_prefix}{} {}", diag.summary, diag.recommended_action));
             let _ = self.inner.instances.append_log(
                 instance_id,
                 "steward_diagnosis",
-                &diag.summary,
+                &format!("{step_prefix}{}", diag.summary),
             );
             let trigger_ev = if status == "unknown" {
                 "round_unknown"
             } else {
                 "round_failed"
             };
-            let briefing = instance_steward::build_on_duty_briefing(
+            let mut briefing = instance_steward::build_on_duty_briefing(
                 &view,
                 trigger_ev,
                 err_code,
                 attempts_used,
                 now_epoch,
             );
+            if let Some(ref sp) = step_progress_summary {
+                briefing.summary = format!("{sp}。{}", briefing.summary);
+            }
             if let Ok(b_val) = serde_json::to_value(&briefing) {
                 let _ = self.inner.instances.update_steward_state(instance_id, |st| {
                     st.latest_briefing = Some(b_val.clone());
@@ -2101,6 +2461,8 @@ impl DesktopHost {
         // 在互斥锁内重新读取最新档案并做局部字段合并：若运行期间用户点了“暂停”，坚决保留 Paused 状态。
         let round_id_for_merge = round_id.clone();
         let status_for_merge = status.clone();
+        let mut quota_completed_reason: Option<&'static str> = None;
+        let mut handoff_after_quota: Option<(String, String)> = None;
         let saved_inst = self
             .inner
             .instances
@@ -2113,8 +2475,37 @@ impl DesktopHost {
                     let secs = latest.trigger.interval_secs.unwrap_or(60);
                     latest.trigger.next_due_epoch =
                         Some(instance_scheduler::compute_next_due_after(now_epoch, secs));
+                } else if latest.trigger.kind == TriggerKind::DailyAt {
+                    let hhmm = latest.trigger.daily_time.as_deref().unwrap_or("08:00");
+                    let tz = latest.trigger.tz_offset_mins.unwrap_or(480);
+                    latest.trigger.next_due_epoch =
+                        instance_scheduler::compute_next_daily_due(now_epoch, hhmm, tz);
                 }
-                if latest.status != InstanceStatus::Paused {
+                if let Some(rem) = latest.watchdog.max_rounds_remaining {
+                    if rem <= 1 {
+                        latest.watchdog.max_rounds_remaining = None;
+                        quota_completed_reason = Some("已完成预定定量轮数目标，自动暂停归档。");
+                    } else {
+                        latest.watchdog.max_rounds_remaining = Some(rem - 1);
+                    }
+                }
+                if let Some(stop_at) = latest.watchdog.auto_pause_at_epoch
+                    && now_epoch >= stop_at
+                {
+                    latest.watchdog.auto_pause_at_epoch = None;
+                    quota_completed_reason
+                        .get_or_insert("已完成预定限时运行目标，自动暂停归档。");
+                }
+                if let Some(q_msg) = quota_completed_reason {
+                    latest.status = InstanceStatus::Paused;
+                    latest.notice = Some(q_msg.into());
+                    if let Some(ref ds) = latest.watchdog.on_complete_wake_instance_id
+                        && !ds.is_empty()
+                        && ds != &latest.id
+                    {
+                        handoff_after_quota = Some((ds.clone(), latest.name.clone()));
+                    }
+                } else if latest.status != InstanceStatus::Paused {
                     if let Some(msg) = diag_notice.take() {
                         latest.status = InstanceStatus::NeedsAttention;
                         latest.notice = Some(msg);
@@ -2130,6 +2521,26 @@ impl DesktopHost {
             })
             .map_err(|_| api_error("run.unavailable"))?;
 
+        if let Some(q_msg) = quota_completed_reason {
+            let _ = self.inner.instances.append_log(instance_id, "quota_completed", q_msg);
+            if let Some((ds_id, up_name)) = handoff_after_quota {
+                let _ = self.inner.instances.append_log(
+                    instance_id,
+                    "pipeline_handoff",
+                    &format!("本房间限时/定量收官，自动联动唤醒下游房间 {ds_id}"),
+                );
+                self.inner
+                    .catchup_queue
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .push_back((
+                        ds_id,
+                        format!("[pipeline]由上游「{up_name}」完成排程目标后自动联动唤醒生产"),
+                    ));
+            }
+        }
+
+        let duration_ms = round_started.elapsed().as_millis() as u64;
         let mem_entry = MemoryRoundEntry {
             round_id: round_id.clone(),
             timestamp_epoch: now_epoch,
@@ -2140,57 +2551,424 @@ impl DesktopHost {
             note: if hot_applied {
                 Some("本轮应用了热更新参数".into())
             } else {
-                None
+                step_progress_summary.clone()
             },
             integrity: Some(integrity.to_owned()),
             record_path: report
                 .get("record_path")
                 .and_then(Value::as_str)
                 .map(str::to_owned),
+            duration_ms: Some(duration_ms),
+            error_code: raw_err_code,
+            error_message: raw_err_msg,
+            steps: steps_arr,
         };
-        let _ = self.inner.instances.append_memory_round(
-            instance_id,
-            mem_entry,
-            eff_policy.memory_max_entries,
-            trace.as_ref(),
-        );
+        let updated_mem = self
+            .inner
+            .instances
+            .append_memory_round(
+                instance_id,
+                mem_entry,
+                eff_policy.memory_max_entries,
+                trace.as_ref(),
+            )
+            .ok();
         let _ = self.inner.instances.append_log(
             instance_id,
             "round_finished",
             &format!(
-                "第 {} 轮结束（单号：{round_id}，状态：{status}，尝试 {attempts_used} 次）",
-                saved_inst.total_rounds
+                "第 {} 轮结束（单号：{round_id}，状态：{status}，耗时 {:.1}s，尝试 {attempts_used} 次）",
+                saved_inst.total_rounds,
+                duration_ms as f64 / 1000.0
             ),
         );
+
+        // Hook 1: on_round_completed —— 0 Token 确定性软异常看门狗（仅命中软异常时按需唤醒 AI 管家深度研判）
+        let mut watchdog_alert: Option<Value> = None;
+        if status == "succeeded" && saved_inst.watchdog.enabled
+            && let Some(ref mem_now) = updated_mem
+        {
+            let snaps: Vec<RoundTelemetrySnap> = mem_now
+                .rounds
+                .iter()
+                .map(|r| RoundTelemetrySnap {
+                    round_id: r.round_id.clone(),
+                    status: r.status.clone(),
+                    duration_ms: r.duration_ms,
+                    outputs_summary: r.outputs_summary.clone(),
+                })
+                .collect();
+            if let Some(sig) = instance_steward::evaluate_soft_anomaly_with_budget(
+                &snaps,
+                saved_inst.watchdog.empty_output_streak_threshold,
+                saved_inst.watchdog.duration_spike_multiplier,
+                saved_inst.trigger.interval_secs,
+            ) {
+                if let Ok((_, _, view)) = self.build_instance_public_view(instance_id, trace.as_ref()) {
+                    let engine = self.load_steward_engine();
+                    let ai_note = instance_steward::enrich_hook_insight(
+                        &engine,
+                        &view,
+                        "on_round_completed.soft_anomaly",
+                        &format!("{}：{}", sig.title, sig.summary),
+                        trace.as_ref(),
+                    )
+                    .await;
+                    let briefing = instance_steward::build_soft_anomaly_briefing(
+                        &view,
+                        &sig,
+                        now_epoch,
+                        ai_note.as_deref(),
+                    );
+                    if let Ok(b_val) = serde_json::to_value(&briefing) {
+                        let _ = self.inner.instances.update_steward_state(instance_id, |st| {
+                            st.latest_briefing = Some(b_val.clone());
+                            st.messages.push(json!({
+                                "id": format!("msg-wd-{now_epoch}"),
+                                "role": "assistant",
+                                "kind": "briefing",
+                                "timestamp_epoch": now_epoch,
+                                "text": format!("【看门狗预警 · {}】{} {}", sig.title, briefing.summary, briefing.recommended_action),
+                                "briefing": b_val,
+                            }));
+                        });
+                        let _ = self.inner.instances.append_log(
+                            instance_id,
+                            "steward_watchdog_alert",
+                            &format!("{}（{}）", sig.title, sig.code),
+                        );
+                        let _ = self.inner.instances.update(instance_id, |latest| {
+                            latest.notice = Some(format!("看门狗预警：{}", sig.title));
+                        });
+                        watchdog_alert = Some(b_val);
+                    }
+                }
+            }
+        }
+
+        // Hook 1b: 跨实例鲜活库存达标自动联动唤醒（如雷达攒满 N 条 24h 未播新料后自动唤醒下游日报出片，带 30 分钟冷却防刷屏）
+        if quota_completed_reason.is_none()
+            && status == "succeeded"
+            && let Some(ref ds_id) = saved_inst.watchdog.on_complete_wake_instance_id
+            && !ds_id.is_empty()
+            && ds_id != instance_id
+            && let Some(min_fresh) = saved_inst.watchdog.auto_wake_on_fresh_count.filter(|&c| c > 0)
+        {
+            let last_handoff_ep: u64 = updated_mem
+                .as_ref()
+                .and_then(|m| m.facts.get("last_auto_handoff_epoch"))
+                .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
+                .unwrap_or(0);
+            if now_epoch >= last_handoff_ep.saturating_add(1800) {
+                let cards_root = self.inner.config.cards_root.clone();
+                let card_rel = card.path.clone();
+                let fresh_cnt = tokio::task::spawn_blocking(move || {
+                    actual::probe_card_fresh_unbroadcast_count(&cards_root, &card_rel, now_epoch)
+                })
+                .await
+                .ok()
+                .flatten();
+                if let Some(cnt) = fresh_cnt.filter(|&c| c >= min_fresh) {
+                    let _ = self
+                        .inner
+                        .instances
+                        .update_memory_facts(instance_id, |facts| {
+                            facts.insert("last_auto_handoff_epoch".into(), json!(now_epoch));
+                        });
+                    let _ = self.inner.instances.append_log(
+                        instance_id,
+                        "pipeline_handoff",
+                        &format!("共享库 24h 待播新料已达 {cnt} 条（阈值 {min_fresh} 条），自动联动唤醒下游房间 {ds_id}"),
+                    );
+                    self.inner
+                        .catchup_queue
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .push_back((
+                            ds_id.clone(),
+                            format!(
+                                "[pipeline]上游「{}」已攒满 {cnt} 条 24h 鲜活待播素材，自动联动唤醒出片",
+                                saved_inst.name
+                            ),
+                        ));
+                }
+            }
+        }
+
+        // Hook 2: on_reflection_due —— 周期复盘优化 Loop（满 N 轮沉淀 memory.facts 并按需起草优化提案卡片）
+        let mut reflection_val: Option<Value> = None;
+        let reflect_every = saved_inst.watchdog.reflect_every_n_rounds as u64;
+        if reflect_every > 0
+            && saved_inst.total_rounds > 0
+            && saved_inst.total_rounds % reflect_every == 0
+        {
+            if let Ok(rv) = self
+                .run_reflection_core(instance_id, "scheduled_reflection", now_epoch, trace.as_ref())
+                .await
+            {
+                reflection_val = Some(rv);
+            }
+        }
+
+        let final_inst = self.inner.instances.load(instance_id).unwrap_or(saved_inst);
 
         // 也把记录登记到单次运行会话表（R4e）里，方便按 request_id 统一查看
         self.inner
             .sessions
             .register_completed(round_id.clone(), card.id.clone(), report);
-        self.emit_instance_updated(&card.id, &saved_inst.id, &status);
+        self.emit_instance_updated(&card.id, &final_inst.id, &status);
 
         Ok(json!({
-            "instance": self.serialize_instance_view(&saved_inst),
+            "instance": self.serialize_instance_view(&final_inst),
             "round": projected,
             "hot_update_applied": hot_applied,
             "attempts": attempts_used,
+            "duration_ms": duration_ms,
             "steward_diagnosis": steward_diagnosis,
+            "watchdog_alert": watchdog_alert,
+            "reflection": reflection_val,
         }))
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn instance_update_watchdog(
+        &self,
+        instance_id: &str,
+        enabled: Option<bool>,
+        empty_output_streak_threshold: Option<u32>,
+        duration_spike_multiplier: Option<f64>,
+        reflect_every_n_rounds: Option<u32>,
+        run_for_secs: Option<u64>,
+        max_rounds: Option<u64>,
+        on_complete_wake_instance_id: Option<String>,
+        auto_wake_on_fresh_count: Option<u64>,
+    ) -> Result<Value, ApiError> {
+        let now = now_epoch_secs();
+        let saved = self
+            .inner
+            .instances
+            .update(instance_id, |inst| {
+                if let Some(en) = enabled {
+                    inst.watchdog.enabled = en;
+                }
+                if let Some(th) = empty_output_streak_threshold {
+                    inst.watchdog.empty_output_streak_threshold = th.min(20);
+                }
+                if let Some(mul) = duration_spike_multiplier
+                    && mul.is_finite()
+                {
+                    inst.watchdog.duration_spike_multiplier = if mul <= 0.0 {
+                        0.0
+                    } else {
+                        mul.clamp(1.5, 20.0)
+                    };
+                }
+                if let Some(n) = reflect_every_n_rounds {
+                    inst.watchdog.reflect_every_n_rounds = n.min(200);
+                }
+                if let Some(secs) = run_for_secs {
+                    inst.watchdog.auto_pause_at_epoch = if secs == 0 {
+                        None
+                    } else {
+                        Some(now.saturating_add(secs))
+                    };
+                }
+                if let Some(mr) = max_rounds {
+                    inst.watchdog.max_rounds_remaining = if mr == 0 { None } else { Some(mr) };
+                }
+                if let Some(ref ds) = on_complete_wake_instance_id {
+                    let clean = ds.trim();
+                    inst.watchdog.on_complete_wake_instance_id =
+                        if clean.is_empty() || clean == instance_id {
+                            None
+                        } else {
+                            Some(clean.to_owned())
+                        };
+                }
+                if let Some(fc) = auto_wake_on_fresh_count {
+                    inst.watchdog.auto_wake_on_fresh_count = if fc == 0 { None } else { Some(fc) };
+                }
+                inst.updated_at_epoch = now;
+            })
+            .map_err(|_| api_error("run.unavailable"))?;
+        let _ = self.inner.instances.append_log(
+            instance_id,
+            "watchdog_updated",
+            &format!(
+                "看门狗{} · 连续空产出阈值 {} 轮 · 每 {} 轮自动复盘{}",
+                if saved.watchdog.enabled { "已开启" } else { "已关闭" },
+                saved.watchdog.empty_output_streak_threshold,
+                saved.watchdog.reflect_every_n_rounds,
+                saved
+                    .watchdog
+                    .on_complete_wake_instance_id
+                    .as_deref()
+                    .map(|ds| format!(" · 联动下游 {ds}"))
+                    .unwrap_or_default()
+            ),
+        );
+        self.emit_instance_updated(&saved.card_id, &saved.id, "watchdog_updated");
+        Ok(json!({ "ok": true, "instance": self.serialize_instance_view(&saved) }))
+    }
+
+    async fn run_reflection_core(
+        &self,
+        instance_id: &str,
+        reason: &str,
+        now_epoch: u64,
+        trace: Option<&TraceCollector>,
+    ) -> Result<Value, ApiError> {
+        let (inst, _, view) = self.build_instance_public_view(instance_id, trace)?;
+        let mem = self
+            .inner
+            .instances
+            .read_memory(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        let snaps: Vec<RoundTelemetrySnap> = mem
+            .rounds
+            .iter()
+            .map(|r| RoundTelemetrySnap {
+                round_id: r.round_id.clone(),
+                status: r.status.clone(),
+                duration_ms: r.duration_ms,
+                outputs_summary: r.outputs_summary.clone(),
+            })
+            .collect();
+        let pre = instance_steward::compute_reflection_outcome(&view, &snaps, now_epoch, None);
+        let engine = self.load_steward_engine();
+        let ai_note = if snaps.is_empty() {
+            None
+        } else {
+            instance_steward::enrich_hook_insight(
+                &engine,
+                &view,
+                "on_reflection_due",
+                &format!("{} {}", pre.summary, pre.recommended_action),
+                trace,
+            )
+            .await
+        };
+        let outcome =
+            instance_steward::compute_reflection_outcome(&view, &snaps, now_epoch, ai_note.as_deref());
+
+        let facts_to_write = outcome.facts_patch.clone();
+        let updated_mem = self
+            .inner
+            .instances
+            .update_memory_facts(instance_id, |facts| {
+                for (k, v) in facts_to_write {
+                    facts.insert(k, v);
+                }
+            })
+            .map_err(|_| api_error("run.unavailable"))?;
+
+        let mut proposal_val: Option<Value> = None;
+        if let Some(ref act) = outcome.suggested_action
+            && instance_steward::validate_steward_action(&view, act).is_ok()
+        {
+            let prop = instance_steward::build_proposal_card(
+                format!("prop-refl-{now_epoch}"),
+                now_epoch,
+                "instance",
+                Some(instance_id.to_owned()),
+                Some(inst.name.clone()),
+                act,
+                Some(&inst.active_inputs),
+                Some(&view.trigger_summary),
+            );
+            if let Ok(pv) = serde_json::to_value(&prop) {
+                proposal_val = Some(pv);
+            }
+        }
+
+        let summary_text = format!("{} 建议：{}", outcome.summary, outcome.recommended_action);
+        let p_clone = proposal_val.clone();
+        let updated_steward = self
+            .inner
+            .instances
+            .update_steward_state(instance_id, |st| {
+                st.messages.push(json!({
+                    "id": format!("msg-refl-{now_epoch}"),
+                    "role": "assistant",
+                    "kind": "reflection",
+                    "timestamp_epoch": now_epoch,
+                    "text": summary_text,
+                    "executed_action": if reason == "manual_reflection" { "manual_reflection" } else { "periodic_reflection" },
+                }));
+                if let Some(pv) = p_clone {
+                    st.pending_proposals.push(pv);
+                }
+            })
+            .map_err(|_| api_error("run.unavailable"))?;
+        let _ = self
+            .inner
+            .instances
+            .append_log(instance_id, "steward_reflection", &outcome.summary);
+        self.emit_instance_updated(&inst.card_id, &inst.id, "reflection");
+        Ok(json!({
+            "ok": true,
+            "reflection": outcome,
+            "memory": updated_mem,
+            "steward_state": updated_steward,
+            "proposal": proposal_val,
+        }))
+    }
+
+    async fn instance_run_reflection(
+        &self,
+        instance_id: &str,
+        trace: Option<&TraceCollector>,
+    ) -> Result<Value, ApiError> {
+        self.run_reflection_core(instance_id, "manual_reflection", now_epoch_secs(), trace)
+            .await
+    }
+
+    fn instance_delete(&self, instance_id: &str) -> Result<Value, ApiError> {
+        // 正在执行的实例禁止直接删除，避免破坏在途子进程回收
+        {
+            let active = self
+                .inner
+                .instance_cancels
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            if active.contains_key(instance_id) {
+                return Err(api_error("instance.busy"));
+            }
+        }
+        let inst = self
+            .inner
+            .instances
+            .load(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        self.inner
+            .instances
+            .delete(instance_id)
+            .map_err(|_| api_error("run.unavailable"))?;
+        self.emit_instance_updated(&inst.card_id, instance_id, "deleted");
+        Ok(json!({ "ok": true, "deleted_id": instance_id }))
+    }
+
     async fn catalog(&self) -> Result<Value, ApiError> {
+        let cards_root = self.inner.config.cards_root.clone();
         let cards: Vec<Value> = self
             .inner
             .config
             .cards
             .iter()
             .map(|c| {
+                let pub_meta = actual::load_card_public_meta(&cards_root, &c.path);
                 json!({
                     "id": c.id,
                     "title": c.title,
                     "digest": c.digest,
                     "inputs": c.inputs,
                     "outputs": c.outputs,
+                    "summary": pub_meta["summary"],
+                    "input_meta": pub_meta["input_meta"],
+                    "default_preset_id": pub_meta["default_preset_id"],
+                    "presets": pub_meta["presets"],
+                    "attached_vaults": pub_meta["attached_vaults"],
+                    "slots_public": pub_meta["slots_public"],
                 })
             })
             .collect();

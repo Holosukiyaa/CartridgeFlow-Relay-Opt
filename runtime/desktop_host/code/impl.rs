@@ -117,8 +117,20 @@ pub enum DesktopRequest {
         name: String,
         trigger_kind: String,
         interval_secs: Option<u64>,
+        #[serde(default)]
+        daily_time: Option<String>,
+        #[serde(default)]
+        tz_offset_mins: Option<i32>,
         inputs: Map<String, Value>,
         missed_ask_threshold: Option<u32>,
+        #[serde(default)]
+        run_for_secs: Option<u64>,
+        #[serde(default)]
+        max_rounds: Option<u64>,
+        #[serde(default)]
+        on_complete_wake_instance_id: Option<String>,
+        #[serde(default)]
+        auto_wake_on_fresh_count: Option<u64>,
     },
     InstanceUpdateInputs {
         instance_id: String,
@@ -143,6 +155,43 @@ pub enum DesktopRequest {
         instance_id: String,
         trigger_kind: String,
         interval_secs: Option<u64>,
+        #[serde(default)]
+        daily_time: Option<String>,
+        #[serde(default)]
+        tz_offset_mins: Option<i32>,
+        #[serde(default)]
+        run_for_secs: Option<u64>,
+        #[serde(default)]
+        max_rounds: Option<u64>,
+        #[serde(default)]
+        on_complete_wake_instance_id: Option<String>,
+        #[serde(default)]
+        auto_wake_on_fresh_count: Option<u64>,
+    },
+    InstanceUpdateWatchdog {
+        instance_id: String,
+        #[serde(default)]
+        enabled: Option<bool>,
+        #[serde(default)]
+        empty_output_streak_threshold: Option<u32>,
+        #[serde(default)]
+        duration_spike_multiplier: Option<f64>,
+        #[serde(default)]
+        reflect_every_n_rounds: Option<u32>,
+        #[serde(default)]
+        run_for_secs: Option<u64>,
+        #[serde(default)]
+        max_rounds: Option<u64>,
+        #[serde(default)]
+        on_complete_wake_instance_id: Option<String>,
+        #[serde(default)]
+        auto_wake_on_fresh_count: Option<u64>,
+    },
+    InstanceRunReflection {
+        instance_id: String,
+    },
+    InstanceDelete {
+        instance_id: String,
     },
     StewardAsk {
         instance_id: String,
@@ -459,4 +508,145 @@ pub fn project_run_report(card: &DesktopCard, id: &str, report: &Value, integrit
         "outputs": outputs,
         "error": failure
     })
+}
+
+/// 读取卡带目录下的公开呈现元数据（仅提取人话参数注释 `input_meta`、公开策略预设 `presets`、
+/// 公开下挂仓清单 `attached_vaults` 与有界槽公开摘要 `slots_public`；严格不暴露源码、私有提示词或代码锚点）。
+pub fn load_card_public_meta(cards_root: &Path, card_rel_path: &str) -> Value {
+    let rel_p = Path::new(card_rel_path);
+    let card_dir = match rel_p.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(parent) => cards_root.join(parent),
+        None => cards_root.to_path_buf(),
+    };
+    let mut input_meta = Value::Object(Map::new());
+    let mut attached_vaults: Vec<Value> = Vec::new();
+    let mut slots_public: Vec<Value> = Vec::new();
+    let mut card_summary = String::new();
+
+    if let Ok(raw) = std::fs::read_to_string(card_dir.join("slots.json")) {
+        if let Ok(doc) = serde_json::from_str::<Value>(&raw) {
+            if let Some(s) = doc["summary"].as_str() {
+                card_summary = s.to_owned();
+            }
+            if let Some(im) = doc.get("input_meta").filter(|v| v.is_object()) {
+                input_meta = im.clone();
+            }
+            if let Some(arr) = doc.get("attached_vaults").and_then(Value::as_array) {
+                for v in arr {
+                    if let Some(id) = v["id"].as_str().filter(|s| !s.trim().is_empty()) {
+                        attached_vaults.push(json!({
+                            "id": id,
+                            "kind": v["kind"].as_str().unwrap_or("docs_vault"),
+                            "title": v["title"].as_str().unwrap_or(id),
+                            "subtitle": v["subtitle"]
+                                .as_str()
+                                .or_else(|| v["description"].as_str())
+                                .unwrap_or(""),
+                            "attached_to_step": v["attached_to_step"].as_str().unwrap_or(""),
+                            "dir": v.get("dir").cloned().unwrap_or(Value::Null),
+                            "asset_dir": v.get("asset_dir").cloned().unwrap_or(Value::Null),
+                            "db_path": v.get("db_path").cloned().unwrap_or(Value::Null),
+                            "vault_path": v.get("vault_path").cloned().unwrap_or(Value::Null),
+                            "entry": v.get("entry").cloned().unwrap_or(Value::Null),
+                        }));
+                    }
+                }
+            }
+            if let Some(arr) = doc.get("slots").and_then(Value::as_array) {
+                for sl in arr {
+                    if let Some(id) = sl["id"].as_str().filter(|s| !s.trim().is_empty()) {
+                        slots_public.push(json!({
+                            "id": id,
+                            "title": sl["title"].as_str().or_else(|| sl["label"].as_str()).unwrap_or(id),
+                            "description": sl["description"].as_str().unwrap_or(""),
+                            "kind": sl["kind"].as_str().unwrap_or("single_json"),
+                            "input_key": sl.get("input_key").cloned().unwrap_or(Value::Null),
+                            "dir": sl.get("dir").cloned().unwrap_or(Value::Null),
+                            "file": sl.get("file").cloned().unwrap_or(Value::Null),
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    let mut presets: Vec<Value> = Vec::new();
+    let mut default_preset_id = Value::Null;
+    if let Ok(raw) = std::fs::read_to_string(card_dir.join("presets.json")) {
+        if let Ok(doc) = serde_json::from_str::<Value>(&raw) {
+            if let Some(dp) = doc.get("default_preset_id").and_then(Value::as_str) {
+                default_preset_id = Value::String(dp.to_owned());
+            }
+            if let Some(arr) = doc.get("presets").and_then(Value::as_array) {
+                for p in arr {
+                    if let Some(id) = p["id"].as_str().filter(|s| !s.trim().is_empty()) {
+                        presets.push(json!({
+                            "id": id,
+                            "name": p["name"].as_str().unwrap_or(id),
+                            "description": p["description"].as_str().unwrap_or(""),
+                            "badge": p["badge"].as_str().unwrap_or(""),
+                            "inputs": p.get("inputs").cloned().unwrap_or_else(|| json!({})),
+                            "stop_after": p.get("stop_after").cloned().unwrap_or(Value::Null),
+                        }));
+                    }
+                }
+            }
+        }
+    }
+
+    json!({
+        "summary": card_summary,
+        "input_meta": input_meta,
+        "default_preset_id": default_preset_id,
+        "presets": presets,
+        "attached_vaults": attached_vaults,
+        "slots_public": slots_public,
+    })
+}
+
+/// 只读探测卡带挂载的 SQLite `datastore` 中“24.5h 内未播且未剔除”的鲜活素材条数，供跨实例达标自动唤醒使用。
+pub fn probe_card_fresh_unbroadcast_count(
+    cards_root: &Path,
+    card_rel_path: &str,
+    now_epoch: u64,
+) -> Option<u64> {
+    let canon_root = std::fs::canonicalize(cards_root).ok()?;
+    let rel_p = Path::new(card_rel_path);
+    let card_dir = match rel_p.parent().filter(|p| !p.as_os_str().is_empty()) {
+        Some(parent) => canon_root.join(parent),
+        None => canon_root.clone(),
+    };
+    let raw = std::fs::read_to_string(card_dir.join("slots.json")).ok()?;
+    let doc: Value = serde_json::from_str(&raw).ok()?;
+    let vaults = doc.get("attached_vaults")?.as_array()?;
+    let ds = vaults
+        .iter()
+        .find(|v| v["kind"].as_str() == Some("datastore"))?;
+    let db_rel = ds["db_path"]
+        .as_str()
+        .or_else(|| ds["vault_path"].as_str())
+        .or_else(|| ds["dir"].as_str())?;
+    let db_candidate = card_dir.join(db_rel);
+    let canon_db = std::fs::canonicalize(&db_candidate).ok()?;
+    if !canon_db.starts_with(&canon_root) || !canon_db.is_file() {
+        return None;
+    }
+    let cutoff = now_epoch.saturating_sub(88_200);
+    let py_code = "import sqlite3,sys\np,c=sys.argv[1],int(sys.argv[2])\nconn=sqlite3.connect(f'file:{p}?mode=ro',uri=True,timeout=2.0)\ntry:\n cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(editorial_flag,'normal')!='ignored' AND COALESCE(published_at,0)>=?\",(c,))\n print(cur.fetchone()[0])\nexcept Exception:\n try:\n  cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(published_at,0)>=?\",(c,))\n  print(cur.fetchone()[0])\n except Exception:\n  print(-1)\nfinally:\n conn.close()";
+    let mut cmd = std::process::Command::new("python");
+    cmd.args(["-X", "utf8", "-c", py_code])
+        .arg(&canon_db)
+        .arg(cutoff.to_string());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let txt = String::from_utf8_lossy(&out.stdout);
+    let val: i64 = txt.trim().parse().ok()?;
+    if val >= 0 { Some(val as u64) } else { None }
 }

@@ -8,8 +8,13 @@
 
   const port = {
     isFilePathValue: impl.isFilePathValue,
+    isPreviewableInput: impl.isPreviewableInput,
     makeCopyButton: impl.makeCopyButton,
+    humanChoiceLabel: impl.humanChoiceLabel,
+    shortChoiceLabel: impl.shortChoiceLabel,
     buildInputControls: impl.buildInputControls,
+    renderPresetBar: impl.renderPresetBar,
+    renderVaultStrip: impl.renderVaultStrip,
     renderLastRunGuide: impl.renderLastRunGuide,
     renderParamResultMap: impl.renderParamResultMap,
     renderLivePreview: impl.renderLivePreview,

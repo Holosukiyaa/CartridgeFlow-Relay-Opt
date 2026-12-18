@@ -385,7 +385,7 @@ async function main() {
 
       const muxArgs = ['-nostdin', '-y', '-f', 'concat', '-safe', '0', '-i', listTxt];
       if (args.audio && fs.existsSync(args.audio)) {
-        muxArgs.push('-i', path.resolve(args.audio), '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.0:LRA=9', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', outMp4);
+        muxArgs.push('-i', path.resolve(args.audio), '-c:v', 'copy', '-af', 'loudnorm=I=-14:TP=-1.0:LRA=9', '-ar', '48000', '-ac', '2', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', outMp4);
       } else {
         muxArgs.push('-c:v', 'copy', '-movflags', '+faststart', outMp4);
       }

@@ -1,0 +1,179 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "ai-radar-pulse",
+  "summary": "7 步全透明双闸新闻取证雷达：引入 Gemini Decision 2 建立『第一道红线规则仓一票否决（剔除软广与个人小玩具）』+『第二道大众关注度总榜排序（OpenAI/Google/Anthropic/DeepSeek/名人重磅优先排第 1）』，再对榜首追溯一手发源地、挖人物原话并实拍网页截图视觉验真入库。",
+  "input_meta": {
+    "source_profile": {
+      "label": "一手信源与人物追踪组合",
+      "description": "决定监控哪些一手实验室、科技领袖直发原帖、今日论文或 24h 新生开源库",
+      "choice_labels": {
+        "all_frontier": "全网一手雷达（名人直发 + 官方博客 + HN + HF 论文 + 24h 新库）",
+        "vip_and_official": "只盯大佬直发原话与官方实验室首发",
+        "hackernews_fast": "只盯 Hacker News 24h 极客热议",
+        "hf_papers": "只盯 HuggingFace 24h 新上榜论文",
+        "github_fresh": "只盯 GitHub 24h 新生黑马库与重点工具正式 Release"
+      }
+    },
+    "focus_keywords": {
+      "label": "关注关键词（逗号分隔，命中优先加权）",
+      "description": "完整公开在节点上绝不隐藏；支持运行台热更新，下一轮立即按新主题加权",
+      "placeholder": "如：OpenAI, Claude, Gemini, DeepSeek, Agent, MCP, 视频生成, 芯片"
+    },
+    "max_age_hours": {
+      "label": "新闻新鲜度硬门槛（超期直接砍掉）",
+      "description": "超过该小时数的动态一律不算新闻，当场丢弃绝不拿旧闻充数",
+      "choice_labels": {
+        "6": "极速突发（仅收 6 小时内新发）",
+        "12": "半日鲜活（仅收 12 小时内新发）",
+        "24": "严格日报标准（仅收 24 小时内新发）"
+      }
+    },
+    "min_value_score": {
+      "label": "Decision 2 校准入库最低分",
+      "description": "连未播榜首第 1 名都低于该校准分时自动 0 Token 静默轮空，绝不拿平庸小动态凑数",
+      "choice_labels": {
+        "6.5": "宽进素材池（校准分 ≥ 6.5 入库）",
+        "7.2": "严苛精品标准（校准分 ≥ 7.2 入库）",
+        "8.2": "只收重磅头条（校准分 ≥ 8.2 入库）"
+      }
+    },
+    "ai_mode": {
+      "label": "中文新闻稿与原话直译引擎",
+      "description": "对总榜 #1 一手证据链提炼中文标题与精准直译名人英文原话",
+      "choice_labels": {
+        "auto_deepseek_gemini": "自动优选（DeepSeek 优先，无 Key 回退 Gemini）",
+        "deepseek_only": "指定 DeepSeek（deepseek-chat）",
+        "gemini_only": "指定 Google Gemini（gemini-flash-latest）",
+        "rule_only": "纯规则零费用（不调生成模型）"
+      }
+    }
+  },
+  "steps": {
+    "crawl_live_sources": {
+      "freedom": "slot",
+      "label": "01 · 采集信源与名人动态",
+      "summary": "并发拉取官方实验室首发、科技名人直发原帖（Bluesky）、HN、HF 论文及 GitHub 24h 新生库/正式 Release。",
+      "vibe_guidance": "采集铁律：无真实发布时间记 0；GitHub 严禁抓老库日常 push，只抓 24h 新生库与正式 Release。",
+      "impl_file": "rooms/room01_crawl.py",
+      "impl_symbol": "crawl_live_sources",
+      "slot_ids": ["radar_sources", "vip_watchlist"]
+    },
+    "decision_redline_gate": {
+      "freedom": "slot",
+      "label": "02 · 24h 红线一票否决",
+      "summary": "第一道机制：砍掉超 24h 旧闻后，读取下挂『红线规则仓』调用 Gemini Decision 2 (noul) 批量一票否决软广与个人小玩具。",
+      "vibe_guidance": "红线铁闸：0 输出 Token 毫秒级资格审查；个人周末小套壳、招聘软广、琐碎补丁通过率 < 52% 当场拉黑。",
+      "impl_file": "rooms/room02_redline.py",
+      "impl_symbol": "decision_redline_gate",
+      "slot_ids": ["redline_rules"]
+    },
+    "decision_attention_rank": {
+      "freedom": "slot",
+      "label": "03 · 关注度与价值排榜",
+      "summary": "第二道机制：读取下挂『排序权重仓』调用 Gemini Decision 2 (score) 按大众关注度 × 新闻含金量排总榜，严格按序取第 1 名。",
+      "vibe_guidance": "排位法则：国民顶流主体（OpenAI / Google / Anthropic / DeepSeek / NVIDIA / 知名领袖）58% × 事件冲击力 42% 优先出牌。",
+      "impl_file": "rooms/room03_rank.py",
+      "impl_symbol": "decision_attention_rank",
+      "slot_ids": ["ranking_ladder"]
+    },
+    "trace_origin_and_quotes": {
+      "freedom": "locked",
+      "label": "04 · 溯源发源地与原话",
+      "summary": "对总榜 #1 穿透二手报道锁定一手发源地 URL，提取名人直发原话、文中直接引语及 HN 当事人/高赞神评。",
+      "vibe_guidance": "证据链：自动剥离二手外链锁定官方/论文/首发仓，保留发言人姓名、头衔身份、原文原句与固定链接。",
+      "impl_file": "rooms/room04_trace.py",
+      "impl_symbol": "trace_origin_and_quotes",
+      "slot_ids": []
+    },
+    "capture_web_evidence": {
+      "freedom": "locked",
+      "label": "05 · 实拍网页与视觉验真",
+      "summary": "无头 Chrome CDP 净版实拍一手网页（自动折叠 Advertisement 广告占位框与弹窗），并由 Decision 2 看图验真。",
+      "vibe_guidance": "净版实拍：网络层拦截广告脚本 + DOM 层 0px 折叠广告占位框与 Cookie 遮挡，让标题主图与导语顶满首屏。",
+      "impl_file": "rooms/room05_evidence.py",
+      "impl_symbol": "capture_web_evidence",
+      "slot_ids": []
+    },
+    "ai_verify_and_distill": {
+      "freedom": "vibe",
+      "label": "06 · 中文精炼与原话直译",
+      "summary": "继承 Decision 2 校准价值分（杜绝 8.5 分好人卡通胀），专注撰写新闻标题、精准直译人物原话与三点核查事实。",
+      "vibe_guidance": "采编铁律：分数由 Decision 2 校准锁定；生成模型严禁编造人物或引语，必须忠实直译原句。",
+      "impl_file": "rooms/room06_distill.py",
+      "impl_symbol": "ai_verify_and_distill",
+      "slot_ids": []
+    },
+    "archive_news_evidence": {
+      "freedom": "locked",
+      "label": "07 · 证据包入库出简报",
+      "summary": "原子写入 radar.db，输出一手网页实拍大图、内嵌实拍预览的双栏证据档案卡 PNG 与完整新闻素材稿 MD。",
+      "impl_file": "rooms/room07_store.py",
+      "impl_symbol": "archive_news_evidence",
+      "slot_ids": []
+    }
+  },
+  "slots": [
+    {
+      "id": "radar_sources",
+      "title": "一手信源清单（sources.json）",
+      "description": "配置官方实验室博客、GitHub 24h 新库/发版源与社区接口",
+      "file": "config/sources/sources.json",
+      "kind": "json"
+    },
+    {
+      "id": "vip_watchlist",
+      "title": "关键人物直发追踪表（vip_watchlist.json）",
+      "description": "配置实时盯防一手公开发言的科技领袖姓名、头衔与账号",
+      "file": "config/sources/vip_watchlist.json",
+      "kind": "json"
+    },
+    {
+      "id": "redline_rules",
+      "title": "红线一票否决规则（redline_rules.json）",
+      "description": "配置 Gemini Decision 2 红线审查指令、放行概率阈值与视觉截图验真红线",
+      "file": "config/redlines/redline_rules.json",
+      "kind": "json"
+    },
+    {
+      "id": "ranking_ladder",
+      "title": "关注度与价值排序梯度（ranking_ladder.json）",
+      "description": "配置国民顶流主体名单（OpenAI/Google/Anthropic/DeepSeek 等）与双维度排序权重",
+      "file": "config/ranking/ranking_ladder.json",
+      "kind": "json"
+    }
+  ],
+  "attached_vaults": [
+    {
+      "id": "radar-sources-vault",
+      "kind": "docs_vault",
+      "title": "信源与名人追踪仓",
+      "description": "查看监控官方博客清单与科技领袖直发追踪名单",
+      "dir": "config/sources",
+      "attached_to_step": "crawl_live_sources"
+    },
+    {
+      "id": "radar-redline-vault",
+      "kind": "docs_vault",
+      "title": "新闻红线一票否决规则仓",
+      "description": "第一道机制：随时检阅和调整软广、个人小玩具套壳、超期旧闻与截图失真五条一票否决红线",
+      "dir": "config/redlines",
+      "attached_to_step": "decision_redline_gate"
+    },
+    {
+      "id": "radar-ranking-vault",
+      "kind": "docs_vault",
+      "title": "大众关注度排序权重仓",
+      "description": "第二道机制：查看 L3 国民顶流巨头（OpenAI / Google / DeepSeek 等）→ L0 梯队权重与排榜规则",
+      "dir": "config/ranking",
+      "attached_to_step": "decision_attention_rank"
+    },
+    {
+      "id": "radar-datastore",
+      "kind": "datastore",
+      "title": "24h 新闻素材与证据库 · radar.db",
+      "description": "按大众关注度从高到低归档的 24h 真新闻（均附一手发源地、人物原话与经视觉验真的网页实拍截图）",
+      "db_path": "data/radar.db",
+      "attached_to_step": "archive_news_evidence"
+    }
+  ]
+}

@@ -28,11 +28,14 @@ use std::{
 
 pub use actual::{
     BriefingQuickAction, FleetCardCatalogItem, FleetInstanceDigest, FleetPublicView,
-    OnDutyBriefing, PendingStewardProposal, PublicInputSpec, StewardAction, StewardDiagnosis,
-    StewardEngineConfig, StewardPublicView, StewardReply, action_risk_level, build_on_duty_briefing,
-    build_proposal_card, format_fleet_report, format_inputs_human, format_status_report,
-    parse_llm_steward_decision, provider_presets_json, should_require_confirmation,
-    validate_fleet_action, validate_steward_action,
+    OnDutyBriefing, PendingStewardProposal, PublicInputSpec, ReflectionOutcome,
+    RoundTelemetrySnap, SoftAnomalySignal, StewardAction, StewardDiagnosis, StewardEngineConfig,
+    StewardPublicView, StewardReply, action_risk_level, build_on_duty_briefing,
+    build_proposal_card, build_soft_anomaly_briefing, compute_reflection_outcome,
+    evaluate_soft_anomaly, evaluate_soft_anomaly_with_budget, format_fleet_report,
+    format_inputs_human, format_status_report, parse_llm_steward_decision, provider_presets_json,
+    should_require_confirmation, unwrap_llm_reply_fallback, validate_fleet_action,
+    validate_steward_action,
 };
 
 const CODE_PATH: &str = "runtime/desktop_host/steward/code/impl.rs";
@@ -77,10 +80,12 @@ pub fn build_public_view_with_contract(
     let trigger_kind = match inst.trigger.kind {
         TriggerKind::Manual => "manual".to_owned(),
         TriggerKind::Interval => "interval".to_owned(),
+        TriggerKind::DailyAt => "daily_at".to_owned(),
     };
     let trigger_summary = match inst.trigger.kind {
         TriggerKind::Manual => "手动 / 外部接口唤醒".to_owned(),
         TriggerKind::Interval => format!("每 {} 秒自动触发", inst.trigger.interval_secs.unwrap_or(60)),
+        TriggerKind::DailyAt => format!("每天 {} 自动触发", inst.trigger.daily_time.as_deref().unwrap_or("08:00")),
     };
     let recent_public_logs = logs
         .iter()
@@ -98,9 +103,19 @@ pub fn build_public_view_with_contract(
                 "round_id": r.round_id,
                 "status": r.status,
                 "trigger": r.trigger_reason,
+                "duration_ms": r.duration_ms,
+                "error_code": r.error_code,
+                "error_message": r.error_message,
+                "stage_progress": r.steps,
+                "note": r.note,
                 "outputs": r.outputs_summary
             })
         })
+        .collect();
+    let memory_facts: serde_json::Map<String, Value> = memory
+        .facts
+        .iter()
+        .map(|(k, v)| (k.clone(), v.clone()))
         .collect();
 
     StewardPublicView {
@@ -127,6 +142,7 @@ pub fn build_public_view_with_contract(
         min_interval_secs,
         max_interval_secs,
         latest_briefing,
+        memory_facts,
     }
 }
 
@@ -163,10 +179,75 @@ pub fn diagnose_failure_with_attempts(
 }
 
 /// 按持久配置 + 环境变量回退解析直连 LLM 配置。
+/// 解析 `env:VAR_NAME` 形式的密钥引用（优先进程环境变量，Windows 下再静默回退用户级注册表环境变量），绝不在配置文件落盘明文密钥。
+fn resolve_secret_value(raw: &str) -> String {
+    let trimmed = raw.trim();
+    let Some(var_name) = trimmed
+        .strip_prefix("env:")
+        .map(str::trim)
+        .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+    else {
+        return trimmed.to_owned();
+    };
+    if let Ok(v) = std::env::var(var_name)
+        && !v.trim().is_empty()
+    {
+        return v.trim().to_owned();
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        if let Ok(out) = std::process::Command::new("reg")
+            .args(["query", "HKCU\\Environment", "/v", var_name])
+            .creation_flags(0x08000000)
+            .output()
+            && out.status.success()
+        {
+            let text = String::from_utf8_lossy(&out.stdout);
+            for line in text.lines() {
+                if line.contains(var_name) {
+                    if let Some(pos) = line.find("REG_SZ") {
+                        let val = line[pos + 6..].trim();
+                        if !val.is_empty() {
+                            return val.to_owned();
+                        }
+                    } else if let Some(pos) = line.find("REG_EXPAND_SZ") {
+                        let val = line[pos + 13..].trim();
+                        if !val.is_empty() {
+                            return val.to_owned();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(dir) = exe.parent()
+        && let Ok(content) = std::fs::read_to_string(dir.join("local.env"))
+    {
+        for raw_line in content.lines() {
+            let line = raw_line.trim().trim_start_matches('\u{feff}');
+            if line.is_empty() || line.starts_with('#') {
+                continue;
+            }
+            if let Some((k, v)) = line.split_once('=')
+                && k.trim() == var_name
+            {
+                let val = v.trim().trim_matches('"');
+                if !val.is_empty() {
+                    return val.to_owned();
+                }
+            }
+        }
+    }
+    String::new()
+}
+
 pub fn resolve_llm_config(engine: &StewardEngineConfig) -> Option<ExternalLlmConfig> {
+    let resolved_key = resolve_secret_value(&engine.api_key);
     if let Some(cfg) = ExternalLlmConfig::new(
         &engine.base_url,
-        &engine.api_key,
+        &resolved_key,
         &engine.model,
         &engine.protocol,
         engine.temperature,
@@ -179,7 +260,8 @@ pub fn resolve_llm_config(engine: &StewardEngineConfig) -> Option<ExternalLlmCon
 
 /// 按持久配置 + 环境变量回退解析 DeepSeek 联网搜索配置。
 pub fn resolve_search_config(engine: &StewardEngineConfig) -> Option<DeepSeekSearchConfig> {
-    DeepSeekSearchConfig::from_key(&engine.search_api_key).or_else(DeepSeekSearchConfig::from_env)
+    let resolved = resolve_secret_value(&engine.search_api_key);
+    DeepSeekSearchConfig::from_key(&resolved).or_else(DeepSeekSearchConfig::from_env)
 }
 
 /// 探测本机可作为可选沙箱管家的外部 Agent CLI（供 R4 宿主展示设置页，避免 R4 直接连 R2e）。
@@ -268,9 +350,10 @@ fn history_to_llm_messages(history: &[Value], current_user_msg: &str) -> Vec<Llm
             if text.is_empty() || !matches!(role, "user" | "assistant") {
                 return None;
             }
+            let clean = actual::unwrap_llm_reply_fallback(text);
             Some(LlmChatMessage {
                 role: role.to_owned(),
-                content: text.chars().take(600).collect(),
+                content: clean.chars().take(600).collect(),
             })
         })
         .collect();
@@ -352,7 +435,7 @@ async fn propose_with_brain(
                 }
                 return BrainProposal {
                     action: fallback_action,
-                    reply_override: Some(out.text),
+                    reply_override: Some(actual::unwrap_llm_reply_fallback(&out.text)),
                     engine_label: format!("sandbox-agent · {}", out.driver_id),
                     engine_mode: "agent_driver".into(),
                     sandbox_note,
@@ -386,7 +469,7 @@ async fn propose_with_brain(
                 }
                 return BrainProposal {
                     action: fallback_action,
-                    reply_override: Some(raw),
+                    reply_override: Some(actual::unwrap_llm_reply_fallback(&raw)),
                     engine_label: format!("{} · {}", engine.provider, llm_cfg.model),
                     engine_mode: "api_direct".into(),
                     sandbox_note: None,
@@ -846,13 +929,23 @@ fn render_default_instance_reply(view: &StewardPublicView, action: &StewardActio
         StewardAction::UpdateTriggerSchedule {
             trigger_kind,
             interval_secs,
+            run_for_secs,
+            max_rounds,
         } => {
             if trigger_kind == "interval" {
-                format!(
-                    "已准备将实例「{}」的触发计划调整为每 {} 秒自动触发。",
+                let mut s = format!(
+                    "已准备将实例「{}」的触发计划调整为每 {} 秒自动触发",
                     view.instance_name,
                     interval_secs.unwrap_or(60)
-                )
+                );
+                if let Some(secs) = run_for_secs.filter(|&v| v > 0) {
+                    s.push_str(&format!("（持续 {:.1} 小时后自动暂停）", secs as f64 / 3600.0));
+                }
+                if let Some(mr) = max_rounds.filter(|&v| v > 0) {
+                    s.push_str(&format!("（跑满 {mr} 轮后自动暂停）"));
+                }
+                s.push('。');
+                s
             } else {
                 format!("已准备将实例「{}」的触发计划调整为手动触发。", view.instance_name)
             }
@@ -911,5 +1004,51 @@ async fn run_controlled_web_search(
             format!("已通过 DeepSeek 联网搜索 API 检索到 {count} 条公开网页素材：\n{list_txt}")
         }
         Err(err) => format!("DeepSeek 联网搜索暂时不可用：{err}"),
+    }
+}
+
+/// 当看门狗命中软异常或触发周期复盘 Loop 时，若已配置直连 LLM API，则仅用脱敏公开视野做一次短推理（≤ 320 token）补充人话洞察；
+/// 未配置密钥或调用失败时优雅返回 None，自动回退至零费用确定性规则结论。
+pub async fn enrich_hook_insight(
+    engine: &StewardEngineConfig,
+    view: &StewardPublicView,
+    hook_kind: &str,
+    telemetry_summary: &str,
+    trace: Option<&TraceCollector>,
+) -> Option<String> {
+    if engine.mode != "api_direct" {
+        return None;
+    }
+    let llm_cfg = resolve_llm_config(engine)?;
+    let system_prompt = "你是 CartridgeFlow 运行台单实例专属值班管家。你只能看到该实例的公开状态与脱敏轮次统计，绝不臆造源码细节。请用 2~3 句简练中文给出根因判断和 1 条最具体的可执行运维建议（例如调整触发频率、检查原料仓或切换预设），不要输出 JSON 或 Markdown 标题。";
+    let user_msg = format!(
+        "触发钩子：{hook_kind}\n实例：「{}」({})\n触发计划：{}\n累计轮次：{}，当前状态：{}\n遥测与异常摘要：{}\n近期公开日志：{}",
+        view.instance_name,
+        view.card_id,
+        view.trigger_summary,
+        view.total_rounds,
+        view.status,
+        telemetry_summary,
+        view.recent_public_logs
+            .iter()
+            .take(5)
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" | ")
+    );
+    let msgs = vec![LlmChatMessage {
+        role: "user".into(),
+        content: user_msg,
+    }];
+    match ai_node::call_external_llm_messages(&llm_cfg, system_prompt, &msgs, 320, trace).await {
+        Ok(raw) => {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                None
+            } else {
+                Some(trimmed.chars().take(280).collect())
+            }
+        }
+        Err(_) => None,
     }
 }

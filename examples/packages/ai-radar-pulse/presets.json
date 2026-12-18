@@ -1,0 +1,45 @@
+{
+  "schema": "relay.presets/1",
+  "default_preset_id": "strict_24h_evidence",
+  "presets": [
+    {
+      "id": "strict_24h_evidence",
+      "name": "24h 严苛一手取证雷达（推荐）",
+      "badge": "≤24h · 实拍取证",
+      "purpose": "严格只收 24 小时内新发、穿透一手发源地、抓名人/当事人原话并实拍网页截图，低于 7.2 分直接淘汰。",
+      "inputs": {
+        "source_profile": "all_frontier",
+        "focus_keywords": "OpenAI,Claude,Gemini,DeepSeek,Agent,MCP,开源,芯片",
+        "max_age_hours": "24",
+        "min_value_score": "7.2",
+        "ai_mode": "auto_deepseek_gemini"
+      }
+    },
+    {
+      "id": "vip_breaking_12h",
+      "name": "12h 名人表态与官方突发专盯",
+      "badge": "大佬原话 · 突发",
+      "purpose": "只盯过去 12 小时内科技领袖直发原话与官方实验室重磅发布，门槛拉高到 7.2+ 分。",
+      "inputs": {
+        "source_profile": "vip_and_official",
+        "focus_keywords": "GPT,Claude,Gemini,DeepSeek,Agent,Benchmark,Safety",
+        "max_age_hours": "12",
+        "min_value_score": "7.2",
+        "ai_mode": "auto_deepseek_gemini"
+      }
+    },
+    {
+      "id": "broad_24h_pool",
+      "name": "24h 宽进线索搜集（≥6.5 分）",
+      "badge": "广撒网取证",
+      "purpose": "同样严格执行 24 小时新发硬门槛与实拍网页取证，但放宽入库分数至 6.5 分以储备更多选题。",
+      "inputs": {
+        "source_profile": "all_frontier",
+        "focus_keywords": "AI,LLM,Agent,MCP,Video,Robotics,Rust",
+        "max_age_hours": "24",
+        "min_value_score": "6.5",
+        "ai_mode": "auto_deepseek_gemini"
+      }
+    }
+  ]
+}

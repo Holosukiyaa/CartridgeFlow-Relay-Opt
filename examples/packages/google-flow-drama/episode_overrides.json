@@ -1,0 +1,5 @@
+{
+  "schema": "relay.drama-overrides/1",
+  "note": "当某个角色、首帧或镜头不满意时，只在这里按 item_id 覆写 prompt / prompt_zh / dialogue / camera_notes，不影响其他已锁定项。",
+  "items": {}
+}

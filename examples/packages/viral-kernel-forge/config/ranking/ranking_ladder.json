@@ -1,0 +1,35 @@
+{
+  "schema": "relay.viral-ranking/2",
+  "engine": "gemini-decision-2",
+  "track_priority_weights": {
+    "c2v_sim_science": 1.00,
+    "c2v_money_mechanism": 0.96,
+    "series_life_dungeon": 0.94,
+    "c2v_psych_fable": 0.88,
+    "vip_manual": 1.30
+  },
+  "weights": {
+    "topic_hook_power": 0.52,
+    "c2v_craft_replicability": 0.48,
+    "traffic_scale_bonus_max": 0.45,
+    "focus_keyword_bonus_per_hit": 0.10
+  },
+  "hook_question": {
+    "instructions": "Rate the HIGH-TRAFFIC TOPIC PREMISE & CURIOSITY HOOK of this work (why would 500,000+ ordinary viewers click and watch to the end? e.g., high-concept 'Life Dungeon' survival scenario, counter-intuitive game theory simulation, hidden money/business mechanism, or haunting psychological experiment).",
+    "criteria": [
+      "Level 0 (Mundane / Dry): Ordinary lecture, news report, or boring topic with zero viral premise.",
+      "Level 1 (Decent Topic): Mildly interesting topic, but standard textbook framing.",
+      "Level 2 (High-Concept Premise): Strong conflict, intriguing 'what-if' scenario, sharp business/money paradox, or vivid visual experiment.",
+      "Level 3 (Million-View Blockbuster Premise): Irresistible high-concept premise (like viral '今天体验的人生副本' or Primer-style simulation / hidden mechanism expose) that hooks mainstream audiences in 3 seconds."
+    ]
+  },
+  "transfer_question": {
+    "instructions": "Rate how well this work's EXECUTION CRAFT can be reverse-engineered and replicated at high technical quality using Code-to-Video programmatic animation (2D Canvas/SVG/Manim diagrams, simulations, state machines) or structured 'Life Dungeon' scenario drama.",
+    "criteria": [
+      "Level 0 (Not Suitable): Requires live-action movie shooting or has no structured visual/narrative craft.",
+      "Level 1 (Loose Talk): Pure talking-head monologue with little visual system.",
+      "Level 2 (Clear Visual/Story System): Distinct multi-act progression or clear visual metaphor suitable for C2V animation or structured drama.",
+      "Level 3 (Ideal C2V / Series Blueprint): Crystal-clear visual primitives (charts, agents, rules HUD, state transitions, or 6-act scenario rules) where Code-to-Video or structured drama can replicate and outshine it for massive traffic."
+    ]
+  }
+}

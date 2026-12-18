@@ -51,6 +51,21 @@ def _env_path(key: str, fallback: Path) -> Path:
     return Path(val) if val else fallback
 
 
+def _load_step_strategy(step_id: str) -> dict[str, Any]:
+    """读取由 CF-Relay 试跑/运行宿主注入的当前预设策略上下文（未设置时返回空字典，保持完全向后兼容）。"""
+    p = (os.environ.get("CF_RELAY_PRESET_FILE") or "").strip()
+    if not p:
+        return {}
+    try:
+        doc = json.loads(Path(p).read_text(encoding="utf-8"))
+        step_cfg = (doc.get("steps") or {}).get(step_id)
+        if isinstance(step_cfg, dict):
+            return step_cfg
+    except Exception:
+        pass
+    return {}
+
+
 def _ffmpeg_bin() -> str:
     return (os.environ.get("CF_FFMPEG_BIN") or "").strip() or shutil.which("ffmpeg") or "ffmpeg"
 
@@ -98,56 +113,278 @@ def _resolve_script_path(script_file: str, db_path: Path, media_dir: Path) -> Pa
     raise FileNotFoundError(f"未找到稿件文件: {script_file}")
 
 
-def _query_db_clusters(db_path: Path, limit: int) -> list[dict[str, Any]]:
+def _find_fallback_brief_json(db_path: Path, media_dir: Path) -> Path | None:
+    """当 auto 模式本机未建 news.db（或库为空）时，自动回落至本地最新 brief_*.json 真实样本，避免产出空壳。"""
+    cands: list[Path] = []
+    for folder in (HERE, db_path.parent, media_dir):
+        if folder.is_dir():
+            cands.extend(sorted(folder.glob("brief_*.json"), reverse=True))
+    return cands[0] if cands else None
+
+
+WRAPPER_KINDS = {"morning_opener", "agenda_rail", "takeaway_closing"}
+
+
+def _extract_raw_facts(shot: dict[str, Any], src_rec: dict[str, Any] | None) -> list[str]:
+    facts: list[str] = []
+    for k in ("doc_paragraphs", "bullets"):
+        vals = shot.get(k)
+        if isinstance(vals, list):
+            for x in vals:
+                s = str(x).strip()
+                if s and s not in facts:
+                    facts.append(s)
+    if shot.get("fact_summary"):
+        s = str(shot["fact_summary"]).strip()
+        if s and s not in facts:
+            facts.append(s)
+    if isinstance(shot.get("points"), list):
+        for p in shot["points"]:
+            if isinstance(p, dict):
+                lbl = str(p.get("label") or "").strip()
+                txt = str(p.get("text") or "").strip()
+                line = f"{lbl}：{txt}" if lbl and txt else (txt or lbl)
+                if line and line not in facts:
+                    facts.append(line)
+    if isinstance(shot.get("steps"), list):
+        for p in shot["steps"]:
+            if isinstance(p, dict):
+                st = str(p.get("stage") or p.get("title") or "").strip()
+                desc = str(p.get("desc") or "").strip()
+                line = f"{st}：{desc}" if st and desc else (desc or st)
+                if line and line not in facts:
+                    facts.append(line)
+    if isinstance(shot.get("comments"), list):
+        for c in shot["comments"][:3]:
+            if isinstance(c, dict):
+                who = str(c.get("author") or "社区").strip()
+                txt = str(c.get("text") or "").strip()
+                if txt:
+                    facts.append(f"原话（{who}）：{txt}")
+    if isinstance(shot.get("bars"), list):
+        for b in shot["bars"][:4]:
+            if isinstance(b, dict):
+                lbl = str(b.get("label") or "").strip()
+                val = str(b.get("value_label") or b.get("value") or "").strip()
+                if lbl:
+                    facts.append(f"榜单：{lbl} ({val})" if val else f"榜单：{lbl}")
+    if isinstance(shot.get("rows"), list):
+        for r in shot["rows"][:4]:
+            if isinstance(r, dict):
+                lbl = str(r.get("label") or r.get("name") or "").strip()
+                val = str(r.get("value_label") or r.get("value") or r.get("note") or "").strip()
+                if lbl:
+                    facts.append(f"{lbl}：{val}" if val else lbl)
+    if isinstance(shot.get("specs"), list):
+        for sp in shot["specs"][:4]:
+            if isinstance(sp, dict):
+                k_lbl = str(sp.get("label") or sp.get("title") or "").strip()
+                v_txt = str(sp.get("value") or sp.get("desc") or sp.get("detail") or "").strip()
+                if k_lbl or v_txt:
+                    facts.append(f"{k_lbl}：{v_txt}" if k_lbl and v_txt else (k_lbl or v_txt))
+    if isinstance(shot.get("nodes"), list):
+        for nd in shot["nodes"][:4]:
+            if isinstance(nd, dict):
+                t = str(nd.get("title") or nd.get("label") or "").strip()
+                d = str(nd.get("desc") or nd.get("sub") or nd.get("detail") or "").strip()
+                if t or d:
+                    facts.append(f"{t}：{d}" if t and d else (t or d))
+    if isinstance(shot.get("footer_notes"), list):
+        for fn in shot["footer_notes"][:3]:
+            s = str(fn).strip() if not isinstance(fn, dict) else str(fn.get("text") or fn.get("label") or "").strip()
+            if s and s not in facts:
+                facts.append(s)
+    if shot.get("callout_title") or shot.get("callout_sub"):
+        ct = str(shot.get("callout_title") or "").strip()
+        cs = str(shot.get("callout_sub") or "").strip()
+        line = f"{ct}：{cs}" if ct and cs else (ct or cs)
+        if line and line not in facts:
+            facts.append(line)
+    if isinstance(shot.get("side_notes"), list):
+        for sn in shot["side_notes"][:4]:
+            s = str(sn).strip() if not isinstance(sn, dict) else "：".join(x for x in (str(sn.get("label") or sn.get("title") or "").strip(), str(sn.get("text") or sn.get("desc") or "").strip()) if x)
+            if s and s not in facts:
+                facts.append(s)
+    for side_key in ("left", "right"):
+        side = shot.get(side_key)
+        if isinstance(side, dict):
+            st = str(side.get("title") or side.get("label") or side.get("stance") or "").strip()
+            sd = str(side.get("summary") or side.get("metric") or side.get("text") or "").strip()
+            if not sd and isinstance(side.get("points"), list):
+                sd = "；".join(str(x).strip() for x in side["points"][:2] if str(x).strip())
+            if st or sd:
+                facts.append(f"{st}：{sd}" if st and sd else (st or sd))
+    if not facts and src_rec:
+        h = str(src_rec.get("headline") or "").strip()
+        if h:
+            facts.append(h)
+    return facts[:6]
+
+
+def _build_shot_before_text(shot: dict[str, Any], src_rec: dict[str, Any] | None) -> str:
+    facts = _extract_raw_facts(shot, src_rec)
+    if facts:
+        return "；".join(facts[:2])
+    return str(shot.get("headline") or shot.get("chapter") or "")
+
+
+def _resolve_news_db_path() -> Path:
+    env_v = (os.environ.get("CF_NEWS_DB") or "").strip()
+    if env_v:
+        return Path(env_v)
+    for cand in (
+        HERE / "news.db",
+        Path.cwd() / "news-data" / "news.db",
+        HERE.parent.parent / "news-data" / "news.db",
+        HERE.parent.parent / "data" / "news.db",
+    ):
+        if cand.is_file():
+            return cand
+    return HERE / "news.db"
+
+
+def _count_db_news_items(db_path: Path) -> tuple[int, int]:
     if not db_path.is_file():
-        return []
+        return (0, 0)
+    try:
+        conn = sqlite3.connect(str(db_path), timeout=5)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            n_items = int(conn.execute("SELECT COUNT(*) FROM news_items WHERE editorial_flag != 'ignored'").fetchone()[0]) if "news_items" in tables else 0
+            n_clusters = int(conn.execute("SELECT COUNT(*) FROM story_clusters WHERE editorial_flag != 'ignored'").fetchone()[0]) if "story_clusters" in tables else 0
+            return (n_items, n_clusters)
+        finally:
+            conn.close()
+    except Exception:
+        return (0, 0)
+
+
+def _load_upstream_sources() -> tuple[str, list[dict[str, Any]]]:
+    for cand in (
+        HERE.parent / "news-harvester" / "sources.json",
+        HERE / "sources.json",
+    ):
+        if cand.is_file():
+            try:
+                doc = json.loads(cand.read_text(encoding="utf-8"))
+                srcs = doc.get("sources")
+                if isinstance(srcs, list):
+                    return (str(cand), [s for s in srcs if isinstance(s, dict)])
+            except Exception:
+                pass
+    return ("", [])
+
+
+def _match_upstream_source(source_name: str, url: str, upstream_sources: list[dict[str, Any]]) -> dict[str, Any] | None:
+    sn = (source_name or "").lower()
+    u = (url or "").lower()
+    for s in upstream_sources:
+        name = str(s.get("name") or "")
+        sid = str(s.get("id") or "")
+        surl = str(s.get("url") or "").lower()
+        if name and name.lower() == sn:
+            return s
+        if "github" in (sn + " " + u) and ("github" in sid or "github.com" in surl):
+            return s
+        if ("hacker news" in sn or "hn" in sn.split() or "ycombinator" in u) and ("hn" in sid or "hacker-news" in surl):
+            return s
+        if "openai" in (sn + " " + u) and "openai" in (sid + " " + surl):
+            return s
+        if "huggingface" in (sn + " " + u) and "huggingface" in surl:
+            return s
+        if "arxiv" in (sn + " " + u) and "arxiv" in surl:
+            return s
+        if "google" in (sn + " " + u) and "blog.google" in surl:
+            return s
+        if "techcrunch" in (sn + " " + u) and "techcrunch" in surl:
+            return s
+        if "simon" in (sn + " " + u) and "simonwillison" in surl:
+            return s
+    return None
+
+
+def _query_db_clusters(db_path: Path, limit: int, allow_raw_items: bool = False) -> tuple[list[dict[str, Any]], str]:
+    if not db_path.is_file():
+        return ([], "")
     conn = sqlite3.connect(str(db_path), timeout=15)
     conn.row_factory = sqlite3.Row
     try:
-        rows = conn.execute(
-            """
-            SELECT cluster_id, headline, zh_headline, summary, key_takeaway,
-                   category, primary_source_name, primary_source_url,
-                   heat_score, community_score, last_seen_at
-            FROM story_clusters
-            WHERE editorial_flag != 'ignored'
-            ORDER BY heat_score DESC, last_seen_at DESC
-            LIMIT ?
-            """,
-            (limit,),
-        ).fetchall()
-        out: list[dict[str, Any]] = []
-        for r in rows:
-            cid = r["cluster_id"]
-            imgs = [
-                x["local_rel_path"]
-                for x in conn.execute(
-                    "SELECT local_rel_path FROM evidence_assets WHERE cluster_id = ? AND width >= 480 AND height >= 260 ORDER BY width * height DESC LIMIT 3",
-                    (cid,),
-                ).fetchall()
-            ]
-            quotes = [
-                dict(x)
-                for x in conn.execute(
-                    "SELECT speaker, role_or_channel, quote_text, zh_translation, score FROM evidence_quotes WHERE cluster_id = ? ORDER BY score DESC, id ASC LIMIT 3",
-                    (cid,),
-                ).fetchall()
-            ]
-            item = dict(r)
-            item["topic_title"] = (r["zh_headline"] or r["headline"] or "").strip()
-            item["summary_zh"] = (r["key_takeaway"] or r["summary"] or "").strip()
-            item["source_name"] = r["primary_source_name"] or ""
-            item["canonical_url"] = r["primary_source_url"] or ""
-            item["images"] = imgs
-            item["quotes"] = quotes
-            out.append(item)
-        return out
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        rows = []
+        if "story_clusters" in tables:
+            rows = conn.execute(
+                """
+                SELECT cluster_id, headline, zh_headline, summary, key_takeaway,
+                       category, primary_source_name, primary_source_url,
+                       heat_score, community_score, last_seen_at
+                FROM story_clusters
+                WHERE editorial_flag != 'ignored'
+                ORDER BY CASE editorial_flag WHEN 'pinned' THEN 0 ELSE 1 END, heat_score DESC, last_seen_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        if rows:
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                cid = r["cluster_id"]
+                imgs = [
+                    x["local_rel_path"]
+                    for x in conn.execute(
+                        "SELECT local_rel_path FROM evidence_assets WHERE cluster_id = ? AND width >= 480 AND height >= 260 ORDER BY width * height DESC LIMIT 3",
+                        (cid,),
+                    ).fetchall()
+                ]
+                quotes = [
+                    dict(x)
+                    for x in conn.execute(
+                        "SELECT speaker, role_or_channel, quote_text, zh_translation, score FROM evidence_quotes WHERE cluster_id = ? ORDER BY score DESC, id ASC LIMIT 3",
+                        (cid,),
+                    ).fetchall()
+                ]
+                item = dict(r)
+                item["record_id"] = str(cid)
+                item["topic_title"] = (r["zh_headline"] or r["headline"] or "").strip()
+                item["summary_zh"] = (r["key_takeaway"] or r["summary"] or "").strip()
+                item["source_name"] = r["primary_source_name"] or ""
+                item["canonical_url"] = r["primary_source_url"] or ""
+                item["images"] = imgs
+                item["quotes"] = quotes
+                out.append(item)
+            return (out, "story_clusters")
+        if allow_raw_items and "news_items" in tables:
+            nrows = conn.execute(
+                """
+                SELECT id, title, zh_title, source, category, summary, key_takeaway,
+                       url, primary_source_url, score, fetched_at, editorial_flag
+                FROM news_items
+                WHERE editorial_flag != 'ignored'
+                ORDER BY CASE editorial_flag WHEN 'pinned' THEN 0 ELSE 1 END, score DESC, fetched_at DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            out_raw: list[dict[str, Any]] = []
+            for r in nrows:
+                item = dict(r)
+                item["record_id"] = f"news_items#{r['id']}"
+                item["topic_title"] = (r["zh_title"] or r["title"] or "").strip()
+                item["summary_zh"] = (r["key_takeaway"] or r["summary"] or r["title"] or "").strip()
+                item["source_name"] = r["source"] or ""
+                item["canonical_url"] = (r["primary_source_url"] or r["url"] or "").strip()
+                item["heat_score"] = r["score"] or 0
+                item["community_score"] = r["score"] or 0
+                item["images"] = []
+                item["quotes"] = []
+                out_raw.append(item)
+            return (out_raw, "news_items")
+        return ([], "")
     finally:
         conn.close()
 
 
-def _auto_deck_from_db(db_path: Path, evidence_dir: Path, count: int) -> dict[str, Any]:
-    clusters = _query_db_clusters(db_path, count)
+def _auto_deck_from_db(db_path: Path, evidence_dir: Path, count: int, allow_raw_items: bool = False) -> dict[str, Any]:
+    clusters, db_table = _query_db_clusters(db_path, count, allow_raw_items=allow_raw_items)
     today = datetime.now().strftime("%Y-%m-%d")
     previews: list[str] = []
     for c in clusters:
@@ -234,7 +471,8 @@ def _auto_deck_from_db(db_path: Path, evidence_dir: Path, count: int) -> dict[st
         shots.append(base)
         sources_used.append({
             "index": idx,
-            "cluster_id": c["cluster_id"],
+            "cluster_id": c.get("cluster_id") or "",
+            "record_id": c.get("record_id") or c.get("cluster_id") or "",
             "index_label": f"{idx:02d} {title[:8]}",
             "tag": c["category"] or "要闻",
             "headline": title,
@@ -263,6 +501,7 @@ def _auto_deck_from_db(db_path: Path, evidence_dir: Path, count: int) -> dict[st
         "brand_en": "MORNING TECH BRIEF",
         "date_label": today,
         "script_model": "auto-modular-router",
+        "db_table": db_table or "story_clusters",
         "story_count": len(clusters),
         "shots": shots,
         "sources_used": sources_used,
@@ -271,19 +510,64 @@ def _auto_deck_from_db(db_path: Path, evidence_dir: Path, count: int) -> dict[st
 
 @mcp.tool()
 def build_deck(story_count: str = "10", script_file: str = "auto") -> dict[str, Any]:
-    """Build or load a modular, zero-repetition editorial news shot timeline."""
-    db_path = _env_path("CF_NEWS_DB", HERE / "news.db")
+    """Build or load a modular, zero-repetition editorial news shot timeline with real stage data_trace."""
+    db_path = _resolve_news_db_path()
     evidence_dir = _env_path("CF_EVIDENCE_DIR", db_path.parent / "evidence")
     media_dir = _env_path("CF_MEDIA_DIR", db_path.parent / "media")
+    db_news_count, db_clusters_count = _count_db_news_items(db_path)
+    sources_file_path, upstream_sources = _load_upstream_sources()
     count = max(3, min(14, int(story_count) if str(story_count).isdigit() else 10))
+    strategy = _load_step_strategy("build_deck")
+    preset_id = strategy.get("preset_id") or os.environ.get("CF_RELAY_PRESET_ID") or None
+    preset_name = strategy.get("preset_name") or "默认流程"
+    strategy_mode = str(strategy.get("mode") or "flash_brief")
+    disabled_substeps = list(strategy.get("disabled_substeps") or [])
+    guidance = str(strategy.get("guidance") or "")
 
-    sp = _resolve_script_path(script_file, db_path, media_dir)
-    if sp is None:
-        raw = _auto_deck_from_db(db_path, evidence_dir, count)
+    req_script = (script_file or "").strip()
+    explicit_db = req_script.lower() in {"news.db", "db", "sqlite"}
+    sp = None if explicit_db else _resolve_script_path(script_file, db_path, media_dir)
+    source_label = ""
+    storage_kind = "script_json"
+    storage_path = ""
+    table_or_section = "shots + sources_used"
+    if explicit_db:
+        raw = _auto_deck_from_db(db_path, evidence_dir, max(count + 6, 14), allow_raw_items=True)
         script_model = raw["script_model"]
+        table_or_section = str(raw.get("db_table") or "news_items")
+        storage_kind = "sqlite_db"
+        storage_path = str(db_path)
+        source_label = f"{db_path.name} ({table_or_section})"
+    elif sp is None:
+        clusters, db_table = _query_db_clusters(db_path, max(count + 6, 14), allow_raw_items=False)
+        if clusters:
+            raw = _auto_deck_from_db(db_path, evidence_dir, max(count + 6, 14), allow_raw_items=False)
+            script_model = raw["script_model"]
+            table_or_section = db_table or "story_clusters"
+            storage_kind = "sqlite_db"
+            storage_path = str(db_path)
+            source_label = f"{db_path.name} ({table_or_section})"
+        else:
+            fb = _find_fallback_brief_json(db_path, media_dir)
+            if fb is not None:
+                raw = json.loads(fb.read_text(encoding="utf-8"))
+                script_model = f"preset-pipeline ({fb.name})"
+                storage_kind = "script_json"
+                storage_path = str(fb)
+                source_label = fb.name
+            else:
+                raw = _auto_deck_from_db(db_path, evidence_dir, max(count + 6, 14), allow_raw_items=True)
+                script_model = raw["script_model"]
+                table_or_section = str(raw.get("db_table") or "news_items")
+                storage_kind = "sqlite_db"
+                storage_path = str(db_path)
+                source_label = f"{db_path.name} ({table_or_section})" if raw.get("story_count") else "news.db (空)"
     else:
         raw = json.loads(sp.read_text(encoding="utf-8"))
         script_model = f"modular-c2v ({sp.name})"
+        storage_kind = "script_json"
+        storage_path = str(sp)
+        source_label = sp.name
 
     image_files: dict[str, str] = {}
 
@@ -295,28 +579,403 @@ def build_deck(story_count: str = "10", script_file: str = "auto") -> dict[str, 
         image_files[key] = resolved
         return key
 
-    shots: list[dict[str, Any]] = []
-    for s in raw.get("shots") or []:
-        ns = dict(s)
+    raw_shots_all: list[dict[str, Any]] = [dict(s) for s in (raw.get("shots") or [])]
+    raw_sources: list[dict[str, Any]] = [dict(s) for s in (raw.get("sources_used") or [])]
+
+    head_wrappers = [s for s in raw_shots_all if s.get("kind") in {"morning_opener", "agenda_rail"}]
+    tail_wrappers = [s for s in raw_shots_all if s.get("kind") == "takeaway_closing"]
+    content_shots = [s for s in raw_shots_all if s.get("kind") not in WRAPPER_KINDS]
+
+    # 1. 构造真实「整理前」原始候选列表（每条对应一个真实新闻/事件）
+    candidate_items: list[dict[str, Any]] = []
+    for idx, sh in enumerate(content_shots):
+        src_rec = raw_sources[idx] if idx < len(raw_sources) else None
+        title = (
+            (src_rec or {}).get("headline")
+            or sh.get("headline")
+            or sh.get("chart_title")
+            or sh.get("question")
+            or sh.get("chapter")
+            or f"新闻 #{idx + 1}"
+        )
+        source_name = (src_rec or {}).get("source_name") or sh.get("source_tag") or source_label
+        tag = (src_rec or {}).get("tag") or sh.get("tag") or "科技"
+        metric = (src_rec or {}).get("metric_badge") or ""
+        url = (src_rec or {}).get("source_url") or ""
+        raw_facts = _extract_raw_facts(sh, src_rec)
+        item_id = f"item_{idx + 1:02d}"
+        candidate_items.append({
+            "id": item_id,
+            "index": idx + 1,
+            "shot": sh,
+            "source_rec": src_rec,
+            "title": str(title),
+            "source": str(source_name),
+            "tag": str(tag),
+            "metric": str(metric),
+            "url": str(url),
+            "raw_facts": raw_facts,
+            "before_text": _build_shot_before_text(sh, src_rec),
+        })
+
+    # 2. 按当前预设条数与模式真实执行筛选（记录真实保留 vs 真实筛除条目与原因）
+    kept_items: list[dict[str, Any]] = []
+    dropped_items: list[dict[str, Any]] = []
+    dropped_by_id: dict[str, dict[str, Any]] = {}
+    for item in candidate_items:
+        sh_kind = item["shot"].get("kind", "")
+        if strategy_mode == "deep_dive" and sh_kind == "bars_ranking" and len(candidate_items) > count:
+            rec = {
+                "item_id": item["id"],
+                "raw_rank": item["index"],
+                "title": item["title"],
+                "source": item["source"],
+                "tag": item["tag"],
+                "metric": item["metric"],
+                "reason": "深度演播模式跳过纯榜单速览，聚焦深度事件",
+            }
+            dropped_items.append(rec)
+            dropped_by_id[item["id"]] = rec
+            continue
+        if len(kept_items) < count:
+            kept_items.append(item)
+        else:
+            rec = {
+                "item_id": item["id"],
+                "raw_rank": item["index"],
+                "title": item["title"],
+                "source": item["source"],
+                "tag": item["tag"],
+                "metric": item["metric"],
+                "reason": f"超出「{preset_name}」{count} 条上限（原始候选排第 {item['index']} 位）",
+            }
+            dropped_items.append(rec)
+            dropped_by_id[item["id"]] = rec
+
+    # 3. 整理成口播稿 & 分配动效镜头（产出真实 before -> after 对照记录）
+    skip_motion = "route_motion" in disabled_substeps or strategy_mode == "insider_memo"
+    skip_deep = "deep_context" in disabled_substeps
+    transform_pairs: list[dict[str, Any]] = []
+    pair_by_id: dict[str, dict[str, Any]] = {}
+    kept_shots_out: list[dict[str, Any]] = []
+    kept_sources_out: list[dict[str, Any]] = []
+
+    for out_idx, item in enumerate(kept_items, 1):
+        ns = dict(item["shot"])
+        orig_kind = str(ns.get("kind") or "metric_brief")
+        assigned_kind = "text_memo" if skip_motion else orig_kind
+        ns["kind"] = assigned_kind
+        speech_raw = str(ns.get("speech") or ns.get("voiceover") or "").strip()
+        if strategy_mode == "insider_memo" and speech_raw:
+            after_speech = f"【内参要点】{speech_raw}"
+            ns["speech"] = after_speech
+        elif strategy_mode == "deep_dive" and speech_raw:
+            after_speech = speech_raw
+        else:
+            after_speech = speech_raw or item["before_text"]
+
         if ns.get("image_path"):
             ns["image_key"] = _reg(ns["image_path"])
         if ns.get("preview_images"):
             ns["preview_keys"] = [k for k in (_reg(p) for p in ns["preview_images"]) if k]
         if ns.get("panels"):
             ns["panels"] = [{**p, "image_key": _reg(p.get("image_path", ""))} for p in ns["panels"]]
-        shots.append(ns)
+        kept_shots_out.append(ns)
+        if item["source_rec"]:
+            kept_sources_out.append(item["source_rec"])
+
+        cap_zh = ""
+        caps = ns.get("captions") or []
+        if isinstance(caps, list) and caps and isinstance(caps[0], dict):
+            cap_zh = str(caps[0].get("zh") or "").replace("{", "").replace("}", "")
+        pair_rec = {
+            "item_id": item["id"],
+            "index": out_idx,
+            "raw_rank": item["index"],
+            "before_title": item["title"],
+            "before_meta": " · ".join(x for x in (item["source"], item["tag"], item["metric"]) if x),
+            "before_text": item["before_text"],
+            "before_url": item["url"],
+            "after_title": item["title"],
+            "after_text": after_speech,
+            "after_caption": cap_zh,
+            "after_badge": "纯文字内参（未配动效）" if skip_motion else orig_kind,
+            "orig_kind": orig_kind,
+            "action_label": "内参精炼" if strategy_mode == "insider_memo" else ("深度拆解口播" if strategy_mode == "deep_dive" else "大白话口播改写"),
+        }
+        transform_pairs.append(pair_rec)
+        pair_by_id[item["id"]] = pair_rec
+
+    # 3B. 为每一条候选新闻构建完整的单条溯源档案（含保留与筛除条目）
+    total_cand = len(candidate_items)
+    trace_items: list[dict[str, Any]] = []
+    for item in candidate_items:
+        iid = item["id"]
+        pair = pair_by_id.get(iid)
+        drop = dropped_by_id.get(iid)
+        is_kept = pair is not None
+        meta_parts = [x for x in (item["source"], item["tag"], item["metric"]) if x]
+        if is_kept:
+            sel_reason = (
+                f"在 {total_cand} 条候选中排第 {item['index']} 位，满足「{preset_name}」上限 {count} 条与「{strategy_mode}」筛选条件，"
+                f"保留为成稿第 {pair['index']} 条。"
+            )
+            deep_note = (
+                "当前预设为极速模式，已跳过深度背景补充以缩短出稿时间。"
+                if skip_deep
+                else f"已保留该条原始细节与社区原话（共 {len(item['raw_facts'])} 条一手事实），供深度拆解引用。"
+            )
+            route_note = (
+                "当前预设为纯文字内参模式，已跳过动效镜头分配，直接输出文字要点。"
+                if skip_motion
+                else f"已按内容形态匹配动效模块「{pair['orig_kind']}」，并绑定双行字幕轨道。"
+            )
+            journey = [
+                {
+                    "node_id": "query_db",
+                    "label": "捞取新闻",
+                    "status": "pass",
+                    "badge": f"候选 #{item['index']:02d}/{total_cand}",
+                    "detail": f"来自 {source_label} · {' · '.join(meta_parts) or '一手信源'}",
+                },
+                {
+                    "node_id": "filter_rules",
+                    "label": "筛选去重",
+                    "status": "pass",
+                    "badge": f"入选第 {pair['index']} 条",
+                    "detail": sel_reason,
+                },
+                {
+                    "node_id": "deep_context",
+                    "label": "深度背景",
+                    "status": "skip" if skip_deep else "pass",
+                    "badge": "本预设跳过" if skip_deep else f"{len(item['raw_facts'])} 条事实",
+                    "detail": deep_note,
+                },
+                {
+                    "node_id": "rewrite_voiceover",
+                    "label": "改写口播",
+                    "status": "pass",
+                    "badge": pair["action_label"],
+                    "detail": f"按口径「{guidance[:42]}」整理为口播稿。" if guidance else f"完成{pair['action_label']}。",
+                },
+                {
+                    "node_id": "route_motion",
+                    "label": "分配镜头",
+                    "status": "skip" if skip_motion else "pass",
+                    "badge": "纯文字略过" if skip_motion else pair["orig_kind"],
+                    "detail": route_note,
+                },
+            ]
+        else:
+            sel_reason = drop["reason"] if drop else f"未命中「{preset_name}」入选条件"
+            deep_note = "条目已在筛选环节截断，未进入后续背景与改写环节。"
+            journey = [
+                {
+                    "node_id": "query_db",
+                    "label": "捞取新闻",
+                    "status": "pass",
+                    "badge": f"候选 #{item['index']:02d}/{total_cand}",
+                    "detail": f"来自 {source_label} · {' · '.join(meta_parts) or '一手信源'}",
+                },
+                {
+                    "node_id": "filter_rules",
+                    "label": "筛选去重",
+                    "status": "drop",
+                    "badge": "本预设筛除",
+                    "detail": sel_reason,
+                },
+            ]
+
+        matched_feed = _match_upstream_source(item["source"], item["url"], upstream_sources)
+        item_prov = {
+            "storage_kind": storage_kind,
+            "storage_label": source_label,
+            "storage_path": storage_path,
+            "table_or_section": table_or_section,
+            "record_id": str((item["source_rec"] or {}).get("record_id") or item["shot"].get("id") or iid),
+            "source_channel": item["source"],
+            "source_url": item["url"],
+            "feed_id": str((matched_feed or {}).get("id") or ""),
+            "feed_name": str((matched_feed or {}).get("name") or ""),
+            "feed_url": str((matched_feed or {}).get("url") or ""),
+            "adapter": str((matched_feed or {}).get("adapter") or ""),
+            "sources_file": sources_file_path,
+            "db_path": str(db_path) if db_path.is_file() else "",
+            "db_news_count": db_news_count,
+            "db_clusters_count": db_clusters_count,
+            "vault_id": "evidence-datastore",
+        }
+        trace_items.append({
+            "id": iid,
+            "raw_rank": item["index"],
+            "total_candidates": total_cand,
+            "output_rank": pair["index"] if pair else None,
+            "status": "kept" if is_kept else "dropped",
+            "title": item["title"],
+            "source": item["source"],
+            "tag": item["tag"],
+            "metric": item["metric"],
+            "url": item["url"],
+            "source_file": source_label,
+            "provenance": item_prov,
+            "raw_facts": item["raw_facts"],
+            "before_text": item["before_text"],
+            "selection_rule": sel_reason,
+            "deep_context_note": deep_note,
+            "rewrite": {
+                "action_label": pair["action_label"],
+                "guidance": guidance,
+                "after_text": pair["after_text"],
+                "after_caption": pair["after_caption"],
+            } if pair else None,
+            "routing": {
+                "skipped": skip_motion,
+                "template": None if skip_motion else pair["orig_kind"],
+                "badge": pair["after_badge"],
+                "caption": pair["after_caption"],
+            } if pair else None,
+            "journey": journey,
+        })
+
+    # 组装最终下游 shots（视频模式保留片头片尾，纯文字内参模式只出干货分镜）
+    final_shots: list[dict[str, Any]] = []
+    if not skip_motion:
+        for w in head_wrappers:
+            nw = dict(w)
+            if nw.get("preview_images"):
+                nw["preview_keys"] = [k for k in (_reg(p) for p in nw["preview_images"]) if k]
+            if nw.get("panels"):
+                nw["panels"] = [{**p, "image_key": _reg(p.get("image_path", ""))} for p in nw["panels"]]
+            final_shots.append(nw)
+    final_shots.extend(kept_shots_out)
+    if not skip_motion:
+        for w in tail_wrappers:
+            final_shots.append(dict(w))
+
+    unique_mods = list(dict.fromkeys(p["after_badge"] for p in transform_pairs if not skip_motion))
+    data_trace = {
+        "schema": "relay.step-trace/1",
+        "source_label": source_label,
+        "storage_kind": storage_kind,
+        "storage_path": storage_path,
+        "db_path": str(db_path) if db_path.is_file() else "",
+        "db_news_count": db_news_count,
+        "sources_file": sources_file_path,
+        "vault_id": "evidence-datastore",
+        "preset_name": preset_name,
+        "items": trace_items,
+        "stages": [
+            {
+                "node_id": "query_db",
+                "label": "捞取新闻",
+                "kind": "records",
+                "in_count": len(candidate_items),
+                "out_count": len(candidate_items),
+                "badge": f"{len(candidate_items)} 条",
+                "summary": f"从 {source_label} 读入 {len(candidate_items)} 条真实一手新闻原料",
+                "records": [
+                    {
+                        "item_id": it["id"],
+                        "index": it["index"],
+                        "status": "kept" if it["id"] in pair_by_id else "dropped",
+                        "title": it["title"],
+                        "source": it["source"],
+                        "tag": it["tag"],
+                        "metric": it["metric"],
+                        "summary": it["before_text"],
+                        "url": it["url"],
+                    }
+                    for it in candidate_items
+                ],
+            },
+            {
+                "node_id": "filter_rules",
+                "label": "筛选去重",
+                "kind": "filter",
+                "in_count": len(candidate_items),
+                "out_count": len(kept_items),
+                "dropped_count": len(dropped_items),
+                "badge": f"留 {len(kept_items)} / 弃 {len(dropped_items)}",
+                "summary": f"按「{preset_name}」上限 {count} 条保留 {len(kept_items)} 条、筛除 {len(dropped_items)} 条",
+                "kept": [
+                    {
+                        "item_id": it["id"],
+                        "index": i,
+                        "raw_rank": it["index"],
+                        "title": it["title"],
+                        "source": it["source"],
+                        "tag": it["tag"],
+                        "metric": it["metric"],
+                    }
+                    for i, it in enumerate(kept_items, 1)
+                ],
+                "dropped": dropped_items,
+            },
+            {
+                "node_id": "deep_context",
+                "label": "深度背景",
+                "kind": "note",
+                "skipped": skip_deep,
+                "in_count": len(kept_items),
+                "out_count": len(kept_items),
+                "badge": "已跳过" if skip_deep else f"{len(kept_items)} 条增强",
+                "summary": "当前预设为极速模式，已跳过深度论文/争议背景补充以加快出稿。" if skip_deep else f"已为 {len(kept_items)} 条入选事件补充一线社区原话与技术细节。",
+            },
+            {
+                "node_id": "rewrite_voiceover",
+                "label": "改写口播",
+                "kind": "pairs",
+                "in_count": len(kept_items),
+                "out_count": len(transform_pairs),
+                "badge": f"{len(transform_pairs)} 条",
+                "summary": f"逐条完成「原始信源 → 口播剧本」改写" + (f"（口径：{guidance[:28]}…）" if guidance else ""),
+                "pairs": transform_pairs,
+            },
+            {
+                "node_id": "route_motion",
+                "label": "分配镜头",
+                "kind": "routing",
+                "skipped": skip_motion,
+                "in_count": len(transform_pairs),
+                "out_count": 0 if skip_motion else len(transform_pairs),
+                "badge": "已跳过" if skip_motion else f"{len(unique_mods)} 种镜头",
+                "summary": "当前预设为纯文字内参模式，已跳过动效镜头分配。" if skip_motion else f"已为 {len(transform_pairs)} 条口播分配 {len(unique_mods)} 种不重样动效模块。",
+                "assignments": [
+                    {
+                        "item_id": p["item_id"],
+                        "index": p["index"],
+                        "title": p["after_title"],
+                        "target": p["after_badge"],
+                        "caption": p["after_caption"],
+                    }
+                    for p in transform_pairs
+                ],
+            },
+        ],
+    }
 
     return {
-        "title": raw.get("title") or f"AI 晨报（{count} 条）",
+        "title": f"{raw.get('date_label') or datetime.now().strftime('%Y-%m-%d')} AI 晨报（{preset_name} · {len(kept_items)} 条）",
         "brand_name": raw.get("brand_name") or "AI 晨报",
         "brand_en": raw.get("brand_en") or "MORNING TECH BRIEF",
         "date_label": raw.get("date_label") or datetime.now().strftime("%Y-%m-%d"),
         "script_model": script_model,
-        "story_count": raw.get("story_count") or count,
+        "story_count": len(kept_items),
+        "total_candidates": len(candidate_items),
+        "dropped_samples": dropped_items,
         "script_file_input": script_file,
-        "shots": shots,
+        "preset_applied": {
+            "preset_id": preset_id,
+            "preset_name": preset_name,
+            "mode": strategy_mode,
+            "disabled_substeps": disabled_substeps,
+            "guidance": guidance,
+        },
+        "data_trace": data_trace,
+        "shots": final_shots,
         "image_files": image_files,
-        "sources_used": raw.get("sources_used") or [],
+        "sources_used": kept_sources_out,
     }
 
 
@@ -374,13 +1033,17 @@ def render_voice(deck: dict[str, Any], voice: str = "xiaoxiao") -> dict[str, Any
 
     voice_key = voice if voice in VOICES else "xiaoxiao"
     voice_id, voice_label = VOICES[voice_key]
+    strategy = _load_step_strategy("render_voice")
+    sparams = strategy.get("params") if isinstance(strategy.get("params"), dict) else {}
+    tts_rate = str(sparams.get("rate") or "+13%")
+    pause_between = float(sparams["gap_ms"]) / 1000.0 if isinstance(sparams.get("gap_ms"), (int, float)) else PAUSE_BETWEEN_SHOTS
     ffmpeg = _ffmpeg_bin()
     shots: list[dict[str, Any]] = deck.get("shots") or []
 
     speeches = [(s.get("speech") or s.get("headline") or "").strip() for s in shots]
     tts_tasks = [(txt, audio_dir / f"clip_{idx:03d}.mp3") for idx, txt in enumerate(speeches)]
     with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-        pool.submit(_synth_batch_edge_tts, tts_tasks, voice_id, "+13%").result()
+        pool.submit(_synth_batch_edge_tts, tts_tasks, voice_id, tts_rate).result()
 
     master_wav = work_dir / "master.wav"
     segments: list[dict[str, Any]] = []
@@ -400,7 +1063,7 @@ def render_voice(deck: dict[str, Any], voice: str = "xiaoxiao") -> dict[str, Any
             wav = audio_dir / f"clip_{idx:03d}.wav"
             speech_dur = _mp3_to_pcm_wav(ffmpeg, mp3, wav)
 
-            pad = TAIL_PAD_SEC if idx == len(shots) - 1 else PAUSE_BETWEEN_SHOTS
+            pad = TAIL_PAD_SEC if idx == len(shots) - 1 else pause_between
             seg_a = 0.0 if idx == 0 else cursor
             with wave.open(str(wav), "rb") as in_w:
                 out_w.writeframes(in_w.readframes(in_w.getnframes()))

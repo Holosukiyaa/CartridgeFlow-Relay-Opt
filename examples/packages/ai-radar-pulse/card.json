@@ -1,0 +1,121 @@
+{
+  "schema": "relay.card/1",
+  "id": "ai-radar-pulse",
+  "title": "AI 前沿 24h 一手溯源与实拍证据雷达",
+  "inputs": {
+    "source_profile": {
+      "type": "string",
+      "required": true
+    },
+    "focus_keywords": {
+      "type": "string",
+      "required": true
+    },
+    "max_age_hours": {
+      "type": "string",
+      "required": true
+    },
+    "min_value_score": {
+      "type": "string",
+      "required": true
+    },
+    "ai_mode": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "crawl_tool": {
+      "role": "radar_pulse",
+      "name": "crawl_live_sources"
+    },
+    "redline_tool": {
+      "role": "radar_pulse",
+      "name": "decision_redline_gate"
+    },
+    "rank_tool": {
+      "role": "radar_pulse",
+      "name": "decision_attention_rank"
+    },
+    "trace_tool": {
+      "role": "radar_pulse",
+      "name": "trace_origin_and_quotes"
+    },
+    "evidence_tool": {
+      "role": "radar_pulse",
+      "name": "capture_web_evidence"
+    },
+    "distill_tool": {
+      "role": "radar_pulse",
+      "name": "ai_verify_and_distill"
+    },
+    "archive_tool": {
+      "role": "radar_pulse",
+      "name": "archive_news_evidence"
+    }
+  },
+  "steps": [
+    {
+      "id": "crawl_live_sources",
+      "tool": "crawl_tool",
+      "args": {
+        "source_profile": { "input": "source_profile" },
+        "focus_keywords": { "input": "focus_keywords" }
+      }
+    },
+    {
+      "id": "decision_redline_gate",
+      "tool": "redline_tool",
+      "args": {
+        "crawl_pack": { "step": "crawl_live_sources" },
+        "max_age_hours": { "input": "max_age_hours" }
+      }
+    },
+    {
+      "id": "decision_attention_rank",
+      "tool": "rank_tool",
+      "args": {
+        "redline_pack": { "step": "decision_redline_gate" },
+        "focus_keywords": { "input": "focus_keywords" },
+        "min_value_score": { "input": "min_value_score" }
+      }
+    },
+    {
+      "id": "trace_origin_and_quotes",
+      "tool": "trace_tool",
+      "args": {
+        "ranked_pack": { "step": "decision_attention_rank" }
+      }
+    },
+    {
+      "id": "capture_web_evidence",
+      "tool": "evidence_tool",
+      "args": {
+        "traced_pack": { "step": "trace_origin_and_quotes" }
+      }
+    },
+    {
+      "id": "ai_verify_and_distill",
+      "tool": "distill_tool",
+      "args": {
+        "evidence_pack": { "step": "capture_web_evidence" },
+        "focus_keywords": { "input": "focus_keywords" },
+        "ai_mode": { "input": "ai_mode" },
+        "min_value_score": { "input": "min_value_score" }
+      }
+    },
+    {
+      "id": "archive_news_evidence",
+      "tool": "archive_tool",
+      "args": {
+        "verified_pack": { "step": "ai_verify_and_distill" }
+      }
+    }
+  ],
+  "outputs": {
+    "pulse": {
+      "type": "object",
+      "from": { "step": "archive_news_evidence" }
+    }
+  }
+}

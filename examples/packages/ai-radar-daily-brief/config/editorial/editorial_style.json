@@ -1,0 +1,31 @@
+{
+  "brand_name": "AI 晨报",
+  "brand_en": "MORNING TECH BRIEFING",
+  "preferred_llm": "auto_deepseek_gemini",
+  "banned_phrases": [
+    "让我们拭目以待",
+    "科技圈炸锅了",
+    "史诗级颠覆",
+    "引发了轩然大波",
+    "综上所述",
+    "总而言之",
+    "赋能生态"
+  ],
+  "styles": {
+    "crisp_anchor": {
+      "name": "干练早报主播",
+      "target_chars_per_story": [75, 115],
+      "prompt_instruction": "采用彭博/财新早间科技主播口吻：开篇第一句直击谁做了什么硬动作；第二句自然嵌入上游人物/记者原话核心句；最后半句点透直接影响。句式短促有力，适合朗读，严禁公文套话与惊叹号党。"
+    },
+    "deep_analyst": {
+      "name": "深度技术主笔",
+      "target_chars_per_story": [105, 150],
+      "prompt_instruction": "采用深度科技评论主笔口吻：完整交代事件来龙去脉、技术或监管争议焦点，明确引述关键人物原话并点出其身份立场，最后给出客观行业判断。"
+    },
+    "insider_brief": {
+      "name": "高密度极客内参",
+      "target_chars_per_story": [55, 85],
+      "prompt_instruction": "采用高密度研发内参口吻：砍掉一切修饰语，每条两句话讲清一手事实、核心数字与原话结论。"
+    }
+  }
+}

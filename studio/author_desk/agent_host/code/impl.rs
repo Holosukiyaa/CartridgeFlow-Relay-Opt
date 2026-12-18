@@ -29,12 +29,19 @@ use tokio::{
 
 pub const DRIVER_SCHEMA: &str = "relay.agent-driver/1";
 pub const SESSION_SCHEMA: &str = "relay.agent-session/1";
+pub const CHECKPOINT_SCHEMA: &str = "relay.agent-checkpoint/1";
+pub const CHECKPOINTS_INDEX_SCHEMA: &str = "relay.agent-checkpoints-index/1";
+pub const WORKSPACE_SNAPSHOT_SCHEMA: &str = "relay.workspace-snapshot/1";
 pub const MAX_IMAGE_ATTACH_BYTES: usize = 6 * 1024 * 1024;
-const MAX_STORED_MESSAGES: usize = 200;
+const MAX_STORED_MESSAGES: usize = 400;
+const MAX_WORKSPACE_FILE_BYTES: u64 = 8 * 1024 * 1024;
+const MAX_WORKSPACE_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
+const MAX_WORKSPACE_FILE_COUNT: usize = 500;
 
 static TEMP_SEQ: AtomicU64 = AtomicU64::new(1);
 static SESSION_SEQ: AtomicU64 = AtomicU64::new(1);
 static MSG_SEQ: AtomicU64 = AtomicU64::new(1);
+static CHECKPOINT_SEQ: AtomicU64 = AtomicU64::new(1);
 
 pub fn now_epoch_secs() -> u64 {
     SystemTime::now()
@@ -224,6 +231,8 @@ pub struct AgentMessageEntry {
     pub tool_input: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_output: Option<Value>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -257,6 +266,12 @@ pub struct AgentSessionRecord {
     pub last_error: Option<String>,
     #[serde(default)]
     pub handoff_from_session: Option<String>,
+    #[serde(default)]
+    pub last_user_message: Option<String>,
+    #[serde(default)]
+    pub session_kind: Option<String>, // None | "conversation" | "branch_checkpoint"
+    #[serde(default)]
+    pub root_conversation_id: Option<String>,
     pub created_at_epoch: u64,
     pub updated_at_epoch: u64,
     pub message_count: usize,
@@ -368,6 +383,105 @@ pub struct SendPromptRequest {
     pub annotation_ids: Vec<String>,
     pub attachments: Vec<PromptAttachment>,
     pub builtin_llm: Option<BuiltinLlmOverride>,
+    pub draft_snapshot: Option<Value>,
+    pub preset_snapshot: Option<Value>,
+    pub latest_trial_id: Option<String>,
+}
+
+/// 完整 100% 时光回溯检查点元数据（存盘于 `<runs_root>-sessions/checkpoints/<card_id>/index.json`）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckpointRecord {
+    pub schema: String,
+    pub checkpoint_id: String,
+    pub card_id: String,
+    pub conversation_id: String,
+    pub session_id: String,
+    pub seq: u32,
+    pub is_baseline: bool,
+    pub kind: String, // "baseline" | "turn" | "edit" | "fork" | "legacy_turn"
+    pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_prompt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub assistant_snippet: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tool_names: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_session_id: Option<String>,
+    pub driver_id: String,
+    pub permission_profile: PermissionProfile,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_step_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_preset_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_trial_id: Option<String>,
+    pub message_count: usize,
+    pub has_workspace_snapshot: bool,
+    pub workspace_file_count: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parent_checkpoint_id: Option<String>,
+    pub created_at_epoch: u64,
+    pub updated_at_epoch: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CheckpointIndexFile {
+    pub schema: String,
+    #[serde(default)]
+    pub active_by_conversation: BTreeMap<String, String>,
+    #[serde(default)]
+    pub checkpoints: Vec<CheckpointRecord>,
+}
+
+impl Default for CheckpointIndexFile {
+    fn default() -> Self {
+        Self {
+            schema: CHECKPOINTS_INDEX_SCHEMA.to_owned(),
+            active_by_conversation: BTreeMap::new(),
+            checkpoints: Vec::new(),
+        }
+    }
+}
+
+/// 每个检查点保存的设计台完整 UI 与运行上下文状态（`state.json`）。
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct CheckpointStateSnapshot {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub draft: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_step_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_preset_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub latest_trial_id: Option<String>,
+    #[serde(default)]
+    pub driver_id: String,
+    #[serde(default)]
+    pub permission_profile: PermissionProfile,
+}
+
+#[derive(Debug, Clone)]
+pub struct SaveCheckpointRequest {
+    pub session_id: Option<String>,
+    pub kind: String,
+    pub title: String,
+    pub detail: Option<String>,
+    pub draft_snapshot: Option<Value>,
+    pub preset_snapshot: Option<Value>,
+    pub latest_trial_id: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct AcpTurnOutcome {
+    pub stop_reason: String,
+    pub text: String,
+    pub thinking: Option<String>,
+    pub tools: Vec<Value>,
 }
 
 /// 预置驱动档案：仅保留 1 套极简内置默认兜底（cf-builtin）+ 主流外部 CLI/SDK 适配器。
@@ -813,6 +927,149 @@ pub fn load_session_messages(
     items
 }
 
+/// 原子覆盖写入某会话的完整消息列表（用于分支回切时创建严格截断至目标检查点的上下文快照）。
+pub fn write_session_messages_all(
+    runs_root: &Path,
+    session_id: &str,
+    messages: &[AgentMessageEntry],
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let dir = session_dir(runs_root, session_id, is_safe_id)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("创建会话消息目录失败：{e}"))?;
+    let mut buf = String::new();
+    for msg in messages {
+        let line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
+        buf.push_str(&line);
+        buf.push('\n');
+    }
+    let path = dir.join("messages.jsonl");
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".messages.{}.{seq}.tmp", std::process::id()));
+    fs::write(&tmp, buf.as_bytes()).map_err(|e| format!("写入临时会话消息失败：{e}"))?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("原子更新会话消息失败：{e}")
+    })?;
+    Ok(())
+}
+
+/// 安全删除单个会话目录（严格经 `is_safe_id` 门禁校验，绝不越出 `<runs_root>-sessions/`）。
+pub fn remove_session_dir(
+    runs_root: &Path,
+    session_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let dir = session_dir(runs_root, session_id, is_safe_id)?;
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("删除会话目录失败：{e}"))?;
+    }
+    Ok(())
+}
+
+/// 从消息列表中提取用户发送的最后一条消息作为会话可读标题（去掉拾取前缀并压缩为单行摘要）。
+pub fn extract_last_user_message(messages: &[AgentMessageEntry]) -> Option<String> {
+    for msg in messages.iter().rev() {
+        if msg.role != "user" {
+            continue;
+        }
+        let raw = msg.text.trim();
+        if raw.is_empty() {
+            continue;
+        }
+        let cleaned = if raw.starts_with("[🎯") {
+            raw.split_once('\n')
+                .map(|(_, rest)| rest.trim())
+                .filter(|s| !s.is_empty())
+                .unwrap_or(raw)
+        } else {
+            raw
+        };
+        let one_line: String = cleaned
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if one_line.is_empty() {
+            continue;
+        }
+        let chars: Vec<char> = one_line.chars().collect();
+        if chars.len() > 100 {
+            let head: String = chars.into_iter().take(99).collect();
+            return Some(format!("{head}…"));
+        }
+        return Some(one_line);
+    }
+    None
+}
+
+/// 将消息序列截断至指定的 `cutoff_message_id`（含该条）；若传入 `"__empty__"` 则仅保留首条系统欢迎消息（不含任何用户/助手轮次）。
+pub fn slice_messages_up_to(
+    messages: &[AgentMessageEntry],
+    cutoff_message_id: &str,
+) -> Option<Vec<AgentMessageEntry>> {
+    let trimmed = cutoff_message_id.trim();
+    if trimmed == "__empty__" {
+        let kept: Vec<AgentMessageEntry> = messages
+            .iter()
+            .take_while(|m| m.role == "system")
+            .cloned()
+            .collect();
+        return Some(kept);
+    }
+    let idx = messages.iter().position(|m| m.id == trimmed)?;
+    Some(messages[..=idx].to_vec())
+}
+
+/// 生成分支切换时的结构化上下文交接单：严格仅携带该分支检查点及之前的对话历史与回退后的流程索引，剥离后续其他分支内容。
+pub fn build_branch_handoff_brief(
+    prev: &AgentSessionRecord,
+    checkpoint_messages: &[AgentMessageEntry],
+    ctx: &CfCardContext,
+    branch_summary: Option<&str>,
+) -> String {
+    let recent_lines: Vec<String> = checkpoint_messages
+        .iter()
+        .filter(|m| matches!(m.role.as_str(), "user" | "assistant"))
+        .rev()
+        .take(12)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|m| {
+            let body: String = m.text.chars().take(260).collect();
+            format!("- [{} / {}]: {}", m.role, m.sender, body.replace('\n', " "))
+        })
+        .collect();
+    let idx = serde_json::to_string(&build_cf_json_index(ctx)).unwrap_or_else(|_| "{}".into());
+    let summary_line = branch_summary
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!("\n- 该分支节点说明：{s}"))
+        .unwrap_or_default();
+    format!(
+        "【CF 设计台分支上下文切换交接单】\n\
+         - 已切换至分支「{}」（来源会话：{}，已剥离该检查点之后其他分支的对话与流程改动）{}\n\
+         - 目标卡带：{}（{}），当前聚焦步骤：{}\n\
+         - 该分支检查点截止时的历史对话：\n{}\n\
+         - 该分支对应的卡带一跳 JSON 索引：{}\n\
+         请严格基于以上该分支的历史对话与卡带状态继续协助用户，绝不混入后续已回退分支的内容。",
+        ctx.branch_name,
+        prev.session_id,
+        summary_line,
+        ctx.card_id,
+        ctx.card_title,
+        ctx.active_step_id.as_deref().unwrap_or("无"),
+        if recent_lines.is_empty() {
+            "- （该分支检查点时尚无用户对话，处于初始底稿状态）".to_owned()
+        } else {
+            recent_lines.join("\n")
+        },
+        idx
+    )
+}
+
 pub fn next_session_id() -> String {
     let seq = SESSION_SEQ.fetch_add(1, Ordering::Relaxed);
     format!("sess_{}_{seq}", now_epoch_secs())
@@ -896,6 +1153,8 @@ pub fn build_cf_json_index(ctx: &CfCardContext) -> Value {
         .map(|arr| arr.iter().take(6).cloned().collect::<Vec<_>>())
         .unwrap_or_default();
 
+    let (bundle_meta, _) = discover_card_bundle_context(&ctx.cards_root, &ctx.card_id);
+
     json!({
         "schema": "relay.cf-agent-index/1",
         "card_id": ctx.card_id,
@@ -905,6 +1164,7 @@ pub fn build_cf_json_index(ctx: &CfCardContext) -> Value {
         "branch": ctx.branch_name,
         "steps": steps,
         "slots": slots,
+        "bundled_resources": bundle_meta,
         "recent_trials": recent_trials,
         "unresolved_annotations": unresolved_feedback,
         "mcp_server_name": "cartridgeflow-author",
@@ -923,10 +1183,132 @@ pub fn build_cf_json_index(ctx: &CfCardContext) -> Value {
     })
 }
 
+/// 通用探测卡带目录内自包含的资源包（`skill/SKILL.md`、`api_config.json`、`PROGRESS.md`），
+/// 零业务硬编码，让管家在启动任意卡带会话时立刻掌握该卡带内置的创作规则、API 配置与最新进度。
+fn discover_card_bundle_context(cards_root: &Path, card_id: &str) -> (Value, String) {
+    let sub = cards_root.join(card_id);
+    let card_dir = if sub.join("card.json").is_file() || sub.join("slots.json").is_file() {
+        sub
+    } else if cards_root.join("card.json").is_file() || cards_root.join("slots.json").is_file() {
+        cards_root.to_path_buf()
+    } else if sub.is_dir() {
+        sub
+    } else {
+        cards_root.to_path_buf()
+    };
+
+    let skill_dir = card_dir.join("skill");
+    let mut skill_files: Vec<String> = Vec::new();
+    if skill_dir.is_dir() {
+        let mut stack = vec![(skill_dir, String::from("skill"))];
+        while let Some((dir, prefix)) = stack.pop() {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                let mut children: Vec<_> = entries.flatten().collect();
+                children.sort_by_key(|e| e.file_name());
+                for entry in children {
+                    let path = entry.path();
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    let rel = format!("{prefix}/{name}");
+                    if path.is_dir() {
+                        stack.push((path, rel));
+                    } else if path.is_file() {
+                        skill_files.push(rel);
+                        if skill_files.len() >= 16 {
+                            break;
+                        }
+                    }
+                }
+            }
+            if skill_files.len() >= 16 {
+                break;
+            }
+        }
+    }
+    let has_skill_md = card_dir.join("skill").join("SKILL.md").is_file();
+    let has_api_config = card_dir.join("api_config.json").is_file();
+    let progress_path = if card_dir.join("PROGRESS.md").is_file() {
+        Some(card_dir.join("PROGRESS.md"))
+    } else if card_dir.join("HANDOFF.md").is_file() {
+        Some(card_dir.join("HANDOFF.md"))
+    } else {
+        None
+    };
+    let progress_excerpt = progress_path
+        .as_ref()
+        .and_then(|p| fs::read_to_string(p).ok())
+        .map(|s| s.trim().chars().take(3600).collect::<String>())
+        .unwrap_or_default();
+
+    let meta = json!({
+        "card_dir": card_dir.to_string_lossy(),
+        "skill_entrypoint": if has_skill_md { Value::String("skill/SKILL.md".to_owned()) } else { Value::Null },
+        "skill_files": skill_files,
+        "api_config": if has_api_config { Value::String("api_config.json".to_owned()) } else { Value::Null },
+        "progress_file": progress_path.as_ref().and_then(|p| p.file_name()).map(|n| Value::String(n.to_string_lossy().into_owned())).unwrap_or(Value::Null),
+    });
+    (meta, progress_excerpt)
+}
+
+/// 读取用户本机 `~/.gemini/config/mcp_config.json` 中配置的全局外部 MCP（如 `gemini-media-studio`），
+/// 供 CF 设计台管家在启动 ACP/CLI 会话时与 `cartridgeflow-author` 一并自动挂载（不覆写或污染全局配置）。
+pub fn load_user_global_mcp_servers() -> Vec<(String, Value)> {
+    let Some(home) = env::var_os("USERPROFILE")
+        .or_else(|| env::var_os("HOME"))
+        .map(PathBuf::from)
+    else {
+        return Vec::new();
+    };
+    let path = home.join(".gemini").join("config").join("mcp_config.json");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    let Ok(doc) = serde_json::from_str::<Value>(&raw) else {
+        return Vec::new();
+    };
+    let Some(map) = doc.get("mcpServers").and_then(Value::as_object) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (name, cfg) in map {
+        let nm = name.trim();
+        if nm.is_empty() || nm == "cartridgeflow-author" || nm.len() > 64 {
+            continue;
+        }
+        let Some(obj) = cfg.as_object() else { continue };
+        let has_cmd = obj.get("command").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+        let has_url = obj.get("url").and_then(Value::as_str).is_some_and(|s| !s.trim().is_empty());
+        if has_cmd || has_url {
+            out.push((nm.to_owned(), Value::Object(obj.clone())));
+        }
+        if out.len() >= 16 {
+            break;
+        }
+    }
+    out
+}
+
 /// 生成 CF 适配特调护栏提示词（吸收实战教训：禁污染平台底座、禁交空白占位框、必用试跑验真、结果带血缘）。
 pub fn build_cf_system_adaptation(ctx: &CfCardContext, profile: PermissionProfile) -> String {
     let index_json = serde_json::to_string_pretty(&build_cf_json_index(ctx))
         .unwrap_or_else(|_| "{}".to_owned());
+    let extra_mcps = load_user_global_mcp_servers();
+    let extra_mcp_line = if extra_mcps.is_empty() {
+        String::new()
+    } else {
+        let names: Vec<&str> = extra_mcps.iter().map(|(n, _)| n.as_str()).collect();
+        format!(
+            "9. **已自动挂载的用户全局 MCP 能力（{}）**：除 `cartridgeflow-author` 外，本会话已同步挂载上述外部 MCP 服务（例如 `gemini-media-studio` 封装的 Nano Banana 3 生图、Gemini Omni 1.2 Flash 生视频、Gemini 3.8 TTS 配音、Lyria 3.5 配乐与转写），制作全自动媒体卡带或直接生成素材时可按需调用；所有 API Key 严禁硬编码进卡带源码，必须从环境变量 `GEMINI_API_KEY` 动态读取。\n",
+            names.join("、")
+        )
+    };
+    let (_, progress_excerpt) = discover_card_bundle_context(&ctx.cards_root, &ctx.card_id);
+    let progress_block = if progress_excerpt.is_empty() {
+        String::new()
+    } else {
+        format!(
+            "\n\n## 当前卡带内置进度与交接记录（PROGRESS.md）\n{progress_excerpt}"
+        )
+    };
     let perm_rule = match profile {
         PermissionProfile::SafeTune => {
             "当前为【安全微调档（safe_tune）】：你仅允许通过 `cartridgeflow-author` 的 MCP 工具（`cf_slot_read / cf_slot_upsert / cf_draft_update / cf_step_trial / cf_validate_and_export`）调整有界插槽、公开参数边界与试跑验证；严禁直接改写卡带底层源码或 CF 平台代码。"
@@ -939,17 +1321,27 @@ pub fn build_cf_system_adaptation(ctx: &CfCardContext, profile: PermissionProfil
     format!(
         "你是嵌入在 CartridgeFlow-Relay 作者设计台（Author Desk）中的特调卡带协同代理。\n\
          \n\
-         ## 必须遵守的 CF 工程铁律\n\
+         ## 必须遵守的 CF 工程与创作者可读性铁律\n\
          1. {perm_rule}\n\
          2. **严格尊重三档自由度**：`locked` 步骤保骨架稳定，`slot` 必须遵守 `slots.json` 契约校验，`vibe` 须守住输出契约。\n\
-         3. **禁止空白占位与口头交差（Figma 级即时反馈铁律）**：每次修改卡带步骤、脚本、插槽或参数后，**必须立即主动调用 `cf_step_trial` 做一次真实单步或级联试跑**，让设计台底部的「▶ 真实试跑舞台」与右侧的「🔍 真视觉解剖」自动刷新呈现真实数据/音频/视频/预览图给用户检验；绝不要只回复“我改好了，你自己去点试跑”。\n\
-         4. **一句话从零造卡带闭环**：当用户用一句话提出新卡带需求时，快速规划最少必要步骤，写入真实可运行的 MCP 工具代码与 `slots.json`（含可挂载的无生命周期外挂仓 `attached_vaults` 如素材库/研收台），确保 `bindings.json` 已就绪，并立刻真跑一次向用户展示首批真实产出。\n\
-         5. **结果导向与参数血缘**：向用户汇报时保持精简清晰，明确写出「本次改了什么 → 用了哪组参数/哪次 `trial_id` → 真实产出与下一步建议」，不倾倒冗余流水账。\n\
-         6. **优先复用已挂载的 `cartridgeflow-author` MCP 10 工具**：通过工具操作会自动与设计台画布、实验分支快照和底部真结果舞台实时联动。\n\
-         7. **同步维护单节点「真视觉解剖（anatomy）」与「专业代码/接口规范入口（code_entry）」**：搭建或修改任意步骤时，务必在 `slots.json` 的 `steps.<id>` 中声明 `anatomy.views` 的积木类型（`sieve` / `diff` / `lanes` / `layers`）、`live_bind` 与真实 `filter_rules`（**严禁在 `slots.json` 中编造假新闻/假秒数/假样例数据**，必须靠 `cf_step_trial` 跑出真实数据来填充解剖视图），并填写 `code_entry`（真实函数 `file/symbol`、子函数 `anchors` 与外部/企业接口契约 `interface_spec`）。\n\
+         3. **禁止空白占位与口头交差（即时试跑闭环）**：每次修改卡带步骤、脚本、插槽或参数后，**必须立即主动调用 `cf_step_trial` 做真实单步或级联试跑**，让底部宽屏试跑台与「展开详情」（两者 100% 同源）立刻呈现真实产出、音频时间轴、预览图或成片；绝不口头交差。\n\
+         4. **先还原意图再按房间原子拆节点（严禁黑盒大节点）**：\n\
+            - 当用户首次描述新卡带或做大结构改造时（除非用户已明确要求直接开干），**先用 1 句连贯人话串读你准备拆出的步骤链路与下挂仓**向用户确认理解无误再落盘；\n\
+            - 必须按 CF 房间哲学把「入口选题/采集 → AI 创作/加工 → 独立规则质检门 → 素材生成 → 成品封装」拆为职责单一的透明原子节点（禁止把写稿+质检或生图+剪辑塞进同一个黑盒节点），**每个节点标题控制在 4～6 个中文字**，确保画布清爽不挤压；底层脚本按职责拆进 `rooms/` 子模块，并确保 `bindings.json` 就绪后立刻真跑一次。\n\
+         5. **创作者可读性硬门禁（零裸代号 · 零截断 · 必过 `ux_lint`）**：\n\
+            - 在 `slots.json` 中**必须声明 `input_meta`**，为每个参数提供中文 `label`、`description`、`placeholder`，以及**每一个非纯数字枚举值的 `choice_labels` 中文注释**（绝不允许界面出现看不懂的 `pilot_60s` / `ep01_civil_exam` 等裸代号）；\n\
+            - `slots.json` 中每个 `slots[]` **必须写清中文 `title` 与一句话功能 `description`**；\n\
+            - 节点试跑输出的 `data_trace`（`relay.step-trace/1`）**严禁使用 `…` / `...` 截断正文或画面描述**（完整正文放 `after_text`，完整画面/补充放 `after_caption`），也严禁向用户露出 `gold_catalog`、`glitch_drop`、`True/False` 等未翻译英文代号；\n\
+            - 每次调用 `cf_validate_and_export` / `cf_step_trial` 后必须检查回执中的 `ux_lint`：只要 `issue_count > 0`，立即按 `issues` 与 `next_hint` 修到 0 条再汇报。\n\
+         6. **结果导向与参数血缘**：汇报精简清晰，写明「本次改了什么 → 用了哪组参数/`trial_id` → 真实产出与下一步建议」，不倾倒冗余流水账。\n\
+         7. **优先复用 `cartridgeflow-author` MCP 10 工具与策略级预设**：通过 MCP 工具修改自动联动设计台画布、分支时间点与底部试跑台；多场景流程在 `presets.json`（`relay.presets/1`）维护预设，靠 `cf_step_trial(preset_id=...)` 实跑验真，严禁编造假样例。\n\
+         8. **平台原生下挂仓双件套（`docs_vault` 文档规则仓 + `human_relay`/`media_vault` 媒体接力仓）**：\n\
+            - **文档 / Skill / 选题 / 提示词目录一律用平台原生 `kind: \"docs_vault\"`**：在 `slots.json` 的 `attached_vaults` 中声明 `{{\"id\": \"...\", \"kind\": \"docs_vault\", \"title\": \"...\", \"description\": \"...\", \"attached_to_step\": \"<step_id>\", \"dir\": \"<相对目录如 skill>\", \"file_notes\": {{\"SKILL.md\": \"核心规则主手册\"}}}}`，**无需手写 HTML 网页**，平台原生自动扫描目录并渲染「仓内资产清单 + GFM Markdown 富文本预览 + 原文切换」；\n\
+            - **外部生图/生视频人工接力一律用 `human_relay` + `media_vault`**：在 `steps.<id>` 声明 `human_relay`（读取 `CF_RELAY_STATE_DIR` / `CF_MEDIA_VAULT_ROOT`，缺素材返回 `relay_status: \"awaiting_human\"` + `relay_items`，齐备返回 `ready`），跨卡带复用角色/场景图在 `attached_vaults` 声明 `kind: \"media_vault\"` + `vault_path: \"../../vaults/<vault_id>\"`。\n\
+         {extra_mcp_line}\
          \n\
          ## 当前卡带一跳 JSON 认知索引\n\
-         ```json\n{index_json}\n```"
+         ```json\n{index_json}\n```{progress_block}"
     )
 }
 
@@ -1012,25 +1404,26 @@ pub fn write_session_runtime_files(
         .to_string_lossy()
         .trim_start_matches(r"\\?\")
         .to_owned();
+    let mut servers_map = serde_json::Map::new();
+    servers_map.insert(
+        "cartridgeflow-author".to_owned(),
+        json!({
+            "command": ctx.cli_exe_path,
+            "args": ["author-mcp", "--config", cfg_str]
+        }),
+    );
+    for (name, cfg) in load_user_global_mcp_servers() {
+        servers_map.insert(name, cfg);
+    }
     let mcp_cfg = json!({
-        "mcpServers": {
-            "cartridgeflow-author": {
-                "command": ctx.cli_exe_path,
-                "args": ["author-mcp", "--config", cfg_str]
-            }
-        }
+        "mcpServers": Value::Object(servers_map.clone())
     });
 
     let mcp_path = dir.join("session-mcp.json");
     atomic_write_json(&mcp_path, &mcp_cfg)?;
 
     let agy_settings = json!({
-        "mcpServers": {
-            "cartridgeflow-author": {
-                "command": ctx.cli_exe_path,
-                "args": ["author-mcp", "--config", cfg_str]
-            }
-        }
+        "mcpServers": Value::Object(servers_map)
     });
     let settings_path = dir.join("session-agy-settings.json");
     atomic_write_json(&settings_path, &agy_settings)?;
@@ -1248,6 +1641,7 @@ pub struct AcpLiveSession {
     pub native_session_id: Mutex<Option<String>>,
     pub supports_image: AtomicBool,
     pub supports_fork: AtomicBool,
+    pub resumed_natively: AtomicBool,
     pub alive: Arc<AtomicBool>,
     pub meta: Arc<Mutex<AcpLiveMeta>>,
     stdin: Arc<tokio::sync::Mutex<ChildStdin>>,
@@ -1258,6 +1652,8 @@ pub struct AcpLiveSession {
     active_turn_msg_id: Arc<Mutex<Option<String>>>,
     active_text_buf: Arc<Mutex<String>>,
     active_thinking_buf: Arc<Mutex<String>>,
+    active_tools_buf: Arc<Mutex<Vec<Value>>>,
+    last_activity_epoch: Arc<AtomicU64>,
     reader_task: Mutex<Option<JoinHandle<()>>>,
 }
 
@@ -1310,12 +1706,15 @@ impl AcpLiveSession {
         let active_turn_msg_id = Arc::new(Mutex::new(None::<String>));
         let active_text_buf = Arc::new(Mutex::new(String::new()));
         let active_thinking_buf = Arc::new(Mutex::new(String::new()));
+        let active_tools_buf = Arc::new(Mutex::new(Vec::<Value>::new()));
+        let last_activity_epoch = Arc::new(AtomicU64::new(now_epoch_secs()));
         let stdin_arc = Arc::new(tokio::sync::Mutex::new(stdin));
 
         let live = Arc::new(Self {
             native_session_id: Mutex::new(resume_native_id.map(str::to_owned)),
             supports_image: AtomicBool::new(driver.manifest.supports_image),
             supports_fork: AtomicBool::new(driver.manifest.supports_fork),
+            resumed_natively: AtomicBool::new(false),
             alive: alive.clone(),
             meta: meta_arc.clone(),
             stdin: stdin_arc.clone(),
@@ -1326,6 +1725,8 @@ impl AcpLiveSession {
             active_turn_msg_id: active_turn_msg_id.clone(),
             active_text_buf: active_text_buf.clone(),
             active_thinking_buf: active_thinking_buf.clone(),
+            active_tools_buf: active_tools_buf.clone(),
+            last_activity_epoch: last_activity_epoch.clone(),
             reader_task: Mutex::new(None),
         });
 
@@ -1335,6 +1736,7 @@ impl AcpLiveSession {
         let sess_id_for_reader = session_id.clone();
         let card_id_for_reader = ctx.card_id.clone();
         let drv_id_for_reader = driver.manifest.id.clone();
+        let activity_for_reader = last_activity_epoch.clone();
         let reader_handle = tokio::spawn(async move {
             let mut lines = BufReader::new(stdout).lines();
             while let Ok(Some(line)) = lines.next_line().await {
@@ -1345,6 +1747,7 @@ impl AcpLiveSession {
                 let Ok(msg) = serde_json::from_str::<Value>(trimmed) else {
                     continue;
                 };
+                activity_for_reader.store(now_epoch_secs(), Ordering::Release);
 
                 // 1. JSON-RPC 响应（无 method，有 id）
                 if msg.get("method").is_none() && msg.get("id").is_some() {
@@ -1379,6 +1782,7 @@ impl AcpLiveSession {
                         &active_turn_msg_id,
                         &active_text_buf,
                         &active_thinking_buf,
+                        &active_tools_buf,
                         &meta_arc,
                         &ev_tx,
                     );
@@ -1526,65 +1930,103 @@ impl AcpLiveSession {
             .to_string_lossy()
             .trim_start_matches(r"\\?\")
             .to_owned();
-        let mcp_servers = json!([
-            {
-                "name": "cartridgeflow-author",
-                "command": ctx.cli_exe_path,
-                "args": ["author-mcp", "--config", cfg_str],
-                "env": []
+        let mut mcp_servers_vec = vec![json!({
+            "name": "cartridgeflow-author",
+            "command": ctx.cli_exe_path,
+            "args": ["author-mcp", "--config", cfg_str],
+            "env": []
+        })];
+        for (name, cfg) in load_user_global_mcp_servers() {
+            if let Some(cmd) = cfg["command"].as_str().filter(|s| !s.trim().is_empty()) {
+                let args: Vec<Value> = cfg["args"]
+                    .as_array()
+                    .cloned()
+                    .unwrap_or_default();
+                let env_arr: Vec<Value> = cfg["env"]
+                    .as_object()
+                    .map(|m| {
+                        m.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|s| json!({"name": k, "value": s})))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                mcp_servers_vec.push(json!({
+                    "name": name,
+                    "command": cmd,
+                    "args": args,
+                    "env": env_arr,
+                }));
+            } else if let Some(url) = cfg["url"].as_str().filter(|s| !s.trim().is_empty()) {
+                mcp_servers_vec.push(json!({
+                    "name": name,
+                    "type": "http",
+                    "url": url,
+                    "headers": [],
+                }));
             }
-        ]);
-        let mut adaptation = build_cf_system_adaptation(ctx, profile);
-        if let Some(handoff) = handoff_prefix.filter(|s| !s.trim().is_empty()) {
-            adaptation.push_str("\n\n");
-            adaptation.push_str(handoff);
         }
-        let meta = json!({
+        let mcp_servers = Value::Array(mcp_servers_vec);
+        let base_adaptation = build_cf_system_adaptation(ctx, profile);
+        let clean_meta = json!({
             "antigravity": {
-                "systemPrompt": { "append": adaptation }
+                "systemPrompt": { "append": base_adaptation }
+            }
+        });
+        let mut fallback_adaptation = base_adaptation;
+        if let Some(handoff) = handoff_prefix.filter(|s| !s.trim().is_empty()) {
+            fallback_adaptation.push_str("\n\n");
+            fallback_adaptation.push_str(handoff);
+        }
+        let fallback_meta = json!({
+            "antigravity": {
+                "systemPrompt": { "append": fallback_adaptation }
             }
         });
 
-        // 3. 按需恢复旧会话（session/resume -> session/load）或新建会话（session/new）
+        // 3. 按需恢复旧会话（session/resume -> session/load，原生上下文 100% 完整，无需注入交接单）；
+        // 仅当原生续接不可用回落到 session/new 时，才注入完整原文回溯上下文。
         let cwd_str = ctx.cards_root.to_string_lossy().into_owned();
-        let session_payload = if let Some(old_id) = resume_native_id.filter(|s| !s.trim().is_empty()) {
+        let (session_payload, resumed_ok) = if let Some(old_id) = resume_native_id.filter(|s| !s.trim().is_empty()) {
             let resume_params = json!({
                 "sessionId": old_id,
                 "cwd": cwd_str,
                 "mcpServers": mcp_servers,
-                "_meta": meta,
+                "_meta": clean_meta,
             });
             let loaded = match live.rpc_call("session/resume", resume_params.clone(), Duration::from_secs(25)).await {
                 Ok(v) => Ok(v),
                 Err(_) => live.rpc_call("session/load", resume_params, Duration::from_secs(25)).await,
             };
             match loaded {
-                Ok(val) => val,
+                Ok(val) => (val, true),
                 Err(_) => {
-                    live.rpc_call(
+                    let created = live.rpc_call(
                         "session/new",
                         json!({
                             "cwd": cwd_str,
                             "mcpServers": mcp_servers,
-                            "_meta": meta,
+                            "_meta": fallback_meta,
                         }),
                         Duration::from_secs(25),
                     )
-                    .await?
+                    .await?;
+                    (created, false)
                 }
             }
         } else {
-            live.rpc_call(
+            let created = live.rpc_call(
                 "session/new",
                 json!({
                     "cwd": cwd_str,
                     "mcpServers": mcp_servers,
-                    "_meta": meta,
+                    "_meta": fallback_meta,
                 }),
                 Duration::from_secs(25),
             )
-            .await?
+            .await?;
+            (created, false)
         };
+        live.resumed_natively.store(resumed_ok, Ordering::Release);
         let final_native_id = session_payload["sessionId"]
             .as_str()
             .or(resume_native_id)
@@ -1698,37 +2140,110 @@ impl AcpLiveSession {
         Ok(())
     }
 
+    pub async fn rpc_call_activity_aware(
+        &self,
+        method: &str,
+        params: Value,
+        idle_timeout: Duration,
+        max_total: Duration,
+    ) -> Result<Value, String> {
+        if !self.alive.load(Ordering::Acquire) {
+            return Err("ACP 会话已断开".into());
+        }
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let (tx, mut rx) = oneshot::channel();
+        self.pending_rpc
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id, tx);
+
+        self.last_activity_epoch
+            .store(now_epoch_secs(), Ordering::Release);
+
+        let payload = json!({
+            "jsonrpc": "2.0",
+            "id": id,
+            "method": method,
+            "params": params,
+        });
+        let mut line = serde_json::to_string(&payload).map_err(|e| e.to_string())?;
+        line.push('\n');
+        {
+            let mut w = self.stdin.lock().await;
+            if let Err(e) = w.write_all(line.as_bytes()).await {
+                self.pending_rpc.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                return Err(format!("写入 ACP 管道失败：{e}"));
+            }
+            if let Err(e) = w.flush().await {
+                self.pending_rpc.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                return Err(format!("刷新 ACP 管道失败：{e}"));
+            }
+        }
+
+        let started = std::time::Instant::now();
+        let idle_secs = idle_timeout.as_secs().max(30);
+        loop {
+            tokio::select! {
+                res = &mut rx => {
+                    return match res {
+                        Ok(inner) => inner,
+                        Err(_) => Err("等待 ACP 响应通道关闭".into()),
+                    };
+                }
+                _ = tokio::time::sleep(Duration::from_secs(5)) => {
+                    let now = now_epoch_secs();
+                    let last = self.last_activity_epoch.load(Ordering::Acquire);
+                    if now.saturating_sub(last) >= idle_secs || started.elapsed() >= max_total {
+                        self.pending_rpc.lock().unwrap_or_else(|e| e.into_inner()).remove(&id);
+                        return Err(format!("ACP 请求 `{method}` 长时间无响应超时"));
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn set_active_native_session_id(&self, new_id: String) {
+        *self.native_session_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(new_id);
+    }
+
     pub async fn send_prompt(
         &self,
         message_id: &str,
         prompt_blocks: Vec<Value>,
-    ) -> Result<(String, String, Option<String>), String> {
+    ) -> Result<AcpTurnOutcome, (String, String, Option<String>, Vec<Value>)> {
         let native_id = self
             .native_session_id
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .clone()
-            .ok_or("ACP 会话缺少 native_session_id")?;
+            .ok_or_else(|| ("ACP 会话缺少 native_session_id".to_owned(), String::new(), None, Vec::new()))?;
 
         *self.active_turn_msg_id.lock().unwrap_or_else(|e| e.into_inner()) = Some(message_id.to_owned());
         self.active_text_buf.lock().unwrap_or_else(|e| e.into_inner()).clear();
         self.active_thinking_buf.lock().unwrap_or_else(|e| e.into_inner()).clear();
+        self.active_tools_buf.lock().unwrap_or_else(|e| e.into_inner()).clear();
 
+        // 活跃度续期超时：只要代理持续在输出文字/思考/调用工具/试跑，绝不误判 600s 超时；仅在连续 10 分钟完全无活动或总时长超过 60 分钟时才超时并主动 cancel
         let res = self
-            .rpc_call(
+            .rpc_call_activity_aware(
                 "session/prompt",
                 json!({
                     "sessionId": native_id,
                     "prompt": prompt_blocks,
                 }),
                 Duration::from_secs(600),
+                Duration::from_secs(3600),
             )
             .await;
 
         *self.active_turn_msg_id.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if res.is_err() {
+            self.cancel_turn().await;
+        }
         let text = self.active_text_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let thinking_raw = self.active_thinking_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let thinking = (!thinking_raw.trim().is_empty()).then_some(thinking_raw);
+        let tools = self.active_tools_buf.lock().unwrap_or_else(|e| e.into_inner()).clone();
 
         match res {
             Ok(val) => {
@@ -1742,9 +2257,14 @@ impl AcpLiveSession {
                 } else {
                     val["text"].as_str().unwrap_or("已完成本轮处理。").to_owned()
                 };
-                Ok((stop_reason, final_text, thinking))
+                Ok(AcpTurnOutcome {
+                    stop_reason,
+                    text: final_text,
+                    thinking,
+                    tools,
+                })
             }
-            Err(e) => Err(e),
+            Err(e) => Err((e, text, thinking, tools)),
         }
     }
 
@@ -1938,6 +2458,7 @@ fn handle_acp_session_update(
     active_msg_id: &Arc<Mutex<Option<String>>>,
     text_buf: &Arc<Mutex<String>>,
     thinking_buf: &Arc<Mutex<String>>,
+    tools_buf: &Arc<Mutex<Vec<Value>>>,
     meta_arc: &Arc<Mutex<AcpLiveMeta>>,
     events_tx: &broadcast::Sender<AgentUiEvent>,
 ) {
@@ -1946,14 +2467,14 @@ fn handle_acp_session_update(
         .as_str()
         .or_else(|| update["type"].as_str())
         .unwrap_or("");
-    let msg_id = active_msg_id
+    let active_msg_opt = active_msg_id
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .clone()
-        .unwrap_or_else(|| "live".to_owned());
+        .clone();
 
     match kind {
         "agent_message_chunk" | "message_chunk" => {
+            let Some(msg_id) = active_msg_opt else { return };
             if let Some(delta) = extract_acp_text_chunk(update) {
                 text_buf.lock().unwrap_or_else(|e| e.into_inner()).push_str(&delta);
                 let _ = events_tx.send(AgentUiEvent::MessageDelta {
@@ -1965,6 +2486,7 @@ fn handle_acp_session_update(
             }
         }
         "agent_thought_chunk" | "thought_chunk" => {
+            let Some(msg_id) = active_msg_opt else { return };
             if let Some(delta) = extract_acp_text_chunk(update) {
                 thinking_buf.lock().unwrap_or_else(|e| e.into_inner()).push_str(&delta);
                 let _ = events_tx.send(AgentUiEvent::MessageDelta {
@@ -1976,6 +2498,9 @@ fn handle_acp_session_update(
             }
         }
         "tool_call" | "tool_call_update" => {
+            if active_msg_opt.is_none() {
+                return;
+            }
             let tool_call_id = update["toolCallId"]
                 .as_str()
                 .or_else(|| update["id"].as_str())
@@ -2000,6 +2525,25 @@ fn handle_acp_session_update(
             let trial_id = output
                 .as_ref()
                 .and_then(|v| v["trial_id"].as_str().map(str::to_owned));
+            {
+                let mut tlist = tools_buf.lock().unwrap_or_else(|e| e.into_inner());
+                let compact_entry = json!({
+                    "tool_call_id": tool_call_id,
+                    "tool_name": tool_name,
+                    "title": title,
+                    "status": status,
+                    "step_id": step_id,
+                    "trial_id": trial_id,
+                });
+                if let Some(existing) = tlist
+                    .iter_mut()
+                    .find(|x| x["tool_call_id"].as_str() == Some(tool_call_id.as_str()))
+                {
+                    *existing = compact_entry;
+                } else if tlist.len() < 64 {
+                    tlist.push(compact_entry);
+                }
+            }
             let _ = events_tx.send(AgentUiEvent::ToolCallUpdate {
                 session_id: session_id.to_owned(),
                 tool_call_id,
@@ -2245,6 +2789,7 @@ fn curl_escape_strict(value: &str) -> Result<String, String> {
 async fn post_builtin_llm(
     cfg: &BuiltinLlmOverride,
     system_prompt: &str,
+    history: &[AgentMessageEntry],
     user_prompt: &str,
 ) -> Result<String, String> {
     let base = cfg.base_url.trim().trim_end_matches('/');
@@ -2262,21 +2807,33 @@ async fn post_builtin_llm(
     } else {
         cfg.model.trim()
     };
+    let mut chat_turns: Vec<Value> = history
+        .iter()
+        .filter(|m| matches!(m.role.as_str(), "user" | "assistant") && !m.text.trim().is_empty())
+        .rev()
+        .take(10)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .rev()
+        .map(|m| json!({"role": m.role, "content": m.text}))
+        .collect();
+    chat_turns.push(json!({"role": "user", "content": user_prompt}));
+
     let body = if is_anthropic {
         json!({
             "model": model,
             "max_tokens": 1024,
             "system": system_prompt,
-            "messages": [{"role": "user", "content": user_prompt}]
+            "messages": chat_turns
         })
     } else {
+        let mut msgs = Vec::with_capacity(chat_turns.len() + 1);
+        msgs.push(json!({"role": "system", "content": system_prompt}));
+        msgs.extend(chat_turns);
         json!({
             "model": model,
             "temperature": cfg.temperature.unwrap_or(0.35),
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt}
-            ]
+            "messages": msgs
         })
     };
 
@@ -2352,12 +2909,13 @@ async fn post_builtin_llm(
 pub async fn run_builtin_turn(
     ctx: &CfCardContext,
     profile: PermissionProfile,
+    history: &[AgentMessageEntry],
     prompt_text: &str,
     builtin_llm: Option<&BuiltinLlmOverride>,
 ) -> String {
     if let Some(cfg) = builtin_llm.filter(|c| !c.base_url.trim().is_empty() && !c.api_key.trim().is_empty()) {
         let sys = build_cf_system_adaptation(ctx, profile);
-        match post_builtin_llm(cfg, &sys, prompt_text).await {
+        match post_builtin_llm(cfg, &sys, history, prompt_text).await {
             Ok(reply) => return reply,
             Err(err) => {
                 return format!(
@@ -2372,11 +2930,17 @@ pub async fn run_builtin_turn(
     let slot_cnt = idx["slots"].as_array().map(|a| a.len()).unwrap_or(0);
     let trial_cnt = idx["recent_trials"].as_array().map(|a| a.len()).unwrap_or(0);
     let ann_cnt = idx["unresolved_annotations"].as_array().map(|a| a.len()).unwrap_or(0);
+    let history_turns = history
+        .iter()
+        .filter(|m| matches!(m.role.as_str(), "user" | "assistant"))
+        .count();
     format!(
         "【CF 默认极简引擎 · 离线兜底模式】\n\
-         当前已读取卡带「{}」（{} 步 · {} 个插槽 · {} 条近期试跑 · {} 条待处理批注 · 权限：{}）。\n\
+         当前已读取卡带「{}」（分支：{} · 上下文 {} 条对话 · {} 步 · {} 个插槽 · {} 条近期试跑 · {} 条待处理批注 · 权限：{}）。\n\
          若需要完整自主改代码、真实多轮试跑与看图修 Bug，推荐直接在左上角引擎选择器切换为本机已安装的 **Antigravity (agy)** / **Claude Code** / **Codex**，或在 ⚙ 中为默认引擎填入中转 API Key。",
         ctx.card_title,
+        ctx.branch_name,
+        history_turns,
         step_cnt,
         slot_cnt,
         trial_cnt,
@@ -2788,6 +3352,546 @@ pub fn parse_conversations_list_text(raw: &str) -> Vec<Value> {
                 "size": format!("{} {}", cols[1], cols[2]),
             }));
         }
+    }
+    out
+}
+
+// ==================== 100% 完整状态检查点引擎（对话全文 + 源码快照 + 原生记忆） ====================
+
+pub fn next_checkpoint_id() -> String {
+    let seq = CHECKPOINT_SEQ.fetch_add(1, Ordering::Relaxed);
+    format!("cp_{}_{seq}", now_epoch_secs())
+}
+
+pub fn checkpoints_card_dir(
+    runs_root: &Path,
+    card_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<PathBuf, String> {
+    if !is_safe_id(card_id) {
+        return Err(format!("卡带 ID `{card_id}` 不合法"));
+    }
+    Ok(session_store_root(runs_root).join("checkpoints").join(card_id))
+}
+
+pub fn checkpoint_dir(
+    runs_root: &Path,
+    card_id: &str,
+    checkpoint_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<PathBuf, String> {
+    if !is_safe_id(checkpoint_id) {
+        return Err(format!("检查点 ID `{checkpoint_id}` 不合法"));
+    }
+    Ok(checkpoints_card_dir(runs_root, card_id, is_safe_id)?.join(checkpoint_id))
+}
+
+pub fn load_checkpoints_index(
+    runs_root: &Path,
+    card_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> CheckpointIndexFile {
+    let Ok(dir) = checkpoints_card_dir(runs_root, card_id, is_safe_id) else {
+        return CheckpointIndexFile::default();
+    };
+    let path = dir.join("index.json");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return CheckpointIndexFile::default();
+    };
+    serde_json::from_str::<CheckpointIndexFile>(&raw).unwrap_or_default()
+}
+
+pub fn save_checkpoints_index(
+    runs_root: &Path,
+    card_id: &str,
+    index: &CheckpointIndexFile,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let dir = checkpoints_card_dir(runs_root, card_id, is_safe_id)?;
+    fs::create_dir_all(&dir).map_err(|e| format!("创建检查点索引目录失败：{e}"))?;
+    let path = dir.join("index.json");
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = dir.join(format!(".index.{}.{seq}.tmp", std::process::id()));
+    let bytes = serde_json::to_vec_pretty(index).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| format!("写入检查点索引临时文件失败：{e}"))?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("原子更新检查点索引失败：{e}")
+    })?;
+    Ok(())
+}
+
+pub fn write_checkpoint_messages(
+    cp_dir: &Path,
+    messages: &[AgentMessageEntry],
+) -> Result<(), String> {
+    fs::create_dir_all(cp_dir).map_err(|e| format!("创建检查点目录失败：{e}"))?;
+    let mut buf = String::new();
+    for msg in messages {
+        let line = serde_json::to_string(msg).map_err(|e| e.to_string())?;
+        buf.push_str(&line);
+        buf.push('\n');
+    }
+    let path = cp_dir.join("messages.jsonl");
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = cp_dir.join(format!(".messages.{}.{seq}.tmp", std::process::id()));
+    fs::write(&tmp, buf.as_bytes()).map_err(|e| format!("写入检查点消息快照失败：{e}"))?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("原子写入检查点消息失败：{e}")
+    })?;
+    Ok(())
+}
+
+pub fn load_checkpoint_messages(cp_dir: &Path) -> Vec<AgentMessageEntry> {
+    let path = cp_dir.join("messages.jsonl");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return Vec::new();
+    };
+    raw.lines()
+        .filter_map(|l| serde_json::from_str::<AgentMessageEntry>(l).ok())
+        .collect()
+}
+
+pub fn write_checkpoint_state(
+    cp_dir: &Path,
+    state: &CheckpointStateSnapshot,
+) -> Result<(), String> {
+    fs::create_dir_all(cp_dir).map_err(|e| format!("创建检查点目录失败：{e}"))?;
+    let path = cp_dir.join("state.json");
+    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
+    let tmp = cp_dir.join(format!(".state.{}.{seq}.tmp", std::process::id()));
+    let bytes = serde_json::to_vec_pretty(state).map_err(|e| e.to_string())?;
+    fs::write(&tmp, bytes).map_err(|e| format!("写入检查点状态快照失败：{e}"))?;
+    if path.exists() {
+        let _ = fs::remove_file(&path);
+    }
+    fs::rename(&tmp, &path).map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        format!("原子写入检查点状态失败：{e}")
+    })?;
+    Ok(())
+}
+
+pub fn load_checkpoint_state(cp_dir: &Path) -> CheckpointStateSnapshot {
+    let path = cp_dir.join("state.json");
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return CheckpointStateSnapshot::default();
+    };
+    serde_json::from_str::<CheckpointStateSnapshot>(&raw).unwrap_or_default()
+}
+
+pub fn remove_checkpoint_dir(
+    runs_root: &Path,
+    card_id: &str,
+    checkpoint_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<(), String> {
+    let dir = checkpoint_dir(runs_root, card_id, checkpoint_id, is_safe_id)?;
+    if dir.exists() {
+        fs::remove_dir_all(&dir).map_err(|e| format!("删除检查点目录失败：{e}"))?;
+    }
+    Ok(())
+}
+
+pub fn resolve_card_workspace_dir(
+    cards_root: &Path,
+    card_id: &str,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> Result<PathBuf, String> {
+    if !is_safe_id(card_id) {
+        return Err(format!("卡带 ID `{card_id}` 不合法"));
+    }
+    let sub = cards_root.join(card_id);
+    if sub.join("card.json").is_file() || sub.join("slots.json").is_file() {
+        return Ok(sub);
+    }
+    if cards_root.join("card.json").is_file() || cards_root.join("slots.json").is_file() {
+        return Ok(cards_root.to_path_buf());
+    }
+    if sub.is_dir() {
+        return Ok(sub);
+    }
+    Ok(cards_root.to_path_buf())
+}
+
+fn is_ignored_workspace_dir(name: &str) -> bool {
+    matches!(
+        name,
+        "out"
+            | "__pycache__"
+            | "node_modules"
+            | ".git"
+            | ".venv"
+            | "venv"
+            | ".pytest_cache"
+            | ".mypy_cache"
+            | ".cache"
+            | "target"
+            | "dist"
+    )
+}
+
+fn is_ignored_workspace_file(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low.ends_with(".pyc")
+        || low.ends_with(".pyo")
+        || low.ends_with(".tmp")
+        || low.ends_with("-wal")
+        || low.ends_with("-shm")
+        || low.ends_with("-journal")
+        || low.starts_with(".messages.")
+        || low.starts_with(".index.")
+}
+
+fn is_safe_rel_path(rel: &str) -> bool {
+    if rel.is_empty() || rel.starts_with('/') || rel.starts_with('\\') || rel.contains(':') {
+        return false;
+    }
+    for part in rel.split(['/', '\\']) {
+        if part.is_empty() || part == "." || part == ".." {
+            return false;
+        }
+    }
+    true
+}
+
+fn collect_eligible_workspace_files(
+    root: &Path,
+    cur: &Path,
+    rel_prefix: &str,
+    out: &mut Vec<(String, PathBuf, u64)>,
+    total_bytes: &mut u64,
+) {
+    let Ok(entries) = fs::read_dir(cur) else {
+        return;
+    };
+    let mut sorted: Vec<_> = entries.filter_map(Result::ok).collect();
+    sorted.sort_by_key(|e| e.file_name());
+    for entry in sorted {
+        if out.len() >= MAX_WORKSPACE_FILE_COUNT {
+            return;
+        }
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        // 安全边界：绝不跟随符号链接越出卡带目录
+        if ft.is_symlink() {
+            continue;
+        }
+        let name_os = entry.file_name();
+        let name = name_os.to_string_lossy();
+        if ft.is_dir() {
+            if is_ignored_workspace_dir(&name) {
+                continue;
+            }
+            let next_rel = if rel_prefix.is_empty() {
+                name.into_owned()
+            } else {
+                format!("{rel_prefix}/{name}")
+            };
+            collect_eligible_workspace_files(root, &entry.path(), &next_rel, out, total_bytes);
+        } else if ft.is_file() {
+            if is_ignored_workspace_file(&name) {
+                continue;
+            }
+            let Ok(meta) = entry.metadata() else {
+                continue;
+            };
+            let len = meta.len();
+            if len > MAX_WORKSPACE_FILE_BYTES || total_bytes.saturating_add(len) > MAX_WORKSPACE_TOTAL_BYTES {
+                continue;
+            }
+            let rel = if rel_prefix.is_empty() {
+                name.into_owned()
+            } else {
+                format!("{rel_prefix}/{name}")
+            };
+            if is_safe_rel_path(&rel) {
+                *total_bytes = total_bytes.saturating_add(len);
+                out.push((rel, entry.path(), len));
+            }
+        }
+    }
+}
+
+/// 将卡带目录内所有源码与配置文件快照到 `<cp_dir>/workspace/`（自动跳过 `out/`、`__pycache__/` 等缓存目录）。
+pub fn snapshot_card_workspace(
+    card_dir: &Path,
+    cp_dir: &Path,
+    card_id: &str,
+) -> Result<(usize, u64), String> {
+    if !card_dir.is_dir() {
+        return Ok((0, 0));
+    }
+    let mut files = Vec::new();
+    let mut total_bytes = 0u64;
+    collect_eligible_workspace_files(card_dir, card_dir, "", &mut files, &mut total_bytes);
+
+    let ws_dir = cp_dir.join("workspace");
+    let files_root = ws_dir.join("files");
+    if ws_dir.exists() {
+        let _ = fs::remove_dir_all(&ws_dir);
+    }
+    fs::create_dir_all(&files_root).map_err(|e| format!("创建工作区快照目录失败：{e}"))?;
+
+    let mut manifest_entries = Vec::with_capacity(files.len());
+    let mut copied_bytes = 0u64;
+    for (rel, src_path, _) in files {
+        let dst_path = files_root.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if let Some(parent) = dst_path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        // Windows 下若某些数据库文件瞬时被只读/独占锁定，宽容跳过而不阻断整个检查点保存
+        match fs::copy(&src_path, &dst_path) {
+            Ok(n) => {
+                copied_bytes = copied_bytes.saturating_add(n);
+                manifest_entries.push(json!({ "rel": rel, "size": n }));
+            }
+            Err(_) => continue,
+        }
+    }
+
+    let manifest = json!({
+        "schema": WORKSPACE_SNAPSHOT_SCHEMA,
+        "card_id": card_id,
+        "file_count": manifest_entries.len(),
+        "total_bytes": copied_bytes,
+        "files": manifest_entries,
+    });
+    let manifest_bytes = serde_json::to_vec_pretty(&manifest).map_err(|e| e.to_string())?;
+    fs::write(ws_dir.join("manifest.json"), manifest_bytes)
+        .map_err(|e| format!("写入工作区快照清单失败：{e}"))?;
+    Ok((manifest_entries.len(), copied_bytes))
+}
+
+fn prune_empty_workspace_dirs(root: &Path, cur: &Path) {
+    let Ok(entries) = fs::read_dir(cur) else {
+        return;
+    };
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(ft) = entry.file_type() else {
+            continue;
+        };
+        if ft.is_symlink() || !ft.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if is_ignored_workspace_dir(&name) {
+            continue;
+        }
+        let p = entry.path();
+        prune_empty_workspace_dirs(root, &p);
+        if p != root && fs::read_dir(&p).map(|mut it| it.next().is_none()).unwrap_or(false) {
+            let _ = fs::remove_dir(&p);
+        }
+    }
+}
+
+/// 将 `<cp_dir>/workspace/` 快照 100% 精准还原到 `card_dir`（覆盖变更文件、移除快照之后新增的文件、绝不动 `out/` 等缓存目录）。
+pub fn restore_card_workspace(card_dir: &Path, cp_dir: &Path) -> Result<(usize, usize), String> {
+    let ws_dir = cp_dir.join("workspace");
+    let manifest_path = ws_dir.join("manifest.json");
+    let raw = fs::read_to_string(&manifest_path)
+        .map_err(|e| format!("读取工作区快照清单失败：{e}"))?;
+    let manifest: Value =
+        serde_json::from_str(&raw).map_err(|e| format!("解析工作区快照清单失败：{e}"))?;
+    let expected_rels: Vec<String> = manifest["files"]
+        .as_array()
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v["rel"].as_str())
+                .filter(|r| is_safe_rel_path(r))
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let expected_set: std::collections::HashSet<&str> =
+        expected_rels.iter().map(String::as_str).collect();
+    fs::create_dir_all(card_dir).map_err(|e| format!("确认卡带目录失败：{e}"))?;
+
+    // 1. 删除快照时刻尚不存在的后续新增源码/配置文件（保留 out/ 等忽略目录）
+    let mut current_files = Vec::new();
+    let mut cur_bytes = 0u64;
+    collect_eligible_workspace_files(card_dir, card_dir, "", &mut current_files, &mut cur_bytes);
+    let mut removed_count = 0usize;
+    for (rel, cur_path, _) in current_files {
+        if !expected_set.contains(rel.as_str()) && fs::remove_file(&cur_path).is_ok() {
+            removed_count += 1;
+        }
+    }
+    prune_empty_workspace_dirs(card_dir, card_dir);
+
+    // 2. 将快照中的所有文件 100% 写回卡带目录
+    let files_root = ws_dir.join("files");
+    let mut restored_count = 0usize;
+    for rel in &expected_rels {
+        let src = files_root.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        let dst = card_dir.join(rel.replace('/', std::path::MAIN_SEPARATOR_STR));
+        if !src.is_file() {
+            continue;
+        }
+        if let Some(parent) = dst.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::copy(&src, &dst).is_ok() {
+            restored_count += 1;
+        }
+    }
+
+    Ok((restored_count, removed_count))
+}
+
+pub fn extract_last_assistant_snippet(messages: &[AgentMessageEntry]) -> Option<String> {
+    for msg in messages.iter().rev() {
+        if msg.role != "assistant" {
+            continue;
+        }
+        let one_line: String = msg
+            .text
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        if one_line.is_empty() {
+            continue;
+        }
+        let chars: Vec<char> = one_line.chars().collect();
+        if chars.len() > 110 {
+            let head: String = chars.into_iter().take(109).collect();
+            return Some(format!("{head}…"));
+        }
+        return Some(one_line);
+    }
+    None
+}
+
+/// 当目标检查点没有原生 ACP fork（例如旧版历史会话、Claude/Codex 或原生续接回退）时，
+/// 构造**100% 全文无截断**对话回溯上下文（携带每一轮用户提问、全部 Agent 回复原文与工具调用记录，绝不缩水为 260 字摘要）。
+pub fn build_verbatim_checkpoint_handoff(
+    cp: &CheckpointRecord,
+    checkpoint_messages: &[AgentMessageEntry],
+    ctx: &CfCardContext,
+) -> String {
+    const MAX_BUDGET_CHARS: usize = 64_000;
+    let mut turn_blocks: Vec<String> = Vec::new();
+    for m in checkpoint_messages {
+        if !matches!(m.role.as_str(), "user" | "assistant") {
+            continue;
+        }
+        let mut block = String::new();
+        let role_lbl = if m.role == "user" { "USER" } else { "ASSISTANT" };
+        block.push_str(&format!("### [{role_lbl} · {}]\n", m.sender));
+        if !m.tools.is_empty() {
+            let tnames: Vec<String> = m
+                .tools
+                .iter()
+                .filter_map(|t| {
+                    let title = t["title"].as_str().or_else(|| t["tool_name"].as_str())?;
+                    let st = t["status"].as_str().unwrap_or("completed");
+                    Some(format!("{title}({st})"))
+                })
+                .collect();
+            if !tnames.is_empty() {
+                block.push_str(&format!("[已执行工具: {}]\n", tnames.join(", ")));
+            }
+        }
+        block.push_str(m.text.trim());
+        block.push('\n');
+        turn_blocks.push(block);
+    }
+
+    // 预算充足时 100% 原文全部纳入；仅超 64K 字符时保留最新若干整轮
+    let mut kept_rev: Vec<String> = Vec::new();
+    let mut used = 0usize;
+    for blk in turn_blocks.into_iter().rev() {
+        let len = blk.chars().count();
+        if !kept_rev.is_empty() && used + len > MAX_BUDGET_CHARS {
+            break;
+        }
+        used += len;
+        kept_rev.push(blk);
+    }
+    kept_rev.reverse();
+
+    let idx = serde_json::to_string(&build_cf_json_index(ctx)).unwrap_or_else(|_| "{}".into());
+    format!(
+        "【CF 设计台完整时间点还原（检查点 #{} · {}）】\n\
+         - 卡带：{}（{}），聚焦步骤：{}\n\
+         - 重要说明：整个会话与卡带工作区已 100% 还原至检查点 #{} 时刻；此检查点之后发生的任何对话、回复与文件修改均已彻底撤销。\n\
+         - 以下是截止到检查点 #{} 为止的 100% 完整原始对话记录（含全部用户消息与 Agent 完整回复）：\n\n{}\n\
+         - 当前还原后的卡带一跳 JSON 索引：\n```json\n{}\n```\n\
+         请完全站在检查点 #{} 当时的状态继续与用户协同，不要提及或混入任何已被回溯撤销的未来内容。",
+        cp.seq,
+        cp.title,
+        ctx.card_id,
+        ctx.card_title,
+        ctx.active_step_id.as_deref().unwrap_or("无"),
+        cp.seq,
+        cp.seq,
+        if kept_rev.is_empty() {
+            "（该检查点处于初始底稿状态，尚未发生任何用户与 Agent 对话。）".to_owned()
+        } else {
+            kept_rev.join("\n")
+        },
+        idx,
+        cp.seq
+    )
+}
+
+/// 面向升级前已有历史消息的会话：自动按每一轮「用户提问 → Agent 完整回复」切分出可 100% 还原的编号检查点序列。
+pub fn slice_legacy_messages_into_turns(
+    messages: &[AgentMessageEntry],
+) -> Vec<(bool, String, Option<String>, Option<String>, Vec<AgentMessageEntry>)> {
+    let mut out = Vec::new();
+    let user_positions: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter_map(|(i, m)| (m.role == "user").then_some(i))
+        .collect();
+
+    if user_positions.is_empty() {
+        out.push((
+            true,
+            "初始底稿".to_owned(),
+            None,
+            None,
+            messages.to_vec(),
+        ));
+        return out;
+    }
+
+    // #0：首条用户提问前的初始底稿状态
+    let pre = messages[..user_positions[0]].to_vec();
+    out.push((true, "初始底稿".to_owned(), None, None, pre));
+
+    // #1..#K：每一轮用户提问至其 Agent 回复完毕
+    for (ti, &u_idx) in user_positions.iter().enumerate() {
+        let end_excl = user_positions
+            .get(ti + 1)
+            .copied()
+            .unwrap_or(messages.len());
+        let slice = messages[..end_excl].to_vec();
+        let u_prompt = extract_last_user_message(&messages[u_idx..=u_idx]);
+        let a_snip = extract_last_assistant_snippet(&messages[u_idx..end_excl]);
+        let title = u_prompt
+            .as_deref()
+            .map(|s| {
+                let chars: Vec<char> = s.chars().collect();
+                if chars.len() > 26 {
+                    format!("{}…", chars.into_iter().take(25).collect::<String>())
+                } else {
+                    s.to_owned()
+                }
+            })
+            .unwrap_or_else(|| format!("第 {} 轮对话", ti + 1));
+        out.push((false, title, u_prompt, a_snip, slice));
     }
     out
 }

@@ -1,0 +1,52 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "life-dungeon-studio",
+  "default_preset_id": "banana3-9x16-drama",
+  "presets": [
+    {
+      "id": "banana3-9x16-drama",
+      "name": "9:16 竖屏 · Nano Banana 3 锁脸国漫全自动成片（自动消料）",
+      "badge": "Nano Banana 3 · 竖屏漫剧",
+      "purpose": "从高质量人生副本原料库自动拉取 1 条未拍原料，严格过 5 大铁律质检，用 Nano Banana 3 生成主角+温情道具锁脸定妆及 12 镜高清国漫分镜，配 Gemini TTS 与第5幕硬静音混音产出 1080x1920 成片。",
+      "inputs": {
+        "pick_mode": "next_ready",
+        "material_override": "",
+        "visual_mode": "nano_banana_3",
+        "audio_mode": "auto_gemini_or_edge",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "banana3-16x9-bili",
+      "name": "16:9 横屏 · B站中长篇人生副本漫剧（自动消料）",
+      "badge": "B站 16:9 · 锁脸漫剧",
+      "purpose": "适配 B 站横屏 1920x1080 画幅，完整走 Nano Banana 3 锁脸分镜与六幕情绪声画管线并自动回写消料台账。",
+      "inputs": {
+        "pick_mode": "next_ready",
+        "material_override": "",
+        "visual_mode": "nano_banana_3",
+        "audio_mode": "auto_gemini_or_edge",
+        "aspect_ratio": "16:9"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "fast-comic-preview",
+      "name": "零生图费 · 极速剧本/配音/节奏试片预览（不扣库存）",
+      "badge": "$0 试片预览",
+      "purpose": "不消耗生图额度且不扣减原料库存，用内置氛围分镜快速试听 6 幕台词节奏、刀子转折与第5幕硬静音效果。",
+      "inputs": {
+        "pick_mode": "preview_no_mark",
+        "material_override": "",
+        "visual_mode": "local_comic_fast",
+        "audio_mode": "edge_yunjian",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": null,
+      "steps": {}
+    }
+  ]
+}

@@ -1,0 +1,110 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "presets.json",
+    "slots.json",
+    "server.py",
+    "render_c2v.mjs",
+    "config/studio_style.json",
+    "c2v_lib/core.mjs",
+    "c2v_lib/themes.mjs",
+    "c2v_lib/compositor.mjs",
+    "c2v_lib/scenes/hook_duel.mjs",
+    "c2v_lib/scenes/payoff_matrix.mjs",
+    "c2v_lib/scenes/swarm_sim.mjs",
+    "c2v_lib/scenes/evolution_curve.mjs",
+    "c2v_lib/scenes/mechanism_flow.mjs",
+    "c2v_lib/scenes/rule_takeaway.mjs",
+    "rooms/__init__.py",
+    "rooms/room01_pickup.py",
+    "rooms/room02_script.py",
+    "rooms/room03_voice.py",
+    "rooms/room04_render.py",
+    "rooms/room05_commit.py"
+  ],
+  "dependencies": {
+    "python": "Python 3.12+ with mcp, requests, numpy, Pillow, edge-tts",
+    "node": "Node.js 22+ with Chrome/Edge and ffmpeg"
+  },
+  "roles": {
+    "c2v_studio": {
+      "source": { "dependency": "python" },
+      "args": [
+        { "literal": "-u" },
+        { "literal": "-B" },
+        { "file": "server.py" }
+      ],
+      "tools": [
+        "pickup_c2v_feedstock",
+        "compose_c2v_storyboard",
+        "synthesize_c2v_audio",
+        "render_c2v_video",
+        "verify_and_commit_episode"
+      ],
+      "pass_env": [
+        "TEMP",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "USERNAME",
+        "SYSTEMROOT",
+        "SystemDrive",
+        "PATH"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "pick_mode",
+        "label": "原料仓提料与消料防重模式",
+        "default": "next_ready",
+        "choices": ["next_ready", "preview_no_mark", "custom_only"],
+        "max_chars": 24
+      },
+      {
+        "key": "seed_override",
+        "label": "指定原料 Seed ID 或自填一句话选题（留空按序消料）",
+        "default": "",
+        "choices": [],
+        "max_chars": 240
+      },
+      {
+        "key": "aspect_ratio",
+        "label": "成片画幅比例（横屏B站/油管 或 竖屏抖音）",
+        "default": "16:9",
+        "choices": ["16:9", "9:16"],
+        "max_chars": 8
+      },
+      {
+        "key": "theme",
+        "label": "程序化视觉主题皮肤",
+        "default": "obsidian-gold",
+        "choices": ["obsidian-gold", "blueprint-cyan", "ivory-lab"],
+        "max_chars": 24
+      },
+      {
+        "key": "voice_mode",
+        "label": "解说配音与音效时钟引擎",
+        "default": "auto_gemini_or_edge",
+        "choices": ["auto_gemini_or_edge", "edge_yunxi", "edge_yunyang", "gemini_tts"],
+        "max_chars": 24
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      { "label": "本期成片标题", "pointer": "/outputs/episode/title" },
+      { "label": "消化原料与防重记账", "pointer": "/outputs/episode/ledger_status" },
+      { "label": "剩余待消化C2V原料", "pointer": "/outputs/episode/remaining_ready" },
+      { "label": "成片规格与时长", "pointer": "/outputs/episode/video_specs" },
+      { "label": "调用C2V模拟模块", "pointer": "/outputs/episode/modules_used" },
+      { "label": "配音与响度核验", "pointer": "/outputs/episode/audio_summary" },
+      { "label": "1080p 成片视频", "pointer": "/outputs/episode/video_path" },
+      { "label": "高清视频封面", "pointer": "/outputs/episode/cover_path" },
+      { "label": "6格帧验真接触表", "pointer": "/outputs/episode/contact_sheet_path" },
+      { "label": "字幕文件(SRT)", "pointer": "/outputs/episode/srt_path" },
+      { "label": "发布文案与时间轴", "pointer": "/outputs/episode/copy_md_path" }
+    ]
+  }
+}

@@ -52,6 +52,10 @@ fn sync_room_ui_assets() {
             ui_dir.join("common.css"),
         ),
         (
+            repo_root.join("runtime/client_desk/code/ui/runtime_icons.js"),
+            ui_dir.join("runtime_icons.js"),
+        ),
+        (
             repo_root.join("runtime/client_desk/single_run_ui/code/impl.js"),
             ui_dir.join("runtime_single_impl.js"),
         ),
@@ -78,6 +82,10 @@ fn sync_room_ui_assets() {
         (
             repo_root.join("studio/author_desk/author_ui/code/author.css"),
             ui_dir.join("author.css"),
+        ),
+        (
+            repo_root.join("studio/author_desk/author_ui/code/icons.js"),
+            ui_dir.join("author_icons.js"),
         ),
         (
             repo_root.join("studio/author_desk/author_ui/canvas/code/impl.js"),

@@ -1,0 +1,59 @@
+{
+  "schema": "relay.bindings/1",
+  "timeout_ms": 300000,
+  "roles": {
+    "viral_forge": {
+      "command": "{{PYTHON_EXE}}",
+      "args": ["-u", "-B", "{{CARDS_DIR}}\\viral-kernel-forge\\server.py"],
+      "pass_env": ["TEMP", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "SYSTEMROOT", "SystemDrive", "PATH"],
+      "tools": [
+        "crawl_viral_pool",
+        "decision_redline_gate",
+        "decision_potential_rank",
+        "extract_script_comments",
+        "capture_hook_evidence",
+        "forge_kernel_feedstock",
+        "archive_kernel_arsenal"
+      ]
+    },
+    "c2v_studio": {
+      "command": "{{PYTHON_EXE}}",
+      "args": ["-u", "-B", "{{CARDS_DIR}}\\c2v-mechanism-studio\\server.py"],
+      "pass_env": ["TEMP", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "SYSTEMROOT", "SystemDrive", "PATH"],
+      "tools": [
+        "pickup_c2v_feedstock",
+        "compose_c2v_storyboard",
+        "synthesize_c2v_audio",
+        "render_c2v_video",
+        "verify_and_commit_episode"
+      ]
+    },
+    "dungeon_v2": {
+      "command": "{{PYTHON_EXE}}",
+      "args": ["-u", "-B", "{{CARDS_DIR}}\\life-dungeon-studio\\server.py"],
+      "pass_env": ["TEMP", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "SYSTEMROOT", "SystemDrive", "PATH"],
+      "tools": [
+        "pickup_dungeon_material",
+        "draft_and_audit_six_acts",
+        "render_locked_manga_panels",
+        "synthesize_drama_audio",
+        "render_drama_mp4",
+        "verify_and_commit_dungeon"
+      ]
+    },
+    "radar_pulse": {
+      "command": "{{PYTHON_EXE}}",
+      "args": ["-u", "-B", "{{CARDS_DIR}}\\ai-radar-pulse\\server.py"],
+      "pass_env": ["TEMP", "LOCALAPPDATA", "USERPROFILE", "USERNAME", "SYSTEMROOT", "SystemDrive", "PATH"],
+      "tools": [
+        "crawl_live_sources",
+        "decision_redline_gate",
+        "decision_attention_rank",
+        "trace_origin_and_quotes",
+        "capture_web_evidence",
+        "ai_verify_and_distill",
+        "archive_news_evidence"
+      ]
+    }
+  }
+}

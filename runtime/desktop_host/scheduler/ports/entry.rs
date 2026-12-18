@@ -10,7 +10,10 @@ use crate::{
 };
 use serde_json::json;
 
-pub use actual::{RecoveryDecision, compute_next_due_after, is_interval_due};
+pub use actual::{
+    RecoveryDecision, compute_next_daily_due, compute_next_due_after, is_interval_due,
+    parse_daily_hhmm,
+};
 
 const CODE_PATH: &str = "runtime/desktop_host/scheduler/code/impl.rs";
 
@@ -31,11 +34,17 @@ pub fn evaluate_recovery(
             }),
         );
     }
+    let is_scheduled = matches!(instance.trigger.kind, TriggerKind::Interval | TriggerKind::DailyAt);
+    let effective_interval = match instance.trigger.kind {
+        TriggerKind::Interval => instance.trigger.interval_secs,
+        TriggerKind::DailyAt => Some(86_400),
+        TriggerKind::Manual => None,
+    };
     let input = actual::RecoveryInput {
         is_paused: instance.status == InstanceStatus::Paused,
         is_needs_attention: instance.status == InstanceStatus::NeedsAttention,
-        is_interval: instance.trigger.kind == TriggerKind::Interval,
-        interval_secs: instance.trigger.interval_secs,
+        is_interval: is_scheduled,
+        interval_secs: effective_interval,
         next_due_epoch: instance.trigger.next_due_epoch,
         last_round_status: instance.last_round_status.as_deref(),
         missed_ask_threshold: policy.missed_ask_threshold,

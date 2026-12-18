@@ -36,58 +36,58 @@
   },
   "C3e": {
     "name": "代理驱动与会话宿主",
-    "code_sha256": "bc2291430c2172a264d92c0addfedc5d0a994c7ccc902e327932965a275a9abc",
-    "docs_sha256": "7eaebead2c892fc55cec2ee3dc180e52b296fbcd81ca899555c58ea97d53bfd0"
+    "code_sha256": "c76cbea0fad3a7b16c14c416891dbc257c7d31234247f4de234db555e7a0483e",
+    "docs_sha256": "c5fe8880e980d643aeab5e76baa47eca56ae3d24234ff763e706c76f0bf065d5"
   },
   "C3c": {
     "name": "设计台透视与代理控制",
-    "code_sha256": "d4b584a2a396b7ebda31834d1e1636d8b4eb2261e0a836ca95287708d071fe31",
-    "docs_sha256": "0431365431fee1fca9f8721c9db5f25247e06eda560c5ba89dc9302029bb3158"
+    "code_sha256": "af95d03b5f130cdeae0363717978ca7ab1b3582d388bc46977c6538bfbfd1fbd",
+    "docs_sha256": "f8f5260642d5952f500d4bbe3346f8aa02dbbf9691f72c1032d8dea076d350a8"
   },
   "C3a": {
     "name": "卡带编排与导出",
-    "code_sha256": "366f06c41c1ae323f28a01273fd0209865cc96ec65aef2ff7c8d6132a8a5f6d2",
-    "docs_sha256": "9e82a43abf408abecabc49551f19622401755bfff8c3457c0c9c7ef033513a45"
+    "code_sha256": "afb16450583ce7c5da665d4d370142bc55442be3a6dd01372ef98784983933ad",
+    "docs_sha256": "fc7ba2eee2e7159723992f3b3364aabb263dda75bdbdcb6a298e2ccbdb04d6f7"
   },
   "C3d": {
     "name": "节点试跑实验室",
-    "code_sha256": "45776fd88b07dbc5d1c1db9e50554e8349936d7771388a2b97245d71fa2965d2",
-    "docs_sha256": "45e6640cb3e09fb2fe55fb67fbeb62ef20ec51f468b66ca02b0209798ea3201c"
+    "code_sha256": "a4bc0d525c2d64b24d2183cf6f9e29ccc9875093cc4597ebe418e9ca239111f4",
+    "docs_sha256": "5c1637416f003cd4340a561b54be2698f89eadb6c4a0d3fa324efded0807708e"
   },
   "C3b1": {
     "name": "蓝图自由画布",
-    "code_sha256": "109f05e51caead669db5c7a928fd5c1f52d453c867754d165ae20d3b8adeef00",
-    "docs_sha256": "277264a0d1476a04385580ae07611bf32f569fe4896b41531e3016263ab5f212"
+    "code_sha256": "be13571ddd5d0bdd922cd0748b71f9e541f6460c0b5a5f008ec8a5920ac27d7e",
+    "docs_sha256": "7e02741b2fc32282c9796935c4a75ddadd829d18fa57d900b7e2cfc39f5a1c47"
   },
   "C3b2": {
     "name": "双渠道节点检查器",
-    "code_sha256": "001b71e0c71e8999003d137eb827e0d4ff41ef25bf56ece431571cdf033ba5e6",
-    "docs_sha256": "09bc63a99a0ba97b2e59e51ae010d37ae0b8495b2dc39bde14469eeb243dfcfc"
+    "code_sha256": "280e8c4527503833ad92b627cd3ac11f215121868d78d95ca98ba288ddc9d775",
+    "docs_sha256": "1f6282b9721f921b067174fff645203a416fb67ce203c0acd188b7358f37dc08"
   },
   "C3b4": {
     "name": "版本分支与独立浮层",
-    "code_sha256": "158aba87bc020a1dd3a1bd0c39c28018fff4cbf7ff5e43467202cab15d23e5f7",
-    "docs_sha256": "7b52db27c8110611cd1c838eaaa681fd6c1be9dfcb01368014d25b92f69b3811"
+    "code_sha256": "d24f32c13aa94ab7b12146853611b6e0b85d9cf1f92e7f9b31c82284a9f320d4",
+    "docs_sha256": "d1af7becc239ff1ff7f1cabef6252782d9684bf7a5ef20d0d2768afa8cacc716"
   },
   "C3b": {
     "name": "设计台前端总装",
-    "code_sha256": "dbc8416ea68216210ad78e7d23a701fadd83770d259b71b8eab60eabfd080a07",
-    "docs_sha256": "d952cc36aecab9b0e0f8256f1900116f6bfaf84eecb6e107b11293a42006850d"
+    "code_sha256": "b5e92b293c9dabf7c840c79faf07eece85fdb1a7ac15ea6095abd92a1c87749f",
+    "docs_sha256": "d4533b89cd71807d0cef62ded67fb0ac430e6629c5d116e48c07352142759aa2"
   },
   "C3b5": {
     "name": "AI 协同与全局拾取器",
-    "code_sha256": "5b45207ef0e5399778e1e76b8875c2fb7709e417bfc8030dd4484b2c5ed6e3ef",
-    "docs_sha256": "c6987e0203d50bd70ebe8dfb1173d92f4566ed336287b73ce41b5c314678ecb3"
+    "code_sha256": "14c1f1b1e27fc244e7452f7631c3a8a7e182fbcfa614ab468ff658e79a75f394",
+    "docs_sha256": "b6113d32a8d1ad230ca434a2a0a16091a7cb360dc6ae0cf5d4982e78983f44ee"
   },
   "C3b3": {
     "name": "单步试跑与契约台",
-    "code_sha256": "415cb7e50bb7330de443125046c435bd9651f4d4b2a43101db79f56e40a4ecab",
-    "docs_sha256": "c504c53eee571289cd9e9853c77956a85d3820704a914d1cf20cfaacfc31c303"
+    "code_sha256": "170774dd11d61a7c4c644caf2b8e9f7049a58253e1d150936f5588986314558e",
+    "docs_sha256": "e880cdc9a9e3205c23a1ba5e8937af81a84be90d61510b1cb0d4e1945c6bd7fd"
   },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "ebfde7466e3a77045feb247864ec3fa58e3a4207852bedd060dadf276a0f91a5",
-    "docs_sha256": "d96a2847c8f8f96c078ad5047db0b63146f7bba8026cb695d96e387317231c7e"
+    "code_sha256": "37e40dfc99a6be7f2214467548bc05d3883e6738d594a2d32426ac1c96622e71",
+    "docs_sha256": "cdd3c03edba17a535e1efce177da92171c4a5833fe4b39ee00bd36b7a68558a5"
   },
   "C1": {
     "name": "卡带规则校验",
@@ -101,8 +101,8 @@
   },
   "C2b": {
     "name": "本机准备",
-    "code_sha256": "5852b09bc97e973265ad5c01d2f4ab99f084856f9dab43023776252505f9903e",
-    "docs_sha256": "12558d04ba1d84cb8979e512484995d4ef3b4860d9715b3f3dfe86a02384b41a"
+    "code_sha256": "715d7e26f167eee70b9dade0d0acee24ff6b4b5c5d9a1153b0f729c8082f28d7",
+    "docs_sha256": "218b6bbf9ea4c25d1cba75c403fbffb46a2449b87cd66dfbe3711f6285a1a742"
   },
   "C2": {
     "name": "目录卡带管理",
@@ -116,28 +116,28 @@
   },
   "R1": {
     "name": "本机授权与绑定",
-    "code_sha256": "9fa963e0f1f2bf945061a0345b3d1b3f1edf52ac33411e2bc4922248a2397a33",
-    "docs_sha256": "139e11e3aaa88f8da75c63ecd4d9e0432a9705b11529fa267e144daeef52b7fa"
+    "code_sha256": "52b94f1e3fc1704bd7be7fa50bdde21b131384bca5535abd70dca1d99773137e",
+    "docs_sha256": "3b01e16e4d22bcb68d1fab7597dd68af852d14f10ba87d348fc87e74c636e6dc"
   },
   "R5b": {
     "name": "长期实例守护台",
-    "code_sha256": "5f8328a3fe515504aa8b5670697498ea8a4390b015326fa6ce668db94f7ec3a4",
-    "docs_sha256": "8111934b4e315438adb0fba87b576cb9c815e92caffb4acc328b3db953a106d5"
+    "code_sha256": "09038c80ec7f5d5a7593ef7b45c87ea3f87c75c5f3ee5fa597f97f228a5b4dc2",
+    "docs_sha256": "9cfefd45a8395bdea745492a081f22da472438ee4e02a8c5f083a97e054a3947"
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "5046a4b78ec702fb6d27f2d0315ee6b5b906db062eb44fc0d371de5fefeed9cc",
-    "docs_sha256": "3168ddec3021f283a5a8a5f4ce840842d8b44010dbe1b5400c01396f9ca0161a"
+    "code_sha256": "cd70d3aa49f586a930577d4c847d8dbc73f062f6bf67763ccc7c8e683b3e6315",
+    "docs_sha256": "c4e068a6d89a3925a1b0abe077fccf8a8d860e4aa973213fd9120b17875f6616"
   },
   "R5a": {
     "name": "单次运行舞台",
-    "code_sha256": "752f218623e1f9fa171ed2d58a1ba36507c38827464e83d195128bde983a2652",
-    "docs_sha256": "df841e6e6d112504b599a0b414d8841408bde56bfe7a9fcf2b5ddd1d25c3969c"
+    "code_sha256": "79cb960693b07f82e25b61b231c58d16fd0aa87cb0a6ddde76cf9a95e70f1f8f",
+    "docs_sha256": "b7a05b05d839f4f59ac493fb187bb541a99ea41ba3bbf89bdf2cc5af9e507cb5"
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "729461e3b937c35ae03c9baafd37615c4ec6c1abf49e957ed6280d158a93a39b",
-    "docs_sha256": "42107c79ef35c544ed9abccaa06b0d5ee4d2034a7320f1c14aededd597b1629d"
+    "code_sha256": "82f42053cd2a47ab48b60416415a81ef86ad3101500d0498f3e6c9c8ef848a44",
+    "docs_sha256": "652f4929f1ec3f2b0a9bdfec1942d486b3c14d2e78dd0678f50bba01caea85cd"
   },
   "R4a": {
     "name": "轻量策略层",
@@ -146,13 +146,13 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "92bcf384fd0b223edb682882ac09c54d702855e1618efa960ccf8cc9fc648971",
-    "docs_sha256": "92f525945ab4e0efbea5883e2808e32adfee2005c2ec05c3e03e571c4654332c"
+    "code_sha256": "bd664aa5456ffa2c0a0b0c24e7774aecf4ff6700aef061c173fc472967983221",
+    "docs_sha256": "70af0867004ec92eb8be2580145f7930cbe9a0c33713a5818e5d22b85365e041"
   },
   "R4c": {
     "name": "触发与恢复调度",
-    "code_sha256": "3e91151822a75c181ef444ee32e2c1f01312d73763b60801992e9bc1f306f88d",
-    "docs_sha256": "491a9afe6fdecc157c16b8df9f6c483900db8fc6619e372c5ce8a2a2ac7bddb4"
+    "code_sha256": "4619009b0b74442cb674c2cbe1999d840b24a04631173ded33d4853acca2f5a0",
+    "docs_sha256": "7e070a6f52dc1c9df0e785aa3626acf863cb1758f14d8ae7ef9a9f92417c39d9"
   },
   "R4e": {
     "name": "单次运行会话",
@@ -161,8 +161,8 @@
   },
   "R4d": {
     "name": "实例管家",
-    "code_sha256": "b0e8843dc86cbae47c9424b3eb24c10eaa7cc2eb340e4c10c076ff0ebdbc4795",
-    "docs_sha256": "28a4e6d4a172c5c46f3c00d4002d38da48b5dceec6557933871a7965f7a4f4f8"
+    "code_sha256": "67a4a2ee077f56912d9914a5853f7b5be99dbc79de1a81b0a54b388670ed78d2",
+    "docs_sha256": "a6bd9313e264225004cba3ac0b0b612c150ba144e36656f2af7f7e0f89cbdca3"
   },
   "R0": {
     "name": "运行台",
@@ -176,8 +176,8 @@
   },
   "R2e": {
     "name": "AI节点适配器",
-    "code_sha256": "5e35640a78a4c69543743c9b84bf7530ee6929a613951321c4a2d1a8c16a0a07",
-    "docs_sha256": "a8f34a986db3fa20497964c4e6ea0ad4aa6cbb9a1159755a06f8fb3183ea18aa"
+    "code_sha256": "a2af86662b9849ecff5b7d9158ff4e33b99ddd5ca0f69c182b97860ca060860e",
+    "docs_sha256": "499e2ecda28f40ec2e7a30b207ce299ce6040b7e4534bcf29617de23c3235ce7"
   },
   "R2d": {
     "name": "取消与有界清理",

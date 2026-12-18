@@ -1,0 +1,73 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "life-dungeon-drama",
+  "default_preset_id": "pilot-fast-60s",
+  "presets": [
+    {
+      "id": "pilot-fast-60s",
+      "name": "全自动极速成片 · 9镜六幕闭环",
+      "purpose": "完整跑通 7 颗原子步骤（选蓝图→写六幕→5铁律质检→锁角色→Nano Banana 3分镜→Gemini 3.8 TTS→1080p成片），EP.01 全镜已缓存秒过！",
+      "inputs": {
+        "episode_topic": "ep01_civil_exam",
+        "duration_tier": "pilot_60s",
+        "visual_mode": "auto_gemini_or_comic",
+        "audio_mode": "auto_gemini_or_edge",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "script-and-gate-only",
+      "name": "先写剧本并过 5 铁律质检（止步验稿）",
+      "purpose": "只跑前 3 步（01 选蓝图 → 02 按 Skill 写六幕 → 03 五大铁律质检门），提前停在质检门验收稿件与黑名单，0 生图费用！",
+      "inputs": {
+        "episode_topic": "ep01_civil_exam",
+        "duration_tier": "pilot_60s"
+      },
+      "stop_after": "audit_five_iron_rules",
+      "steps": {}
+    },
+    {
+      "id": "cast-check-stop",
+      "name": "定妆验脸止步 · 锁完主角再画全集",
+      "purpose": "跑到「04 锁定主角与温情道具定妆」即停，先验收主角长相与温情道具并存入共享仓，满意再继续画全集分镜。",
+      "inputs": {
+        "episode_topic": "ep02_fake_socialite",
+        "duration_tier": "pilot_60s",
+        "visual_mode": "gemini_banana3",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": "lock_character_cast",
+      "steps": {}
+    },
+    {
+      "id": "full-3min-banana3",
+      "name": "完整 3 分钟 16 镜 · Nano Banana 3",
+      "purpose": "完整 16 镜六幕原版脚本（约 2 分 55 秒），前 9 镜自动命中缓存，仅补生新增镜次。",
+      "inputs": {
+        "episode_topic": "ep01_civil_exam",
+        "duration_tier": "standard_3m",
+        "visual_mode": "gemini_banana3",
+        "audio_mode": "auto_gemini_or_edge",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "offline-zero-cost",
+      "name": "零费用离线快速预览（本地国漫 + Edge-TTS）",
+      "purpose": "完全不消耗 Gemini 赠金，快速预览台词修改、字幕断行与六幕 BGM 节奏。",
+      "inputs": {
+        "episode_topic": "ep01_civil_exam",
+        "duration_tier": "pilot_60s",
+        "visual_mode": "local_comic_fast",
+        "audio_mode": "edge_tts_synth",
+        "aspect_ratio": "9:16"
+      },
+      "stop_after": null,
+      "steps": {}
+    }
+  ]
+}

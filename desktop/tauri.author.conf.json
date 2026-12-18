@@ -12,6 +12,7 @@
       "ui/runtime.js",
       "ui/author.html",
       "ui/author.css",
+      "ui/author_icons.js",
       "ui/author_canvas_impl.js",
       "ui/author_canvas.js",
       "ui/author_inspector_impl.js",
@@ -40,6 +41,7 @@
       }
     ],
     "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http://127.0.0.1:*; media-src 'self' blob: http://127.0.0.1:*; frame-src http://127.0.0.1:*; connect-src ipc: http://ipc.localhost http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'",
       "capabilities": [
         "author"
       ]

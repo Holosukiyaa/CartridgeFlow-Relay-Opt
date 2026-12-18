@@ -1,0 +1,111 @@
+{
+  "schema": "relay.card/1",
+  "id": "life-dungeon-studio",
+  "title": "人生副本 V2 · 原料消料与锁脸漫剧制片厂",
+  "inputs": {
+    "pick_mode": {
+      "type": "string",
+      "required": true
+    },
+    "material_override": {
+      "type": "string",
+      "required": true
+    },
+    "visual_mode": {
+      "type": "string",
+      "required": true
+    },
+    "audio_mode": {
+      "type": "string",
+      "required": true
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "pickup_tool": {
+      "role": "dungeon_v2",
+      "name": "pickup_dungeon_material"
+    },
+    "script_tool": {
+      "role": "dungeon_v2",
+      "name": "draft_and_audit_six_acts"
+    },
+    "panels_tool": {
+      "role": "dungeon_v2",
+      "name": "render_locked_manga_panels"
+    },
+    "audio_tool": {
+      "role": "dungeon_v2",
+      "name": "synthesize_drama_audio"
+    },
+    "video_tool": {
+      "role": "dungeon_v2",
+      "name": "render_drama_mp4"
+    },
+    "commit_tool": {
+      "role": "dungeon_v2",
+      "name": "verify_and_commit_dungeon"
+    }
+  },
+  "steps": [
+    {
+      "id": "pickup_dungeon_material",
+      "tool": "pickup_tool",
+      "args": {
+        "pick_mode": { "input": "pick_mode" },
+        "material_override": { "input": "material_override" }
+      }
+    },
+    {
+      "id": "draft_and_audit_six_acts",
+      "tool": "script_tool",
+      "args": {
+        "material_pack": { "step": "pickup_dungeon_material" }
+      }
+    },
+    {
+      "id": "render_locked_manga_panels",
+      "tool": "panels_tool",
+      "args": {
+        "script_pack": { "step": "draft_and_audit_six_acts" },
+        "visual_mode": { "input": "visual_mode" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "synthesize_drama_audio",
+      "tool": "audio_tool",
+      "args": {
+        "script_pack": { "step": "draft_and_audit_six_acts" },
+        "audio_mode": { "input": "audio_mode" }
+      }
+    },
+    {
+      "id": "render_drama_mp4",
+      "tool": "video_tool",
+      "args": {
+        "script_pack": { "step": "draft_and_audit_six_acts" },
+        "panels_pack": { "step": "render_locked_manga_panels" },
+        "audio_pack": { "step": "synthesize_drama_audio" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "verify_and_commit_dungeon",
+      "tool": "commit_tool",
+      "args": {
+        "video_pack": { "step": "render_drama_mp4" },
+        "pick_mode": { "input": "pick_mode" }
+      }
+    }
+  ],
+  "outputs": {
+    "drama": {
+      "type": "object",
+      "from": { "step": "verify_and_commit_dungeon" }
+    }
+  }
+}

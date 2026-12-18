@@ -685,6 +685,7 @@ async fn route2_ai_node_and_steward_boundaries_and_auto_retry() {
         min_interval_secs: 5,
         max_interval_secs: 86_400 * 30,
         latest_briefing: None,
+        memory_facts: Map::new(),
     };
     let view_json = serde_json::to_string(&view).unwrap();
     for forbidden_key in ["steps", "tools", "command", "bindings", "prompt_secret"] {
@@ -1283,12 +1284,15 @@ fn p1_r4c_recovery_branches_strict_json_and_policy_bounds() {
         trigger: TriggerSpec {
             kind,
             interval_secs: Some(60),
+            daily_time: None,
+            tz_offset_mins: None,
             next_due_epoch: next_due,
             last_run_at_epoch: Some(1000),
         },
         active_inputs: Map::new(),
         pending_inputs: None,
         policy_overrides: PolicyOverrideSnap::default(),
+        watchdog: Default::default(),
         missed_pending_count: 0,
         total_rounds: 1,
         last_round_id: None,
@@ -1615,6 +1619,7 @@ fn regression_steward_diagnosis_matches_actual_attempts_and_non_retryable_storag
         min_interval_secs: 5,
         max_interval_secs: 86_400 * 30,
         latest_briefing: None,
+        memory_facts: Map::new(),
     };
 
     // 1. 不可重试的 run.storage（实际 attempts=1）：严禁说“自动重试 1/2 次”
@@ -2269,13 +2274,13 @@ fn c2b_local_json_optional_timeout_artifacts_and_mcp_json_generation() {
     );
     assert_eq!(mcp["mcpServers"]["cf-relay"]["args"][0], "serve");
 
-    // 2. 越界 timeout_ms (> 300000) 必须被拒绝（守住 R1 上限铁律）
+    // 2. 越界 timeout_ms (> 1800000) 必须被拒绝（守住 R1 上限铁律）
     let local_bad_timeout = work.join("local-bad-timeout.json");
     fs::write(
         &local_bad_timeout,
         serde_json::to_string_pretty(&json!({
             "schema": "relay.package-local/1",
-            "timeout_ms": 999999,
+            "timeout_ms": 9999999,
             "programs": {
                 "python": {"command": bin, "args": ["--internal-quote-mcp"]}
             },
@@ -2341,12 +2346,15 @@ async fn r4_instance_rolling_readback_queue_and_needs_attention_preservation() {
         trigger: TriggerSpec {
             kind: TriggerKind::Interval,
             interval_secs: Some(60),
+            daily_time: None,
+            tz_offset_mins: None,
             next_due_epoch: Some(1500),
             last_run_at_epoch: Some(1000),
         },
         active_inputs: Map::new(),
         pending_inputs: None,
         policy_overrides: PolicyOverrideSnap::default(),
+        watchdog: Default::default(),
         missed_pending_count: 0,
         total_rounds: 1,
         last_round_id: None,
@@ -2561,7 +2569,9 @@ async fn b6_headless_daemon_web_media_news_ctl_and_smtp_format() {
             assert!(html.contains("CartridgeFlow · 客户运行台"));
             assert!(html.contains("tab-artifacts"));
             assert!(!html.contains("id=\"tab-news\""), "platform topbar must not hardcode a business-specific news tab");
-            assert!(html.contains("single-tab-ext"));
+            assert!(html.contains("inst-tab-ext"));
+            assert!(html.contains("view-dashboard"));
+            assert!(html.contains("view-room"));
             assert!(html.contains("btn-json-index"));
         }
 
@@ -2938,6 +2948,15 @@ for raw in sys.stdin:
         seq += 1
         sid = f"acp-forked-{seq}"
         send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method == "session/fork":
+        st = load_state()
+        src_sid = params.get("sessionId", "")
+        src = st["sessions"].get(src_sid) or {"append": "", "turns": []}
+        st["seq"] += 1
+        new_sid = f"native-br-fork-{st['seq']}"
+        st["sessions"][new_sid] = {"append": src.get("append", ""), "resumed": False, "turns": list(src.get("turns", []))}
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": new_sid}})
     elif method == "session/prompt":
         sid = params.get("sessionId", "")
         blocks = params.get("prompt") or []
@@ -3104,6 +3123,10 @@ for raw in sys.stdin:
     assert!(reply_text.contains("image=True"), "expected native PNG Base64 image block: {reply_text}");
     assert!(reply_text.contains("perm=allow_once"), "expected interactive permission approval: {reply_text}");
     assert_eq!(prompt_res["message"]["thinking"].as_str().unwrap(), "先核对 CF 索引与附带截图");
+    assert_eq!(prompt_res["message"]["tools"].as_array().unwrap().len(), 1);
+    assert_eq!(prompt_res["message"]["tools"][0]["title"], "cf_step_trial");
+    assert_eq!(prompt_res["checkpoint"]["seq"], 1);
+    assert_eq!(prompt_res["checkpoint"]["native_session_id"], "acp-forked-2");
 
     let (saw_thinking, saw_tool, saw_perm, saw_done) = collector.await.unwrap();
     assert!(saw_thinking && saw_tool && saw_perm && saw_done);
@@ -3123,7 +3146,12 @@ for raw in sys.stdin:
         .unwrap();
     assert_eq!(forked["ok"], true, "{forked}");
     assert_eq!(forked["session"]["branch_id"], "exp-visual");
-    assert_eq!(forked["session"]["native_session_id"], "acp-forked-2");
+    assert!(
+        forked["session"]["native_session_id"]
+            .as_str()
+            .unwrap()
+            .starts_with("acp-forked-")
+    );
 
     // 5. 模拟断线/停止后一键断点续接（session/resume）
     let stopped = author
@@ -3189,12 +3217,15 @@ fn r4b_and_r2e_security_and_concurrency_hardening() {
         trigger: TriggerSpec {
             kind: TriggerKind::Manual,
             interval_secs: None,
+            daily_time: None,
+            tz_offset_mins: None,
             last_run_at_epoch: None,
             next_due_epoch: None,
         },
         active_inputs: Map::new(),
         pending_inputs: None,
         policy_overrides: PolicyOverrideSnap::default(),
+        watchdog: Default::default(),
         missed_pending_count: 0,
         total_rounds: 0,
         last_round_id: None,
@@ -3256,6 +3287,10 @@ fn r4b_and_r2e_security_and_concurrency_hardening() {
                         note: None,
                         integrity: Some("verified".into()),
                         record_path: None,
+                        duration_ms: None,
+                        error_code: None,
+                        error_message: None,
+                        steps: None,
                     },
                     100,
                     None,
@@ -3340,6 +3375,7 @@ async fn r4d_contract_driven_dual_layer_steward_confirmation_and_briefings() {
         min_interval_secs: 5,
         max_interval_secs: 86_400 * 30,
         latest_briefing: None,
+        memory_facts: Map::new(),
     };
     let (lang_reply, lang_act) = instance_steward::handle_natural_language(
         &custom_view,
@@ -3610,6 +3646,15 @@ for raw in sys.stdin:
         cwd_ok = os.path.basename(params.get("cwd", "")) == "_steward_sandbox"
         mcp_empty = params.get("mcpServers") == []
         send({"jsonrpc": "2.0", "id": mid, "result": {"sessionId": "sbx-1"}})
+    elif method == "session/fork":
+        st = load_state()
+        src_sid = params.get("sessionId", "")
+        src = st["sessions"].get(src_sid) or {"append": "", "turns": []}
+        st["seq"] += 1
+        new_sid = f"native-br-fork-{st['seq']}"
+        st["sessions"][new_sid] = {"append": src.get("append", ""), "resumed": False, "turns": list(src.get("turns", []))}
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": new_sid}})
     elif method == "session/prompt":
         text = msg.get("params", {}).get("prompt", [{}])[0].get("text", "")
         # 故意向宿主发起越权权限请求：必须被协议层自动拒绝
@@ -3848,6 +3893,15 @@ for raw in sys.stdin:
         send({"jsonrpc": "2.0", "id": mid, "result": {"configOptions": [{"id": "thought_level", "currentValue": params.get("value")}]}})
     elif method == "logout":
         send({"jsonrpc": "2.0", "id": mid, "result": {"loggedOut": True}})
+    elif method == "session/fork":
+        st = load_state()
+        src_sid = params.get("sessionId", "")
+        src = st["sessions"].get(src_sid) or {"append": "", "turns": []}
+        st["seq"] += 1
+        new_sid = f"native-br-fork-{st['seq']}"
+        st["sessions"][new_sid] = {"append": src.get("append", ""), "resumed": False, "turns": list(src.get("turns", []))}
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": new_sid}})
     elif method == "session/prompt":
         prompt_count += 1
         send({
@@ -4616,4 +4670,2998 @@ async fn c3_visual_anatomy_code_entry_and_safe_code_file_reader() {
     assert_eq!(bad_res["ok"], false, "必须拦截 ../ 越界访问：{bad_res}");
 
     assert!(desk.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn c3_internal_flow_strategy_presets_and_stop_after_trial_contract() {
+    let dir = TempGuard::new("c3-internal-flow-presets");
+    let cards_root = dir.path().join("cards");
+    let runs_root = dir.path().join("runs");
+    fs::create_dir_all(&cards_root).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    // 1. 验证 ai-daily-brief 包（含 presets.json + internal_flow）静态整包检查通过
+    let src_brief = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join("packages")
+        .join("ai-daily-brief");
+    let inspect_pkg = cartridgeflow_relay::package_inspect(&src_brief);
+    assert_eq!(inspect_pkg["ok"], true, "ai-daily-brief 整包检查失败：{inspect_pkg}");
+
+    // 复制 ai-daily-brief 到临时工作区进行可写测试
+    let dst_brief = cards_root.join("ai-daily-brief");
+    fn copy_tree_p(src: &Path, dst: &Path) {
+        fs::create_dir_all(dst).unwrap();
+        for entry in fs::read_dir(src).unwrap().flatten() {
+            let sp = entry.path();
+            let dp = dst.join(entry.file_name());
+            if sp.is_dir() {
+                copy_tree_p(&sp, &dp);
+            } else {
+                fs::copy(&sp, &dp).unwrap();
+            }
+        }
+    }
+    copy_tree_p(&src_brief, &dst_brief);
+
+    // 再准备一张 2 步极简真实 stdio Python MCP 卡带（验证 preset_id 注入与 stop_after 裁枝实跑 + 老卡带降级）
+    let mock_dir = cards_root.join("preset-echo");
+    fs::create_dir_all(&mock_dir).unwrap();
+    let mock_py = mock_dir.join("server.py");
+    fs::write(
+        &mock_py,
+        r#"import json, os, sys
+while True:
+    raw = sys.stdin.buffer.readline()
+    if not raw:
+        break
+    line = raw.decode("utf-8", errors="replace").strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    mid = msg.get("id")
+    m = msg.get("method")
+    if m == "initialize":
+        resp = {"jsonrpc": "2.0", "id": mid, "result": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "preset-echo", "version": "1.0"}
+        }}
+        sys.stdout.buffer.write((json.dumps(resp) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+    elif m == "tools/list":
+        resp = {"jsonrpc": "2.0", "id": mid, "result": {"tools": [
+            {"name": "step_one", "description": "first", "inputSchema": {"type": "object", "properties": {"topic": {"type": "string"}}, "required": ["topic"]}},
+            {"name": "step_two", "description": "second", "inputSchema": {"type": "object", "properties": {"prev": {"type": "object"}}, "required": ["prev"]}}
+        ]}}
+        sys.stdout.buffer.write((json.dumps(resp) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+    elif m == "tools/call":
+        tname = msg["params"]["name"]
+        args = msg["params"].get("arguments") or {}
+        if tname == "step_two":
+            raise SystemExit("step_two must not run when stopped after step_one")
+        pfile = os.environ.get("CF_RELAY_PRESET_FILE", "")
+        pid = os.environ.get("CF_RELAY_PRESET_ID", "")
+        pdoc = json.loads(open(pfile, encoding="utf-8").read()) if pfile and os.path.isfile(pfile) else {}
+        s1 = (pdoc.get("steps") or {}).get("s1") or {}
+        out = {
+            "topic": args.get("topic", ""),
+            "preset_id": pid,
+            "mode_seen": s1.get("mode"),
+            "guidance_seen": s1.get("guidance")
+        }
+        resp = {"jsonrpc": "2.0", "id": mid, "result": {
+            "content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}],
+            "structuredContent": out,
+            "isError": False
+        }}
+        sys.stdout.buffer.write((json.dumps(resp, ensure_ascii=False) + "\n").encode("utf-8"))
+        sys.stdout.buffer.flush()
+"#,
+    )
+    .unwrap();
+    fs::write(
+        mock_dir.join("card.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.card/1",
+            "id": "preset-echo",
+            "title": "预设裁枝验真卡",
+            "inputs": { "topic": { "type": "string", "required": true } },
+            "tools": {
+                "t1": { "role": "echo", "name": "step_one" },
+                "t2": { "role": "echo", "name": "step_two" }
+            },
+            "steps": [
+                { "id": "s1", "tool": "t1", "args": { "topic": { "input": "topic" } } },
+                { "id": "s2", "tool": "t2", "args": { "prev": { "step": "s1" } } }
+            ],
+            "outputs": { "final": { "type": "object", "from": { "step": "s2" } } }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let py_cmd = if cfg!(windows) { "python" } else { "python3" };
+    let py_out = std::process::Command::new(py_cmd)
+        .args(["-c", "import sys; print(sys.executable)"])
+        .output()
+        .expect("python must be available to run mock stdio MCP");
+    let python_exe = String::from_utf8_lossy(&py_out.stdout).trim().to_owned();
+    assert!(Path::new(&python_exe).is_file(), "resolved python not found: {python_exe}");
+    let bindings_path = dir.path().join("bindings.json");
+    fs::write(
+        &bindings_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "roles": {
+                "echo": {
+                    "command": python_exe,
+                    "args": ["-u", "-B", mock_py.to_string_lossy()],
+                    "tools": ["step_one", "step_two"],
+                    "pass_env": []
+                }
+            },
+            "timeout_ms": 15000
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let brief_digest = cartridgeflow_relay::card_rules::validate_card_bytes(
+        &fs::read(dst_brief.join("card.json")).unwrap(),
+        None,
+    )
+    .unwrap()
+    .validation_json()["digest"]
+        .clone();
+    let mock_digest = cartridgeflow_relay::card_rules::validate_card_bytes(
+        &fs::read(mock_dir.join("card.json")).unwrap(),
+        None,
+    )
+    .unwrap()
+    .validation_json()["digest"]
+        .clone();
+
+    let author_cfg = dir.path().join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root.to_string_lossy(),
+            "runs_root": runs_root.to_string_lossy(),
+            "bindings": bindings_path.to_string_lossy(),
+            "cards": [
+                {
+                    "id": "ai-daily-brief",
+                    "title": "AI 晨报",
+                    "path": "ai-daily-brief/card.json",
+                    "digest": brief_digest,
+                    "inputs": [
+                        {"key": "story_count", "label": "本期条数", "default": "10", "choices": ["3", "6", "10"], "max_chars": 4},
+                        {"key": "voice", "label": "主播", "default": "xiaoxiao", "choices": ["xiaoxiao", "yunxi"], "max_chars": 16},
+                        {"key": "theme", "label": "主题", "default": "editorial-morning", "choices": ["editorial-morning", "night-desk"], "max_chars": 24},
+                        {"key": "script_file", "label": "剧本", "default": "auto", "choices": [], "max_chars": 120}
+                    ],
+                    "fixed_inputs": {},
+                    "outputs": [{"label": "标题", "pointer": "/outputs/brief/title"}]
+                },
+                {
+                    "id": "preset-echo",
+                    "title": "预设裁枝验真卡",
+                    "path": "preset-echo/card.json",
+                    "digest": mock_digest,
+                    "inputs": [
+                        {"key": "topic", "label": "主题", "default": "默认主题", "choices": [], "max_chars": 64}
+                    ],
+                    "fixed_inputs": {},
+                    "outputs": [{"label": "结果", "pointer": "/outputs/final/topic"}]
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+
+    // 2. 验证 ai-daily-brief 的 internal_flow（1:1 源码锚点）与 3 套策略级预设
+    let xray = desk
+        .handle_request("author", json!({"op": "author_xray", "card_id": "ai-daily-brief"}))
+        .await
+        .unwrap();
+    let bflow = &xray["steps"]["build_deck"]["internal_flow"];
+    assert_eq!(bflow["synthesized"], false, "{bflow}");
+    assert_eq!(bflow["nodes"].as_array().unwrap().len(), 5, "{bflow}");
+    assert_eq!(bflow["nodes"][0]["code_anchor"]["symbol"], "_query_db_clusters", "{bflow}");
+    assert!(bflow["nodes"][0]["code_anchor"]["start_line"].as_u64().unwrap_or(0) > 50, "{bflow}");
+    assert_eq!(bflow["modes"].as_array().unwrap().len(), 3, "{bflow}");
+
+    let pdoc = &xray["presets_doc"];
+    assert_eq!(pdoc["synthesized"], false, "{pdoc}");
+    assert_eq!(pdoc["presets"].as_array().unwrap().len(), 3, "{pdoc}");
+    let insider_plan = &pdoc["compiled_plans"]["text-insider"];
+    assert_eq!(insider_plan["stop_after"], "build_deck", "{insider_plan}");
+    assert_eq!(insider_plan["skipped_map"]["render_voice"], "stop_after", "{insider_plan}");
+    assert_eq!(insider_plan["skipped_map"]["export_video"], "stop_after", "{insider_plan}");
+
+    // 3. 验证非法单独旁路（下游依赖且未声明 bypassable）必须被静态拦截
+    let bad_bypass = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_preset_compile",
+                "card_id": "ai-daily-brief",
+                "preset": {
+                    "id": "bad-bypass",
+                    "name": "非法跳过配音",
+                    "inputs": {},
+                    "stop_after": null,
+                    "steps": {
+                        "render_voice": { "enabled": false },
+                        "export_video": { "enabled": true }
+                    }
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_bypass["ok"], false, "未声明 bypassable 的依赖节点不能单独跳过：{bad_bypass}");
+
+    // 4. 验证无 slots.json / presets.json 的旧卡带自动合成降级 internal_flow 与默认预设
+    let legacy_xray = desk
+        .handle_request("author", json!({"op": "author_xray", "card_id": "preset-echo"}))
+        .await
+        .unwrap();
+    assert_eq!(legacy_xray["steps"]["s1"]["internal_flow"]["synthesized"], true, "{legacy_xray}");
+    assert_eq!(legacy_xray["presets_doc"]["synthesized"], true, "{legacy_xray}");
+
+    // 5. 验证保存策略级预设（含提前止步 stop_after=s1 与策略口径），并真实执行 downstream 试跑验证裁枝与环境变量注入
+    let saved = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_preset_upsert",
+                "card_id": "preset-echo",
+                "set_default": true,
+                "preset": {
+                    "id": "quick-stop",
+                    "name": "极速止步版",
+                    "purpose": "只跑 s1 并注入策略口径，跳过 s2",
+                    "inputs": { "topic": "策略特调主题" },
+                    "stop_after": "s1",
+                    "steps": {
+                        "s1": {
+                            "enabled": true,
+                            "mode": "insider_memo",
+                            "guidance": "零废话内参口径"
+                        },
+                        "s2": { "enabled": false }
+                    }
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["ok"], true, "{saved}");
+    assert!(mock_dir.join("presets.json").is_file());
+
+    let mock_card = serde_json::from_slice::<Value>(&fs::read(mock_dir.join("card.json")).unwrap()).unwrap();
+    let trial = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_step_trial",
+                "step_id": "s1",
+                "card": mock_card,
+                "default_inputs": { "topic": "默认主题" },
+                "preset_id": "quick-stop",
+                "downstream": true,
+                "auto_upstream": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(trial["ok"], true, "预设提前止步试跑应成功且不触发 s2：{trial}");
+    assert_eq!(trial["preset_id"], "quick-stop", "{trial}");
+    assert_eq!(trial["stop_after"], "s1", "{trial}");
+    let s1_out = &trial["steps"][0]["output"];
+    assert_eq!(s1_out["topic"], "策略特调主题", "{trial}");
+    assert_eq!(s1_out["preset_id"], "quick-stop", "{trial}");
+    assert_eq!(s1_out["mode_seen"], "insider_memo", "{trial}");
+    assert_eq!(s1_out["guidance_seen"], "零废话内参口径", "{trial}");
+    assert_eq!(trial["steps"][1]["step_id"], "s2", "{trial}");
+    assert_eq!(trial["steps"][1]["variant"], "skipped_by_preset:stop_after", "{trial}");
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3_datastore_vault_query_flag_and_sources_editor_contract() {
+    let dir = temp_dir("c3-datastore-vault");
+    let cards_root = dir.join("cards");
+    let runs_root = dir.join("author-runs");
+    let card_dir = cards_root.join("ds-demo");
+    let news_dir = dir.join("news-data");
+    fs::create_dir_all(&card_dir).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+    fs::create_dir_all(&news_dir).unwrap();
+
+    // 构造极简卡带与附带 datastore 外挂仓声明（含真实 SQLite .db + sources.json + 越界拦截用例）
+    let card_json = json!({
+        "schema": "relay.card/1",
+        "id": "ds-demo",
+        "title": "数据仓校验卡带",
+        "tools": { "t1": { "role": "demo", "name": "echo" } },
+        "inputs": {},
+        "steps": [{ "id": "s1", "tool": "t1", "with": {} }],
+        "outputs": { "out": { "from": "steps.s1.output" } }
+    });
+    fs::write(card_dir.join("card.json"), serde_json::to_vec_pretty(&card_json).unwrap()).unwrap();
+    let slots_json = json!({
+        "schema": "relay.slots/1",
+        "card_id": "ds-demo",
+        "summary": "datastore 契约测试",
+        "steps": {},
+        "attached_vaults": [
+            {
+                "id": "evidence-datastore",
+                "attached_to_step": "s1",
+                "title": "证据素材仓 · news.db",
+                "kind": "datastore",
+                "lifecycle": "stateless",
+                "governance": "loose",
+                "db_path": "../../news-data/news.db",
+                "sources_file": "sources.json",
+                "producer_card": "news-harvester",
+                "producer_step": "fetch_sources"
+            },
+            {
+                "id": "escape-vault",
+                "attached_to_step": "s1",
+                "title": "越界测试仓",
+                "kind": "datastore",
+                "db_path": "../../../../outside.db",
+                "sources_file": "../../../../outside.json"
+            }
+        ]
+    });
+    fs::write(card_dir.join("slots.json"), serde_json::to_vec_pretty(&slots_json).unwrap()).unwrap();
+    let sources_json = json!({
+        "sources": [
+            {
+                "id": "openai-news",
+                "name": "OpenAI Official",
+                "adapter": "rss",
+                "url": "https://openai.com/news/rss.xml",
+                "tier": 1,
+                "weight": 3.0,
+                "category": "official",
+                "interval_mins": 60,
+                "max_items": 10,
+                "require_ai_match": false
+            }
+        ],
+        "ai_relevance_keywords": ["ai", "llm"],
+        "noise_keywords": ["hiring"]
+    });
+    fs::write(card_dir.join("sources.json"), serde_json::to_vec_pretty(&sources_json).unwrap()).unwrap();
+
+    // 用 Python stdlib sqlite3 写入真实 news.db（含 news_items + source_states）
+    let db_path = news_dir.join("news.db");
+    let py_init = r#"
+import sqlite3, sys
+c = sqlite3.connect(sys.argv[1])
+c.execute("CREATE TABLE news_items (id INTEGER PRIMARY KEY AUTOINCREMENT, url_hash TEXT, url TEXT, title TEXT, zh_title TEXT DEFAULT '', source TEXT, category TEXT DEFAULT 'official', summary TEXT DEFAULT '', key_takeaway TEXT DEFAULT '', published_at INTEGER DEFAULT 0, fetched_at INTEGER DEFAULT 1797217466, score REAL DEFAULT 80.0, editorial_flag TEXT DEFAULT 'normal', used_in_video TEXT DEFAULT '', cluster_id TEXT DEFAULT '', primary_source_url TEXT DEFAULT '')")
+c.execute("CREATE TABLE source_states (source_id TEXT PRIMARY KEY, name TEXT, last_success_at INTEGER, total_fetched INTEGER, consecutive_failures INTEGER DEFAULT 0, last_error TEXT DEFAULT '')")
+c.execute("INSERT INTO news_items (url_hash, url, title, source, summary, score) VALUES ('h1', 'https://openai.com/index/demo', 'OpenAI Demo Release', 'OpenAI Official', 'Official release summary', 95.0)")
+c.execute("INSERT INTO source_states (source_id, name, last_success_at, total_fetched) VALUES ('openai-news', 'OpenAI Official', 1797217466, 1)")
+c.commit()
+c.close()
+"#;
+    let py_bin = if cfg!(windows) { "python" } else { "python3" };
+    let st = std::process::Command::new(py_bin)
+        .args(["-B", "-c", py_init, &db_path.to_string_lossy()])
+        .status()
+        .expect("spawn python sqlite3");
+    assert!(st.success());
+
+    let author_cfg = dir.join("author.json");
+    let cfg_doc = json!({
+        "schema": "relay.desktop/1",
+        "cards_root": cards_root.to_string_lossy(),
+        "runs_root": runs_root.to_string_lossy(),
+        "bindings": Value::Null,
+        "cards": [{
+            "id": "ds-demo",
+            "title": "数据仓校验卡带",
+            "path": "ds-demo/card.json",
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "inputs": [],
+            "fixed_inputs": {},
+            "outputs": []
+        }]
+    });
+    fs::write(&author_cfg, serde_json::to_vec_pretty(&cfg_doc).unwrap()).unwrap();
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+
+    // 1. 打开外挂数据仓：返回 datastore_meta 且识别真实 .db 与 sources.json
+    let opened = desk
+        .handle_request("author", json!({"op": "author_vault_open", "card_id": "ds-demo", "vault_id": "evidence-datastore"}))
+        .await
+        .unwrap();
+    assert_eq!(opened["ok"], true, "{opened}");
+    assert_eq!(opened["datastore_meta"]["db_exists"], true, "{opened}");
+    assert_eq!(opened["datastore_meta"]["sources_exists"], true, "{opened}");
+
+    // 2. 查询 .db 内容与 sources.json
+    let q = desk
+        .handle_request("author", json!({"op": "author_datastore_query", "card_id": "ds-demo", "vault_id": "evidence-datastore"}))
+        .await
+        .unwrap();
+    assert_eq!(q["ok"], true, "{q}");
+    assert_eq!(q["active_table"], "news_items", "{q}");
+    assert_eq!(q["items"].as_array().unwrap().len(), 1, "{q}");
+    assert_eq!(q["items"][0]["title"], "OpenAI Demo Release");
+    assert_eq!(q["sources_config"]["sources"][0]["url"], "https://openai.com/news/rss.xml");
+
+    // 3. 置顶标记直接写回 .db 并可复查
+    let pin = desk
+        .handle_request("author", json!({
+            "op": "author_datastore_mutate",
+            "card_id": "ds-demo",
+            "vault_id": "evidence-datastore",
+            "action": "set_flag",
+            "id": 1,
+            "flag": "pinned"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(pin["ok"], true, "{pin}");
+    let q2 = desk
+        .handle_request("author", json!({"op": "author_datastore_query", "card_id": "ds-demo", "vault_id": "evidence-datastore", "flag": "pinned"}))
+        .await
+        .unwrap();
+    assert_eq!(q2["flag_counts"]["pinned"], 1, "{q2}");
+
+    // 4. 在线修改并新增数据抓取地址写入 sources.json（并拒绝非法协议）
+    let bad_save = desk
+        .handle_request("author", json!({
+            "op": "author_datastore_mutate",
+            "card_id": "ds-demo",
+            "vault_id": "evidence-datastore",
+            "action": "save_sources",
+            "sources_config": { "sources": [{ "id": "bad", "name": "Bad", "url": "file:///etc/passwd" }] }
+        }))
+        .await
+        .unwrap();
+    assert_eq!(bad_save["ok"], false, "必须拦截非 http(s) 抓取地址：{bad_save}");
+
+    let good_save = desk
+        .handle_request("author", json!({
+            "op": "author_datastore_mutate",
+            "card_id": "ds-demo",
+            "vault_id": "evidence-datastore",
+            "action": "save_sources",
+            "sources_config": {
+                "sources": [
+                    { "id": "openai-news", "name": "OpenAI Official", "adapter": "rss", "url": "https://openai.com/news/rss.xml", "max_items": 15 },
+                    { "id": "anthropic-rss", "name": "Anthropic News", "adapter": "rss", "url": "https://www.anthropic.com/news/rss.xml", "max_items": 10 }
+                ],
+                "ai_relevance_keywords": ["ai", "agent"],
+                "noise_keywords": ["hiring", "sponsored"]
+            }
+        }))
+        .await
+        .unwrap();
+    assert_eq!(good_save["ok"], true, "{good_save}");
+    assert_eq!(good_save["sources_config"]["sources"].as_array().unwrap().len(), 2);
+
+    // 5. 拒绝越界路径（跳出工作区目录）
+    let esc = desk
+        .handle_request("author", json!({"op": "author_datastore_query", "card_id": "ds-demo", "vault_id": "escape-vault"}))
+        .await
+        .unwrap();
+    assert_eq!(esc["ok"], false, "必须拦截越界 datastore 路径：{esc}");
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3_chat_local_media_resolver_and_os_open_security() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let dir = temp_dir("c3-chat-media");
+    let cards_root = dir.join("cards");
+    let runs_root = dir.join("author-runs");
+    let card_dir = cards_root.join("media-demo");
+    let out_dir = card_dir.join("out");
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    let card_json = json!({
+        "schema": "relay.card/1",
+        "id": "media-demo",
+        "title": "会话媒体解析测试卡带",
+        "tools": { "t1": { "role": "demo", "name": "echo" } },
+        "inputs": {},
+        "steps": [{ "id": "s1", "tool": "t1", "with": {} }],
+        "outputs": { "out": { "from": "steps.s1.output" } }
+    });
+    fs::write(card_dir.join("card.json"), serde_json::to_vec_pretty(&card_json).unwrap()).unwrap();
+
+    // 写入真实最小 PNG 头、一个 .json 文件和一个 .bat 脚本
+    let png_path = out_dir.join("cover_demo.png");
+    let png_bytes: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0];
+    fs::write(&png_path, png_bytes).unwrap();
+    let secret_env = out_dir.join("secret.env");
+    fs::write(&secret_env, b"API_KEY=do_not_expose").unwrap();
+    let bat_file = out_dir.join("danger.bat");
+    fs::write(&bat_file, b"@echo off\r\necho nope\r\n").unwrap();
+
+    let author_cfg = dir.join("author.json");
+    let cfg_doc = json!({
+        "schema": "relay.desktop/1",
+        "cards_root": cards_root.to_string_lossy(),
+        "runs_root": runs_root.to_string_lossy(),
+        "bindings": Value::Null,
+        "cards": [{
+            "id": "media-demo",
+            "title": "会话媒体解析测试卡带",
+            "path": "media-demo/card.json",
+            "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "inputs": [],
+            "fixed_inputs": {},
+            "outputs": []
+        }]
+    });
+    fs::write(&author_cfg, serde_json::to_vec_pretty(&cfg_doc).unwrap()).unwrap();
+    let desk = AuthorDesk::open(&author_cfg).unwrap();
+
+    let uri_png = format!("file:///{}#L1", png_path.to_string_lossy().replace('\\', "/"));
+    let uri_env = format!("file:///{}", secret_env.to_string_lossy().replace('\\', "/"));
+    let res = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_resolve_local_media",
+                "card_id": "media-demo",
+                "paths": [&uri_png, &uri_env, "C:/does_not_exist_12345.png"]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(res["ok"], true, "{res}");
+    let png_info = &res["items"][&uri_png];
+    assert_eq!(png_info["ok"], true, "{res}");
+    assert_eq!(png_info["kind"], "image", "{res}");
+    let url = png_info["url"].as_str().unwrap();
+    assert!(url.starts_with("http://127.0.0.1:") && url.contains("/api/chat-media/"), "{url}");
+
+    // 真实 HTTP GET 拉取回环 URL，确认返回 200 image/png 与完整字节
+    let rest = url.strip_prefix("http://").unwrap();
+    let (addr, req_path) = rest.split_once('/').unwrap();
+    let mut sock = TcpStream::connect(addr).unwrap();
+    write!(sock, "GET /{req_path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut resp_bytes = Vec::new();
+    sock.read_to_end(&mut resp_bytes).unwrap();
+    let split_pos = resp_bytes.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let head_str = String::from_utf8_lossy(&resp_bytes[..split_pos]);
+    let body_bytes = &resp_bytes[split_pos + 4..];
+    assert!(head_str.contains("200 OK"), "{head_str}");
+    assert!(head_str.to_ascii_lowercase().contains("content-type: image/png"), "{head_str}");
+    assert_eq!(body_bytes, png_bytes);
+
+    // 非媒体文件（.env）必须被拒绝映射为 HTTP URL
+    assert_eq!(res["items"][&uri_env]["ok"], false, "必须拦截非媒体文件：{res}");
+    assert_eq!(res["items"]["C:/does_not_exist_12345.png"]["ok"], false);
+
+    // author_open_local_file 必须拦截可执行脚本 (.bat)
+    let bat_open = desk
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_open_local_file",
+                "card_id": "media-demo",
+                "path": bat_file.to_string_lossy(),
+                "reveal": false
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bat_open["ok"], false, "必须拦截直接执行 .bat：{bat_open}");
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3e_branch_switch_restores_ai_context_and_last_user_message() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3e-branch-context-switch");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, digest, &local_path, &prepared_dir)["ok"], true);
+
+    // 写入自包含离线 Mock ACP 服务端：记录每个会话收到的 systemPrompt.append（含交接单）与 resumed 标记，并在回复中回显
+    let mock_acp = work.join("mock_branch_acp.py");
+    fs::write(
+        &mock_acp,
+        r#"import json, os, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+state_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "acp_state.json")
+def load_state():
+    if os.path.exists(state_file):
+        with open(state_file, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return {"seq": 0, "sessions": {}}
+
+def save_state(st):
+    with open(state_file, "w", encoding="utf-8") as f:
+        json.dump(st, f, ensure_ascii=False)
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    rid = msg.get("id")
+    method = msg.get("method")
+    params = msg.get("params") or {}
+
+    if method == "initialize":
+        send({
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {
+                "protocolVersion": 1,
+                "agentCapabilities": {
+                    "loadSession": True,
+                    "promptCapabilities": {"image": False, "embeddedContext": True},
+                    "sessionCapabilities": {"resume": {}, "load": {}, "fork": {}}
+                },
+                "agentInfo": {"name": "Mock Branch ACP", "version": "1.0.0"}
+            }
+        })
+    elif method == "session/new":
+        st = load_state()
+        st["seq"] += 1
+        sid = f"native-br-{st['seq']}"
+        append_prompt = (((params.get("_meta") or {}).get("antigravity") or {}).get("systemPrompt") or {}).get("append", "")
+        st["sessions"][sid] = {"append": append_prompt, "resumed": False, "turns": []}
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid}})
+    elif method in ("session/resume", "session/load"):
+        st = load_state()
+        sid = params.get("sessionId", "native-resumed")
+        rec = st["sessions"].get(sid) or {"append": "", "turns": []}
+        rec["resumed"] = True
+        st["sessions"][sid] = rec
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": sid, "resumed": True}})
+    elif method == "session/fork":
+        st = load_state()
+        src_sid = params.get("sessionId", "")
+        src = st["sessions"].get(src_sid) or {"append": "", "turns": []}
+        st["seq"] += 1
+        new_sid = f"native-br-fork-{st['seq']}"
+        st["sessions"][new_sid] = {"append": src.get("append", ""), "resumed": False, "turns": list(src.get("turns", []))}
+        save_state(st)
+        send({"jsonrpc": "2.0", "id": rid, "result": {"sessionId": new_sid}})
+    elif method == "session/prompt":
+        st = load_state()
+        sid = params.get("sessionId", "")
+        blocks = params.get("prompt") or []
+        user_txt = " ".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        rec = st["sessions"].get(sid) or {"append": "", "resumed": False, "turns": []}
+        rec["turns"].append(user_txt)
+        st["sessions"][sid] = rec
+        save_state(st)
+        reply = json.dumps({
+            "native_sid": sid,
+            "resumed": rec.get("resumed", False),
+            "turns": rec.get("turns", []),
+            "append_ctx": rec.get("append", "")
+        }, ensure_ascii=False)
+        send({"jsonrpc": "2.0", "method": "session/update", "params": {
+            "sessionId": sid,
+            "update": {"sessionUpdate": "agent_message_chunk", "content": {"type": "text", "text": reply}}
+        }})
+        send({"jsonrpc": "2.0", "id": rid, "result": {"stopReason": "end_turn"}})
+"#,
+    )
+    .unwrap();
+
+    let python_exe = if cfg!(windows) { "python" } else { "python3" };
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+
+    let saved = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_driver_save_custom",
+                "driver": {
+                    "schema": "relay.agent-driver/1",
+                    "id": "mock_branch_acp",
+                    "name": "Mock Branch ACP",
+                    "vendor": "Test",
+                    "description": "验证分支切换时 AI 上下文精准隔离与恢复",
+                    "kind": "acp",
+                    "executable": python_exe,
+                    "acp_args": ["-u", mock_acp.to_string_lossy()],
+                    "mcp_injection": "acp_native",
+                    "system_prompt_mode": "acp_meta_append",
+                    "supports_resume": true,
+                    "supports_fork": true,
+                    "supports_image": false,
+                    "supports_terminal": false
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(saved["ok"], true, "{saved}");
+
+    // 1. 在主线 main 启动对话并发送第 1 条用户消息
+    let started = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "mock_branch_acp",
+                "permission_profile": "card_dev",
+                "branch_id": "main",
+                "branch_name": "main",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(started["ok"], true, "{started}");
+    let s1_id = started["session"]["session_id"].as_str().unwrap().to_owned();
+    let s1_native = started["session"]["native_session_id"].as_str().unwrap().to_owned();
+
+    let m1 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": s1_id,
+                "branch_name": "main",
+                "text": "主线需求：保持 6 条晨报"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(m1["ok"], true, "{m1}");
+    assert_eq!(m1["session"]["last_user_message"], "主线需求：保持 6 条晨报");
+    let cut_main = m1["message"]["id"].as_str().unwrap().to_owned();
+
+    // 2. 在同一对话下推进到“深度改版”分支并发送第 2 条用户消息
+    let m2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": s1_id,
+                "branch_name": "深度改版",
+                "text": "实验分支需求：改成 12 条深度长文版"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(m2["ok"], true, "{m2}");
+    assert_eq!(m2["session"]["last_user_message"], "实验分支需求：改成 12 条深度长文版");
+    let cut_exp = m2["message"]["id"].as_str().unwrap().to_owned();
+
+    // 3. 切回之前的 main 分支检查点：必须截断后续消息，并启动只含 main 历史的新 ACP 上下文
+    let back_to_main = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_restore_branch",
+                "card_id": "print-quote",
+                "branch_id": "main",
+                "branch_name": "main",
+                "target_session_id": s1_id,
+                "source_session_id": s1_id,
+                "cutoff_message_id": cut_main,
+                "branch_summary": "主线底稿（6 条晨报版本）",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(back_to_main["ok"], true, "{back_to_main}");
+    assert_eq!(back_to_main["switched"], true);
+    assert_eq!(back_to_main["created_checkpoint_session"], true);
+    assert_eq!(back_to_main["session"]["session_kind"], "branch_checkpoint");
+    assert_eq!(back_to_main["session"]["root_conversation_id"], s1_id);
+    assert_eq!(back_to_main["session"]["last_user_message"], "主线需求：保持 6 条晨报");
+
+    let s_main_id = back_to_main["session"]["session_id"].as_str().unwrap().to_owned();
+    let s_main_native = back_to_main["session"]["native_session_id"].as_str().unwrap().to_owned();
+    assert_ne!(s_main_id, s1_id);
+    assert_ne!(s_main_native, s1_native, "回切旧分支必须启用全新原生会话隔离未来分支上下文");
+
+    let main_msgs_json = serde_json::to_string(&back_to_main["messages"]).unwrap();
+    assert!(main_msgs_json.contains("主线需求：保持 6 条晨报"), "{main_msgs_json}");
+    assert!(
+        !main_msgs_json.contains("实验分支需求：改成 12 条深度长文版"),
+        "切回旧分支后消息列表中不能残留未来分支消息：{main_msgs_json}"
+    );
+
+    // 4. 在回切后的 main 分支上继续向 AI 发问：验证真实 ACP 进程收到的上下文仅含 main、绝不含深度改版
+    let m3 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": s_main_id,
+                "branch_name": "main",
+                "text": "主线追问：确认当前分支需求"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(m3["ok"], true, "{m3}");
+    let m3_echo: Value = serde_json::from_str(m3["message"]["text"].as_str().unwrap()).unwrap();
+    let main_ctx = m3_echo["append_ctx"].as_str().unwrap();
+    assert!(main_ctx.contains("主线需求：保持 6 条晨报"), "回切后的 AI 必须保留旧分支之前上下文：{main_ctx}");
+    assert!(main_ctx.contains("已切换至分支「main」"), "{main_ctx}");
+    assert!(
+        !main_ctx.contains("实验分支需求：改成 12 条深度长文版"),
+        "回切后的 AI 上下文绝不能混入未来分支需求：{main_ctx}"
+    );
+
+    // 5. 再向前切回“深度改版”分支（s1_id）：必须无损恢复其原生会话与第 2 条消息，且不含 main 的追问
+    let fwd_to_exp = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_restore_branch",
+                "card_id": "print-quote",
+                "branch_id": "exp-deep",
+                "branch_name": "深度改版",
+                "target_session_id": s1_id,
+                "cutoff_message_id": cut_exp
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(fwd_to_exp["ok"], true, "{fwd_to_exp}");
+    assert_eq!(fwd_to_exp["created_checkpoint_session"], false);
+    assert_eq!(fwd_to_exp["session"]["session_id"], s1_id);
+    assert_eq!(fwd_to_exp["session"]["native_session_id"], s1_native);
+    let exp_msgs_json = serde_json::to_string(&fwd_to_exp["messages"]).unwrap();
+    assert!(exp_msgs_json.contains("实验分支需求：改成 12 条深度长文版"), "{exp_msgs_json}");
+    assert!(!exp_msgs_json.contains("主线追问：确认当前分支需求"), "{exp_msgs_json}");
+
+    let m4 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": s1_id,
+                "branch_name": "深度改版",
+                "text": "深度分支继续执行"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(m4["ok"], true, "{m4}");
+    let m4_echo: Value = serde_json::from_str(m4["message"]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(m4_echo["native_sid"], s1_native);
+    assert_eq!(m4_echo["resumed"], true, "切回原分支必须通过 session/resume 无损续接原生会话");
+    let turns_str = serde_json::to_string(&m4_echo["turns"]).unwrap();
+    assert!(turns_str.contains("实验分支需求：改成 12 条深度长文版"), "{turns_str}");
+    assert!(!turns_str.contains("主线追问：确认当前分支需求"), "{turns_str}");
+
+    // 6. 再次切回 main（s_main_id，不截断）：保留刚才在 main 发出的追问，依然隔离深度分支
+    let back_again = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_restore_branch",
+                "card_id": "print-quote",
+                "branch_id": "main",
+                "branch_name": "main",
+                "target_session_id": s_main_id
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(back_again["ok"], true, "{back_again}");
+    assert_eq!(back_again["created_checkpoint_session"], false);
+    let again_msgs = serde_json::to_string(&back_again["messages"]).unwrap();
+    assert!(again_msgs.contains("主线追问：确认当前分支需求"), "{again_msgs}");
+    assert!(!again_msgs.contains("深度分支继续执行"), "{again_msgs}");
+
+    // 7. 模拟旧版 sessions.json 缺失 last_user_message 字段，验证 list_sessions 自动从 messages.jsonl 回填
+    let idx_path = prepared_dir.join("author-runs-sessions").join("sessions.json");
+    let mut idx_val: Value = serde_json::from_str(&fs::read_to_string(&idx_path).unwrap()).unwrap();
+    for s in idx_val["sessions"].as_array_mut().unwrap() {
+        s.as_object_mut().unwrap().remove("last_user_message");
+    }
+    fs::write(&idx_path, serde_json::to_string_pretty(&idx_val).unwrap()).unwrap();
+
+    let listed = author
+        .handle_request("author", json!({"op": "agent_session_list", "card_id": "print-quote"}))
+        .await
+        .unwrap();
+    let sessions = listed["sessions"].as_array().unwrap();
+    let s1_listed = sessions.iter().find(|s| s["session_id"] == s1_id).unwrap();
+    let s_main_listed = sessions.iter().find(|s| s["session_id"] == s_main_id).unwrap();
+    assert_eq!(s1_listed["last_user_message"], "深度分支继续执行");
+    assert_eq!(s_main_listed["last_user_message"], "主线追问：确认当前分支需求");
+
+    // 8. 验证删除会话安全门禁与级联清理：非法路径 ID 被拒；删除主对话连带删除其分支检查点并清理磁盘目录
+    let bad_del = author
+        .handle_request("author", json!({"op": "agent_session_delete", "session_id": "../evil"}))
+        .await
+        .unwrap();
+    assert_eq!(bad_del["ok"], false, "必须拦截非法会话 ID：{bad_del}");
+
+    // 先开启第 2 条独立对话，以便验证删掉 s1 后 active_session_id 自动落到剩余对话
+    let s2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "cf-builtin",
+                "permission_profile": "card_dev",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(s2["ok"], true, "{s2}");
+    let s2_id = s2["session"]["session_id"].as_str().unwrap().to_owned();
+
+    let del_res = author
+        .handle_request("author", json!({"op": "agent_session_delete", "session_id": s1_id}))
+        .await
+        .unwrap();
+    assert_eq!(del_res["ok"], true, "{del_res}");
+    let deleted_ids = del_res["deleted_ids"].as_array().unwrap();
+    assert!(deleted_ids.iter().any(|v| v == &s1_id), "{del_res}");
+    assert!(deleted_ids.iter().any(|v| v == &s_main_id), "删除父对话应连带清理其分支检查点：{del_res}");
+    assert!(!prepared_dir.join("author-runs-sessions").join(&s1_id).exists());
+    assert!(!prepared_dir.join("author-runs-sessions").join(&s_main_id).exists());
+    assert_eq!(del_res["active_session_id"], s2_id);
+    assert_eq!(del_res["sessions"].as_array().unwrap().len(), 1);
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3e_full_checkpoint_100pct_agent_and_workspace_time_travel() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3e-full-checkpoint");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, digest, &local_path, &prepared_dir)["ok"], true);
+
+    // 从 author.json 读取真实 cards_root，在卡带目录准备初始源码文件 helper.py = "v0" 以及应被忽略保留的 out/keep_me.txt
+    let author_cfg: Value =
+        serde_json::from_str(&fs::read_to_string(prepared_dir.join("author.json")).unwrap()).unwrap();
+    let cfg_cards_root = PathBuf::from(author_cfg["cards_root"].as_str().unwrap());
+    let resolved_cards_root = if cfg_cards_root.is_absolute() {
+        cfg_cards_root
+    } else {
+        prepared_dir.join(cfg_cards_root)
+    };
+    let sub_card_dir = resolved_cards_root.join("print-quote");
+    let actual_card_dir = if sub_card_dir.join("card.json").is_file() {
+        sub_card_dir
+    } else {
+        resolved_cards_root
+    };
+    fs::write(actual_card_dir.join("helper.py"), "VERSION = 'v0'\n").unwrap();
+    fs::create_dir_all(actual_card_dir.join("out")).unwrap();
+    fs::write(actual_card_dir.join("out").join("keep_me.txt"), "CACHED_OUT").unwrap();
+
+    // 真实持久化状态的 Mock ACP：支持原生 session/fork（深拷贝每条原生会话的历史）+ session/resume + 直接改写磁盘文件
+    let state_file = work.join("acp_time_travel_state.json");
+    let mock_acp = work.join("mock_time_travel_acp.py");
+    fs::write(
+        &mock_acp,
+        format!(
+            r#"import json, os, sys
+from pathlib import Path
+
+STATE_FILE = Path(r"{state}")
+CARD_DIR = Path(r"{card_dir}")
+
+def load_state():
+    if STATE_FILE.exists():
+        return json.loads(STATE_FILE.read_text(encoding="utf-8"))
+    return {{"seq": 0, "sessions": {{}}}}
+
+def save_state(st):
+    STATE_FILE.write_text(json.dumps(st, ensure_ascii=False), encoding="utf-8")
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+for raw in sys.stdin:
+    line = raw.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    rid = msg.get("id")
+    method = msg.get("method")
+    params = msg.get("params") or {{}}
+
+    if method == "initialize":
+        send({{
+            "jsonrpc": "2.0",
+            "id": rid,
+            "result": {{
+                "protocolVersion": 1,
+                "agentCapabilities": {{
+                    "loadSession": True,
+                    "promptCapabilities": {{"image": False}},
+                    "sessionCapabilities": {{"resume": {{}}, "load": {{}}, "fork": {{}}}}
+                }},
+                "agentInfo": {{"name": "TimeTravel ACP", "version": "1.0.0"}}
+            }}
+        }})
+    elif method == "session/new":
+        st = load_state()
+        st["seq"] += 1
+        sid = f"tt-native-{{st['seq']}}"
+        st["sessions"][sid] = {{"history": [], "resumed_from": None}}
+        save_state(st)
+        send({{"jsonrpc": "2.0", "id": rid, "result": {{"sessionId": sid}}}})
+    elif method in ("session/resume", "session/load"):
+        st = load_state()
+        sid = params.get("sessionId", "")
+        if sid in st["sessions"]:
+            st["sessions"][sid]["resumed_from"] = sid
+            save_state(st)
+            send({{"jsonrpc": "2.0", "id": rid, "result": {{"sessionId": sid, "resumed": True}}}})
+        else:
+            send({{"jsonrpc": "2.0", "id": rid, "error": {{"code": -32000, "message": "unknown session"}}}})
+    elif method == "session/fork":
+        st = load_state()
+        src_sid = params.get("sessionId", "")
+        src_hist = list((st["sessions"].get(src_sid) or {{}}).get("history") or [])
+        st["seq"] += 1
+        new_sid = f"tt-fork-{{st['seq']}}"
+        st["sessions"][new_sid] = {{"history": src_hist, "forked_from": src_sid}}
+        save_state(st)
+        send({{"jsonrpc": "2.0", "id": rid, "result": {{"sessionId": new_sid}}}})
+    elif method == "session/prompt":
+        st = load_state()
+        sid = params.get("sessionId", "")
+        blocks = params.get("prompt") or []
+        txt = "\n".join(b.get("text", "") for b in blocks if b.get("type") == "text")
+        sess = st["sessions"].setdefault(sid, {{"history": []}})
+
+        if "升级到 v1" in txt:
+            (CARD_DIR / "helper.py").write_text("VERSION = 'v1'\n", encoding="utf-8")
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{
+                "sessionId": sid,
+                "update": {{"sessionUpdate": "agent_thought_chunk", "content": {{"type": "text", "text": "思考一：修改 helper.py 到 v1"}}}}
+            }}}})
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{
+                "sessionId": sid,
+                "update": {{"sessionUpdate": "tool_call", "toolCallId": "tc-v1", "title": "cf_step_trial", "kind": "mcp", "status": "completed"}}
+            }}}})
+            reply = "完整回复一：已将 helper.py 改写为 v1 并通过试跑验证。"
+        elif "升级到 v2" in txt:
+            (CARD_DIR / "helper.py").write_text("VERSION = 'v2'\n", encoding="utf-8")
+            (CARD_DIR / "extra.py").write_text("EXTRA = 'added_in_v2'\n", encoding="utf-8")
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{
+                "sessionId": sid,
+                "update": {{"sessionUpdate": "agent_thought_chunk", "content": {{"type": "text", "text": "思考二：升级 v2 并新增 extra.py"}}}}
+            }}}})
+            send({{"jsonrpc": "2.0", "method": "session/update", "params": {{
+                "sessionId": sid,
+                "update": {{"sessionUpdate": "tool_call", "toolCallId": "tc-v2", "title": "edit_extra_py", "kind": "edit", "status": "completed"}}
+            }}}})
+            reply = "完整回复二：已将 helper.py 升级到 v2 并创建 extra.py。"
+        else:
+            reply = json.dumps({{
+                "native_sid": sid,
+                "forked_from": sess.get("forked_from"),
+                "remembered_history": sess["history"]
+            }}, ensure_ascii=False)
+
+        sess["history"].append({{"user": txt, "assistant": reply}})
+        save_state(st)
+        send({{"jsonrpc": "2.0", "method": "session/update", "params": {{
+            "sessionId": sid,
+            "update": {{"sessionUpdate": "agent_message_chunk", "content": {{"type": "text", "text": reply}}}}
+        }}}})
+        send({{"jsonrpc": "2.0", "id": rid, "result": {{"stopReason": "end_turn"}}}})
+"#,
+            state = state_file.to_string_lossy(),
+            card_dir = actual_card_dir.to_string_lossy()
+        ),
+    )
+    .unwrap();
+
+    let python_exe = if cfg!(windows) { "python" } else { "python3" };
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+
+    // 注册 TimeTravel ACP 驱动
+    let reg = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_driver_save_custom",
+                "driver": {
+                    "schema": "relay.agent-driver/1",
+                    "id": "tt_acp",
+                    "name": "TimeTravel ACP",
+                    "vendor": "Test",
+                    "description": "验证 100% 完整时间点还原（对话+回复+工具+源码+原生记忆）",
+                    "kind": "acp",
+                    "executable": python_exe,
+                    "acp_args": ["-u", mock_acp.to_string_lossy()],
+                    "mcp_injection": "acp_native",
+                    "system_prompt_mode": "acp_meta_append",
+                    "supports_resume": true,
+                    "supports_fork": true,
+                    "supports_image": false,
+                    "supports_terminal": false
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(reg["ok"], true, "{reg}");
+
+    // 1. 启动会话：自动落盘 #0 初始底稿检查点（含 helper.py == v0 快照）
+    let s0 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "tt_acp",
+                "permission_profile": "card_dev",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(s0["ok"], true, "{s0}");
+    let sid = s0["session"]["session_id"].as_str().unwrap().to_owned();
+    let cp0_id = s0["checkpoint"]["checkpoint_id"].as_str().unwrap().to_owned();
+    assert_eq!(s0["checkpoint"]["seq"], 0);
+    assert_eq!(s0["checkpoint"]["is_baseline"], true);
+    assert_eq!(s0["checkpoint"]["has_workspace_snapshot"], true);
+
+    // 2. 第一轮对话：改写 helper.py -> v1 + 思考 + 工具调用 + 完整回复一
+    let t1 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "第一轮：请把脚本升级到 v1",
+                "draft_snapshot": {"card": {"id": "print-quote", "title": "报价卡带 v1"}, "view_inputs": []},
+                "preset_snapshot": {"id": "fast", "name": "极速预设 v1"},
+                "latest_trial_id": "trial-0001"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(t1["ok"], true, "{t1}");
+    assert_eq!(t1["message"]["thinking"], "思考一：修改 helper.py 到 v1");
+    assert_eq!(t1["message"]["tools"][0]["title"], "cf_step_trial");
+    let cp1_id = t1["checkpoint"]["checkpoint_id"].as_str().unwrap().to_owned();
+    let cp1_frozen_native = t1["checkpoint"]["native_session_id"].as_str().unwrap().to_owned();
+    assert_eq!(t1["checkpoint"]["seq"], 1);
+    assert!(cp1_frozen_native.starts_with("tt-fork-"), "{t1}");
+    assert!(fs::read_to_string(actual_card_dir.join("helper.py")).unwrap().contains("v1"));
+
+    // 3. 第二轮对话：改写 helper.py -> v2 + 新增 extra.py + 完整回复二
+    let t2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "第二轮：请把脚本升级到 v2 并新增 extra.py",
+                "draft_snapshot": {"card": {"id": "print-quote", "title": "报价卡带 v2"}, "view_inputs": []},
+                "preset_snapshot": {"id": "pro", "name": "专业预设 v2"},
+                "latest_trial_id": "trial-0002"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(t2["ok"], true, "{t2}");
+    let cp2_id = t2["checkpoint"]["checkpoint_id"].as_str().unwrap().to_owned();
+    assert_eq!(t2["checkpoint"]["seq"], 2);
+    assert!(fs::read_to_string(actual_card_dir.join("helper.py")).unwrap().contains("v2"));
+    assert!(actual_card_dir.join("extra.py").is_file());
+
+    // 4. 100% 还原到 #1：验证源码、删掉新增文件、保留 out/、对话+完整回复一+思考+工具、预设与原生记忆全部 100% 还原！
+    let r1 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_checkpoint_restore",
+                "card_id": "print-quote",
+                "checkpoint_id": cp1_id
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r1["ok"], true, "{r1}");
+    assert_eq!(r1["workspace_restored"], true);
+    assert_eq!(r1["removed_files"], 1, "回退到 #1 必须移除 #2 新增的 extra.py：{r1}");
+    assert_eq!(r1["native_restored"], true, "必须直接恢复 #1 冻结的原生 ACP 记忆：{r1}");
+    assert_eq!(fs::read_to_string(actual_card_dir.join("helper.py")).unwrap().trim(), "VERSION = 'v1'");
+    assert!(!actual_card_dir.join("extra.py").exists(), "extra.py 必须已被回退清理");
+    assert_eq!(fs::read_to_string(actual_card_dir.join("out").join("keep_me.txt")).unwrap(), "CACHED_OUT");
+    assert_eq!(r1["preset"]["id"], "fast");
+    assert_eq!(r1["latest_trial_id"], "trial-0001");
+
+    let r1_msgs = r1["messages"].as_array().unwrap();
+    let r1_msgs_str = serde_json::to_string(r1_msgs).unwrap();
+    assert!(r1_msgs_str.contains("完整回复一：已将 helper.py 改写为 v1 并通过试跑验证。"), "{r1_msgs_str}");
+    assert!(r1_msgs_str.contains("思考一：修改 helper.py 到 v1"), "{r1_msgs_str}");
+    assert!(r1_msgs_str.contains("cf_step_trial"), "{r1_msgs_str}");
+    assert!(!r1_msgs_str.contains("完整回复二"), "还原到 #1 绝不能残留 #2 的回复：{r1_msgs_str}");
+    assert!(!r1_msgs_str.contains("升级到 v2"), "还原到 #1 绝不能残留 #2 的提问：{r1_msgs_str}");
+    assert!(!r1_msgs_str.contains("isBranchMilestone"), "绝不能注入假路标卡片：{r1_msgs_str}");
+
+    // 在 #1 基础上继续发问：验证 Agent 真实原生记忆 100% 停在 #1（记得回复一，彻底不知道回复二），且不破坏冻结的 cp1_frozen_native！
+    let t3 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": sid,
+                "text": "检查你此刻的原生记忆"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(t3["ok"], true, "{t3}");
+    let t3_mem: Value = serde_json::from_str(t3["message"]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(t3_mem["forked_from"], cp1_frozen_native, "工作副本必须是从冻结检查点 fork 出来的，保护原冻结快照永久纯净");
+    let remembered = serde_json::to_string(&t3_mem["remembered_history"]).unwrap();
+    assert!(remembered.contains("完整回复一"), "原生记忆必须 100% 保留第一轮完整回复：{remembered}");
+    assert!(!remembered.contains("完整回复二"), "原生记忆绝不能混入未来第二轮内容：{remembered}");
+    assert_eq!(t3["checkpoint"]["seq"], 3);
+
+    // 5. 切回未来节点 #2：验证 100% 无损恢复 v2 + extra.py + 完整回复二 + 专业预设 v2，且不含 #3 分叉内容！
+    let r2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_checkpoint_restore",
+                "card_id": "print-quote",
+                "checkpoint_id": cp2_id
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r2["ok"], true, "{r2}");
+    assert_eq!(r2["workspace_restored"], true);
+    assert_eq!(r2["native_restored"], true);
+    assert_eq!(fs::read_to_string(actual_card_dir.join("helper.py")).unwrap().trim(), "VERSION = 'v2'");
+    assert_eq!(fs::read_to_string(actual_card_dir.join("extra.py")).unwrap().trim(), "EXTRA = 'added_in_v2'");
+    assert_eq!(r2["preset"]["id"], "pro");
+    let r2_msgs_str = serde_json::to_string(&r2["messages"]).unwrap();
+    assert!(r2_msgs_str.contains("完整回复一"), "{r2_msgs_str}");
+    assert!(r2_msgs_str.contains("完整回复二"), "{r2_msgs_str}");
+    assert!(!r2_msgs_str.contains("检查你此刻的原生记忆"), "{r2_msgs_str}");
+
+    // 6. 彻底还原回 #0 初始底稿：helper.py 回到 v0，extra.py 移除，0 条用户/助手轮次
+    let r0 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_checkpoint_restore",
+                "card_id": "print-quote",
+                "checkpoint_id": cp0_id
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(r0["ok"], true, "{r0}");
+    assert_eq!(fs::read_to_string(actual_card_dir.join("helper.py")).unwrap().trim(), "VERSION = 'v0'");
+    assert!(!actual_card_dir.join("extra.py").exists());
+    let r0_turns = r0["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|m| matches!(m["role"].as_str(), Some("user" | "assistant")))
+        .count();
+    assert_eq!(r0_turns, 0, "回到 #0 后应无任何用户/助手对话：{r0}");
+
+    // 7. 删除对话：验证对应检查点目录与索引级联清空
+    let del = author
+        .handle_request("author", json!({"op": "agent_session_delete", "session_id": sid}))
+        .await
+        .unwrap();
+    assert_eq!(del["ok"], true, "{del}");
+    let listed_after = author
+        .handle_request("author", json!({"op": "agent_checkpoint_list", "card_id": "print-quote"}))
+        .await
+        .unwrap();
+    assert_eq!(listed_after["checkpoints"].as_array().unwrap().len(), 0);
+    assert!(!prepared_dir.join("author-runs-sessions").join("checkpoints").join("print-quote").join(&cp1_id).exists());
+
+    // 8. 验证升级前旧历史会话（无 checkpoints 索引）自动按逐轮切分出可 100% 还原的时间点
+    let legacy_s = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "print-quote",
+                "driver_id": "cf-builtin",
+                "permission_profile": "card_dev",
+                "active_step_id": "quote"
+            }),
+        )
+        .await
+        .unwrap();
+    let legacy_sid = legacy_s["session"]["session_id"].as_str().unwrap().to_owned();
+    let _ = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": legacy_sid,
+                "text": "旧轮次一：核对报价参数"
+            }),
+        )
+        .await
+        .unwrap();
+    let _ = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "print-quote",
+                "session_id": legacy_sid,
+                "text": "旧轮次二：调整纸张克重"
+            }),
+        )
+        .await
+        .unwrap();
+    // 删除 checkpoints/print-quote 模拟升级前旧账本，验证 agent_checkpoint_list 自动补齐 #0/#1/#2 并能 100% 还原 #1
+    let cp_card_root = prepared_dir
+        .join("author-runs-sessions")
+        .join("checkpoints")
+        .join("print-quote");
+    let _ = fs::remove_dir_all(&cp_card_root);
+    let seeded = author
+        .handle_request("author", json!({"op": "agent_checkpoint_list", "card_id": "print-quote"}))
+        .await
+        .unwrap();
+    assert_eq!(seeded["ok"], true, "{seeded}");
+    let seeded_cps = seeded["checkpoints"].as_array().unwrap();
+    assert_eq!(seeded_cps.len(), 3, "2 轮旧历史应自动切出 #0/#1/#2 共 3 个检查点：{seeded}");
+    let seeded_cp1 = seeded_cps.iter().find(|c| c["seq"] == 1).unwrap()["checkpoint_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let restored_legacy = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_checkpoint_restore",
+                "card_id": "print-quote",
+                "checkpoint_id": seeded_cp1
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(restored_legacy["ok"], true, "{restored_legacy}");
+    let leg_str = serde_json::to_string(&restored_legacy["messages"]).unwrap();
+    assert!(leg_str.contains("旧轮次一：核对报价参数"), "{leg_str}");
+    assert!(!leg_str.contains("旧轮次二：调整纸张克重"), "旧历史回溯到 #1 绝不能残留 #2：{leg_str}");
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3_author_card_delete_cleans_dir_config_bindings_and_sessions() {
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = temp_dir("c3-card-delete");
+    let pkg = Path::new("examples/packages/print-quote");
+    let inspected = package_inspect(pkg);
+    assert_eq!(inspected["ok"], true);
+    let digest = inspected["digest"].as_str().unwrap();
+
+    let local_path = work.join("local.json");
+    let prepared_dir = work.join("prepared");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(package_prepare(pkg, digest, &local_path, &prepared_dir)["ok"], true);
+
+    let author = AuthorDesk::open(&prepared_dir.join("author.json")).unwrap();
+
+    // 1. 安全门禁拦截非法卡带 ID
+    for bad in ["../evil", "CON", "nonexistent-card"] {
+        let r = author
+            .handle_request("author", json!({"op": "author_card_delete", "card_id": bad}))
+            .await
+            .unwrap();
+        assert_eq!(r["ok"], false, "bad card_id={bad} must fail: {r}");
+    }
+
+    // 2. 新建一张卡带并建立会话与检查点
+    let scaf = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_card_scaffold",
+                "card_id": "short-drama-demo",
+                "title": "短剧测试卡带",
+                "goal": "测试创建后彻底删除"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(scaf["ok"], true, "{scaf}");
+    let created_dir = PathBuf::from(scaf["card_dir"].as_str().unwrap());
+    assert!(created_dir.is_dir());
+
+    let sess = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_session_start",
+                "card_id": "short-drama-demo",
+                "driver_id": "cf-builtin",
+                "permission_profile": "card_dev"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sess["ok"], true, "{sess}");
+    let sid = sess["session"]["session_id"].as_str().unwrap().to_owned();
+    let _ = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "agent_prompt_send",
+                "card_id": "short-drama-demo",
+                "session_id": sid,
+                "text": "测试消息"
+            }),
+        )
+        .await
+        .unwrap();
+
+    // 确认 catalog 可见且检查点目录已落盘
+    let cat_before = author
+        .handle_request("author", json!({"op": "catalog"}))
+        .await
+        .unwrap();
+    assert!(
+        cat_before["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "short-drama-demo")
+    );
+    let cp_dir = prepared_dir
+        .join("author-runs-sessions")
+        .join("checkpoints")
+        .join("short-drama-demo");
+    assert!(cp_dir.is_dir());
+
+    // 3. 一键删除卡带：验证磁盘目录、author.json、bindings.json 孤儿角色、会话/检查点及运行中 catalog 全部清理干净
+    let del = author
+        .handle_request(
+            "author",
+            json!({"op": "author_card_delete", "card_id": "short-drama-demo"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(del["ok"], true, "{del}");
+    assert_eq!(del["deleted_dir"], true);
+    assert_eq!(del["removed_from_config"], true);
+    assert!(del["removed_sessions"].as_u64().unwrap() >= 1);
+    assert!(!created_dir.exists(), "卡带目录必须已从磁盘删除");
+    assert!(!cp_dir.exists(), "卡带检查点目录必须已级联删除");
+
+    let cat_after = author
+        .handle_request("author", json!({"op": "catalog"}))
+        .await
+        .unwrap();
+    let cards_after = cat_after["cards"].as_array().unwrap();
+    assert!(!cards_after.iter().any(|c| c["id"] == "short-drama-demo"));
+    assert!(cards_after.iter().any(|c| c["id"] == "print-quote"), "原有卡带绝不能受影响");
+
+    let insp_deleted = author
+        .handle_request("author", json!({"op": "inspect", "card_id": "short-drama-demo"}))
+        .await;
+    assert!(insp_deleted.is_err(), "已删除卡带的 inspect 应被拒绝");
+
+    let author_cfg: Value =
+        serde_json::from_str(&fs::read_to_string(prepared_dir.join("author.json")).unwrap()).unwrap();
+    assert!(
+        !author_cfg["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["id"] == "short-drama-demo")
+    );
+    if let Some(b_str) = author_cfg["bindings"].as_str() {
+        let b_doc: Value = serde_json::from_str(&fs::read_to_string(b_str).unwrap()).unwrap();
+        let roles = b_doc["roles"].as_object().unwrap();
+        assert!(!roles.contains_key("worker_short_drama_demo"));
+        assert!(roles.contains_key("printer"), "其他卡带的角色绑定绝不能误删");
+    }
+
+    let sess_after = author
+        .handle_request(
+            "author",
+            json!({"op": "agent_session_list", "card_id": "short-drama-demo"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sess_after["sessions"].as_array().unwrap().len(), 0);
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3_human_relay_and_shared_media_vault_e2e() {
+    let work_buf = temp_dir("c3_human_relay_and_shared_media_vault_e2e");
+    let work = work_buf.as_path();
+    let cards_root = work.join("cards");
+    let runs_root = work.join("author-runs");
+    fs::create_dir_all(&cards_root).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    // 1. 构造两张共享同一个跨卡带 media_vault（../../vaults/shared-cast）的测试卡带：
+    //    - card-a：2 步（step_relay 为原生 human_relay 节点，step_down 消费其真实回填文件路径）
+    //    - card-b：另一张独立卡带，挂接同一个 shared-cast 共享媒体仓，验证跨卡带资产读写复用
+    let card_a_dir = cards_root.join("card-a");
+    let card_b_dir = cards_root.join("card-b");
+    fs::create_dir_all(&card_a_dir).unwrap();
+    fs::create_dir_all(&card_b_dir).unwrap();
+
+    let server_py = card_a_dir.join("server.py");
+    fs::write(
+        &server_py,
+        r#"
+import json, os, sys
+from pathlib import Path
+
+if hasattr(sys.stdin, "reconfigure"):
+    sys.stdin.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=True) + "\n")
+    sys.stdout.flush()
+
+TOOLS = [
+    {
+        "name": "gen_relay_kit",
+        "description": "Human relay step",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"topic": {"type": "string"}},
+            "required": ["topic"]
+        }
+    },
+    {
+        "name": "consume_relay",
+        "description": "Downstream step consuming returned human files",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"upstream": {"type": "object"}},
+            "required": ["upstream"]
+        }
+    }
+]
+
+while True:
+    line = sys.stdin.readline()
+    if not line:
+        break
+    line = line.strip()
+    if not line:
+        continue
+    req = json.loads(line)
+    rid = req.get("id")
+    method = req.get("method")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": rid, "result": {
+            "protocolVersion": "2025-11-25",
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "relay-e2e", "version": "1.0"}
+        }})
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        send({"jsonrpc": "2.0", "id": rid, "result": {"tools": TOOLS}})
+    elif method == "tools/call":
+        params = req.get("params") or {}
+        name = params.get("name")
+        args = params.get("arguments") or {}
+        if name == "gen_relay_kit":
+            state_dir = Path(os.environ.get("CF_RELAY_STATE_DIR", ""))
+            vault_root = Path(os.environ.get("CF_MEDIA_VAULT_ROOT", ""))
+            st_file = state_dir / "step_relay.json"
+            items_map = {}
+            if st_file.is_file():
+                items_map = (json.loads(st_file.read_text(encoding="utf-8")).get("items") or {})
+            sub = items_map.get("hero_sheet") or {}
+            fp = str(sub.get("file_path") or "")
+            ready = bool(fp and Path(fp).is_file() and sub.get("status") != "needs_tweak")
+            out = {
+                "relay_status": "ready" if ready else "awaiting_human",
+                "relay_completed": 1 if ready else 0,
+                "relay_total": 1,
+                "vault_root_seen": str(vault_root),
+                "submitted_path": fp,
+                "relay_items": [{
+                    "id": "hero_sheet",
+                    "title": "主角定妆图",
+                    "media_kind": "image",
+                    "prompt": f"Cinema portrait for {args.get('topic', '')}",
+                    "submitted_path": fp,
+                    "status": sub.get("status", "empty")
+                }]
+            }
+            send({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "structuredContent": out}})
+        elif name == "consume_relay":
+            up = args.get("upstream") or {}
+            sp = str(up.get("submitted_path") or "")
+            out = {
+                "ok": True,
+                "consumed_file": sp,
+                "consumed_exists": bool(sp and Path(sp).is_file()),
+                "upstream_status": up.get("relay_status")
+            }
+            send({"jsonrpc": "2.0", "id": rid, "result": {"content": [{"type": "text", "text": json.dumps(out, ensure_ascii=False)}], "structuredContent": out}})
+"#,
+    )
+    .unwrap();
+
+    let card_a = json!({
+        "schema": "relay.card/1",
+        "id": "card-a",
+        "title": "接力测试卡带 A",
+        "inputs": {"topic": {"type": "string", "required": true}},
+        "tools": {
+            "t_relay": {"role": "relay_worker", "name": "gen_relay_kit"},
+            "t_down": {"role": "relay_worker", "name": "consume_relay"}
+        },
+        "steps": [
+            {"id": "step_relay", "tool": "t_relay", "args": {"topic": {"input": "topic"}}},
+            {"id": "step_down", "tool": "t_down", "args": {"upstream": {"step": "step_relay"}}}
+        ],
+        "outputs": {"final": {"type": "object", "from": {"step": "step_down"}}}
+    });
+    let card_b = json!({
+        "schema": "relay.card/1",
+        "id": "card-b",
+        "title": "复用共享仓卡带 B",
+        "inputs": {"topic": {"type": "string", "required": true}},
+        "tools": {"t_relay": {"role": "relay_worker", "name": "gen_relay_kit"}},
+        "steps": [{"id": "step_b", "tool": "t_relay", "args": {"topic": {"input": "topic"}}}],
+        "outputs": {"final": {"type": "object", "from": {"step": "step_b"}}}
+    });
+    fs::write(card_a_dir.join("card.json"), serde_json::to_vec_pretty(&card_a).unwrap()).unwrap();
+    fs::write(card_b_dir.join("card.json"), serde_json::to_vec_pretty(&card_b).unwrap()).unwrap();
+
+    let card_a_digest = cartridgeflow_relay::card_rules::validate_card_bytes(
+        &fs::read(card_a_dir.join("card.json")).unwrap(),
+        None,
+    )
+    .unwrap()
+    .digest;
+    let card_b_digest = cartridgeflow_relay::card_rules::validate_card_bytes(
+        &fs::read(card_b_dir.join("card.json")).unwrap(),
+        None,
+    )
+    .unwrap()
+    .digest;
+
+    let shared_vault_decl = json!({
+        "id": "shared-cast",
+        "kind": "media_vault",
+        "title": "跨卡带共享角色仓",
+        "attached_to_step": "step_relay",
+        "lifecycle": "stateless",
+        "vault_path": "../../vaults/shared-cast",
+        "categories": ["character", "scene"]
+    });
+    fs::write(
+        card_a_dir.join("slots.json"),
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "card-a",
+            "attached_vaults": [shared_vault_decl],
+            "steps": {
+                "step_relay": {
+                    "freedom": "vibe",
+                    "label": "角色定妆接力",
+                    "human_relay": {
+                        "enabled": true,
+                        "mode": "image",
+                        "external_tool_name": "Google Flow",
+                        "external_tool_url": "https://labs.google/flow",
+                        "vault_id": "shared-cast",
+                        "vault_role": "read_write"
+                    },
+                    "internal_flow": {
+                        "bypassable": true,
+                        "stop_after_allowed": true,
+                        "nodes": []
+                    }
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        card_b_dir.join("slots.json"),
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "card-b",
+            "attached_vaults": [{
+                "id": "shared-cast",
+                "kind": "media_vault",
+                "title": "跨卡带共享角色仓",
+                "attached_to_step": "step_b",
+                "lifecycle": "stateless",
+                "vault_path": "../../vaults/shared-cast",
+                "categories": ["character", "scene"]
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let python_exe = {
+        let probe = if cfg!(windows) { "python" } else { "python3" };
+        let out = std::process::Command::new(probe)
+            .args(["-c", "import sys; print(sys.executable)"])
+            .output()
+            .expect("locate python executable");
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    };
+    let bindings_path = work.join("bindings.json");
+    fs::write(
+        &bindings_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 30000,
+            "roles": {
+                "relay_worker": {
+                    "command": python_exe,
+                    "args": ["-u", "-B", server_py.to_string_lossy()],
+                    "pass_env": ["TEMP"],
+                    "tools": ["gen_relay_kit", "consume_relay"]
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let author_cfg = work.join("author.json");
+    fs::write(
+        &author_cfg,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root.to_string_lossy(),
+            "runs_root": runs_root.to_string_lossy(),
+            "bindings": bindings_path.to_string_lossy(),
+            "cards": [
+                {
+                    "id": "card-a",
+                    "title": "接力测试卡带 A",
+                    "path": "card-a/card.json",
+                    "digest": card_a_digest,
+                    "fixed_inputs": {},
+                    "inputs": [{"key": "topic", "label": "主题", "default": "雨夜便利店", "choices": [], "max_chars": 80}],
+                    "outputs": [{"label": "消费结果路径", "pointer": "/outputs/final/consumed_file"}]
+                },
+                {
+                    "id": "card-b",
+                    "title": "复用共享仓卡带 B",
+                    "path": "card-b/card.json",
+                    "digest": card_b_digest,
+                    "fixed_inputs": {},
+                    "inputs": [{"key": "topic", "label": "主题", "default": "续集", "choices": [], "max_chars": 80}],
+                    "outputs": [{"label": "接力状态", "pointer": "/outputs/final/relay_status"}]
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let author = AuthorDesk::open(&author_cfg).unwrap();
+
+    // 2. 验证 xray 透出 human_relay 与 media_vault
+    let xray = author
+        .handle_request("author", json!({"op": "author_xray", "card_id": "card-a"}))
+        .await
+        .unwrap();
+    assert_eq!(xray["steps"]["step_relay"]["human_relay"]["enabled"], true);
+    assert_eq!(xray["steps"]["step_relay"]["human_relay"]["vault_id"], "shared-cast");
+    assert_eq!(xray["attached_vaults"][0]["kind"], "media_vault");
+
+    // 3. 首次向下级联试跑：尚未回填素材，必须优雅停在 step_relay（awaiting_human_step）且不崩下游
+    let t1 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_step_trial",
+                "step_id": "step_relay",
+                "card": card_a,
+                "default_inputs": {"topic": "雨夜便利店"},
+                "downstream": true,
+                "auto_upstream": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(t1["ok"], true, "{t1}");
+    assert_eq!(t1["awaiting_human_step"], "step_relay", "{t1}");
+    assert_eq!(t1["steps"].as_array().unwrap().len(), 1, "缺素材时不应提前冲进下游导致报错");
+
+    // 4. 安全防线：拒绝上传 .exe 非媒体文件
+    let bad = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_relay_submit_item",
+                "card_id": "card-a",
+                "step_id": "step_relay",
+                "item_id": "hero_sheet",
+                "data_base64": "TVqQAAMAAAA=",
+                "file_name": "evil.exe"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad["ok"], false, "必须拒绝非媒体扩展名上传");
+
+    // 5. 人类回传一张真实 PNG 并一键存入跨卡带共享仓 shared-cast（⭐ 满意锁定复用）
+    let tiny_png_b64 = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7Z0ioAAAAASUVORK5CYII=";
+    let sub = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_relay_submit_item",
+                "card_id": "card-a",
+                "step_id": "step_relay",
+                "item_id": "hero_sheet",
+                "data_base64": tiny_png_b64,
+                "file_name": "linmo_sheet.png",
+                "status": "approved",
+                "save_to_vault_id": "shared-cast",
+                "asset_name": "主角林默",
+                "asset_category": "character",
+                "asset_prompt": "Lin Mo neon noir portrait"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(sub["ok"], true, "{sub}");
+    assert_eq!(sub["items"]["hero_sheet"]["status"], "approved");
+    assert_eq!(sub["items"]["hero_sheet"]["exists"], true);
+    assert!(
+        sub["items"]["hero_sheet"]["url"]
+            .as_str()
+            .unwrap_or("")
+            .contains("/api/relay-media/"),
+        "{sub}"
+    );
+    let saved_asset_id = sub["saved_vault_asset"]["id"].as_str().unwrap().to_owned();
+    assert!(!saved_asset_id.is_empty());
+
+    // 6. 跨卡带复用校验：切换到完全不同的 card-b 读取同一个 shared-cast 共享仓，必须立即可见并锁定！
+    let list_from_b = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_media_vault_list",
+                "card_id": "card-b",
+                "vault_id": "shared-cast",
+                "locked_only": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(list_from_b["ok"], true, "{list_from_b}");
+    assert_eq!(list_from_b["locked_count"], 1, "{list_from_b}");
+    assert_eq!(list_from_b["items"][0]["name"], "主角林默");
+    assert_eq!(list_from_b["items"][0]["source_card_id"], "card-a");
+
+    // 7. 素材齐备后再点「继续往下跑」：step_relay 返回 ready，自动级联跑通下游 step_down 并拿到真实文件路径！
+    let t2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_step_trial",
+                "step_id": "step_relay",
+                "card": card_a,
+                "default_inputs": {"topic": "雨夜便利店"},
+                "downstream": true,
+                "auto_upstream": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(t2["ok"], true, "{t2}");
+    assert!(t2["awaiting_human_step"].is_null(), "素材齐备后不应再暂停：{t2}");
+    let steps_out = t2["steps"].as_array().unwrap();
+    assert_eq!(steps_out.len(), 2, "必须贯通 step_relay 与 step_down：{t2}");
+    assert_eq!(steps_out[1]["step_id"], "step_down");
+    assert_eq!(steps_out[1]["output"]["consumed_exists"], true, "{t2}");
+    assert_eq!(steps_out[1]["output"]["upstream_status"], "ready");
+
+    // 8. 测试共享仓解锁与删除
+    let unlocked = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_media_vault_mutate",
+                "card_id": "card-b",
+                "vault_id": "shared-cast",
+                "action": "toggle_lock",
+                "asset_id": saved_asset_id,
+                "locked_for_reuse": false
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(unlocked["ok"], true);
+    assert_eq!(unlocked["locked_count"], 0);
+
+    let deleted = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_media_vault_mutate",
+                "card_id": "card-b",
+                "vault_id": "shared-cast",
+                "action": "delete",
+                "asset_id": saved_asset_id
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(deleted["ok"], true);
+    assert_eq!(deleted["total_count"], 0);
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test]
+async fn c3_ux_lint_gate_and_native_docs_vault_contract() {
+    let tmp = TempGuard::new("ux-lint-docs-vault");
+    let cards_root = tmp.path().join("cards");
+    let card_dir = cards_root.join("demo-story");
+    let skill_dir = card_dir.join("skill");
+    let refs_dir = skill_dir.join("references");
+    fs::create_dir_all(&refs_dir).unwrap();
+
+    fs::write(
+        skill_dir.join("SKILL.md"),
+        "---\nname: demo-story\ndescription: >-\n  测试用文档仓主手册。\n---\n\n# 主剧本规则手册\n\n这里定义核心铁律。\n",
+    )
+    .unwrap();
+    fs::write(
+        refs_dir.join("style-bible.md"),
+        "# 写作圣经\n\n| 差稿 | 爆款稿 |\n|---|---|\n| 很惨 | 余额 35.5 |\n",
+    )
+    .unwrap();
+    fs::write(
+        skill_dir.join("skill_manifest.json"),
+        serde_json::to_string_pretty(&json!({"title": "规则索引", "rules": ["铁律 1", "铁律 2"]})).unwrap(),
+    )
+    .unwrap();
+
+    let card = json!({
+        "schema": "relay.card/1",
+        "id": "demo-story",
+        "title": "测试故事卡带",
+        "inputs": {
+            "tier": {"type": "string", "required": true}
+        },
+        "tools": {
+            "t1": {"role": "demo", "name": "run_story"}
+        },
+        "steps": [
+            {"id": "step_one", "tool": "t1", "args": {"tier": {"input": "tier"}}}
+        ],
+        "outputs": {
+            "res": {"type": "object", "from": {"step": "step_one"}}
+        }
+    });
+    let card_bytes = serde_json::to_vec_pretty(&card).unwrap();
+    fs::write(card_dir.join("card.json"), &card_bytes).unwrap();
+
+    // 1. 故意缺 input_meta、缺插槽中文说明、写超长标题、未挂载 skill/ -> ux_lint 必须精准全部抓出！
+    fs::write(
+        card_dir.join("slots.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "demo-story",
+            "slots": [
+                {"id": "raw_override", "kind": "single_json", "file": "ov.json"}
+            ],
+            "steps": {
+                "step_one": {"freedom": "slot", "label": "这是一个特别特别长的黑盒大节点标题"}
+            },
+            "attached_vaults": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let view_inputs = vec![json!({
+        "key": "tier",
+        "label": "时长档位",
+        "default": "pilot_60s",
+        "choices": ["pilot_60s", "standard_3m"],
+        "max_chars": 80
+    })];
+    let bad_lint = cartridgeflow_relay::author_agent::audit_card_ux_contract(&cards_root, &card, &view_inputs);
+    assert_eq!(bad_lint["ok"], false, "{bad_lint}");
+    let codes: Vec<&str> = bad_lint["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["code"].as_str())
+        .collect();
+    assert!(codes.contains(&"missing_choice_label"), "应抓出未注释枚举代号：{bad_lint}");
+    assert!(codes.contains(&"missing_slot_human_meta"), "应抓出缺中文 title/description 的插槽：{bad_lint}");
+    assert!(codes.contains(&"long_step_label"), "应抓出超长节点标题：{bad_lint}");
+    assert!(codes.contains(&"unattached_docs_dir"), "应抓出未挂载的 skill/ 文档目录：{bad_lint}");
+
+    // 2. 试跑轨迹 ux_lint：必须抓出截断省略号（…）与未翻译英文/布尔代号
+    let bad_trace = cartridgeflow_relay::author_agent::audit_trial_trace_ux(&[(
+        "step_one".to_owned(),
+        json!({
+            "data_trace": {
+                "stages": [
+                    {
+                        "node_id": "s1",
+                        "kind": "pairs",
+                        "pairs": [
+                            {"before_title": "镜01", "before_meta": "来源：gold_catalog", "after_text": "正文正常", "after_caption": "画面：昏暗客厅…"}
+                        ]
+                    },
+                    {
+                        "node_id": "s2",
+                        "kind": "filter",
+                        "kept": [{"title": "铁律4", "source": "第2幕埋线=True"}]
+                    }
+                ]
+            }
+        }),
+    )]);
+    assert_eq!(bad_trace["ok"], false, "{bad_trace}");
+    let t_codes: Vec<&str> = bad_trace["issues"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|i| i["code"].as_str())
+        .collect();
+    assert!(t_codes.contains(&"truncated_trace_field"), "{bad_trace}");
+    assert!(t_codes.contains(&"raw_code_in_trace"), "{bad_trace}");
+
+    // 3. 补齐 input_meta、插槽中文说明、短标题并声明原生 kind: "docs_vault" -> ux_lint 必须 0 告警通过！
+    fs::write(
+        card_dir.join("slots.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "demo-story",
+            "input_meta": {
+                "tier": {
+                    "label": "成片时长",
+                    "description": "控制分镜镜数与节奏",
+                    "choice_labels": {
+                        "pilot_60s": "精华试播版 · 60秒",
+                        "standard_3m": "完整标准版 · 3分钟"
+                    }
+                }
+            },
+            "slots": [
+                {"id": "raw_override", "title": "单镜台词微调槽", "kind": "single_json", "file": "ov.json", "description": "覆盖指定镜号口播或画面"}
+            ],
+            "steps": {
+                "step_one": {"freedom": "slot", "label": "写剧本"}
+            },
+            "attached_vaults": [
+                {
+                    "id": "demo-skill-docs",
+                    "kind": "docs_vault",
+                    "title": "规则与文档仓",
+                    "description": "平台原生扫描目录并自动渲染 Markdown 预览",
+                    "attached_to_step": "step_one",
+                    "dir": "skill",
+                    "file_notes": {
+                        "SKILL.md": "核心主手册"
+                    }
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let clean_lint = cartridgeflow_relay::author_agent::audit_card_ux_contract(&cards_root, &card, &view_inputs);
+    assert_eq!(clean_lint["ok"], true, "补齐后应 0 告警通过：{clean_lint}");
+    assert_eq!(clean_lint["issue_count"], 0);
+
+    // 4. 通过真实 AuthorDesk 验证平台原生 docs_vault 列表、Markdown 读取与目录穿越拦截
+    let validated = validate_bytes(&card_bytes);
+    assert_eq!(validated["valid"], true, "{validated}");
+    let bindings_path = tmp.path().join("bindings.json");
+    let dummy_exe = std::env::current_exe().unwrap();
+    fs::write(
+        &bindings_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 15000,
+            "roles": {
+                "demo": {
+                    "command": dummy_exe.to_string_lossy(),
+                    "args": [],
+                    "pass_env": [],
+                    "tools": ["run_story"]
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let runs_root = tmp.path().join("runs");
+    fs::create_dir_all(&runs_root).unwrap();
+    let author_cfg = json!({
+        "schema": "relay.desktop/1",
+        "cards_root": cards_root,
+        "runs_root": runs_root,
+        "bindings": bindings_path,
+        "cards": [
+            {
+                "id": "demo-story",
+                "title": "测试故事卡带",
+                "path": "demo-story/card.json",
+                "digest": validated["digest"],
+                "fixed_inputs": {},
+                "inputs": view_inputs,
+                "outputs": []
+            }
+        ]
+    });
+    let author_cfg_path = tmp.path().join("author.json");
+    fs::write(&author_cfg_path, serde_json::to_vec_pretty(&author_cfg).unwrap()).unwrap();
+    let author = AuthorDesk::open(&author_cfg_path).unwrap();
+
+    let opened = author
+        .handle_request(
+            "author",
+            json!({"op": "author_vault_open", "card_id": "demo-story", "vault_id": "demo-skill-docs"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened["ok"], true, "{opened}");
+    assert!(opened["url"].is_null(), "docs_vault 走原生模态渲染，不需要外置 HTML URL");
+    let meta = &opened["docs_vault_meta"];
+    assert_eq!(meta["total_files"], 3, "{meta}");
+    assert_eq!(meta["files"][0]["rel_path"], "SKILL.md", "SKILL.md 应优先排在第一位：{meta}");
+    assert_eq!(meta["files"][0]["title"], "主剧本规则手册");
+    assert!(
+        meta["active_file"]["content"].as_str().unwrap_or("").contains("核心铁律"),
+        "应预加载首份文档正文：{meta}"
+    );
+
+    let read_sub = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_docs_vault_read",
+                "card_id": "demo-story",
+                "vault_id": "demo-skill-docs",
+                "rel_path": "references/style-bible.md"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(read_sub["ok"], true, "{read_sub}");
+    assert_eq!(read_sub["kind"], "markdown");
+    assert!(read_sub["content"].as_str().unwrap().contains("余额 35.5"));
+
+    // 安全防线：目录穿越必须拦截
+    let bad_read = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_docs_vault_read",
+                "card_id": "demo-story",
+                "vault_id": "demo-skill-docs",
+                "rel_path": "../card.json"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bad_read["ok"], false, "目录穿越必须拒绝：{bad_read}");
+
+    assert!(author.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r5_runtime_cockpit_daily_at_public_meta_and_safe_material_preview() {
+    use cartridgeflow_relay::client_desk::ClientDesk;
+
+    let tmp = TempGuard::new("r5-cockpit-daily-material");
+    let cards_root = tmp.path().join("cards");
+    let card_dir = cards_root.join("news-studio");
+    fs::create_dir_all(card_dir.join("briefs")).unwrap();
+    fs::create_dir_all(card_dir.join("skill")).unwrap();
+
+    // 真实可读原料：JSON 剧本 + Markdown 手册
+    fs::write(
+        card_dir.join("briefs/brief_morning_20261208.json"),
+        serde_json::to_string_pretty(&json!({
+            "date": "2026-12-08",
+            "title": "AI 晨报第 18 期",
+            "items": [
+                {"headline": "开源视频模型发布", "source": "Official Blog"}
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    fs::write(
+        card_dir.join("skill/SKILL.md"),
+        "# 晨报编辑规范\n\n每天 08:00 自动出片前核查来源链接。\n",
+    )
+    .unwrap();
+    // 敏感文件（必须被运行台沙箱彻底封死，不可被列出或读取）
+    fs::write(card_dir.join("server.py"), "SECRET_SOURCE = 'must_never_leak'\n").unwrap();
+    fs::write(card_dir.join("api_config.json"), r#"{"api_key":"sk-secret-do-not-leak"}"#).unwrap();
+    fs::write(card_dir.join(".env"), "CF_SECRET=topsecret\n").unwrap();
+
+    fs::write(
+        card_dir.join("presets.json"),
+        serde_json::to_string_pretty(&json!({
+            "default_preset_id": "morning_auto",
+            "presets": [
+                {
+                    "id": "morning_auto",
+                    "name": "早间自动排片",
+                    "badge": "推荐",
+                    "description": "每天 08:00 从库里挑新鲜新闻自动生成视频",
+                    "inputs": {"brief_file": "auto", "style": "anchor"}
+                },
+                {
+                    "id": "manual_json",
+                    "name": "指定剧本 JSON",
+                    "inputs": {"brief_file": "brief_morning_20261208.json", "style": "concise"}
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    fs::write(
+        card_dir.join("slots.json"),
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.slots/1",
+            "card_id": "news-studio",
+            "input_meta": {
+                "style": {
+                    "description": "决定播报节奏与镜头风格",
+                    "choice_labels": {
+                        "anchor": "沉稳主播口播",
+                        "concise": "极简快讯速读"
+                    }
+                },
+                "brief_file": {
+                    "description": "填 auto 自动读库，或点右侧查看文件内容直接选用 JSON"
+                }
+            },
+            "slots": [
+                {"id": "script_slot", "label": "新闻剧本文件", "input_key": "brief_file", "mode": "public"}
+            ],
+            "attached_vaults": [
+                {
+                    "id": "briefs-vault",
+                    "title": "剧本原料仓",
+                    "kind": "docs_vault",
+                    "dir": "briefs",
+                    "description": "存放每期新闻剧本 JSON"
+                },
+                {
+                    "id": "skill-vault",
+                    "title": "编辑规范文档",
+                    "kind": "docs_vault",
+                    "dir": "skill"
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let card = json!({
+        "schema": "relay.card/1",
+        "id": "news-studio",
+        "title": "AI 晨报视频产线",
+        "inputs": {
+            "brief_file": {"type": "string", "required": true},
+            "style": {"type": "string", "required": true}
+        },
+        "tools": {
+            "t_brief": {"role": "news", "name": "make_brief"}
+        },
+        "steps": [
+            {
+                "id": "build",
+                "tool": "t_brief",
+                "args": {"brief_file": {"input": "brief_file"}, "style": {"input": "style"}}
+            }
+        ],
+        "outputs": {
+            "summary": {"type": "object", "from": {"step": "build"}}
+        }
+    });
+    let card_bytes = serde_json::to_vec_pretty(&card).unwrap();
+    fs::write(card_dir.join("card.json"), &card_bytes).unwrap();
+    let validated = validate_bytes(&card_bytes);
+    assert_eq!(validated["valid"], true, "{validated}");
+
+    let bindings_path = tmp.path().join("bindings.json");
+    let dummy_exe = std::env::current_exe().unwrap();
+    fs::write(
+        &bindings_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 15000,
+            "roles": {
+                "news": {
+                    "command": dummy_exe.to_string_lossy(),
+                    "args": [],
+                    "pass_env": [],
+                    "tools": ["make_brief"]
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let runs_root = tmp.path().join("runs");
+    fs::create_dir_all(&runs_root).unwrap();
+    let runtime_cfg_path = tmp.path().join("runtime.json");
+    fs::write(
+        &runtime_cfg_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root,
+            "runs_root": runs_root,
+            "bindings": bindings_path,
+            "cards": [
+                {
+                    "id": "news-studio",
+                    "title": "AI 晨报视频产线",
+                    "path": "news-studio/card.json",
+                    "digest": validated["digest"],
+                    "fixed_inputs": {},
+                    "inputs": [
+                        {"key": "brief_file", "label": "新闻剧本", "default": "brief_morning_20261208.json", "choices": [], "max_chars": 120},
+                        {"key": "style", "label": "播报风格", "default": "anchor", "choices": ["anchor", "concise"], "max_chars": 32}
+                    ],
+                    "outputs": []
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let desk = ClientDesk::open(&runtime_cfg_path).unwrap();
+
+    // 1. catalog 透出脱敏人话元数据（input_meta / presets / attached_vaults），且绝不泄露源码
+    let cat = desk.handle_request("runtime", json!({"op": "catalog"})).await.unwrap();
+    assert_eq!(cat["role"], "runtime");
+    let c0 = &cat["cards"][0];
+    assert_eq!(c0["input_meta"]["style"]["choice_labels"]["anchor"], "沉稳主播口播");
+    assert_eq!(c0["default_preset_id"], "morning_auto");
+    assert_eq!(c0["presets"].as_array().unwrap().len(), 2);
+    assert_eq!(c0["attached_vaults"].as_array().unwrap().len(), 2);
+    assert!(c0.get("steps").is_none(), "运行台 catalog 绝不可泄露卡带内部步骤定义");
+
+    // 2. 每日定点触发（daily_at HH:MM + tz_offset_mins）创建与热改
+    let created = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_create",
+                "card_id": "news-studio",
+                "name": "每日晨报 08:30 自动出片",
+                "trigger_kind": "daily_at",
+                "daily_time": "08:30",
+                "tz_offset_mins": 480,
+                "inputs": {"brief_file": "auto", "style": "anchor"}
+            }),
+        )
+        .await
+        .unwrap();
+    let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["instance"]["trigger"]["kind"], "daily_at");
+    assert_eq!(created["instance"]["trigger"]["daily_time"], "08:30");
+    assert!(created["instance"]["trigger"]["next_due_epoch"].as_u64().unwrap() > 0);
+
+    let updated = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_update_trigger",
+                "instance_id": inst_id,
+                "trigger_kind": "daily_at",
+                "daily_time": "21:15",
+                "tz_offset_mins": 480
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(updated["instance"]["trigger"]["daily_time"], "21:15");
+
+    // 3. 安全只读下挂仓浏览 + JSON 原料预览（解决 brief_morning_20261208.json 盲盒）
+    let v_sum = desk
+        .handle_request("runtime", json!({"op": "runtime_vault_list", "card_id": "news-studio"}))
+        .await
+        .unwrap();
+    assert_eq!(v_sum["ok"], true, "{v_sum}");
+    assert_eq!(v_sum["vaults"][0]["item_count"], 1);
+
+    let v_files = desk
+        .handle_request(
+            "runtime",
+            json!({"op": "runtime_vault_list", "card_id": "news-studio", "vault_id": "briefs-vault"}),
+        )
+        .await
+        .unwrap();
+    assert_eq!(v_files["ok"], true, "{v_files}");
+    assert_eq!(v_files["total_files"], 1);
+    assert!(v_files["active_file"]["content"].as_str().unwrap().contains("AI 晨报第 18 期"));
+
+    let inp_prev = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "runtime_input_preview",
+                "card_id": "news-studio",
+                "input_key": "brief_file",
+                "value": "brief_morning_20261208.json"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(inp_prev["ok"], true, "{inp_prev}");
+    assert_eq!(inp_prev["matched_file"]["name"], "brief_morning_20261208.json");
+    assert!(inp_prev["matched_file"]["content"].as_str().unwrap().contains("开源视频模型发布"));
+
+    // 4. R5 安全红线：严禁通过预览接口读取源码、card.json、api_config.json、.env 或路径穿越
+    for forbidden in ["card.json", "api_config.json", "server.py", ".env", "../runtime.json"] {
+        let denied = desk
+            .handle_request(
+                "runtime",
+                json!({
+                    "op": "runtime_vault_read",
+                    "card_id": "news-studio",
+                    "rel_path": forbidden
+                }),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            denied["ok"], false,
+            "敏感文件 {forbidden} 必须被运行台只读沙箱拦截：{denied}"
+        );
+    }
+    let inspect_err = desk
+        .handle_request("runtime", json!({"op": "inspect", "card_id": "news-studio"}))
+        .await
+        .unwrap_err();
+    assert_eq!(inspect_err.code, "operation.denied");
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn r4_watchdog_soft_anomaly_reflection_loop_and_instance_delete() {
+    use cartridgeflow_relay::client_desk::ClientDesk;
+    use cartridgeflow_relay::instance_steward::{RoundTelemetrySnap, evaluate_soft_anomaly};
+
+    // 1. 纯看门狗哨兵：连续静默空产出 / 慢轮次飙升 / 近期高频失败均能精准检出
+    let empty_snaps = vec![
+        RoundTelemetrySnap {
+            round_id: "r1".into(),
+            status: "succeeded".into(),
+            duration_ms: Some(1200),
+            outputs_summary: json!([{"label": "入库条数", "value": 0}]),
+        },
+        RoundTelemetrySnap {
+            round_id: "r2".into(),
+            status: "succeeded".into(),
+            duration_ms: Some(1300),
+            outputs_summary: json!([]),
+        },
+    ];
+    let sig_empty = evaluate_soft_anomaly(&empty_snaps, 2, 3.0).expect("应命中连续空产出看门狗");
+    assert_eq!(sig_empty.code, "watchdog.empty_output_streak");
+
+    let spike_snaps = vec![
+        RoundTelemetrySnap { round_id: "r1".into(), status: "succeeded".into(), duration_ms: Some(2000), outputs_summary: json!([{"label": "ok", "value": "1"}]) },
+        RoundTelemetrySnap { round_id: "r2".into(), status: "succeeded".into(), duration_ms: Some(2100), outputs_summary: json!([{"label": "ok", "value": "1"}]) },
+        RoundTelemetrySnap { round_id: "r3".into(), status: "succeeded".into(), duration_ms: Some(1900), outputs_summary: json!([{"label": "ok", "value": "1"}]) },
+        RoundTelemetrySnap { round_id: "r4".into(), status: "succeeded".into(), duration_ms: Some(18000), outputs_summary: json!([{"label": "ok", "value": "1"}]) },
+    ];
+    let sig_spike = evaluate_soft_anomaly(&spike_snaps, 2, 3.0).expect("应命中耗时异常飙升看门狗");
+    assert_eq!(sig_spike.code, "watchdog.duration_spike");
+
+    let fail_snaps = vec![
+        RoundTelemetrySnap { round_id: "r1".into(), status: "failed".into(), duration_ms: Some(500), outputs_summary: json!([]) },
+        RoundTelemetrySnap { round_id: "r2".into(), status: "succeeded".into(), duration_ms: Some(500), outputs_summary: json!([{"label": "ok", "value": "ok"}]) },
+        RoundTelemetrySnap { round_id: "r3".into(), status: "failed".into(), duration_ms: Some(500), outputs_summary: json!([]) },
+    ];
+    let sig_fail = evaluate_soft_anomaly(&fail_snaps, 2, 3.0).expect("应命中近期高失败率看门狗");
+    assert_eq!(sig_fail.code, "watchdog.failure_rate");
+
+    // 2. 端到端 ClientDesk：配置看门狗 -> 触发复盘 Loop 沉淀 memory.facts -> 退役删除实例房间
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("r4-watchdog-reflection-delete");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared)["ok"], true);
+
+    let desk = ClientDesk::open(&prepared.join("runtime.json")).unwrap();
+    let created = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_create",
+                "card_id": "print-quote",
+                "name": "看门狗与复盘测试房",
+                "trigger_kind": "manual",
+                "inputs": {}
+            }),
+        )
+        .await
+        .unwrap();
+    let inst_id = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    let wd_res = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_update_watchdog",
+                "instance_id": inst_id,
+                "enabled": true,
+                "empty_output_streak_threshold": 3,
+                "reflect_every_n_rounds": 2
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(wd_res["ok"], true, "{wd_res}");
+    assert_eq!(wd_res["instance"]["watchdog"]["empty_output_streak_threshold"], 3);
+    assert_eq!(wd_res["instance"]["watchdog"]["reflect_every_n_rounds"], 2);
+
+    // 真实跑两轮（满 reflect_every_n_rounds=2 自动触发周期复盘 Loop！）
+    let w1 = desk
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(w1["round"]["status"], "succeeded", "{w1}");
+    assert!(w1["duration_ms"].as_u64().is_some());
+
+    let w2 = desk
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(w2["round"]["status"], "succeeded", "{w2}");
+    assert!(
+        w2["reflection"]["reflection"]["analyzed_rounds"].as_u64().unwrap_or(0) >= 2,
+        "跑满第 2 轮应自动触发周期复盘 Loop：{w2}"
+    );
+
+    // 验证复盘经验已落盘 memory.facts 并推送到本实例管家对话流
+    let detail = desk
+        .handle_request("runtime", json!({"op": "instance_detail", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert!(
+        detail["memory"]["facts"]["last_reflection_summary"]
+            .as_str()
+            .unwrap_or("")
+            .contains("周期复盘"),
+        "{detail}"
+    );
+    assert!(
+        detail["steward_state"]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|m| m["kind"] == "reflection"),
+        "{detail}"
+    );
+
+    // 手动触发一次复盘
+    let man_refl = desk
+        .handle_request("runtime", json!({"op": "instance_run_reflection", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(man_refl["ok"], true, "{man_refl}");
+
+    // 退役删除实例房间后列表清空
+    let del = desk
+        .handle_request("runtime", json!({"op": "instance_delete", "instance_id": inst_id}))
+        .await
+        .unwrap();
+    assert_eq!(del["ok"], true, "{del}");
+    let list_after = desk.handle_request("runtime", json!({"op": "instance_list"})).await.unwrap();
+    assert_eq!(list_after["instances"].as_array().unwrap().len(), 0);
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test]
+async fn r5_runtime_loopback_media_streaming_and_security_boundary() {
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("r5-loopback-media");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared)["ok"], true);
+
+    let out_dir = prepared.join("cards").join("print-quote").join("out");
+    fs::create_dir_all(&out_dir).unwrap();
+    let mp4_path = out_dir.join("ep01_demo.mp4");
+    let png_path = out_dir.join("ep01_cover.png");
+    let srt_path = out_dir.join("ep01_demo.srt");
+    let py_secret = out_dir.join("secret_tool.py");
+    let outside_mp4 = work.path().join("outside_forbidden.mp4");
+    fs::write(&mp4_path, b"0123456789ABCDEF").unwrap();
+    fs::write(&png_path, b"\x89PNG\r\n\x1a\n").unwrap();
+    fs::write(&srt_path, "1\n00:00:00,000 --> 00:00:03,000\n今天体验的人生副本\n").unwrap();
+    fs::write(&py_secret, "print('secret source')").unwrap();
+    fs::write(&outside_mp4, b"OUTSIDE").unwrap();
+
+    let card_json_path = prepared.join("cards").join("print-quote").join("card.json");
+    let desk = ClientDesk::open(&prepared.join("runtime.json")).unwrap();
+
+    let resolved = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "runtime_resolve_media",
+                "outputs": [
+                    { "label": "剧集标题", "value": "EP.01 测试剧集" },
+                    { "label": "成片视频路径", "value": mp4_path.to_string_lossy() },
+                    { "label": "封面图路径", "value": png_path.to_string_lossy() },
+                    { "label": "字幕文件(SRT)", "value": srt_path.to_string_lossy() },
+                    { "label": "源码越权尝试", "value": py_secret.to_string_lossy() },
+                    { "label": "卡带清单越权尝试", "value": card_json_path.to_string_lossy() },
+                    { "label": "目录外越权尝试", "value": outside_mp4.to_string_lossy() }
+                ]
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resolved["ok"], true, "{resolved}");
+    let items = resolved["items"].as_array().unwrap();
+    assert_eq!(items.len(), 7);
+    assert_eq!(items[0]["kind"], "scalar");
+    assert_eq!(items[1]["kind"], "video");
+    assert_eq!(items[2]["kind"], "image");
+    assert_eq!(items[3]["kind"], "subtitle");
+    assert!(items[3]["text_preview"].as_str().unwrap().contains("今天体验的人生副本"));
+
+    // 严禁暴露源码、card.json 或工作区外文件
+    assert_eq!(items[4]["kind"], "scalar", "源码 .py 绝不能放行：{resolved}");
+    assert_eq!(items[5]["kind"], "scalar", "card.json 绝不能放行：{resolved}");
+    assert_eq!(items[6]["kind"], "scalar", "工作区外文件绝不能放行：{resolved}");
+
+    // 实测 HTTP 206 Range 拖拽流媒体返回
+    let port = resolved["port"].as_u64().unwrap() as u16;
+    let tok = items[1]["token"].as_str().unwrap();
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let req = format!(
+        "GET /media/{tok} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nRange: bytes=0-3\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).unwrap();
+    let mut resp = Vec::new();
+    stream.read_to_end(&mut resp).unwrap();
+    let resp_str = String::from_utf8_lossy(&resp);
+    assert!(resp_str.starts_with("HTTP/1.1 206 Partial Content"), "{resp_str}");
+    assert!(resp_str.contains("Content-Type: video/mp4"), "{resp_str}");
+    assert!(resp_str.contains("Content-Range: bytes 0-3/16"), "{resp_str}");
+    assert!(resp_str.ends_with("0123"), "{resp_str}");
+
+    let html = cartridgeflow_relay::client_desk::embedded_web_asset("/runtime.html").unwrap().1;
+    assert!(html.contains("room-round-stage") && html.contains("media-lightbox"));
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test]
+async fn runtime_ttl_handoff_watchdog_budget_and_curation_end_to_end() {
+    use cartridgeflow_relay::instance_steward::{RoundTelemetrySnap, evaluate_soft_anomaly_with_budget};
+
+    // 1. 预算感知看门狗：50 轮 1.8s 静默跳轮后出现 42s 真实采集（在 180s 周期内），绝不误报 duration_spike
+    let mut snaps = Vec::new();
+    for i in 0..20 {
+        snaps.push(RoundTelemetrySnap {
+            round_id: format!("r-{i}"),
+            status: "succeeded".into(),
+            duration_ms: Some(1800),
+            outputs_summary: json!([{"label": "产出", "value": "skip"}]),
+        });
+    }
+    snaps.push(RoundTelemetrySnap {
+        round_id: "r-harvest".into(),
+        status: "succeeded".into(),
+        duration_ms: Some(42_000),
+        outputs_summary: json!([{"label": "产出", "value": "harvested 2 items"}]),
+    });
+    assert!(
+        evaluate_soft_anomaly_with_budget(&snaps, 3, 3.0, Some(180)).is_none(),
+        "180s 排程内的 42s 真实采集轮次不应触发误报"
+    );
+
+    // 2. 准备沙箱工作区，挂载 SQLite 数据仓测试一键挑片（pinned / ignored / normal）、供应链余粮与定量联动唤醒
+    let bin = env!("CARGO_BIN_EXE_cartridgeflow-relay");
+    let work = TempGuard::new("ttl-handoff-curate");
+    let pkg = Path::new("examples/packages/print-quote");
+    let digest = package_inspect(pkg)["digest"].as_str().unwrap().to_owned();
+    let local_path = work.path().join("local.json");
+    fs::write(
+        &local_path,
+        serde_json::to_string_pretty(&json!({
+            "schema": "relay.package-local/1",
+            "programs": { "python": {"command": bin, "args": ["--internal-quote-mcp"]} },
+            "grants": { "printer": {"tools": ["quote_print"], "pass_env": []} },
+            "bundled_programs": []
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let prepared = work.path().join("prepared");
+    assert_eq!(package_prepare(pkg, &digest, &local_path, &prepared)["ok"], true);
+
+    let desk = ClientDesk::open(&prepared.join("runtime.json")).unwrap();
+    let card_dir = desk.cards_root().to_path_buf();
+    let data_dir = card_dir.join("data");
+    fs::create_dir_all(&data_dir).unwrap();
+    let db_path = data_dir.join("radar.db");
+    let now_ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let init_py = "import sqlite3,sys\np,t=sys.argv[1],int(sys.argv[2])\nc=sqlite3.connect(p)\nc.execute('CREATE TABLE news_items (id INTEGER PRIMARY KEY, zh_headline TEXT, primary_source_name TEXT, published_at INTEGER, fetched_at INTEGER, key_takeaway TEXT, editorial_flag TEXT NOT NULL DEFAULT \"normal\", used_in_video TEXT NOT NULL DEFAULT \"\", value_score REAL DEFAULT 88.0, screenshot_path TEXT DEFAULT \"shot.png\")')\nc.execute('INSERT INTO news_items (id, zh_headline, primary_source_name, published_at, fetched_at, key_takeaway) VALUES (1, \"一手重磅新闻 A\", \"OpenAI Blog\", ?, ?, \"核心摘要 A\")',(t-600,t-300))\nc.execute('INSERT INTO news_items (id, zh_headline, primary_source_name, published_at, fetched_at, key_takeaway) VALUES (2, \"次要资讯 B\", \"GitHub\", ?, ?, \"核心摘要 B\")',(t-1200,t-400))\nc.commit();c.close()";
+    let status = std::process::Command::new("python")
+        .args(["-B", "-c", init_py])
+        .arg(&db_path)
+        .arg(now_ts.to_string())
+        .status()
+        .unwrap();
+    assert!(status.success());
+
+    fs::write(
+        card_dir.join("slots.json"),
+        serde_json::to_vec_pretty(&json!({
+            "summary": "测试卡带",
+            "attached_vaults": [
+                {
+                    "id": "radar_db",
+                    "kind": "datastore",
+                    "title": "情报线索库",
+                    "db_path": "data/radar.db"
+                }
+            ]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    // 零命令行环境体检接口应返回脱敏状态与 4 项工具检测
+    let health = desk
+        .handle_request("runtime", json!({"op": "runtime_env_health"}))
+        .await
+        .unwrap();
+    assert_eq!(health["ok"], true, "{health}");
+    assert_eq!(health["keys"].as_array().unwrap().len(), 2);
+    assert_eq!(health["tools"].as_array().unwrap().len(), 4);
+
+    // 一键置顶 #1、一键剔除 #2
+    let cur1 = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "runtime_vault_curate",
+                "card_id": "print-quote",
+                "vault_id": "radar_db",
+                "item_id": 1,
+                "editorial_flag": "pinned"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cur1["ok"], true, "{cur1}");
+    assert_eq!(cur1["datastore"]["pinned_count"], 1);
+
+    let cur2 = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "runtime_vault_curate",
+                "card_id": "print-quote",
+                "vault_id": "radar_db",
+                "item_id": 2,
+                "editorial_flag": "ignored"
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cur2["ok"], true, "{cur2}");
+    assert_eq!(cur2["datastore"]["ignored_count"], 1);
+    assert_eq!(cur2["datastore"]["fresh_24h_unbroadcast"], 1);
+
+    let sc = desk
+        .handle_request("runtime", json!({"op": "runtime_supply_chain"}))
+        .await
+        .unwrap();
+    assert_eq!(sc["ok"], true, "{sc}");
+    assert_eq!(sc["by_card"]["print-quote"]["pinned_count"], 1);
+    assert_eq!(sc["by_card"]["print-quote"]["fresh_24h_unbroadcast"], 1);
+
+    assert!(desk.shutdown().await);
+    drop(desk);
+
+    // 3. 定量 1 轮自动停机 + 自动联动唤醒下游房间
+    let host = DesktopHost::open(&prepared.join("runtime.json"), DesktopRole::Runtime).unwrap();
+    let down = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "下游视频出片房",
+            "trigger_kind": "manual",
+            "inputs": {}
+        }))
+        .await
+        .unwrap();
+    let down_id = down["instance"]["id"].as_str().unwrap().to_owned();
+
+    let up = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "print-quote",
+            "name": "上游定量采集房",
+            "trigger_kind": "interval",
+            "interval_secs": 180,
+            "max_rounds": 1,
+            "on_complete_wake_instance_id": down_id,
+            "inputs": {}
+        }))
+        .await
+        .unwrap();
+    let up_id = up["instance"]["id"].as_str().unwrap().to_owned();
+    assert_eq!(up["instance"]["watchdog"]["max_rounds_remaining"], 1);
+
+    // 唤醒上游跑完第 1 轮后，上游应自动转入 paused，并将下游房间排入流水线联动队列
+    let wake_up = host
+        .request(json!({
+            "op": "instance_wake",
+            "instance_id": up_id,
+            "reason": "manual_wake"
+        }))
+        .await
+        .unwrap();
+    assert_eq!(wake_up["instance"]["status"], "paused", "{wake_up}");
+
+    let ticked = host.tick_scheduler_once(now_ts + 10, None).await;
+    assert_eq!(ticked, 1, "下游房间应被自动联动唤醒跑完 1 轮");
+    let down_detail = host
+        .request(json!({"op": "instance_detail", "instance_id": down_id}))
+        .await
+        .unwrap();
+    assert_eq!(down_detail["instance"]["total_rounds"], 1, "{down_detail}");
+
+    assert!(host.shutdown().await);
 }

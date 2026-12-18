@@ -1,0 +1,99 @@
+{
+  "schema": "relay.card/1",
+  "id": "c2v-mechanism-studio",
+  "title": "C2V 程序化机制动画制片厂",
+  "inputs": {
+    "pick_mode": {
+      "type": "string",
+      "required": true
+    },
+    "seed_override": {
+      "type": "string",
+      "required": true
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "required": true
+    },
+    "theme": {
+      "type": "string",
+      "required": true
+    },
+    "voice_mode": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "pickup_tool": {
+      "role": "c2v_studio",
+      "name": "pickup_c2v_feedstock"
+    },
+    "script_tool": {
+      "role": "c2v_studio",
+      "name": "compose_c2v_storyboard"
+    },
+    "voice_tool": {
+      "role": "c2v_studio",
+      "name": "synthesize_c2v_audio"
+    },
+    "render_tool": {
+      "role": "c2v_studio",
+      "name": "render_c2v_video"
+    },
+    "commit_tool": {
+      "role": "c2v_studio",
+      "name": "verify_and_commit_episode"
+    }
+  },
+  "steps": [
+    {
+      "id": "pickup_c2v_feedstock",
+      "tool": "pickup_tool",
+      "args": {
+        "pick_mode": { "input": "pick_mode" },
+        "seed_override": { "input": "seed_override" }
+      }
+    },
+    {
+      "id": "compose_c2v_storyboard",
+      "tool": "script_tool",
+      "args": {
+        "feedstock": { "step": "pickup_c2v_feedstock" },
+        "aspect_ratio": { "input": "aspect_ratio" },
+        "theme": { "input": "theme" }
+      }
+    },
+    {
+      "id": "synthesize_c2v_audio",
+      "tool": "voice_tool",
+      "args": {
+        "storyboard": { "step": "compose_c2v_storyboard" },
+        "voice_mode": { "input": "voice_mode" }
+      }
+    },
+    {
+      "id": "render_c2v_video",
+      "tool": "render_tool",
+      "args": {
+        "timed_plan": { "step": "synthesize_c2v_audio" },
+        "aspect_ratio": { "input": "aspect_ratio" },
+        "theme": { "input": "theme" }
+      }
+    },
+    {
+      "id": "verify_and_commit_episode",
+      "tool": "commit_tool",
+      "args": {
+        "render_pack": { "step": "render_c2v_video" },
+        "pick_mode": { "input": "pick_mode" }
+      }
+    }
+  ],
+  "outputs": {
+    "episode": {
+      "type": "object",
+      "from": { "step": "verify_and_commit_episode" }
+    }
+  }
+}

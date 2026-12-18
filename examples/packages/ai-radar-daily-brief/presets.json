@@ -1,0 +1,67 @@
+{
+  "schema": "relay.presets/1",
+  "card_id": "ai-daily-brief",
+  "default_preset_id": "morning-standard-6",
+  "presets": [
+    {
+      "id": "morning-standard-6",
+      "name": "正式防重晨报 · 6 条实拍证据成片（推荐）",
+      "badge": "防重记账 · 6条 · 1080p",
+      "purpose": "从 radar.db 挑出 6 条尚未播过的 L3/L2 最高分新闻，嵌入无广告实拍网页图与人物原话直出 1080p 成片，并自动标记已播防重。",
+      "inputs": {
+        "story_count": "6",
+        "pick_mode": "unbroadcast_top",
+        "editorial_style": "crisp_anchor",
+        "voice": "yunyang",
+        "theme": "night-desk"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "preview-nodirty-4",
+      "name": "试片调优预览 · 4 条快报（不占已播名额）",
+      "badge": "试片免记账 · 4条",
+      "purpose": "取今日总榜前 4 条快速试片看画面与听配音，成片后不改写 radar.db 已播印章，方便反复换皮肤或调口吻。",
+      "inputs": {
+        "story_count": "4",
+        "pick_mode": "preview_top_no_mark",
+        "editorial_style": "crisp_anchor",
+        "voice": "xiaoxiao",
+        "theme": "studio-slate"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "deep-night-desk-6",
+      "name": "夜间深度演播室 · 6 条原话拆解",
+      "badge": "深炭夜报 · 深度主笔",
+      "purpose": "切换深炭演播室主题与叙事男声，由深度技术主笔口径拆解各方原话交锋与行业格局。",
+      "inputs": {
+        "story_count": "6",
+        "pick_mode": "unbroadcast_top",
+        "editorial_style": "deep_analyst",
+        "voice": "yunxi",
+        "theme": "night-desk"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
+      "id": "script-only-stop",
+      "name": "仅审阅提料与主编口播稿（跳过渲染止步）",
+      "badge": "止步验稿 · 秒出",
+      "purpose": "只跑 01 提料排片 → 02 主编写稿即提前止步，后续 03/04/05 节点自动置灰跳过，秒级核验选了哪几条新闻与改写后的口播串词。",
+      "inputs": {
+        "story_count": "6",
+        "pick_mode": "preview_top_no_mark",
+        "editorial_style": "crisp_anchor",
+        "voice": "yunyang",
+        "theme": "editorial-morning"
+      },
+      "stop_after": "compose_editorial_script",
+      "steps": {}
+    }
+  ]
+}

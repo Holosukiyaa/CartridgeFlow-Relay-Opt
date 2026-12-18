@@ -92,6 +92,84 @@
           },
           "compliance_note": "所有数据均来自本机 news.db 或显式 script_file；如需对接企业内部资讯中台/CMS API，可点下方让 AI 按接口文档替换 _query_db_clusters。"
         }
+      },
+      "internal_flow": {
+        "input_label": "晨报原始新闻",
+        "output_label": "分镜口播剧本",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "modes": [
+          {
+            "id": "flash_brief",
+            "label": "极速早报",
+            "summary": "只留 24h 硬核动态，跳过深度背景，短平快出稿",
+            "disabled_nodes": ["deep_context"]
+          },
+          {
+            "id": "deep_dive",
+            "label": "深度拆解",
+            "summary": "保留深度背景与一线社区争议，适合演播解读",
+            "disabled_nodes": []
+          },
+          {
+            "id": "insider_memo",
+            "label": "纯文字内参",
+            "summary": "只提炼事实结论与业务影响，跳过动效分配",
+            "disabled_nodes": ["route_motion"]
+          }
+        ],
+        "nodes": [
+          {
+            "id": "query_db",
+            "label": "捞取新闻",
+            "kind": "source",
+            "summary": "从本地素材库或新闻稿件读入原始候选新闻与出处",
+            "edge_out_label": "原始新闻",
+            "linked_vault": "evidence-datastore",
+            "linked_inputs": ["script_file"],
+            "live_metric": { "path": "total_candidates", "fallback_path": "story_count", "unit": "条" },
+            "anchor_id": "query_db"
+          },
+          {
+            "id": "filter_rules",
+            "label": "筛选去重",
+            "kind": "rule",
+            "summary": "按条数上限与过滤条件筛掉冗余条目，只留高价值新闻",
+            "edge_out_label": "精选新闻",
+            "linked_inputs": ["story_count"],
+            "detail_view": "sieve",
+            "live_metric": { "path": "story_count", "unit": "条保留" },
+            "anchor_id": "auto_deck"
+          },
+          {
+            "id": "deep_context",
+            "label": "深度背景",
+            "kind": "rule",
+            "optional": true,
+            "summary": "补充社区原话与技术细节，极速模式下可跳过",
+            "edge_out_label": "增强素材",
+            "anchor_id": "query_db"
+          },
+          {
+            "id": "rewrite_voiceover",
+            "label": "改写口播",
+            "kind": "ai",
+            "freedom": "vibe",
+            "summary": "按当前预设口径把原始新闻改写成自然口播与字幕",
+            "edge_out_label": "口播文稿",
+            "detail_view": "diff",
+            "anchor_id": "auto_deck"
+          },
+          {
+            "id": "route_motion",
+            "label": "分配镜头",
+            "kind": "rule",
+            "optional": true,
+            "summary": "为每条口播分配互不重复的动效模块，纯文字版可跳过",
+            "edge_out_label": "剧本成品",
+            "anchor_id": "shot_router"
+          }
+        ]
       }
     },
     "render_voice": {
@@ -142,6 +220,57 @@
           },
           "compliance_note": "如需切换为公司自建/火山/阿里云企业级 TTS 接口，可点下方直接让 AI 对齐鉴权头与返回音频流规范。"
         }
+      },
+      "internal_flow": {
+        "input_label": "上游分镜剧本 deck + 主播/语速预设",
+        "output_label": "主音轨 WAV 与毫秒时间轴",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "modes": [
+          {
+            "id": "fast_news",
+            "label": "快节奏晨报 (+13%)",
+            "summary": "紧凑干脆的新闻播报语速与 180ms 轻气口",
+            "disabled_nodes": []
+          },
+          {
+            "id": "calm_broadcast",
+            "label": "沉稳深读 (+4%)",
+            "summary": "放慢播音语速并将条间停顿拉长至 280ms，适合深度演播",
+            "disabled_nodes": []
+          }
+        ],
+        "nodes": [
+          {
+            "id": "edge_tts",
+            "label": "并发配音",
+            "kind": "render",
+            "summary": "多路同时合成所有分镜口播音频，压缩等待时间",
+            "edge_out_label": "语音片段",
+            "linked_inputs": ["voice"],
+            "detail_view": "lanes",
+            "live_metric": { "count_of": ["segments"], "unit": "段" },
+            "anchor_id": "edge_tts"
+          },
+          {
+            "id": "pcm_wav",
+            "label": "测算时间轴",
+            "kind": "transform",
+            "summary": "统一音频采样率并算出每条精准起止毫秒",
+            "edge_out_label": "毫秒轴",
+            "live_metric": { "path": "duration_sec", "unit": "秒" },
+            "anchor_id": "pcm_wav"
+          },
+          {
+            "id": "silence",
+            "label": "拼合气口",
+            "kind": "rule",
+            "summary": "在分镜间插入自然呼吸停顿，拼成完整主音轨",
+            "edge_out_label": "主音轨",
+            "detail_view": "lanes",
+            "anchor_id": "silence"
+          }
+        ]
       }
     },
     "export_video": {
@@ -230,6 +359,67 @@
           },
           "compliance_note": "如需对齐企业品牌 VI（Logo 水印、片头片尾、9:16 竖屏规格或上传 OSS/CDN 回调），点下方让 AI 直接改写 export_video 与 themes.mjs。"
         }
+      },
+      "internal_flow": {
+        "input_label": "剧本 deck + 主音轨 voice_plan + 主题预设",
+        "output_label": "1080p 成片 MP4 + 封面 + 血缘清单",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "modes": [
+          {
+            "id": "broadsheet_16_9",
+            "label": "16:9 报刊宽屏",
+            "summary": "完整叠加底板主题、13 动效卡片、双行字幕与配音音轨",
+            "disabled_nodes": []
+          },
+          {
+            "id": "clean_no_sub",
+            "label": "无字幕纯净底片",
+            "summary": "跳过 L4 字幕层，方便二次剪辑或海外多语种后期配字幕",
+            "disabled_nodes": ["subtitles_layer"]
+          }
+        ],
+        "nodes": [
+          {
+            "id": "themes_layer",
+            "label": "底板主题",
+            "kind": "slot",
+            "summary": "套用当前预设的报刊色板与字体层级",
+            "edge_out_label": "主题底板",
+            "linked_inputs": ["theme"],
+            "anchor_id": "themes"
+          },
+          {
+            "id": "motion_layer",
+            "label": "渲染动效",
+            "kind": "render",
+            "summary": "按分镜逐帧渲染 Motion Lab 动效画面",
+            "edge_out_label": "动效画面",
+            "linked_vault": "motion-lib",
+            "detail_view": "layers",
+            "live_metric": { "path": "slide_count", "unit": "镜" },
+            "anchor_id": "registry"
+          },
+          {
+            "id": "subtitles_layer",
+            "label": "叠加字幕",
+            "kind": "transform",
+            "optional": true,
+            "summary": "按配音时间轴切分双行字幕，无字幕版可跳过",
+            "edge_out_label": "完整画面",
+            "detail_view": "layers",
+            "anchor_id": "compositor"
+          },
+          {
+            "id": "mux_mp4",
+            "label": "压制视频",
+            "kind": "output",
+            "summary": "音画合流压出 1080p 成片并保存封面与溯源",
+            "edge_out_label": "1080p 成片",
+            "live_metric": { "path": "duration_sec", "unit": "秒" },
+            "anchor_id": "compositor"
+          }
+        ]
       }
     }
   },
@@ -252,7 +442,11 @@
       "kind": "datastore",
       "lifecycle": "stateless",
       "governance": "loose",
-      "description": "上游沉淀的新闻事件簇、一手原话与实拍截图（随时筛选/置顶，不绑定单次运行）"
+      "description": "上游沉淀的新闻事件簇、一手原话与实拍截图（随时浏览库内记录、置顶/忽略、调整采集抓取地址）",
+      "db_path": "../../news-data/news.db",
+      "sources_file": "../news-harvester/sources.json",
+      "producer_card": "news-harvester",
+      "producer_step": "fetch_sources"
     }
   ]
 }

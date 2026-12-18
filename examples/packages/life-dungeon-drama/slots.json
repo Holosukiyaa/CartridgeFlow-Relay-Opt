@@ -1,0 +1,326 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "life-dungeon-drama",
+  "summary": "已彻底告别黑盒：按 CF 房间哲学拆分为 4 间独立代码房、7 颗一句话能串读的真实原子步骤，并在画布下方显性垂挂 3 个可直接点开浏览/标记的独立外挂仓（12集爆款选题仓 + 人生副本 Skill 规则仓 + 角色与温情道具共享仓）。",
+  "input_meta": {
+    "episode_topic": {
+      "label": "爆款选题",
+      "description": "从 12 集预置选题库里挑一集开拍；若下方填了自定义梗概则优先按自定义梗概创作。",
+      "choice_labels": {
+        "ep01_civil_exam": "EP.01《考公摆拍上岸哥》· 脱产三年行测 35.5 分",
+        "ep02_fake_socialite": "EP.02《精致穷伪名媛》· 月薪 3800 负债 20 万",
+        "ep03_coffee_shop": "EP.03《咖啡店创业哥》· 半年亏光父母 30 万养老钱",
+        "ep04_ppt_king": "EP.04《PPT 职场汇报王》· 竞聘答辩当场被问哑",
+        "ep05_romance_scam": "EP.05《恋爱脑网贷妹》· 刷卡给网恋凑钱背债 18 万",
+        "ep06_stock_guru": "EP.06《炒股亏光首付哥》· 满仓杠杆亏掉婚房首付",
+        "ep07_campus_loan": "EP.07《宿舍买单豪爽哥》· 装大哥毕业背债 12 万",
+        "ep08_creator_dream": "EP.08《两万器材博主姐》· 更新七条全是个位数播放",
+        "ep09_neet_five_years": "EP.09《躺平五年清高哥》· 三十岁投简历已读不回",
+        "ep10_used_luxury_car": "EP.10《二手豪车面子哥》· 修车修到吃泡面",
+        "ep11_grad_exam_escape": "EP.11《四战考研逃避妹》· 连续四年逃避找工作",
+        "ep12_drama_orange_cat": "EP.12《装病骗罐头影帝橘》· 宠物医院剃秃宣判纯胖"
+      }
+    },
+    "custom_premise": {
+      "label": "自定义梗概",
+      "description": "留空则使用上方选题库；填写一句话后由 Gemini 结合内置 Skill 现写六幕新剧本。",
+      "placeholder": "例：辞职回村买设备做全职自媒体，半年只赚回 800 块…"
+    },
+    "duration_tier": {
+      "label": "成片时长",
+      "description": "决定本集拆出的镜头数量与节奏密度。",
+      "choice_labels": {
+        "pilot_60s": "精华试播版 · 约 60–120 秒 / 9 镜快节奏",
+        "standard_3m": "完整标准版 · 约 2.5–3 分钟 / 16 镜全展开"
+      }
+    },
+    "visual_mode": {
+      "label": "生图引擎",
+      "description": "控制角色定妆与批量分镜的出图方式（同画面自动命中本地缓存不重复扣费）。",
+      "choice_labels": {
+        "auto_gemini_or_comic": "自动优选 · 有 Key 走 Nano Banana 3（无 Key 降级本地漫卡）",
+        "gemini_banana3": "Nano Banana 3 · 高质感国漫锁脸生图",
+        "gemini_omni_hybrid": "Nano Banana 3 + 动态混合渲染",
+        "local_comic_fast": "本地纯速览漫卡 · 零 API 费用极速验稿"
+      }
+    },
+    "audio_mode": {
+      "label": "配音与声场",
+      "description": "控制冷静男中音配音引擎，均自动叠入六幕情绪 BGM 与第 5 幕硬切静音。",
+      "choice_labels": {
+        "auto_gemini_or_edge": "自动优选 · Gemini 3.8 男中音优先（限流自动兜底 Edge）",
+        "gemini_tts_lyria": "纯 Gemini 3.8 TTS + Lyria 声场",
+        "edge_tts_synth": "本地免费 Edge-TTS（云健男中音 · 零 API 费用）"
+      }
+    },
+    "aspect_ratio": {
+      "label": "画面比例",
+      "description": "决定分镜生图与最终成片视频的画幅尺寸。",
+      "choice_labels": {
+        "9:16": "9:16 竖屏（1080×1920 · 抖音 / 视频号 / 小红书）",
+        "16:9": "16:9 横屏（1920×1080 · B 站 / YouTube）"
+      }
+    }
+  },
+  "attached_vaults": [
+    {
+      "id": "life-dungeon-topics",
+      "kind": "workbench",
+      "title": "12 集选题仓",
+      "description": "点开直接看 12 集选题卡片墙（00:00钩子/温情道具/硬核审判）、一键复制参数值、管理排期状态并通读 EP.01 完整样板剧本。",
+      "attached_to_step": "pick_topic_blueprint",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "entry": "skill/topics_studio.html",
+      "asset_dir": "skill"
+    },
+    {
+      "id": "life-dungeon-skill",
+      "kind": "workbench",
+      "title": "Skill 规则仓",
+      "description": "点开可视化查看五大铁律、六幕情绪与第 5 幕硬切静音曲线、18 个反说教禁词黑名单，以及完整的 SKILL.md 与写作圣经原文。",
+      "attached_to_step": "draft_six_act_script",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "entry": "skill/skill_studio.html",
+      "asset_dir": "skill"
+    },
+    {
+      "id": "life-dungeon-cast",
+      "kind": "media_vault",
+      "title": "角色道具仓",
+      "description": "沉淀每集主角与温情道具定妆参考图（如小宇与磕瘪旧不锈钢保温饭盒），跨镜锁脸与跨卡带复用。",
+      "attached_to_step": "lock_character_cast",
+      "lifecycle": "stateless",
+      "vault_path": "../../vaults/life-dungeon-cast",
+      "categories": ["character", "prop", "scene", "frame", "clip"]
+    }
+  ],
+  "slots": [
+    {
+      "id": "skill_bundle",
+      "title": "Skill 规则结构化索引",
+      "freedom": "vibe",
+      "kind": "single_json",
+      "file": "skill/skill_manifest.json",
+      "description": "对应画布下方垂挂的「人生副本 Skill 规则仓」（全文在 skill/SKILL.md 与 skill/references/style-bible.md）。",
+      "required_keys": ["skill_id", "entrypoint", "five_iron_rules"],
+      "vibe_guidance": "调整规则时必须保留第二人称「你」、高密度现实颗粒度与零说教静物留白结尾。"
+    },
+    {
+      "id": "api_config",
+      "title": "Gemini 媒体 API 模型配置",
+      "freedom": "slot",
+      "kind": "single_json",
+      "file": "api_config.json",
+      "description": "声明已验通的 Gemini API 模型（Nano Banana 3 / Gemini 3.8 TTS / Lyria 3.5 / Flash Latest）与动态密钥读取链，零硬编码密钥。",
+      "required_keys": ["base_url", "models"],
+      "vibe_guidance": "严禁写入明文 API Key；Gemini 3.8 TTS 必须仅传纯台词正文。"
+    },
+    {
+      "id": "episode_overrides",
+      "title": "单镜台词与画面微调槽",
+      "freedom": "vibe",
+      "kind": "single_json",
+      "file": "episodes/custom_overrides.json",
+      "description": "单独覆盖任意镜号（如 s10 / s15）的口播台词、画面描述或音效，改完只重跑写稿+质检即可预览。",
+      "required_keys": ["shot_overrides"],
+      "vibe_guidance": "每句台词保持第二人称「你」与强生活细节，不碰说教禁词。"
+    }
+  ],
+  "steps": {
+    "pick_topic_blueprint": {
+      "freedom": "slot",
+      "label": "选定选题",
+      "summary": "【房 01 · 入口】从下方挂着的「12 集爆款选题仓」挑一集（或输入一句自定义梗概），先定死 00:00 钩子、主角人设与贯穿首尾的温情刀子道具。",
+      "slot_ids": ["episode_overrides"],
+      "code_entry": {
+        "file": "rooms/room01_script.py",
+        "symbol": "pick_topic_blueprint",
+        "anchors": [
+          { "id": "pick_topic", "label": "锁定选题五要素蓝图", "file": "rooms/room01_script.py", "symbol": "pick_topic_blueprint", "note": "仅负责定主题、主角、00:00 钩子与温情道具，不混入写稿和质检" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "选题编号 / 自定义梗概 + 时长档位",
+        "output_label": "清晰可核对的五要素副本蓝图",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "pick_topic", "label": "读取选题仓并锁定五要素蓝图", "kind": "slot", "summary": "确定 00:00 倒叙钩子、主角形象、温情道具与目标镜数", "edge_out_label": "五要素蓝图", "anchor_id": "pick_topic", "linked_inputs": ["episode_topic", "custom_premise", "duration_tier"] }
+        ]
+      }
+    },
+    "draft_six_act_script": {
+      "freedom": "vibe",
+      "label": "写六幕剧本",
+      "summary": "【房 01 · 创作】读取下方挂着的「人生副本 Skill 规则仓」与单镜微调槽，按 5%/15%/30%/15%/25%/10% 六幕情绪曲线写出「口播纯享稿 + 画面/音效双轨表」（自定义梗概直调 gemini-flash-latest）。",
+      "slot_ids": ["skill_bundle", "api_config", "episode_overrides"],
+      "anatomy": {
+        "why_summary": "把「写剧本」和「查铁律」彻底拆开：这里专心按 Skill 写六幕双轨稿，改台词或调口径只需要重跑这一步。",
+        "views": [
+          {
+            "kind": "diff",
+            "tab_label": "⇄ 双轨剧本：分镜 ↔ 口播",
+            "widget_badge": "真视觉解剖：六幕双轨稿",
+            "prompt_knob": {
+              "label": "💬 创作口径：全程第二人称「你」· 高密度中国式现实细节 · 零说教",
+              "action_label": "✎ 让管家微调口径",
+              "prompt": "请在不破坏五大铁律的前提下，微调 draft_six_act_script 某几镜的口播节奏或温情道具反差。"
+            },
+            "before_title": "🎬 幕次与音效情绪",
+            "after_title": "🗣️ 真实产出的口播短句"
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "rooms/room01_script.py",
+        "symbol": "draft_six_act_script",
+        "anchors": [
+          { "id": "six_act_script", "label": "按 Skill 编排六幕双轨稿", "file": "rooms/room01_script.py", "symbol": "draft_six_act_script", "note": "从 skill/SKILL.md 读取规则并应用 custom_overrides.json 微调" },
+          { "id": "gemini_draft", "label": "自定义梗概 Gemini 现写", "file": "rooms/room01_script.py", "symbol": "_generate_custom_blueprint_via_gemini", "note": "填写 custom_premise 时直调 gemini-flash-latest 现写新剧本" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "五要素蓝图 + Skill 规则仓 + 微调槽",
+        "output_label": "六幕双轨口播与分镜初稿",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "six_act_script", "label": "读取 Skill 仓并生成六幕双轨稿", "kind": "ai", "summary": "生成逐镜口播字幕、国漫画面描述、音效与 BGM 情绪标记", "edge_out_label": "双轨剧本初稿", "anchor_id": "six_act_script" }
+        ]
+      }
+    },
+    "audit_five_iron_rules": {
+      "freedom": "locked",
+      "label": "5铁律质检",
+      "summary": "【房 01 · 独立门禁】彻底从编剧黑盒拆出的红绿灯质检闸口！逐条检查 5 大铁律、现实颗粒度（要求 ≥2/百字）、温情道具首尾回响与 18 个反说教黑名单，全部亮绿灯再放行出图。",
+      "slot_ids": ["skill_bundle"],
+      "anatomy": {
+        "why_summary": "把质检做成独立透明门禁，每一条铁律通过没通过、现实锚点密度是多少、有没有撞 AI 说教禁词，一眼看穿绝不藏在代码里。",
+        "views": [
+          {
+            "kind": "sieve",
+            "tab_label": "🛡️ 5 大铁律逐条亮灯",
+            "widget_badge": "真视觉解剖：五大铁律门禁",
+            "hint": "左侧显示通过的铁律与真实量化指标，右侧列出拦截红线——点任意红章直接让管家改规则：",
+            "filter_rules": [
+              { "title": "铁律 1 · 00:00 倒叙剧透钩子", "desc": "开场必须以「今天体验的人生副本是：…」直抛惨烈终局", "stamp": "钩子不达标", "prompt": "请检查并优化第 1 镜的开篇倒叙剧透钩子。" },
+              { "title": "铁律 2 · 全程第二人称「你」", "desc": "严禁旁白漂移成“他/主人公”，保持强代入感", "stamp": "人称漂移", "prompt": "请把剧本中残留的第三人称旁白全部改回第二人称「你」。" },
+              { "title": "铁律 3 · 现实颗粒度 ≥ 2/百字", "desc": "每百字至少包含 2 个具体金额/地名/时间/生活物品细节", "stamp": "细节太虚", "prompt": "请给剧本补充更多中国式真实金额和生活道具细节，拉高现实颗粒度。" },
+              { "title": "铁律 4 · 温情道具首尾闭环", "desc": "第 2 幕埋下温情实物，第 6 幕必须用同一静物完成冷峻回响", "stamp": "道具断线", "prompt": "请强化温情道具在第 2 幕与第 6 幕的呼应反差。" },
+              { "title": "铁律 5 · 18 词反说教黑名单", "desc": "严禁出现「原来这就是 / 后悔药 / 引以为戒」等 AI 说教套话", "stamp": "命中说教词", "prompt": "请把剧本里命中的反说教黑名单词全部改成冷峻动作或静物白描。" }
+            ]
+          }
+        ]
+      },
+      "code_entry": {
+        "file": "rooms/room01_script.py",
+        "symbol": "audit_five_iron_rules",
+        "anchors": [
+          { "id": "five_rule_gate", "label": "五大铁律硬规则校验器", "file": "rooms/room01_script.py", "symbol": "_run_five_iron_rules_gate", "note": "输出 5 条逐项布尔状态、现实密度值与命中禁词列表" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "六幕双轨剧本初稿",
+        "output_label": "通过 5/5 门禁的终稿与脚本 Markdown",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "five_rule_gate", "label": "逐条核验 5 大铁律与黑名单", "kind": "rule", "summary": "逐项亮绿灯/红牌，导出可阅读剧本文件后放行给视觉房", "edge_out_label": "合规终稿剧本", "anchor_id": "five_rule_gate" }
+        ]
+      }
+    },
+    "lock_character_cast": {
+      "freedom": "slot",
+      "label": "角色定妆",
+      "summary": "【房 02 · 定妆锁脸】独立生成（或秒级复用缓存）主角与温情道具定妆参考图，自动沉淀到下方垂挂的「角色与温情道具共享仓」，确保后续所有分镜人脸、服装和旧饭盒高度一致。",
+      "slot_ids": ["api_config"],
+      "code_entry": {
+        "file": "rooms/room02_visual.py",
+        "symbol": "lock_character_cast",
+        "anchors": [
+          { "id": "cast_lock", "label": "Nano Banana 3 主角定妆锚点", "file": "rooms/room02_visual.py", "symbol": "lock_character_cast", "note": "命中本地哈希缓存零费用，首次生成自动写入共享仓 life-dungeon-cast" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "合规剧本（主角设定 + 温情道具）",
+        "output_label": "已锁定的角色与道具参考图路径",
+        "bypassable": true,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "cast_lock", "label": "生成/复用定妆锚点并写入共享仓", "kind": "ai", "summary": "输出主角与核心道具单图供底栏先验脸再批量画全集", "edge_out_label": "定妆参考图", "anchor_id": "cast_lock", "linked_inputs": ["visual_mode", "aspect_ratio"] }
+        ]
+      }
+    },
+    "render_comic_panels": {
+      "freedom": "slot",
+      "label": "批量画分镜",
+      "summary": "【房 02 · 批量出图】携带上一步锁好的定妆参考图，用 Nano Banana 3 逐镜生成 2D 国漫分镜（同 Prompt 自动命中本地缓存 $0 复跑），并拼出九宫格接触表一屏验收。",
+      "slot_ids": ["api_config"],
+      "code_entry": {
+        "file": "rooms/room02_visual.py",
+        "symbol": "render_comic_panels",
+        "anchors": [
+          { "id": "batch_panels", "label": "参考图链式批量出图与缓存", "file": "rooms/room02_visual.py", "symbol": "render_comic_panels", "note": "EP.01 全 9 镜已命中本地缓存，新选题自动调用 Nano Banana 3" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "合规剧本 + 角色定妆参考图",
+        "output_label": "全套一致漫剧分镜与九宫格预览",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "batch_panels", "label": "带参考图逐镜出图并拼九宫格", "kind": "ai", "summary": "保证角色/道具跨镜一致，自动缓存防重复扣费", "edge_out_label": "全集分镜图包", "anchor_id": "batch_panels", "linked_inputs": ["visual_mode", "aspect_ratio"] }
+        ]
+      }
+    },
+    "produce_voice_and_bgm": {
+      "freedom": "slot",
+      "label": "配音与声场",
+      "summary": "【房 03 · 声音情绪】纯正文调用 Gemini 3.8 Flash TTS（Charon 冷静男中音，自动去首尾静音），混入 48kHz 立体声六幕情绪 BGM——第 5 幕查分硬切彻底静音，第 6 幕孤独钢琴 + 微信叮。",
+      "slot_ids": ["api_config"],
+      "code_entry": {
+        "file": "rooms/room03_audio.py",
+        "symbol": "produce_voice_and_bgm",
+        "anchors": [
+          { "id": "voice_synth", "label": "Gemini 3.8 TTS 纯文本合成", "file": "rooms/room03_audio.py", "symbol": "_synth_voice_clip", "note": "仅传纯台词正文 + 自动裁静音，遇限流自动降级 lite-tts / Edge-TTS" },
+          { "id": "bgm_foley", "label": "六幕 BGM 与第 5 幕硬切静音", "file": "rooms/room03_audio.py", "symbol": "_build_act_curved_mix", "note": "精确对齐每镜呼吸停顿与第 5 幕死寂/第 6 幕微信叮" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "合规剧本台词 + 音效/情绪标记",
+        "output_label": "48kHz 立体声母带音轨与精准时间轴",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "voice_synth", "label": "逐镜合成冷静男中音并测时", "kind": "ai", "summary": "自动裁除首尾死寂并插入刀子呼吸停顿", "edge_out_label": "口播时间轴", "anchor_id": "voice_synth", "linked_inputs": ["audio_mode"] },
+          { "id": "bgm_foley", "label": "叠入六幕情绪 BGM 与第5幕硬静音", "kind": "rule", "summary": "按六幕曲线合成立体声母带与微信/秒针音效", "edge_out_label": "完整立体声母带", "anchor_id": "bgm_foley" }
+        ]
+      }
+    },
+    "render_final_video": {
+      "freedom": "locked",
+      "label": "字幕与成片",
+      "summary": "【房 04 · 成片封装】为每镜施加 24fps Ken Burns 运镜、首镜左上角剧集角标与按标点拆分的逐句同步双行短剧字幕（无截断），FFmpeg 输出可直接发布的 1080p MP4 + 封面 + SRT。",
+      "code_entry": {
+        "file": "rooms/room04_render.py",
+        "symbol": "render_final_video",
+        "anchors": [
+          { "id": "ken_burns", "label": "动态运镜与逐句同步字幕", "file": "rooms/room04_render.py", "symbol": "_render_animated_shot", "note": "按中文句读拆分 25 句短剧字幕精准对齐口播" },
+          { "id": "mux_mp4", "label": "1080p H.264/AAC 成片封装", "file": "rooms/room04_render.py", "symbol": "render_final_video", "note": "导出 faststart MP4 + 高清封面 + 逐句 SRT" }
+        ]
+      },
+      "internal_flow": {
+        "input_label": "全集分镜图 + 48kHz 母带音轨 + 画幅",
+        "output_label": "可直接发布的 1080p 成片 MP4",
+        "bypassable": false,
+        "stop_after_allowed": true,
+        "nodes": [
+          { "id": "ken_burns", "label": "24fps 缓推运镜与逐句字幕烧录", "kind": "rule", "summary": "按每镜情绪匹配推拉运镜与居中双行短剧字幕", "edge_out_label": "动态分镜视频", "anchor_id": "ken_burns", "linked_inputs": ["aspect_ratio"] },
+          { "id": "mux_mp4", "label": "音画封装与封面/SRT 导出", "kind": "rule", "summary": "输出 1080×1920 faststart MP4 供底栏即点即播", "edge_out_label": "最终爆款成片", "anchor_id": "mux_mp4" }
+        ]
+      }
+    }
+  }
+}

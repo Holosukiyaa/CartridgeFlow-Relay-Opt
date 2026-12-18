@@ -31,12 +31,17 @@ pub enum InstanceStatus {
 pub enum TriggerKind {
     Manual,
     Interval,
+    DailyAt,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TriggerSpec {
     pub kind: TriggerKind,
     pub interval_secs: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_time: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tz_offset_mins: Option<i32>,
     pub last_run_at_epoch: Option<u64>,
     pub next_due_epoch: Option<u64>,
 }
@@ -58,6 +63,65 @@ impl Default for PolicyOverrideSnap {
     }
 }
 
+/// 实例看门狗、寿命配额与跨房供料联动配置（0 Token 确定性哨兵先检测，命中异常再唤醒 AI 深度分析）。
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WatchdogConfig {
+    #[serde(default = "default_watchdog_enabled")]
+    pub enabled: bool,
+    /// 连续多少轮“执行成功但产出为空或关键计数为 0”时触发软异常告警（0 表示关闭该项）
+    #[serde(default = "default_empty_output_streak")]
+    pub empty_output_streak_threshold: u32,
+    /// 本轮耗时超过历史均值多少倍且 ≥ 15 秒时触发慢轮次预警（0.0 表示关闭该项）
+    #[serde(default = "default_duration_spike_multiplier")]
+    pub duration_spike_multiplier: f64,
+    /// 每跑满多少轮自动触发一次管家周期复盘优化 Loop（0 表示关闭自动复盘）
+    #[serde(default = "default_reflect_every_n")]
+    pub reflect_every_n_rounds: u32,
+    /// 限时自动停机截止时间戳（Unix 秒；到点自动切 Paused 并可选联动唤醒下游实例）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_pause_at_epoch: Option<u64>,
+    /// 限轮定量自动停机剩余轮数（每跑完 1 轮减 1；归零自动切 Paused 并可选联动唤醒下游实例）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_rounds_remaining: Option<u64>,
+    /// 跨实例流水线联动目标：当本实例限时/限轮任务完成停机（或库存达标）时，自动唤醒下游实例 ID
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_complete_wake_instance_id: Option<String>,
+    /// 库存达标自动联动阈值：共享数据仓中 24h 内未播鲜活新料 ≥ 该条数时自动唤醒下游实例（None 或 0 表示关闭）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_wake_on_fresh_count: Option<u64>,
+}
+
+fn default_watchdog_enabled() -> bool {
+    true
+}
+
+fn default_empty_output_streak() -> u32 {
+    2
+}
+
+fn default_duration_spike_multiplier() -> f64 {
+    3.0
+}
+
+fn default_reflect_every_n() -> u32 {
+    5
+}
+
+impl Default for WatchdogConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_watchdog_enabled(),
+            empty_output_streak_threshold: default_empty_output_streak(),
+            duration_spike_multiplier: default_duration_spike_multiplier(),
+            reflect_every_n_rounds: default_reflect_every_n(),
+            auto_pause_at_epoch: None,
+            max_rounds_remaining: None,
+            on_complete_wake_instance_id: None,
+            auto_wake_on_fresh_count: None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstanceRecord {
     pub schema: String,
@@ -70,6 +134,8 @@ pub struct InstanceRecord {
     pub active_inputs: Map<String, Value>,
     pub pending_inputs: Option<Map<String, Value>>,
     pub policy_overrides: PolicyOverrideSnap,
+    #[serde(default)]
+    pub watchdog: WatchdogConfig,
     pub missed_pending_count: u32,
     pub total_rounds: u64,
     pub last_round_id: Option<String>,
@@ -92,13 +158,23 @@ pub struct MemoryRoundEntry {
     pub integrity: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub duration_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error_message: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Value>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct InstanceMemory {
     pub schema: String,
     pub instance_id: String,
+    #[serde(default)]
     pub rounds: Vec<MemoryRoundEntry>,
+    #[serde(default)]
     pub facts: BTreeMap<String, Value>,
 }
 
@@ -600,5 +676,48 @@ impl InstanceStoreCore {
     pub fn save_steward_engine_raw(&self, val: &Value) -> Result<(), String> {
         let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
         Self::atomic_write_json(&self.root.join("_steward_engine.json"), val)
+    }
+
+    pub fn update_memory_facts<F>(
+        &self,
+        id: &str,
+        valid_id: &dyn Fn(&str) -> bool,
+        mutate: F,
+    ) -> Result<InstanceMemory, String>
+    where
+        F: FnOnce(&mut BTreeMap<String, Value>),
+    {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        if !dir.is_dir() {
+            return Err(format!("实例 `{id}` 目录不存在"));
+        }
+        let path = dir.join("memory.json");
+        let mut mem = if path.is_file() {
+            let raw = fs::read(&path).map_err(|e| format!("读取实例记忆失败：{e}"))?;
+            serde_json::from_slice::<InstanceMemory>(&raw)
+                .map_err(|e| format!("解析实例记忆失败：{e}"))?
+        } else {
+            InstanceMemory {
+                schema: "relay.instance-memory/1".into(),
+                instance_id: id.to_owned(),
+                rounds: Vec::new(),
+                facts: BTreeMap::new(),
+            }
+        };
+        mutate(&mut mem.facts);
+        mem.schema = "relay.instance-memory/1".into();
+        mem.instance_id = id.to_owned();
+        Self::atomic_write_json(&path, &mem)?;
+        Ok(mem)
+    }
+
+    pub fn delete(&self, id: &str, valid_id: &dyn Fn(&str) -> bool) -> Result<(), String> {
+        let _guard = self.io_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = self.instance_dir(id, valid_id)?;
+        if !dir.is_dir() {
+            return Err(format!("实例 `{id}` 不存在"));
+        }
+        fs::remove_dir_all(&dir).map_err(|e| format!("删除实例目录失败：{e}"))
     }
 }

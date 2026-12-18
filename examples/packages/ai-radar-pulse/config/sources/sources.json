@@ -1,0 +1,232 @@
+{
+  "schema": "relay.radar-sources/2",
+  "pool_ttl_secs": 150,
+  "max_per_source": 18,
+  "sources": [
+    {
+      "id": "vip_celebrity_posts",
+      "name": "AI 名人直发动态",
+      "kind": "bsky_vip",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official"
+      ],
+      "weight": 1.45,
+      "enabled": true
+    },
+    {
+      "id": "openai_blog",
+      "name": "OpenAI 官方发布",
+      "kind": "rss",
+      "url": "https://openai.com/news/rss.xml",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official"
+      ],
+      "weight": 1.45,
+      "enabled": true
+    },
+    {
+      "id": "google_ai_blog",
+      "name": "Google AI 官方博客",
+      "kind": "rss",
+      "url": "https://blog.google/technology/ai/rss/",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official"
+      ],
+      "weight": 1.4,
+      "enabled": true
+    },
+    {
+      "id": "hf_official_blog",
+      "name": "HuggingFace 官方博客",
+      "kind": "rss",
+      "url": "https://huggingface.co/blog/feed.xml",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official"
+      ],
+      "weight": 1.32,
+      "enabled": true
+    },
+    {
+      "id": "hacker_news",
+      "name": "Hacker News 今日热榜",
+      "kind": "hn_api",
+      "profiles": [
+        "all_frontier",
+        "hackernews_fast"
+      ],
+      "weight": 1.25,
+      "enabled": true
+    },
+    {
+      "id": "hf_daily_papers",
+      "name": "HuggingFace 今日新论文",
+      "kind": "hf_papers",
+      "profiles": [
+        "all_frontier",
+        "hf_papers"
+      ],
+      "weight": 1.25,
+      "enabled": true
+    },
+    {
+      "id": "github_newborn_24h",
+      "name": "GitHub 24h 新生黑马库",
+      "kind": "github_newborn",
+      "query": "ai OR agent OR llm OR mcp",
+      "min_stars": 10,
+      "profiles": [
+        "all_frontier",
+        "github_fresh"
+      ],
+      "weight": 1.22,
+      "enabled": true
+    },
+    {
+      "id": "github_claude_code_rel",
+      "name": "Claude Code 官方发版",
+      "kind": "github_release_atom",
+      "url": "https://github.com/anthropics/claude-code/releases.atom",
+      "repo": "anthropics/claude-code",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official",
+        "github_fresh"
+      ],
+      "weight": 1.38,
+      "enabled": true
+    },
+    {
+      "id": "github_ollama_rel",
+      "name": "Ollama 官方发版",
+      "kind": "github_release_atom",
+      "url": "https://github.com/ollama/ollama/releases.atom",
+      "repo": "ollama/ollama",
+      "profiles": [
+        "all_frontier",
+        "github_fresh"
+      ],
+      "weight": 1.3,
+      "enabled": true
+    },
+    {
+      "id": "github_vllm_rel",
+      "name": "vLLM 官方发版",
+      "kind": "github_release_atom",
+      "url": "https://github.com/vllm-project/vllm/releases.atom",
+      "repo": "vllm-project/vllm",
+      "profiles": [
+        "all_frontier",
+        "github_fresh"
+      ],
+      "weight": 1.28,
+      "enabled": true
+    },
+    {
+      "id": "simon_willison",
+      "name": "Simon Willison 博客",
+      "kind": "rss",
+      "url": "https://simonwillison.net/atom/everything/",
+      "author_role": "Django 联创 / Datasette 作者 / AI 工程意见领袖",
+      "profiles": [
+        "all_frontier",
+        "vip_and_official"
+      ],
+      "weight": 1.26,
+      "enabled": true
+    },
+    {
+      "id": "theverge_ai",
+      "name": "The Verge AI 快讯",
+      "kind": "rss",
+      "url": "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml",
+      "profiles": [
+        "all_frontier"
+      ],
+      "weight": 1.15,
+      "enabled": true
+    },
+    {
+      "id": "techcrunch_ai",
+      "name": "TechCrunch AI 快讯",
+      "kind": "rss",
+      "url": "https://techcrunch.com/category/artificial-intelligence/feed/",
+      "profiles": [
+        "all_frontier"
+      ],
+      "weight": 1.12,
+      "enabled": true
+    }
+  ],
+  "ai_relevance_keywords": [
+    "ai",
+    "llm",
+    "gpt",
+    "claude",
+    "gemini",
+    "deepmind",
+    "deepseek",
+    "qwen",
+    "llama",
+    "mistral",
+    "openai",
+    "anthropic",
+    "xai",
+    "grok",
+    "agent",
+    "mcp",
+    "rag",
+    "transformer",
+    "diffusion",
+    "video",
+    "voice",
+    "tts",
+    "model",
+    "neural",
+    "inference",
+    "gpu",
+    "cuda",
+    "vllm",
+    "ollama",
+    "huggingface",
+    "hugging face",
+    "arxiv",
+    "benchmark",
+    "reasoning",
+    "coding",
+    "copilot",
+    "cursor",
+    "robotics",
+    "multimodal",
+    "vision",
+    "speech",
+    "chip",
+    "nvidia",
+    "open-source",
+    "open source",
+    "release",
+    "launch",
+    "大模型",
+    "开源",
+    "智能体",
+    "多模态",
+    "芯片"
+  ],
+  "noise_keywords": [
+    "hiring",
+    "who is hiring",
+    "job opening",
+    "salary thread",
+    "promo code",
+    "discount",
+    "black friday",
+    "cyber monday",
+    "sponsored",
+    "webinar registration",
+    "coupon",
+    "giveaway"
+  ]
+}

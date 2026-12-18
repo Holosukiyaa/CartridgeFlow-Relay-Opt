@@ -1,0 +1,123 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "life-dungeon-studio",
+  "summary": "全新重构的人生副本 V2 漫剧制片厂：内置 6 套高现实颗粒度高质量原料库（同时打通上游 viral-kernel-forge 原料仓），严格执行『5 大铁律反说教门禁 + 六幕情绪弧线』，通过 Nano Banana 3 锁脸连画 12 镜写实国漫、叠印真实中国生活 UI 道具与第 5 幕硬切静音混音，全自动产出 1080p 成片并消料记账。",
+  "input_meta": {
+    "pick_mode": {
+      "label": "原料仓提料与防重模式",
+      "description": "控制按序消化 6 套高质原料库、试片免扣库存，或直接拉取上游 viral-kernel-forge 拆出的强设定原料",
+      "choice_labels": {
+        "next_ready": "自动消化下一条未拍高质量人生副本原料（成片后记账）",
+        "preview_no_mark": "试片预览排首原料（不扣减库存）",
+        "upstream_arsenal": "优先从上游 viral-kernel-forge/arsenal.db 拉取未拍副本原料"
+      }
+    },
+    "material_override": {
+      "label": "指定原料ID或自填一句话副本梗概",
+      "description": "留空按序消料；可填 ld01_buffet_warrior ~ ld06_fulltime_trader，或直接输入全新副本设定",
+      "placeholder": "留空自动消料；或填 ld02_ai_sidehustle_debt / 自定义一句副本梗概"
+    },
+    "visual_mode": {
+      "label": "国漫分镜与主角锁脸引擎",
+      "description": "默认调用 Gemini Nano Banana 3（Ultra 赠金，全集 12 镜锁脸缓存复用）",
+      "choice_labels": {
+        "nano_banana_3": "Nano Banana 3 锁脸写实国漫（Ultra 赠金，推荐）",
+        "local_comic_fast": "本地极速氛围分镜（$0 离线验证节奏）"
+      }
+    },
+    "audio_mode": {
+      "label": "冷峻游戏主持旁白与六幕硬静音音轨",
+      "description": "严格遵循第5幕硬切彻底静音 + 第6幕孤音与微信叮情绪曲线",
+      "choice_labels": {
+        "auto_gemini_or_edge": "自动优选（优先 Gemini 3.8 Flash TTS Charon，超长自动切云健）",
+        "edge_yunjian": "云健 · 极速冷峻纪录片男声",
+        "gemini_tts": "强制 Gemini 3.8 Flash TTS (Charon)"
+      }
+    },
+    "aspect_ratio": {
+      "label": "成片画幅比例",
+      "description": "一键适配竖屏抖音/视频号或横屏B站",
+      "choice_labels": {
+        "9:16": "9:16 竖屏 1080x1920（抖音 / 视频号 / 小红书）",
+        "16:9": "16:9 横屏 1920x1080（B站 / YouTube）"
+      }
+    }
+  },
+  "steps": {
+    "pickup_dungeon_material": {
+      "freedom": "slot",
+      "label": "提取高质原料",
+      "summary": "从 6 套高质人生副本原料仓（及上游 arsenal.db）按序提取 1 条未拍原料，锁死主角、温情道具与硬核现实墙。",
+      "impl_file": "rooms/room01_pickup.py",
+      "impl_symbol": "pickup_dungeon_material",
+      "slot_ids": ["dungeon_materials"]
+    },
+    "draft_and_audit_six_acts": {
+      "freedom": "vibe",
+      "label": "六幕编剧门禁",
+      "summary": "调用 VT DeepSeek/Gemini 扩写 12 镜第二人称六幕双轨剧本，并强制过 5 大铁律与反说教黑名单自动重炼门禁。",
+      "impl_file": "rooms/room02_script_gate.py",
+      "impl_symbol": "draft_and_audit_six_acts",
+      "slot_ids": []
+    },
+    "render_locked_manga_panels": {
+      "freedom": "vibe",
+      "label": "锁脸画12镜",
+      "summary": "先用 Nano Banana 3 生成主角+温情道具定妆锚点，再 3 路并发携参考图锁脸连画 12 镜写实国漫，叠印中文现实 UI 道具并拼接触表。",
+      "impl_file": "rooms/room03_cast_panels.py",
+      "impl_symbol": "render_locked_manga_panels",
+      "slot_ids": []
+    },
+    "synthesize_drama_audio": {
+      "freedom": "locked",
+      "label": "六幕情绪配音",
+      "summary": "以配音为唯一时钟合成冷峻游戏主持旁白，按 6 幕情绪曲线混音（第 5 幕硬切彻底静音 + 第 6 幕孤音与微信叮）并生成精准 SRT。",
+      "impl_file": "rooms/room04_audio_clock.py",
+      "impl_symbol": "synthesize_drama_audio",
+      "slot_ids": []
+    },
+    "render_drama_mp4": {
+      "freedom": "locked",
+      "label": "合成动态漫剧",
+      "summary": "逐镜施加平滑 30fps Ken Burns 运镜、第1幕闪切故障与无孤字平衡字幕，压制 1080p 成片与高点击封面图。",
+      "impl_file": "rooms/room05_render_drama.py",
+      "impl_symbol": "render_drama_mp4",
+      "slot_ids": []
+    },
+    "verify_and_commit_dungeon": {
+      "freedom": "locked",
+      "label": "验真消料记账",
+      "summary": "ffprobe 硬核验收分辨率、时长与音轨，回写 dungeon_bank.db 标记已拍，沉淀完整双轨剧本与发布文案 MD。",
+      "impl_file": "rooms/room06_verify_commit.py",
+      "impl_symbol": "verify_and_commit_dungeon",
+      "slot_ids": []
+    }
+  },
+  "slots": [
+    {
+      "id": "dungeon_materials",
+      "title": "高质量人生副本原料仓（dungeon_materials.json）",
+      "description": "管理 6 套高现实颗粒度、自带温情道具刀子反差与硬核现实墙的原创人生副本原料",
+      "file": "config/dungeon_materials.json",
+      "kind": "json"
+    }
+  ],
+  "attached_vaults": [
+    {
+      "id": "dungeon-materials-vault",
+      "kind": "docs_vault",
+      "title": "高质量人生副本原料库",
+      "description": "随时增补新的人生副本设定与温情道具刀子模板",
+      "dir": "config",
+      "attached_to_step": "pickup_dungeon_material"
+    },
+    {
+      "id": "dungeon-bank-datastore",
+      "kind": "datastore",
+      "title": "人生副本消料与成片台账 · dungeon_bank.db",
+      "description": "记录每条高质量原料的消料状态、成片路径与 5 铁律质检报告",
+      "db_path": "data/dungeon_bank.db",
+      "attached_to_step": "verify_and_commit_dungeon"
+    }
+  ]
+}

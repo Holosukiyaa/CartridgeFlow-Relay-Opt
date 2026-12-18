@@ -157,8 +157,19 @@
     const cardClone = clone(loadedInspect.card);
     const catalogInputs = catalogCard?.inputs || [];
     const cardInputs = cardClone.inputs || {};
+    const inputMetaMap = xray?.input_meta && typeof xray.input_meta === 'object' ? xray.input_meta : {};
+    const enrichInput = (base) => {
+      const m = inputMetaMap[base.key] && typeof inputMetaMap[base.key] === 'object' ? inputMetaMap[base.key] : {};
+      return {
+        ...base,
+        short_label: m.label || '',
+        description: m.description || '',
+        placeholder: m.placeholder || '',
+        choice_labels: m.choice_labels && typeof m.choice_labels === 'object' ? { ...m.choice_labels } : {}
+      };
+    };
     const viewInputs = catalogInputs.length
-      ? catalogInputs.map((inp) => ({
+      ? catalogInputs.map((inp) => enrichInput({
           key: inp.key,
           label: inp.label || inp.key,
           default: inp.default ?? '',
@@ -166,7 +177,7 @@
           max_chars: inp.max_chars || 64,
           public: true
         }))
-      : Object.entries(cardInputs).map(([key, spec]) => ({
+      : Object.entries(cardInputs).map(([key, spec]) => enrichInput({
           key,
           label: spec?.label || key,
           default: spec?.default ?? '',
@@ -369,6 +380,198 @@
     return { branch, commitId: nextVer, prevBranchId, prevCommitId, forked };
   }
 
+  function slugifyPresetId(raw) {
+    const base = String(raw || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 36);
+    if (base && /^[a-z0-9]/.test(base)) return base;
+    return `preset-${Date.now().toString(36).slice(-5)}`;
+  }
+
+  function normalizePresetsDoc(rawDoc, card, viewInputs) {
+    const cardId = card?.id || '';
+    const defaultInputs = {};
+    for (const inp of viewInputs || []) {
+      defaultInputs[inp.key] = String(inp.default ?? '');
+    }
+    if (rawDoc && Array.isArray(rawDoc.presets) && rawDoc.presets.length) {
+      const cloned = clone(rawDoc);
+      cloned.presets = cloned.presets.map((p, idx) => ({
+        id: p.id || `preset-${idx + 1}`,
+        name: p.name || p.id || `预设 ${idx + 1}`,
+        purpose: p.purpose || '',
+        badge: p.badge || '',
+        inputs: { ...defaultInputs, ...(p.inputs && typeof p.inputs === 'object' ? p.inputs : {}) },
+        stop_after: p.stop_after || null,
+        steps: p.steps && typeof p.steps === 'object' ? p.steps : {},
+        execution: p.execution && typeof p.execution === 'object' ? p.execution : {}
+      }));
+      if (!cloned.presets.some((p) => p.id === cloned.default_preset_id)) {
+        cloned.default_preset_id = cloned.presets[0].id;
+      }
+      return cloned;
+    }
+    return {
+      schema: 'relay.presets/1',
+      card_id: cardId,
+      default_preset_id: 'default',
+      synthesized: true,
+      presets: [
+        {
+          id: 'default',
+          name: '默认全链',
+          purpose: '按卡带默认参数与全链步骤执行',
+          badge: '全链路默认',
+          inputs: defaultInputs,
+          stop_after: null,
+          steps: {},
+          execution: {}
+        }
+      ]
+    };
+  }
+
+  /**
+   * 0ms 本地预演编译策略预设：计算画布跳步虚线、旁路弧线、停顿口与每步有效策略摘要。
+   */
+  function compilePresetPlanLocal(card, xray, preset) {
+    const steps = card?.steps || [];
+    const orderedIds = steps.map((s) => s.id);
+    const xraySteps = xray?.steps || {};
+    const depsMap = new Map();
+    const revMap = new Map();
+    for (const s of steps) {
+      const deps = [];
+      for (const v of Object.values(s.args || {})) {
+        if (v && Object.hasOwn(v, 'step') && !deps.includes(v.step)) {
+          deps.push(v.step);
+          if (!revMap.has(v.step)) revMap.set(v.step, []);
+          revMap.get(v.step).push(s.id);
+        }
+      }
+      depsMap.set(s.id, deps);
+    }
+
+    const pSteps = preset?.steps && typeof preset.steps === 'object' ? preset.steps : {};
+    const stopAfter = preset?.stop_after && orderedIds.includes(preset.stop_after) ? preset.stop_after : null;
+    const stopIdx = stopAfter ? orderedIds.indexOf(stopAfter) : -1;
+    const skippedMap = {};
+
+    if (stopIdx >= 0) {
+      for (let i = stopIdx + 1; i < orderedIds.length; i += 1) {
+        skippedMap[orderedIds[i]] = 'stop_after';
+      }
+    }
+    for (const sid of orderedIds) {
+      if (skippedMap[sid]) continue;
+      if (pSteps[sid]?.enabled === false) {
+        skippedMap[sid] = 'bypass';
+      }
+    }
+
+    const activeSteps = [];
+    const skippedSteps = [];
+    const bypassEdges = [];
+    const stepMap = {};
+    let gatesEnabledCount = 0;
+    let strategyChanges = 0;
+
+    for (const sid of orderedIds) {
+      const cfg = pSteps[sid] || {};
+      const skipReason = skippedMap[sid] || null;
+      const action = skipReason ? 'skipped_by_preset' : 'execute';
+      if (skipReason) skippedSteps.push(sid);
+      else activeSteps.push(sid);
+
+      if (skipReason === 'bypass') {
+        const parents = depsMap.get(sid) || [];
+        const children = (revMap.get(sid) || []).filter((c) => !skippedMap[c]);
+        for (const p of parents) {
+          for (const ch of children) bypassEdges.push({ from: p, to: ch, via_skipped: sid });
+        }
+      }
+
+      const flow = xraySteps[sid]?.internal_flow || {};
+      const modeId = cfg.mode || null;
+      const modeDef = (flow.modes || []).find((m) => m.id === modeId) || null;
+      const disabledSubsteps = Array.isArray(cfg.disabled_substeps) ? [...cfg.disabled_substeps] : [];
+      const guidance = typeof cfg.guidance === 'string' ? cfg.guidance : '';
+      const rules = cfg.rules && typeof cfg.rules === 'object' ? cfg.rules : {};
+      const params = cfg.params && typeof cfg.params === 'object' ? cfg.params : {};
+      const gateEnabled = cfg.gate?.enabled === true && !skipReason;
+
+      if (modeId) strategyChanges += 1;
+      if (disabledSubsteps.length) strategyChanges += disabledSubsteps.length;
+      if (guidance.trim()) strategyChanges += 1;
+      if (Object.keys(rules).length) strategyChanges += 1;
+      if (Object.keys(params).length) strategyChanges += 1;
+      if (gateEnabled) gatesEnabledCount += 1;
+
+      stepMap[sid] = {
+        step_id: sid,
+        action,
+        skip_reason: skipReason,
+        is_stop_after: stopAfter === sid,
+        mode: modeId,
+        mode_label: modeDef?.label || modeId || null,
+        mode_summary: modeDef?.summary || '',
+        disabled_substeps: disabledSubsteps,
+        guidance,
+        rules,
+        params,
+        gate: cfg.gate || null,
+        bypassable: Boolean(flow.bypassable),
+        stop_after_allowed: flow.stop_after_allowed !== false
+      };
+    }
+
+    const summaryParts = [];
+    if (skippedSteps.length) summaryParts.push(`跳 ${skippedSteps.length} 步`);
+    if (gatesEnabledCount) summaryParts.push(`${gatesEnabledCount} 停顿`);
+    if (strategyChanges) summaryParts.push(`${strategyChanges} 项特调`);
+
+    return {
+      preset_id: preset?.id || 'default',
+      preset_name: preset?.name || '默认全链',
+      stop_after: stopAfter,
+      last_active_step: activeSteps[activeSteps.length - 1] || orderedIds[orderedIds.length - 1] || null,
+      active_steps: activeSteps,
+      skipped_steps: skippedSteps,
+      skipped_map: skippedMap,
+      bypass_edges: bypassEdges,
+      gates_enabled_count: gatesEnabledCount,
+      strategy_changes: strategyChanges,
+      summary_text: summaryParts.join(' · '),
+      steps: stepMap
+    };
+  }
+
+  function applyPresetToDraft(draftState, preset, xray) {
+    if (!draftState || !preset) return;
+    const pInputs = preset.inputs && typeof preset.inputs === 'object' ? preset.inputs : {};
+    for (const inp of draftState.view_inputs || []) {
+      if (Object.hasOwn(pInputs, inp.key) && pInputs[inp.key] !== undefined && pInputs[inp.key] !== null) {
+        inp.default = String(pInputs[inp.key]);
+      }
+    }
+    const baseGates = buildDefaultGatesForCard(draftState.card, xray);
+    const pSteps = preset.steps && typeof preset.steps === 'object' ? preset.steps : {};
+    for (const [sid, g] of Object.entries(baseGates)) {
+      const pg = pSteps[sid]?.gate;
+      if (pg && typeof pg === 'object') {
+        if (typeof pg.enabled === 'boolean') g.enabled = pg.enabled;
+        if (typeof pg.label === 'string' && pg.label.trim()) g.label = pg.label.trim();
+        if (typeof pg.timeoutPolicy === 'string' && pg.timeoutPolicy.trim()) g.timeoutPolicy = pg.timeoutPolicy.trim();
+        if (typeof pg.timeout_policy === 'string' && pg.timeout_policy.trim()) g.timeoutPolicy = pg.timeout_policy.trim();
+      } else {
+        g.enabled = false;
+      }
+    }
+    draftState.gates = baseGates;
+  }
+
   const exportsObj = {
     PROVIDER_PRESETS,
     defaultSettings,
@@ -384,7 +587,11 @@
     buildDraftPayload,
     buildAiTweakBrief,
     initBranchStore,
-    recordBranchCommit
+    recordBranchCommit,
+    slugifyPresetId,
+    normalizePresetsDoc,
+    compilePresetPlanLocal,
+    applyPresetToDraft
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = exportsObj;

@@ -1,0 +1,33 @@
+{
+  "schema": "relay.viral-redlines/2",
+  "engine": "gemini-decision-2",
+  "pass_probability_threshold": 0.48,
+  "visual_screenshot_threshold": 0.48,
+  "redline_instructions": "We are reverse-engineering HIGH-TRAFFIC, HIGH-CRAFT self-media VIDEO/ANIMATION WORKS across two high-leverage replication stacks: (Stack A) AI-GENERATED CREATIVE VIDEOS / AI SHORT FILMS / AI MICRO-DRAMAS / AI MINIATURE & SURREAL CINEMA (which we replicate using Google Flow Creative Agent / Gemini 4 Neon multi-shot generation), and (Stack B) 2D Code-to-Video (C2V) programmatic animations, game-theory simulations, business-mechanism visual breakdowns, 'Life Dungeon / 人生副本' high-concept scenario dramas, and psychology visual fables. Answer YES if this item is an actual creative AI-generated short film/drama/skit, high-concept narrative scenario, simulation, or animated explainer work with strong replicable topic premise & visual/narrative craft. Answer NO immediately if it hits ANY redline: (1) tech news, AI tool recommendation listicle ('7 free AI tools'), AI software installation/workflow tutorial ('ComfyUI保姆级教程', 'Sora评测对比'), or model release announcement; (2) gaming livestream, anime OP/MV music clip, exam cramming lecture, celebrity gossip, or traditional unscripted daily vlog/travel vlog; (3) low-effort ad, course promotion, or giveaway.",
+  "visual_redline_instructions": "Inspect this image: is it a valid video storyboard grid, video frame preview, or genuine video/content webpage rather than a blank error screen or CAPTCHA block?",
+  "hard_block_keywords": [
+    "开源工具推荐",
+    "ai工具盘点",
+    "free ai tools",
+    "open source ai tools",
+    "保姆级教程",
+    "本地部署",
+    "整合包",
+    "工作流教程",
+    "评测对比",
+    "歌单",
+    "纯音乐",
+    "王者荣耀",
+    "原神",
+    "高考",
+    "考研政治",
+    "开箱测评",
+    "抽奖送"
+  ],
+  "redlines_human_list": [
+    "红线 1【严禁资讯、工具盘点与软件教程混入】：『推荐7个AI工具/Sora发布会快讯/ComfyUI安装教程』一律否决！在 AI 视频猎场中只收真正的『AI生成创意短片/微电影/脑洞剧作品』本身。",
+    "红线 2【严禁传统实拍日常Vlog与泛娱乐混剪】：传统露脸吃播旅游Vlog、游戏实况、歌单MV、应试刷题课一律淘汰。",
+    "红线 3【双核技术可复刻标准】：作品必须适合用 ① Google Flow Creative Agent（Gemini 4 Neon 一键多镜头 AI 视频） 或 ② Code-to-Video 程序化动画 / 人生副本强设定漫剧 高水平复刻。",
+    "红线 4【低流量平庸作品淘汰】：必须具备经市场验证的高播放量（≥2.5万至数百万播放），平庸水片不予拆解。"
+  ]
+}

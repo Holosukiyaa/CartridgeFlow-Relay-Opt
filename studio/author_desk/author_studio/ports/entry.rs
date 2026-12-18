@@ -373,6 +373,126 @@ pub fn scaffold_starter_card(
     }))
 }
 
+/// 彻底安全删除工作区内的指定卡带：
+/// 1. 严校验 `card_id` 合法性（拒目录穿越与 Windows 设备名），绝不删 `cards_root` 本身；
+/// 2. 从 `author.json` 移除该卡带条目并原子写盘；
+/// 3. 清理 `bindings.json` 中仅归属该卡带、未被其他剩余卡带复用的独占角色；
+/// 4. 若存在子目录 `cards_root/<card_id>/`（且经规范路径确认严格位于 `cards_root` 内部），递归删除之。
+pub fn delete_card_from_workspace(
+    author_config_path: &Path,
+    cards_root: &Path,
+    existing_bindings_path: Option<&Path>,
+    card_id: &str,
+) -> Result<Value, String> {
+    let cid = card_id.trim();
+    if !safe_fs::is_valid_identifier(cid, false) || safe_fs::is_windows_device_name(cid) {
+        return Err(format!("卡带 ID `{card_id}` 不合法"));
+    }
+
+    // 1. 删除前先提取该卡带声明的工具角色，用于后续精确清理独占绑定
+    let candidate_dir = cards_root.join(cid);
+    let mut doomed_roles: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    doomed_roles.insert(actual::sanitize_role_ident(cid));
+    if let Ok(raw_card) = std::fs::read_to_string(candidate_dir.join("card.json"))
+        && let Ok(card_doc) = serde_json::from_str::<Value>(&raw_card)
+        && let Some(tools) = card_doc["tools"].as_object()
+    {
+        for tool in tools.values() {
+            if let Some(role) = tool["role"].as_str().filter(|s| !s.trim().is_empty()) {
+                doomed_roles.insert(role.to_owned());
+            }
+        }
+    }
+
+    // 2. 更新 author.json：移除该卡带并统计剩余卡带仍在引用的角色
+    let mut removed_from_config = false;
+    let mut remaining_cards = 0usize;
+    let mut kept_roles: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    if let Ok(raw_cfg) = std::fs::read_to_string(author_config_path)
+        && let Ok(mut cfg_doc) = serde_json::from_str::<Value>(&raw_cfg)
+    {
+        if let Some(arr) = cfg_doc["cards"].as_array_mut() {
+            let before = arr.len();
+            arr.retain(|c| c["id"].as_str() != Some(cid));
+            removed_from_config = arr.len() < before;
+            remaining_cards = arr.len();
+            for entry in arr.iter() {
+                if let Some(rel) = entry["path"].as_str() {
+                    let other_path = cards_root.join(rel);
+                    if let Ok(other_raw) = std::fs::read_to_string(&other_path)
+                        && let Ok(other_doc) = serde_json::from_str::<Value>(&other_raw)
+                        && let Some(tools) = other_doc["tools"].as_object()
+                    {
+                        for tool in tools.values() {
+                            if let Some(r) = tool["role"].as_str() {
+                                kept_roles.insert(r.to_owned());
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if removed_from_config {
+            actual::atomic_write_bytes(
+                author_config_path,
+                &serde_json::to_vec_pretty(&cfg_doc).map_err(|e| e.to_string())?,
+            )?;
+        }
+    }
+
+    // 3. 清理 bindings.json 中仅属于被删卡带的孤儿角色（绝不破坏其他卡带）
+    let mut removed_roles: Vec<String> = Vec::new();
+    if let Some(b_path) = existing_bindings_path.filter(|p| p.is_file())
+        && let Ok(raw_b) = std::fs::read_to_string(b_path)
+        && let Ok(mut b_doc) = serde_json::from_str::<Value>(&raw_b)
+        && let Some(roles_map) = b_doc["roles"].as_object_mut()
+    {
+        for role in &doomed_roles {
+            if !kept_roles.contains(role) && roles_map.remove(role).is_some() {
+                removed_roles.push(role.clone());
+            }
+        }
+        if !removed_roles.is_empty() {
+            actual::atomic_write_bytes(
+                b_path,
+                &serde_json::to_vec_pretty(&b_doc).map_err(|e| e.to_string())?,
+            )?;
+        }
+    }
+
+    // 4. 安全删除子目录 cards_root/<card_id>/（绝不误删 cards_root 本身或符号链接越界目标）
+    let mut deleted_dir = false;
+    if candidate_dir.is_dir() {
+        let meta = std::fs::symlink_metadata(&candidate_dir)
+            .map_err(|e| format!("检查卡带目录失败：{e}"))?;
+        if meta.file_type().is_symlink() {
+            return Err("安全拦截：拒绝删除符号链接卡带目录".into());
+        }
+        let canon_root = safe_fs::canonical_existing_dir(cards_root)
+            .map_err(|e| format!("解析卡带根目录失败：{e}"))?;
+        let canon_target = safe_fs::canonical_existing_dir(&candidate_dir)
+            .map_err(|e| format!("解析目标卡带目录失败：{e}"))?;
+        if canon_target == canon_root || !canon_target.starts_with(&canon_root) {
+            return Err("安全拦截：目标目录不在卡带根目录内".into());
+        }
+        std::fs::remove_dir_all(&canon_target).map_err(|e| format!("删除卡带目录失败：{e}"))?;
+        deleted_dir = true;
+    }
+
+    if !removed_from_config && !deleted_dir {
+        return Err(format!("未找到卡带 `{cid}`"));
+    }
+
+    Ok(json!({
+        "ok": true,
+        "card_id": cid,
+        "deleted_dir": deleted_dir,
+        "removed_from_config": removed_from_config,
+        "removed_roles": removed_roles,
+        "remaining_cards": remaining_cards,
+    }))
+}
+
 /// 一键部署当前草稿到本机运行台工作区（校验 C1/C2a、同步卡带文件与 bindings.json，原子更新 runtime.json）。
 pub fn deploy_draft_to_runtime(
     spec: &DraftPackageSpec,
@@ -575,5 +695,28 @@ pub fn deploy_draft_to_runtime(
         "runtime_config": runtime_cfg_path.to_string_lossy().trim_start_matches(r"\\?\"),
         "runtime_dir": runtime_dir.to_string_lossy().trim_start_matches(r"\\?\"),
         "deployed_card_dir": target_card_dir.to_string_lossy().trim_start_matches(r"\\?\"),
+    }))
+}
+
+/// 在作者开发台读取并实时校验磁盘上的最新 `card.json`（用于检查点回溯或管家改卡后的免卡死自愈）。
+pub fn inspect_live_card_file(card_path: &Path) -> Result<Value, String> {
+    let bytes = std::fs::read(card_path).map_err(|e| format!("读取卡带文件失败：{e}"))?;
+    let card: Value = serde_json::from_slice(&bytes).map_err(|e| format!("解析卡带 JSON 失败：{e}"))?;
+    let validation = match card_rules::validate_card_bytes(&bytes, None) {
+        Ok(valid) => valid.validation_json(),
+        Err(err) => err.public_response(),
+    };
+    if validation["valid"] != true {
+        return Err(validation["error"]["message"]
+            .as_str()
+            .unwrap_or("卡带规则校验未通过")
+            .to_owned());
+    }
+    let digest = validation["digest"].as_str().unwrap_or("").to_owned();
+    Ok(json!({
+        "card": card,
+        "validation": validation,
+        "digest": digest,
+        "path": card_path.to_string_lossy().trim_start_matches(r"\\?\"),
     }))
 }

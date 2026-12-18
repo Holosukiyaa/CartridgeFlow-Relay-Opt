@@ -1,0 +1,54 @@
+{
+  "calm": {
+    "pose_id": "calm",
+    "file": "motion_lib/assets/cat/cat_calm.png",
+    "width": 382,
+    "height": 420,
+    "nose_x": 178.0,
+    "nose_y": 132.5,
+    "fur_rgb": [
+      252,
+      174,
+      95
+    ]
+  },
+  "wave": {
+    "pose_id": "wave",
+    "file": "motion_lib/assets/cat/cat_wave.png",
+    "width": 382,
+    "height": 420,
+    "nose_x": 165.0,
+    "nose_y": 120.5,
+    "fur_rgb": [
+      251,
+      171,
+      90
+    ]
+  },
+  "wave_left": {
+    "pose_id": "wave_left",
+    "file": "motion_lib/assets/cat/cat_wave_left.png",
+    "width": 382,
+    "height": 420,
+    "nose_x": 216.0,
+    "nose_y": 120.5,
+    "fur_rgb": [
+      251,
+      171,
+      90
+    ]
+  },
+  "angry": {
+    "pose_id": "angry",
+    "file": "motion_lib/assets/cat/cat_angry.png",
+    "width": 409,
+    "height": 420,
+    "nose_x": 207.0,
+    "nose_y": 135.5,
+    "fur_rgb": [
+      252,
+      174,
+      95
+    ]
+  }
+}

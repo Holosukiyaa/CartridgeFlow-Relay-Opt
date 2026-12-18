@@ -1,0 +1,102 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "presets.json",
+    "slots.json",
+    "server.py",
+    "config/dungeon_materials.json",
+    "rooms/__init__.py",
+    "rooms/room01_pickup.py",
+    "rooms/room02_script_gate.py",
+    "rooms/room03_cast_panels.py",
+    "rooms/room04_audio_clock.py",
+    "rooms/room05_render_drama.py",
+    "rooms/room06_verify_commit.py"
+  ],
+  "dependencies": {
+    "python": "Python 3.12+ with mcp, requests, numpy, Pillow, edge-tts"
+  },
+  "roles": {
+    "dungeon_v2": {
+      "source": { "dependency": "python" },
+      "args": [
+        { "literal": "-u" },
+        { "literal": "-B" },
+        { "file": "server.py" }
+      ],
+      "tools": [
+        "pickup_dungeon_material",
+        "draft_and_audit_six_acts",
+        "render_locked_manga_panels",
+        "synthesize_drama_audio",
+        "render_drama_mp4",
+        "verify_and_commit_dungeon"
+      ],
+      "pass_env": [
+        "TEMP",
+        "LOCALAPPDATA",
+        "USERPROFILE",
+        "USERNAME",
+        "SYSTEMROOT",
+        "SystemDrive",
+        "PATH"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "pick_mode",
+        "label": "原料仓提料与防重模式",
+        "default": "next_ready",
+        "choices": ["next_ready", "preview_no_mark", "upstream_arsenal"],
+        "max_chars": 24
+      },
+      {
+        "key": "material_override",
+        "label": "指定原料ID或自填一句话副本梗概（留空按序消料）",
+        "default": "",
+        "choices": [],
+        "max_chars": 260
+      },
+      {
+        "key": "visual_mode",
+        "label": "国漫分镜与主角锁脸引擎",
+        "default": "nano_banana_3",
+        "choices": ["nano_banana_3", "local_comic_fast"],
+        "max_chars": 24
+      },
+      {
+        "key": "audio_mode",
+        "label": "冷峻游戏主持旁白与六幕硬静音音轨",
+        "default": "auto_gemini_or_edge",
+        "choices": ["auto_gemini_or_edge", "edge_yunjian", "gemini_tts"],
+        "max_chars": 24
+      },
+      {
+        "key": "aspect_ratio",
+        "label": "成片画幅比例",
+        "default": "9:16",
+        "choices": ["9:16", "16:9"],
+        "max_chars": 8
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      { "label": "剧集标题", "pointer": "/outputs/drama/title" },
+      { "label": "消料记账状态", "pointer": "/outputs/drama/ledger_status" },
+      { "label": "剩余待拍原料", "pointer": "/outputs/drama/remaining_ready" },
+      { "label": "5大铁律质检", "pointer": "/outputs/drama/iron_rules_audit" },
+      { "label": "画幅与时长规格", "pointer": "/outputs/drama/video_specs" },
+      { "label": "画面与锁脸引擎", "pointer": "/outputs/drama/visual_engine" },
+      { "label": "1080p 短剧成片", "pointer": "/outputs/drama/video_path" },
+      { "label": "高点击封面图", "pointer": "/outputs/drama/cover_path" },
+      { "label": "主角定妆锁脸图", "pointer": "/outputs/drama/cast_anchor_path" },
+      { "label": "12镜分镜接触表", "pointer": "/outputs/drama/contact_sheet_path" },
+      { "label": "字幕文件(SRT)", "pointer": "/outputs/drama/srt_path" },
+      { "label": "双轨剧本与发布文案", "pointer": "/outputs/drama/copy_md_path" }
+    ]
+  }
+}

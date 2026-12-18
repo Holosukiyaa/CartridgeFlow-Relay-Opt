@@ -1,0 +1,145 @@
+{
+  "schema": "relay.slots/1",
+  "card_id": "ai-daily-brief",
+  "summary": "与『AI 前沿 24h 一手溯源与实拍证据雷达』直连的 5 步全透明视频制片厂：直接从共享 radar.db 按 L3/L2 关注度梯队提料并自动防重排片，把人物中英原话与无广告网页实拍截图编入 13 套 Motion Lab 1080p 报刊动效镜头，成片后自动回写已播账本。",
+  "input_meta": {
+    "story_count": {
+      "label": "本期播报条数",
+      "description": "每期晨报从 24h 雷达证据仓挑出的高价值新闻条数",
+      "choice_labels": {
+        "4": "4 条精悍快报（约 1 分 20 秒）",
+        "6": "6 条标准晨报（约 2 分 10 秒 · 推荐）",
+        "8": "8 条深度早报（约 3 分钟）",
+        "10": "10 条全景长报（约 3 分 45 秒）"
+      }
+    },
+    "pick_mode": {
+      "label": "雷达仓提料与防重模式",
+      "description": "控制如何从共享 radar.db 挑选新闻，以及出片后是否盖上『本期已播』防重印章",
+      "choice_labels": {
+        "unbroadcast_top": "正式防重排片（只挑未播新料，出片后自动标记已播）",
+        "preview_top_no_mark": "试片预览模式（挑库内最高分新料，不改写已播状态）",
+        "pinned_first": "置顶特辑模式（优先挑下挂仓里手动置顶的重点新闻）"
+      }
+    },
+    "editorial_style": {
+      "label": "主编口播与原话引述口径",
+      "description": "读取『晨报主编口播口径仓』规范，控制主播语感与单条篇幅",
+      "choice_labels": {
+        "crisp_anchor": "干练早报主播（直击事实 + 点名引述原话 · 推荐）",
+        "deep_analyst": "深度技术主笔（拆解来龙去脉与各方原话交锋）",
+        "insider_brief": "高密度极客内参（零寒暄短平快直给结论）"
+      }
+    },
+    "voice": {
+      "label": "播报主播声线",
+      "description": "并发合成全片神经配音并自动计算毫秒级分镜切换点",
+      "choice_labels": {
+        "yunyang": "云扬 · 沉稳新闻男声（推荐）",
+        "xiaoxiao": "晓晓 · 清亮晨报女声",
+        "yunxi": "云希 · 深度叙事男声"
+      }
+    },
+    "theme": {
+      "label": "报刊视觉主题皮肤",
+      "description": "一键切换全片 1080p 报刊网格底板、卡片主色与 5 比例封面色板",
+      "choice_labels": {
+        "night-desk": "深炭暗夜 · 暗色调科技演播室（推荐）",
+        "editorial-morning": "晨报暖白 · 经典浅色报刊",
+        "studio-slate": "雾蓝演播 · 冷静灰蓝演播室"
+      }
+    }
+  },
+  "steps": {
+    "select_radar_stories": {
+      "freedom": "slot",
+      "label": "01 · 从雷达证据仓提料排片",
+      "summary": "直连上游共享 radar.db，按『置顶优先 → L3 国民顶流 → L2 行业焦点 → Decision 2 校准分降序』挑出本期未播新闻及其实拍网页图与原话。",
+      "vibe_guidance": "防重铁律：正式排片自动跳过已盖 used_in_video 印章的旧条目与同主题重复报道；点下方仓库可随时手动置顶或屏蔽单条新闻。",
+      "impl_file": "rooms/room01_select.py",
+      "impl_symbol": "select_radar_stories",
+      "slot_ids": []
+    },
+    "compose_editorial_script": {
+      "freedom": "vibe",
+      "label": "02 · AI 主编串联口播与原话",
+      "summary": "读取下挂『晨报主编口播口径仓』，将每条新闻的 3 点核查事实与关键人物原话改写为自然主播串词、开场导语与 {关键词} 高亮双行字幕。",
+      "vibe_guidance": "写稿铁律：必须点名引述真实人物/记者原话，所有数字 100% 忠于雷达核查记录，严禁使用『科技圈炸锅/拭目以待』等播音套话。",
+      "impl_file": "rooms/room02_script.py",
+      "impl_symbol": "compose_editorial_script",
+      "slot_ids": ["editorial_style_cfg"]
+    },
+    "choreograph_motion_shots": {
+      "freedom": "slot",
+      "label": "03 · 13 动效智能分镜编排",
+      "summary": "按每条新闻的证据形态（无广告网页实拍图、英文原话通告、监管时间线、规格参数）智能匹配 Motion Lab 13 套动效镜头，连续 3 镜绝不撞车。",
+      "vibe_guidance": "视觉编排：自动测算实拍网页图高对比标题区生成 2× 光学放大镜坐标，并将最多 4 张实拍证据图铺入片头导览与三大议程栏。",
+      "impl_file": "rooms/room03_choreograph.py",
+      "impl_symbol": "choreograph_motion_shots",
+      "slot_ids": []
+    },
+    "synthesize_news_voice": {
+      "freedom": "locked",
+      "label": "04 · 并发配音与毫秒时间轴",
+      "summary": "4 路并发调用神经语音合成分镜口播（带内容哈希 WAV 缓存），自动插入自然呼吸气口并算出毫秒级字幕与章节起止点。",
+      "vibe_guidance": "音频铁律：锁定 48kHz 双声道采样与毫秒对轨精度，确保画面切镜与主播开口严丝合缝。",
+      "impl_file": "rooms/room04_voice.py",
+      "impl_symbol": "synthesize_news_voice",
+      "slot_ids": []
+    },
+    "render_and_commit_brief": {
+      "freedom": "slot",
+      "label": "05 · 合成 1080p 成片并记账",
+      "summary": "无头 Chrome Canvas2D 并行渲染 1080p@24fps 报刊动效画面，混入自动人声闪避晨报轻底乐，直出 MP4 + 5 比例封面 + SRT，并回写 radar.db 已播账本。",
+      "vibe_guidance": "出片闭环：正式排片成片后自动在 radar.db 写入期号印章与 broadcast_episodes 台账，确保下一期定时运行零重复播报。",
+      "impl_file": "rooms/room05_render.py",
+      "impl_symbol": "render_and_commit_brief",
+      "slot_ids": []
+    }
+  },
+  "slots": [
+    {
+      "id": "editorial_style_cfg",
+      "title": "主编口播口径与禁用套话配置（editorial_style.json）",
+      "description": "配置晨报品牌名、三种主播语感提示词、单条字数区间与禁用套话清单",
+      "file": "config/editorial/editorial_style.json",
+      "kind": "json"
+    }
+  ],
+  "attached_vaults": [
+    {
+      "id": "radar-evidence-vault",
+      "attached_to_step": "select_radar_stories",
+      "title": "24h 雷达证据素材仓 · radar.db",
+      "kind": "datastore",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "直连上游雷达沉淀的 24h 真新闻、无广告网页实拍截图、人物原话与『已播/未播』防重状态（支持置顶与屏蔽）",
+      "db_path": "../ai-radar-pulse/data/radar.db",
+      "sources_file": "../ai-radar-pulse/config/sources/sources.json",
+      "producer_card": "ai-radar-pulse",
+      "producer_step": "crawl_live_sources"
+    },
+    {
+      "id": "editorial-style-vault",
+      "attached_to_step": "compose_editorial_script",
+      "title": "晨报主编口播口径仓",
+      "kind": "docs_vault",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "查看和修改主播口播铁律、名人原话点名引述示范、双行字幕规范与禁用播音套话黑名单",
+      "dir": "config/editorial"
+    },
+    {
+      "id": "motion-lib",
+      "attached_to_step": "choreograph_motion_shots",
+      "title": "13 模块报刊动效仓 · Motion Lab",
+      "kind": "workbench",
+      "lifecycle": "stateless",
+      "governance": "loose",
+      "description": "13 个独立 1080p 报刊动效模块工作台 · 随时点开 60FPS 实时预览放大镜、档案荧光笔、原话流与时间轴镜头",
+      "entry": "motion_lib/studio.html",
+      "asset_dir": "motion_lib"
+    }
+  ]
+}

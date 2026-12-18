@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>12 集高留存爆款选题仓 · 人生副本</title>
+<style>
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-soft: #faf9f6;
+  --surface-alt: #efece4;
+  --ink: #1f1d1a;
+  --ink-2: #444038;
+  --muted: #767067;
+  --border: #e4e0d6;
+  --accent: #5752ce;
+  --accent-soft: #efeffc;
+  --accent-border: #cfcdf5;
+  --teal: #1b6f63;
+  --teal-soft: #e6f4f1;
+  --teal-border: #b6dfd6;
+  --ok: #266c4e;
+  --ok-soft: #eaf5ef;
+  --ok-border: #bfe0cf;
+  --warn: #a15f16;
+  --warn-soft: #fcf4e6;
+  --warn-border: #edd3a6;
+  --shadow: 0 2px 8px rgba(31, 29, 26, 0.045);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body { display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; cursor: pointer; }
+.ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+.topbar {
+  height: 58px; flex: 0 0 58px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 22px; gap: 16px;
+}
+.brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-badge {
+  width: 30px; height: 30px; border-radius: 8px; background: var(--teal-soft); color: var(--teal);
+  border: 1px solid var(--teal-border); display: inline-grid; place-items: center; flex-shrink: 0;
+}
+.brand-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.brand-title { font-size: 15px; font-weight: 750; color: var(--ink); }
+.brand-sub { font-size: 11.5px; color: var(--muted); }
+.tabs { display: flex; gap: 6px; flex-shrink: 0; }
+.tab-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 650; padding: 7px 13px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+  transition: all 0.13s;
+}
+.tab-btn:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+.tab-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+
+.main { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 40px; max-width: 1200px; width: 100%; margin: 0 auto; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* 仓内资产总览条 */
+.inv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+@media (max-width: 860px) { .inv-grid { grid-template-columns: 1fr; } }
+.inv-card {
+  text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  padding: 13px 15px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 6px; transition: all 0.14s;
+}
+.inv-card.clickable:hover { border-color: var(--teal); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(27, 111, 99, 0.08); }
+.inv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-name { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.inv-name .ico { color: var(--teal); }
+.inv-pill { font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 99px; background: var(--surface-alt); color: var(--ink-2); }
+.inv-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.inv-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--border); font-size: 11px; color: var(--muted);
+}
+.inv-foot code { font-family: "Cascadia Code", Consolas, monospace; font-size: 10.8px; color: var(--ink-2); }
+.inv-foot span { color: var(--teal); font-weight: 650; }
+
+/* 筛选条 */
+.filter-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+.filter-pills { display: flex; gap: 6px; flex-wrap: wrap; }
+.fp-btn {
+  padding: 5px 11px; border-radius: 99px; font-size: 12px; font-weight: 600;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+}
+.fp-btn.active { background: var(--teal); color: #fff; border-color: var(--teal); }
+.filter-hint { font-size: 12px; color: var(--muted); }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(348px, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px;
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+}
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ep-code {
+  font-size: 11px; font-weight: 750; padding: 2px 8px; border-radius: 6px;
+  background: var(--surface-alt); color: var(--ink); font-family: "Cascadia Code", Consolas, monospace;
+}
+.card-title { font-size: 15px; font-weight: 750; color: var(--ink); }
+.meta-row { font-size: 12.6px; color: var(--ink-2); line-height: 1.55; }
+.meta-row strong { color: var(--muted); font-weight: 600; }
+.card-foot {
+  display: flex; align-items: center; justify-content: space-between;
+  padding-top: 9px; border-top: 1px dashed var(--border); gap: 8px; margin-top: auto;
+}
+.key-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  font-size: 11.5px; font-weight: 600; padding: 4px 10px; border-radius: 7px;
+  border: 1px solid var(--border); background: var(--surface-soft); color: var(--ink-2);
+  transition: all 0.12s;
+}
+.key-btn code { font-family: "Cascadia Code", Consolas, monospace; font-size: 10.8px; color: var(--muted); }
+.key-btn:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+.st-btn {
+  font-size: 11.2px; font-weight: 650; padding: 3px 10px; border-radius: 99px;
+  border: 1px solid var(--border); background: var(--surface-alt); color: var(--muted);
+}
+.st-btn.approved { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+.st-btn.needs_tweak { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+
+/* Markdown 富文本阅读视图 */
+.doc-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 12px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.doc-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.doc-info strong { font-size: 13.5px; color: var(--ink); }
+.doc-info code {
+  font: 500 11px/1 "Cascadia Code", Consolas, monospace; padding: 3px 7px; border-radius: 5px;
+  background: var(--surface-alt); color: var(--muted);
+}
+.doc-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--surface-alt); border: 1px solid var(--border); }
+.seg button {
+  padding: 4px 10px; border-radius: 6px; border: 0; background: transparent;
+  font-size: 11.8px; font-weight: 650; color: var(--muted);
+}
+.seg button.active { background: var(--surface); color: var(--teal); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.copy-btn {
+  padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink-2); font-size: 11.8px; font-weight: 600;
+}
+.copy-btn:hover { border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+
+.md-article {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 30px 32px; box-shadow: var(--shadow);
+  font-size: 14px; line-height: 1.75; color: var(--ink);
+}
+.md-article h1 { font-size: 21px; font-weight: 800; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+.md-article h2 { font-size: 16.5px; font-weight: 750; margin: 24px 0 10px; padding-left: 10px; border-left: 3.5px solid var(--teal); }
+.md-article h3 { font-size: 14.5px; font-weight: 700; margin: 18px 0 8px; }
+.md-article h4 { font-size: 13.5px; font-weight: 700; margin: 14px 0 6px; color: var(--ink-2); }
+.md-article p { margin: 8px 0; color: var(--ink-2); }
+.md-article strong { color: var(--ink); font-weight: 700; }
+.md-article ul, .md-article ol { margin: 8px 0 12px; padding-left: 22px; color: var(--ink-2); }
+.md-article li { margin: 4px 0; }
+.md-article blockquote {
+  margin: 12px 0; padding: 10px 15px; border-radius: 0 9px 9px 0;
+  border-left: 3.5px solid var(--teal); background: var(--teal-soft); color: var(--ink);
+}
+.md-article blockquote p { margin: 0; color: var(--ink); }
+.md-article hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+.md-article code {
+  font-family: "Cascadia Code", Consolas, monospace; font-size: 12.2px;
+  padding: 1.5px 5px; border-radius: 4px; background: var(--surface-alt); color: var(--teal);
+}
+.md-article pre {
+  margin: 12px 0; padding: 13px 16px; border-radius: 9px;
+  background: #1d1e26; color: #eceaf5; overflow-x: auto; font-size: 12.5px; line-height: 1.62;
+}
+.md-article pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+.md-table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--border); border-radius: 9px; }
+.md-article table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.md-article th {
+  background: var(--surface-soft); color: var(--ink); font-weight: 700;
+  text-align: left; padding: 9px 12px; border-bottom: 1.5px solid var(--border);
+}
+.md-article td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--ink-2); vertical-align: top; line-height: 1.55;
+}
+.md-article tr:last-child td { border-bottom: 0; }
+.md-article tr:hover td { background: var(--surface-soft); }
+
+.md-raw-pre {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+  white-space: pre-wrap; font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+  font-size: 12.6px; line-height: 1.68; color: var(--ink-2); overflow: auto;
+}
+.hidden { display: none !important; }
+
+.toast {
+  position: fixed; right: 20px; bottom: 20px; background: #1f1d1a; color: #fff; font-size: 12px;
+  padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand-group">
+    <span class="brand-badge">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4"/><path d="M12 16h4"/><path d="M8 11h.01"/><path d="M8 16h.01"/></svg>
+    </span>
+    <div class="brand-titles">
+      <span class="brand-title">12 集爆款选题与样板剧本仓</span>
+      <span class="brand-sub">下挂于「01 选定选题」· 预置 12 集高留存选题与 EP.01 完整金标样板</span>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="cards" type="button">12 集选题卡片墙</button>
+    <button class="tab-btn" data-tab="ep01" type="button">EP.01 完整样板剧本</button>
+    <button class="tab-btn" data-tab="bank" type="button">选题库策划文档</button>
+  </div>
+</div>
+
+<div class="main">
+  <div id="tab-cards" class="panel active">
+    <div class="inv-grid">
+      <div class="inv-card">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></svg></span>
+            12 集预置选题卡
+          </span>
+          <span class="inv-pill">EP.01 – EP.12</span>
+        </div>
+        <div class="inv-desc">每集均已配齐 00:00 剧透钩子、温情刀子道具与硬核审判场景，点击状态徽章即可管理拍摄排期。</div>
+        <div class="inv-foot"><code>rooms/room01_script.py</code><span style="color:var(--ok)">已在下方展开</span></div>
+      </div>
+
+      <button class="inv-card clickable" type="button" data-jump="ep01">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg></span>
+            EP.01 完整样板剧本
+          </span>
+          <span class="inv-pill" id="inv-ep01-size">Markdown 剧本</span>
+        </div>
+        <div class="inv-desc">《考公摆拍上岸哥》全量口播纯享稿 + 双轨画面/音效分镜表，作为全系列质量标杆。</div>
+        <div class="inv-foot"><code>examples/ep01-civil-exam-poser.md</code><span>点击阅读预览 →</span></div>
+      </button>
+
+      <button class="inv-card clickable" type="button" data-jump="bank">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg></span>
+            12 集选题库策划文档
+          </span>
+          <span class="inv-pill" id="inv-bank-size">Markdown 策划</span>
+        </div>
+        <div class="inv-desc">记录 12 个爆款赛道的选题思路、冲突结构、评论区痛点与情绪切口。</div>
+        <div class="inv-foot"><code>references/topic-bank.md</code><span>点击阅读预览 →</span></div>
+      </button>
+    </div>
+
+    <div class="filter-bar">
+      <div class="filter-pills" id="filter-pills">
+        <button class="fp-btn active" type="button" data-filter="all">全部 12 集</button>
+        <button class="fp-btn" type="button" data-filter="approved">已出片</button>
+        <button class="fp-btn" type="button" data-filter="needs_tweak">优先拍</button>
+        <button class="fp-btn" type="button" data-filter="pending">待排期</button>
+      </div>
+      <span class="filter-hint">在「01 选定选题」节点的配置浮窗里可直接下拉中文选集开拍</span>
+    </div>
+
+    <div class="grid" id="topic-grid"></div>
+  </div>
+
+  <div id="tab-ep01" class="panel">
+    <div class="doc-toolbar">
+      <div class="doc-info">
+        <strong>EP.01《考公摆拍上岸哥》完整金标样板剧本</strong>
+        <code>skill/examples/ep01-civil-exam-poser.md</code>
+      </div>
+      <div class="doc-acts">
+        <div class="seg" data-mode-for="ep01">
+          <button type="button" class="active" data-mode="preview">阅读预览</button>
+          <button type="button" data-mode="raw">Markdown 原文</button>
+        </div>
+        <button type="button" class="copy-btn" data-copy="ep01">复制全文</button>
+      </div>
+    </div>
+    <article id="ep01-preview" class="md-article">正在加载并排版样板剧本…</article>
+    <pre id="ep01-raw" class="md-raw-pre hidden"></pre>
+  </div>
+
+  <div id="tab-bank" class="panel">
+    <div class="doc-toolbar">
+      <div class="doc-info">
+        <strong>12 集高留存选题策划文档</strong>
+        <code>skill/references/topic-bank.md</code>
+      </div>
+      <div class="doc-acts">
+        <div class="seg" data-mode-for="bank">
+          <button type="button" class="active" data-mode="preview">阅读预览</button>
+          <button type="button" data-mode="raw">Markdown 原文</button>
+        </div>
+        <button type="button" class="copy-btn" data-copy="bank">复制全文</button>
+      </div>
+    </div>
+    <article id="bank-preview" class="md-article">正在加载并排版选题库文档…</article>
+    <pre id="bank-raw" class="md-raw-pre hidden"></pre>
+  </div>
+</div>
+<div id="toast" class="toast">已复制</div>
+
+<script>
+const STATE_URL = '../state';
+const TOPICS = [
+  { id:'ep01_civil_exam', code:'EP.01', title:'考公摆拍上岸哥', hook:'脱产考公三年，天天在图书馆摆拍，结果行测只考 35.5 分的上岸哥', prop:'母亲 5:30 装菜的磕瘪旧不锈钢双层保温饭盒', climax:'昏暗客厅查分屏定格「行测 35.5 / 申论 41.0」，母亲攥紧饭盒提手说不出话', defStatus:'approved' },
+  { id:'ep02_fake_socialite', code:'EP.02', title:'精致穷伪名媛', hook:'月薪三千八却精致穷四年，最后网贷负债二十万的伪名媛', prop:'母亲偷偷塞进行李箱的五千块定期存单与纸条', climax:'老家红木茶几摊开 20.4 万征信账单，父亲沉默起身去里屋拿存折', defStatus:'needs_tweak' },
+  { id:'ep03_coffee_shop', code:'EP.03', title:'咖啡店创业哥', hook:'裸辞借钱开网红极简咖啡店，半年亏光父母三十万养老钱的创业哥', prop:'父亲从乡镇信用社取出的三十万整存整取养老存折', climax:'房东断电清场，三万八进口意式机二手打包只收 4500 元', defStatus:'needs_tweak' },
+  { id:'ep04_ppt_king', code:'EP.04', title:'PPT 职场汇报王', hook:'天天加班到十点做精美 PPT，却从不碰核心业务的汇报王', prop:'入职第一年写满业务笔记的蓝色硬壳笔记本', climax:'裁员面谈 HR 问你核心代码在哪，你默默把 80 页复盘 PPT 滑到最底' },
+  { id:'ep05_romance_scam', code:'EP.05', title:'恋爱脑网贷妹', hook:'为了给网恋男友凑创业费，刷爆六张信用卡背债十八万的恋爱脑', prop:'奶奶临走塞给你的那只老银镯子', climax:'对方拉黑失联当晚，催收短信与银行冻结通知同时弹出' },
+  { id:'ep06_stock_guru', code:'EP.06', title:'炒股亏光首付哥', hook:'拿家里准备买婚房的四十五万首付听群推荐满仓加杠杆的股神', prop:'未婚妻亲手画好家具布局的毛坯房户型图', climax:'平仓短信跳出余额 3,200 元，售楼部发来签约提醒' },
+  { id:'ep07_campus_loan', code:'EP.07', title:'宿舍买单豪爽哥', hook:'大一为了买限量球鞋和最新手机，从两千块分期滚成八万债务的潮牌哥', prop:'父亲在工地攒半年寄来的旧帆布鞋与生活费汇款单', climax:'开学前催收打进辅导员电话，室友全部沉默躲开视线' },
+  { id:'ep08_creator_dream', code:'EP.08', title:'两万器材博主姐', hook:'没发过三条视频就刷卡买摄影器材，更新七条全是个位数播放的博主', prop:'男友加班一个月贴补的第一台入门微单收据', climax:'房租到期挂闲鱼三折甩卖器材，后台播放量停在 12' },
+  { id:'ep09_neet_five_years', code:'EP.09', title:'躺平五年清高哥', hook:'毕业后总说等一个体面机会，结果一躲就在县城卧室待了五年的大龄青年', prop:'父亲凌晨四点留在桌上的热包子与字条「不急，慢慢找」', climax:'三十岁投简历连续 37 个已读不回，父亲腰伤住院急需用钱' },
+  { id:'ep10_used_luxury_car', code:'EP.10', title:'二手豪车面子哥', hook:'为在同学会压老班长一头贷款买二手豪车，修车修到吃泡面的面子哥', prop:'妻子把旧羽绒服穿了第五年攒下的三万块家庭备用金', climax:'变速箱维修报价四万八，拖车把车拉走后微信弹出同学聚会邀请' },
+  { id:'ep11_grad_exam_escape', code:'EP.11', title:'四战考研逃避妹', hook:'为了逃避找工作连续四战，连政治肖四都没背完的延毕妹', prop:'父母在县城多加两小时晚市攒的租房押金条', climax:'查分页面总分 238，同期本科室友发来升职请客朋友圈' },
+  { id:'ep12_drama_orange_cat', code:'EP.12', title:'装病骗罐头影帝橘', hook:'每天演戏装病骗人类开五个罐头，最后真被按进宠物医院剃秃的影帝橘', prop:'人类熬夜查攻略买来的三层豪华猫爬架', climax:'诊疗台上光秃秃的粉红肚皮与 ¥1,860 体检账单，医生淡定宣判「纯胖，没病」' }
+];
+
+const rawDocs = { ep01: '', bank: '' };
+let vaultState = {};
+let activeFilter = 'all';
+
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function inlineMd(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function renderMarkdown(md) {
+  const src = String(md || '').replace(/\r\n/g, '\n');
+  const lines = src.split('\n');
+  let out = '';
+  let i = 0;
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l);
+  const splitRow = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    if (/^\s*```/.test(line)) {
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { codeLines.push(lines[i]); i++; }
+      i++;
+      out += `<pre><code>${esc(codeLines.join('\n'))}</code></pre>`;
+      continue;
+    }
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) { out += '<hr>'; i++; continue; }
+    const hm = line.match(/^(#{1,4})\s+(.*)$/);
+    if (hm) { out += `<h${hm[1].length}>${inlineMd(hm[2].trim())}</h${hm[1].length}>`; i++; continue; }
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitRow(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) { rows.push(splitRow(lines[i])); i++; }
+      out += '<div class="md-table-wrap"><table><thead><tr>'
+        + headers.map(h => `<th>${inlineMd(h)}</th>`).join('')
+        + '</tr></thead><tbody>'
+        + rows.map(r => '<tr>' + headers.map((_, ci) => `<td>${inlineMd(r[ci] || '')}</td>`).join('') + '</tr>').join('')
+        + '</tbody></table></div>';
+      continue;
+    }
+    if (/^\s*>\s?/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) { qLines.push(lines[i].replace(/^\s*>\s?/, '')); i++; }
+      out += `<blockquote><p>${qLines.map(inlineMd).join('<br>')}</p></blockquote>`;
+      continue;
+    }
+    if (/^\s*[-*•]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*[-*•]\s+/, '')); i++; }
+      out += `<ul>${items.map(it => `<li>${inlineMd(it)}</li>`).join('')}</ul>`;
+      continue;
+    }
+    const olMatch = line.match(/^\s*(\d+)\.\s+/);
+    if (olMatch) {
+      const startNum = Number(olMatch[1]) || 1;
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push(lines[i].replace(/^\s*\d+\.\s+/, '')); i++; }
+      out += `<ol start="${startNum}">${items.map(it => `<li>${inlineMd(it)}</li>`).join('')}</ol>`;
+      continue;
+    }
+    const pLines = [];
+    while (
+      i < lines.length && lines[i].trim()
+      && !/^(#{1,4}\s|```|\s*>\s?|\s*[-*•]\s+|\s*\d+\.\s+|\s*(?:-{3,}|\*{3,})\s*$)/.test(lines[i])
+      && !(lines[i].includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1]))
+    ) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    out += `<p>${pLines.map(inlineMd).join('<br>')}</p>`;
+  }
+  return out;
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1500);
+}
+async function loadState() {
+  try {
+    const r = await (await fetch(STATE_URL)).json();
+    vaultState = (r && r.state && r.state.items) ? r.state.items : {};
+  } catch { vaultState = {}; }
+}
+async function cycleStatus(id, defStatus) {
+  const cur = vaultState[id]?.status || defStatus || 'pending';
+  const next = cur === 'pending' ? 'needs_tweak' : (cur === 'needs_tweak' ? 'approved' : 'pending');
+  const note = next === 'approved' ? '已出片验收' : (next === 'needs_tweak' ? '加入下一批优先排期' : '待排期');
+  vaultState[id] = { status: next, note };
+  renderCards();
+  try {
+    await fetch(STATE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status: next, note })
+    });
+    toast(`已更新状态：${note}`);
+  } catch {}
+}
+function renderCards() {
+  const grid = document.getElementById('topic-grid');
+  grid.innerHTML = '';
+  const visible = TOPICS.filter(t => {
+    const st = vaultState[t.id]?.status || t.defStatus || 'pending';
+    return activeFilter === 'all' || st === activeFilter;
+  });
+  visible.forEach(t => {
+    const st = vaultState[t.id]?.status || t.defStatus || 'pending';
+    const label = st === 'approved' ? '✓ 已出片' : (st === 'needs_tweak' ? '优先拍' : '待排期');
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="card-top">
+        <span class="ep-code">${t.code}</span>
+        <button class="st-btn ${st}" type="button">${label}</button>
+      </div>
+      <div class="card-title">${t.title}</div>
+      <div class="meta-row"><strong>00:00 钩子：</strong>${t.hook}</div>
+      <div class="meta-row"><strong>温情道具：</strong>${t.prop}</div>
+      <div class="meta-row"><strong>硬核审判：</strong>${t.climax}</div>
+      <div class="card-foot">
+        <button class="key-btn" type="button" title="复制本集选题编号">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>
+          <span>复制选题编号</span>
+          <code>${t.id}</code>
+        </button>
+      </div>
+    `;
+    card.querySelector('.st-btn').onclick = () => cycleStatus(t.id, t.defStatus);
+    card.querySelector('.key-btn').onclick = async () => {
+      try { await navigator.clipboard.writeText(t.id); } catch {}
+      toast(`已复制「${t.title}」编号：${t.id}`);
+    };
+    grid.appendChild(card);
+  });
+}
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tabId));
+}
+async function loadDocs() {
+  try {
+    rawDocs.ep01 = await (await fetch('./examples/ep01-civil-exam-poser.md')).text();
+    document.getElementById('ep01-preview').innerHTML = renderMarkdown(rawDocs.ep01);
+    document.getElementById('ep01-raw').textContent = rawDocs.ep01;
+    document.getElementById('inv-ep01-size').textContent = `${rawDocs.ep01.replace(/\s+/g, '').length} 字 · Markdown`;
+  } catch (e) { document.getElementById('ep01-preview').textContent = '加载失败：' + e; }
+  try {
+    rawDocs.bank = await (await fetch('./references/topic-bank.md')).text();
+    document.getElementById('bank-preview').innerHTML = renderMarkdown(rawDocs.bank);
+    document.getElementById('bank-raw').textContent = rawDocs.bank;
+    document.getElementById('inv-bank-size').textContent = `${rawDocs.bank.replace(/\s+/g, '').length} 字 · Markdown`;
+  } catch (e) { document.getElementById('bank-preview').textContent = '加载失败：' + e; }
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => { btn.onclick = () => switchTab(btn.dataset.tab); });
+document.querySelectorAll('[data-jump]').forEach(card => { card.onclick = () => switchTab(card.dataset.jump); });
+document.querySelectorAll('#filter-pills .fp-btn').forEach(btn => {
+  btn.onclick = () => {
+    activeFilter = btn.dataset.filter;
+    document.querySelectorAll('#filter-pills .fp-btn').forEach(b => b.classList.toggle('active', b === btn));
+    renderCards();
+  };
+});
+document.querySelectorAll('.seg[data-mode-for]').forEach(seg => {
+  const key = seg.dataset.modeFor;
+  seg.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => {
+      seg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const isRaw = btn.dataset.mode === 'raw';
+      document.getElementById(`${key}-preview`).classList.toggle('hidden', isRaw);
+      document.getElementById(`${key}-raw`).classList.toggle('hidden', !isRaw);
+    };
+  });
+});
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.onclick = async () => {
+    const key = btn.dataset.copy;
+    try { await navigator.clipboard.writeText(rawDocs[key] || ''); } catch {}
+    toast('已复制文档全文');
+  };
+});
+
+(async () => {
+  await loadState();
+  renderCards();
+  loadDocs();
+})();
+</script>
+</body>
+</html>

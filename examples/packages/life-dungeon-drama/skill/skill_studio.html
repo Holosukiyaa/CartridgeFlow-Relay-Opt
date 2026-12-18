@@ -1,0 +1,645 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>人生副本 Skill 规则仓 · 可视化工作台</title>
+<style>
+:root {
+  --bg: #f6f4ef;
+  --surface: #ffffff;
+  --surface-soft: #faf9f6;
+  --surface-alt: #efece4;
+  --ink: #1f1d1a;
+  --ink-2: #444038;
+  --muted: #767067;
+  --border: #e4e0d6;
+  --border-strong: #d3cdc0;
+  --accent: #5752ce;
+  --accent-soft: #efeffc;
+  --accent-border: #cfcdf5;
+  --ok: #266c4e;
+  --ok-soft: #eaf5ef;
+  --ok-border: #bfe0cf;
+  --danger: #b53a3a;
+  --danger-soft: #fdf0f0;
+  --danger-border: #f2c7c7;
+  --warn: #a15f16;
+  --warn-soft: #fcf4e6;
+  --warn-border: #edd3a6;
+  --shadow: 0 2px 8px rgba(31, 29, 26, 0.045);
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; background: var(--bg); color: var(--ink);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+body { display: flex; flex-direction: column; overflow: hidden; }
+button { font: inherit; cursor: pointer; }
+.ico { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+
+.topbar {
+  height: 58px; flex: 0 0 58px; background: var(--surface); border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between; padding: 0 22px; gap: 16px;
+}
+.brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.brand-badge {
+  width: 30px; height: 30px; border-radius: 8px; background: var(--accent-soft); color: var(--accent);
+  border: 1px solid var(--accent-border); display: inline-grid; place-items: center; flex-shrink: 0;
+}
+.brand-titles { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.brand-title { font-size: 15px; font-weight: 750; color: var(--ink); }
+.brand-sub { font-size: 11.5px; color: var(--muted); }
+.tabs { display: flex; gap: 6px; flex-shrink: 0; }
+.tab-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 650; padding: 7px 13px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+  transition: all 0.13s;
+}
+.tab-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tab-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+.main { flex: 1; min-height: 0; overflow: auto; padding: 20px 24px 40px; max-width: 1180px; width: 100%; margin: 0 auto; }
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* 仓内资产清单（一眼看清这个仓里放了哪些真文件） */
+.inv-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 20px; }
+@media (max-width: 860px) { .inv-grid { grid-template-columns: 1fr; } }
+.inv-card {
+  text-align: left; background: var(--surface); border: 1px solid var(--border); border-radius: 11px;
+  padding: 13px 15px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 6px; transition: all 0.14s;
+}
+.inv-card:hover { border-color: var(--accent); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(87, 82, 206, 0.08); }
+.inv-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.inv-name { display: inline-flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.inv-name .ico { color: var(--accent); }
+.inv-pill {
+  font-size: 10.5px; font-weight: 650; padding: 2px 8px; border-radius: 99px;
+  background: var(--surface-alt); color: var(--ink-2);
+}
+.inv-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+.inv-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-top: auto; padding-top: 6px; border-top: 1px dashed var(--border);
+  font-size: 11px; color: var(--muted);
+}
+.inv-foot code { font-family: "Cascadia Code", Consolas, monospace; font-size: 10.8px; color: var(--ink-2); }
+.inv-foot span { color: var(--accent); font-weight: 650; }
+
+.section-h {
+  font-size: 14.5px; font-weight: 750; margin: 20px 0 11px; color: var(--ink);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+}
+.section-sub { font-size: 12px; font-weight: 500; color: var(--muted); }
+
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 11px; }
+.rule-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px;
+  box-shadow: var(--shadow); display: flex; flex-direction: column; gap: 8px;
+}
+.rule-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rule-badge {
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 99px;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border);
+}
+.rule-title { font-size: 14px; font-weight: 700; color: var(--ink); }
+.rule-desc { font-size: 12.8px; color: var(--ink-2); line-height: 1.58; }
+.status-pill {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 11px; font-weight: 650; padding: 3px 9px; border-radius: 99px;
+  border: 1px solid var(--ok-border); background: var(--ok-soft); color: var(--ok);
+}
+.status-pill.paused { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+
+.act-strip {
+  display: grid; grid-template-columns: 8fr 15fr 27fr 15fr 23fr 12fr; gap: 7px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 12px;
+  box-shadow: var(--shadow);
+}
+@media (max-width: 860px) { .act-strip { grid-template-columns: repeat(2, 1fr); } }
+.act-cell {
+  border-radius: 8px; padding: 10px 9px; background: var(--surface-soft); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 4px; min-width: 0;
+}
+.act-cell.silence { background: #1e1d26; color: #f6f4ef; border-color: #1e1d26; }
+.act-cell.silence .act-bgm { color: #c7c4f2; }
+.act-num { font-size: 10.8px; font-weight: 700; opacity: 0.72; }
+.act-name { font-size: 13px; font-weight: 750; }
+.act-bgm { font-size: 11.2px; color: var(--muted); line-height: 1.4; }
+
+.pill-wall {
+  display: flex; flex-wrap: wrap; gap: 7px; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 11px; padding: 14px; box-shadow: var(--shadow);
+}
+.ban-chip {
+  font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px;
+  background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-border);
+}
+
+/* Markdown 富文本阅读视图 + 源码切换栏 */
+.doc-toolbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-bottom: 12px; padding: 10px 14px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+}
+.doc-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.doc-info strong { font-size: 13.5px; color: var(--ink); }
+.doc-info code {
+  font: 500 11px/1 "Cascadia Code", Consolas, monospace; padding: 3px 7px; border-radius: 5px;
+  background: var(--surface-alt); color: var(--muted);
+}
+.doc-acts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.seg {
+  display: inline-flex; padding: 2px; border-radius: 8px;
+  background: var(--surface-alt); border: 1px solid var(--border);
+}
+.seg button {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 4px 10px; border-radius: 6px; border: 0; background: transparent;
+  font-size: 11.8px; font-weight: 650; color: var(--muted);
+}
+.seg button.active { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+.copy-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 5px 10px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink-2); font-size: 11.8px; font-weight: 600;
+}
+.copy-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+.md-article {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 24px 30px 32px; box-shadow: var(--shadow);
+  font-size: 14px; line-height: 1.75; color: var(--ink);
+}
+.md-frontmatter {
+  display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 13px; margin-bottom: 18px;
+  background: var(--surface-soft); border: 1px solid var(--border); border-radius: 9px;
+}
+.md-fm-item { font-size: 12px; color: var(--ink-2); }
+.md-fm-item strong { color: var(--muted); font-weight: 600; margin-right: 4px; }
+.md-article h1 { font-size: 21px; font-weight: 800; margin: 0 0 14px; padding-bottom: 10px; border-bottom: 1px solid var(--border); color: var(--ink); }
+.md-article h2 { font-size: 16.5px; font-weight: 750; margin: 24px 0 10px; padding-left: 10px; border-left: 3.5px solid var(--accent); color: var(--ink); }
+.md-article h3 { font-size: 14.5px; font-weight: 700; margin: 18px 0 8px; color: var(--ink); }
+.md-article h4 { font-size: 13.5px; font-weight: 700; margin: 14px 0 6px; color: var(--ink-2); }
+.md-article p { margin: 8px 0; color: var(--ink-2); }
+.md-article strong { color: var(--ink); font-weight: 700; }
+.md-article ul, .md-article ol { margin: 8px 0 12px; padding-left: 22px; color: var(--ink-2); }
+.md-article li { margin: 4px 0; }
+.md-article blockquote {
+  margin: 12px 0; padding: 10px 15px; border-radius: 0 9px 9px 0;
+  border-left: 3.5px solid var(--accent); background: var(--accent-soft); color: var(--ink);
+}
+.md-article blockquote p { margin: 0; color: var(--ink); }
+.md-article hr { border: 0; border-top: 1px solid var(--border); margin: 18px 0; }
+.md-article code {
+  font-family: "Cascadia Code", Consolas, monospace; font-size: 12.2px;
+  padding: 1.5px 5px; border-radius: 4px; background: var(--surface-alt); color: var(--accent);
+}
+.md-article pre {
+  margin: 12px 0; padding: 13px 16px; border-radius: 9px;
+  background: #1d1e26; color: #eceaf5; overflow-x: auto; font-size: 12.5px; line-height: 1.62;
+}
+.md-article pre code { background: transparent; color: inherit; padding: 0; font-size: inherit; }
+.md-table-wrap { overflow-x: auto; margin: 12px 0 16px; border: 1px solid var(--border); border-radius: 9px; }
+.md-article table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.md-article th {
+  background: var(--surface-soft); color: var(--ink); font-weight: 700;
+  text-align: left; padding: 9px 12px; border-bottom: 1.5px solid var(--border);
+}
+.md-article td {
+  padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--ink-2); vertical-align: top; line-height: 1.55;
+}
+.md-article tr:last-child td { border-bottom: 0; }
+.md-article tr:hover td { background: var(--surface-soft); }
+
+.md-raw-pre {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
+  white-space: pre-wrap; font-family: "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+  font-size: 12.6px; line-height: 1.68; color: var(--ink-2); overflow: auto;
+}
+.hidden { display: none !important; }
+
+.toast {
+  position: fixed; right: 20px; bottom: 20px; background: #1f1d1a; color: #fff; font-size: 12px;
+  padding: 8px 14px; border-radius: 8px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="topbar">
+  <div class="brand-group">
+    <span class="brand-badge">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg>
+    </span>
+    <div class="brand-titles">
+      <span class="brand-title">人生副本 Skill 规则仓</span>
+      <span class="brand-sub">下挂于「02 写六幕剧本」与「03 5铁律质检」· 真实规则文档与门禁标准</span>
+    </div>
+  </div>
+  <div class="tabs">
+    <button class="tab-btn active" data-tab="rules" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+      仓内总览 & 五大铁律
+    </button>
+    <button class="tab-btn" data-tab="skilldoc" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg>
+      主手册 SKILL.md
+    </button>
+    <button class="tab-btn" data-tab="styledoc" type="button">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>
+      写作圣经 & 反说教词库
+    </button>
+  </div>
+</div>
+
+<div class="main">
+  <!-- 页签 1：仓内资产总览 + 五大铁律 + 六幕曲线 + 反说教黑名单 -->
+  <div id="tab-rules" class="panel active">
+    <div class="section-h" style="margin-top:0">
+      <span>这个下挂仓里存放着什么</span>
+      <span class="section-sub">共 3 份核心规则文件 · 被「写六幕剧本」与「5铁律质检」直接读取</span>
+    </div>
+    <div class="inv-grid">
+      <button class="inv-card" type="button" data-jump="skilldoc">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/></svg></span>
+            主指令手册
+          </span>
+          <span class="inv-pill" id="inv-skill-size">Markdown 文档</span>
+        </div>
+        <div class="inv-desc">锁定五大铁律、六幕时长比例、双轨分镜格式与自检门禁，让 AI 每次写稿稳定不跑偏。</div>
+        <div class="inv-foot"><code>skill/SKILL.md</code><span>点击阅读预览 →</span></div>
+      </button>
+
+      <button class="inv-card" type="button" data-jump="styledoc">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg></span>
+            写作圣经与反说教词库
+          </span>
+          <span class="inv-pill" id="inv-style-size">Markdown 文档</span>
+        </div>
+        <div class="inv-desc">含差稿 vs 爆款稿逐句对照、中国式生活颗粒度词库、配音/BGM 情绪曲线与 18 个说教禁词。</div>
+        <div class="inv-foot"><code>references/style-bible.md</code><span>点击阅读预览 →</span></div>
+      </button>
+
+      <div class="inv-card" style="cursor:default">
+        <div class="inv-top">
+          <span class="inv-name">
+            <span class="ico"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            质检门禁结构化规则
+          </span>
+          <span class="inv-pill">5 条铁律 · 18 禁词</span>
+        </div>
+        <div class="inv-desc">下方 5 张铁律卡与黑名单即为「03 5铁律质检」执行的真规则；点击徽章可标记待微调项。</div>
+        <div class="inv-foot"><code>skill/skill_manifest.json</code><span style="color:var(--ok)">已接入流程</span></div>
+      </div>
+    </div>
+
+    <div class="section-h">
+      <span>五大非谈判铁律（质检门逐条亮灯校验）</span>
+      <span id="rule-summary" class="section-sub"></span>
+    </div>
+    <div id="rule-grid" class="rule-grid"></div>
+
+    <div class="section-h">
+      <span>六幕情绪升级与 BGM 硬切曲线</span>
+      <span class="section-sub">5% → 15% → 30% → 15% → 25% → 10%</span>
+    </div>
+    <div class="act-strip" id="act-strip"></div>
+
+    <div class="section-h">
+      <span>18 个反说教黑名单（命中任一即被质检门拦截）</span>
+      <span class="section-sub">彻底杜绝悬浮 AI 味说教</span>
+    </div>
+    <div id="ban-wall" class="pill-wall"></div>
+  </div>
+
+  <!-- 页签 2：SKILL.md 渲染预览 / 原文 -->
+  <div id="tab-skilldoc" class="panel">
+    <div class="doc-toolbar">
+      <div class="doc-info">
+        <strong>人生副本核心主指令手册</strong>
+        <code>skill/SKILL.md</code>
+      </div>
+      <div class="doc-acts">
+        <div class="seg" data-mode-for="skill">
+          <button type="button" class="active" data-mode="preview">阅读预览</button>
+          <button type="button" data-mode="raw">Markdown 原文</button>
+        </div>
+        <button type="button" class="copy-btn" data-copy="skill">复制全文</button>
+      </div>
+    </div>
+    <article id="skill-preview" class="md-article">正在加载并排版 SKILL.md…</article>
+    <pre id="skill-raw" class="md-raw-pre hidden"></pre>
+  </div>
+
+  <!-- 页签 3：style-bible.md 渲染预览 / 原文 -->
+  <div id="tab-styledoc" class="panel">
+    <div class="doc-toolbar">
+      <div class="doc-info">
+        <strong>写作圣经、对照案例与反说教词库</strong>
+        <code>skill/references/style-bible.md</code>
+      </div>
+      <div class="doc-acts">
+        <div class="seg" data-mode-for="style">
+          <button type="button" class="active" data-mode="preview">阅读预览</button>
+          <button type="button" data-mode="raw">Markdown 原文</button>
+        </div>
+        <button type="button" class="copy-btn" data-copy="style">复制全文</button>
+      </div>
+    </div>
+    <article id="style-preview" class="md-article">正在加载并排版 style-bible.md…</article>
+    <pre id="style-raw" class="md-raw-pre hidden"></pre>
+  </div>
+</div>
+<div id="toast" class="toast">已保存</div>
+
+<script>
+const STATE_URL = '../state';
+const BANNED = [
+  '原来这就是','这告诉我们','人生就是这样','希望大家明白','你这才意识到','后悔药',
+  '出来混迟早要还','命运的齿轮','殊不知','埋下了伏笔','这就是虚荣','这就是贪婪',
+  '这就是懒惰','屏幕前的你','千万不要','引以为戒','泪水模糊了你的双眼','心如刀绞'
+];
+const RULES = [
+  { id:'rule1', tag:'铁律 1', title:'开篇倒叙剧透钩子', desc:'00:00 前 3 秒直接闪前最惨终局画面，开场第一句必须锁定「今天体验的人生副本是：…」高冲突剧透句式。' },
+  { id:'rule2', tag:'铁律 2', title:'全程严格第二人称「你」', desc:'100% 现在时第二人称沉浸视角，让观众直接代入副本主角，严禁漂移成“他/主人公”第三人称旁观。' },
+  { id:'rule3', tag:'铁律 3', title:'中国式现实颗粒度 ≥ 2/百字', desc:'每百字至少植入 2 个真实生活锚点（具体金额、时间点、地名、账单、微信转账、饭盒/存折等实物细节），彻底消灭悬浮 AI 味。' },
+  { id:'rule4', tag:'铁律 4', title:'温情道具零过渡背叛刀子法', desc:'第 2 幕埋下家人温情实物（如磕瘪旧不锈钢饭盒），紧接零过渡冷硬切入主角荒诞消耗，第 6 幕用同一静物完成冷峻回响。' },
+  { id:'rule5', tag:'铁律 5', title:'零说教静物留白结尾', desc:'反说教黑名单 0 命中；结尾绝不总结大道理，只给一帧安静桌角静物 + 一条荒诞刺心的微信提示音。' }
+];
+const ACTS = [
+  { num:'第1幕 · 5%', name:'副本定调', bgm:'00:00 故障冲击 + 终局闪前' },
+  { num:'第2幕 · 15%', name:'初尝甜头', bgm:'清晨暖钢琴 → 诡计轻快节拍' },
+  { num:'第3幕 · 30%', name:'骑虎难下', bgm:'虚假繁荣 → 刀子真空突降' },
+  { num:'第4幕 · 15%', name:'险象环生', bgm:'秒针滴答加速 + 低音压迫' },
+  { num:'第5幕 · 25%', name:'硬核审判', bgm:'强行硬切彻底静音 · 只留人声与挂钟', silence:true },
+  { num:'第6幕 · 10%', name:'冷峻余震', bgm:'孤独低音钢琴单音 + 微信「叮」' }
+];
+
+const rawDocs = { skill: '', style: '' };
+let vaultState = {};
+
+function esc(s) {
+  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+function inlineMd(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\[([^\]]+)\]\(\.\/([^\s)]+\.md)\)/g, (_, label, rel) => {
+      if (rel.includes('style-bible')) return `<a href="#styledoc" class="md-jump-link" data-jump="styledoc">${label}</a>`;
+      return `<code>${label}</code>`;
+    });
+}
+function renderMarkdown(md) {
+  let src = String(md || '').replace(/\r\n/g, '\n');
+  let out = '';
+  // 解析 YAML Frontmatter（兼容 >- 多行折叠字段）为清爽顶栏标签
+  const fm = src.match(/^---\n([\s\S]*?)\n---\n?/);
+  if (fm) {
+    src = src.slice(fm[0].length);
+    const fmLines = fm[1].split('\n');
+    const pairs = [];
+    for (let k = 0; k < fmLines.length; k++) {
+      const m = fmLines[k].match(/^([A-Za-z0-9_-]+):\s*(.*)$/);
+      if (!m) continue;
+      let val = m[2].trim();
+      if (val === '>-' || val === '>' || val === '|-' || val === '|') {
+        const cont = [];
+        while (k + 1 < fmLines.length && /^\s+/.test(fmLines[k + 1])) { cont.push(fmLines[++k].trim()); }
+        val = cont.join(' ');
+      }
+      val = val.replace(/^["']|["']$/g, '');
+      const keyLabel = m[1] === 'name' ? 'Skill 标识' : (m[1] === 'description' ? '适用说明' : m[1]);
+      if (val) pairs.push(`<span class="md-fm-item"><strong>${esc(keyLabel)}：</strong>${esc(val)}</span>`);
+    }
+    if (pairs.length) out += `<div class="md-frontmatter">${pairs.join('')}</div>`;
+  }
+  const lines = src.split('\n');
+  let i = 0;
+  const isTableSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l);
+  const splitRow = (l) => l.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (!line.trim()) { i++; continue; }
+    // 代码块
+    if (/^\s*```/.test(line)) {
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) { codeLines.push(lines[i]); i++; }
+      i++;
+      out += `<pre><code>${esc(codeLines.join('\n'))}</code></pre>`;
+      continue;
+    }
+    // 水平分割线
+    if (/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+      out += '<hr>';
+      i++; continue;
+    }
+    // 标题
+    const hm = line.match(/^(#{1,4})\s+(.*)$/);
+    if (hm) {
+      const lvl = hm[1].length;
+      out += `<h${lvl}>${inlineMd(hm[2].trim())}</h${lvl}>`;
+      i++; continue;
+    }
+    // GFM 表格
+    if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitRow(line);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].includes('|') && lines[i].trim()) {
+        rows.push(splitRow(lines[i]));
+        i++;
+      }
+      out += '<div class="md-table-wrap"><table><thead><tr>'
+        + headers.map(h => `<th>${inlineMd(h)}</th>`).join('')
+        + '</tr></thead><tbody>'
+        + rows.map(r => '<tr>' + headers.map((_, ci) => `<td>${inlineMd(r[ci] || '')}</td>`).join('') + '</tr>').join('')
+        + '</tbody></table></div>';
+      continue;
+    }
+    // 引用块
+    if (/^\s*>\s?/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ''));
+        i++;
+      }
+      out += `<blockquote><p>${qLines.map(inlineMd).join('<br>')}</p></blockquote>`;
+      continue;
+    }
+    // 无序列表
+    if (/^\s*[-*•]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*•]\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*[-*•]\s+/, ''));
+        i++;
+      }
+      out += `<ul>${items.map(it => `<li>${inlineMd(it)}</li>`).join('')}</ul>`;
+      continue;
+    }
+    // 有序列表（保留真实编号，防止嵌套子列表重置为 1）
+    const olMatch = line.match(/^\s*(\d+)\.\s+/);
+    if (olMatch) {
+      const startNum = Number(olMatch[1]) || 1;
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(lines[i].replace(/^\s*\d+\.\s+/, ''));
+        i++;
+      }
+      out += `<ol start="${startNum}">${items.map(it => `<li>${inlineMd(it)}</li>`).join('')}</ol>`;
+      continue;
+    }
+    // 普通段落
+    const pLines = [];
+    while (
+      i < lines.length && lines[i].trim()
+      && !/^(#{1,4}\s|```|\s*>\s?|\s*[-*•]\s+|\s*\d+\.\s+|\s*(?:-{3,}|\*{3,})\s*$)/.test(lines[i])
+      && !(lines[i].includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1]))
+    ) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    out += `<p>${pLines.map(inlineMd).join('<br>')}</p>`;
+  }
+  return out;
+}
+
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1500);
+}
+async function loadState() {
+  try {
+    const r = await (await fetch(STATE_URL)).json();
+    vaultState = (r && r.state && r.state.items) ? r.state.items : {};
+  } catch { vaultState = {}; }
+}
+async function toggleRule(id) {
+  const cur = vaultState[id]?.status || 'approved';
+  const next = cur === 'approved' ? 'needs_tweak' : 'approved';
+  vaultState[id] = { status: next, note: next === 'approved' ? '已确认生效' : '待管家微调' };
+  renderRules();
+  try {
+    await fetch(STATE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id, status: next, note: vaultState[id].note })
+    });
+    toast(next === 'approved' ? '已确认启用该铁律' : '已标记待微调，可直接让管家修改');
+  } catch {}
+}
+function renderRules() {
+  const grid = document.getElementById('rule-grid');
+  grid.innerHTML = '';
+  let okCnt = 0;
+  RULES.forEach(r => {
+    const st = vaultState[r.id]?.status || 'approved';
+    if (st === 'approved') okCnt++;
+    const card = document.createElement('div');
+    card.className = 'rule-card';
+    card.innerHTML = `
+      <div class="rule-top">
+        <span class="rule-badge">${r.tag}</span>
+        <button class="status-pill ${st === 'approved' ? '' : 'paused'}" type="button">
+          ${st === 'approved' ? '✓ 生效中' : '待微调'}
+        </button>
+      </div>
+      <div class="rule-title">${r.title}</div>
+      <div class="rule-desc">${r.desc}</div>
+    `;
+    card.querySelector('button').onclick = () => toggleRule(r.id);
+    grid.appendChild(card);
+  });
+  document.getElementById('rule-summary').textContent = `生效铁律 ${okCnt}/${RULES.length}（点击右上状态可标记待微调）`;
+}
+function renderActs() {
+  const strip = document.getElementById('act-strip');
+  strip.innerHTML = ACTS.map(a => `
+    <div class="act-cell ${a.silence ? 'silence' : ''}">
+      <div class="act-num">${a.num}</div>
+      <div class="act-name">${a.name}</div>
+      <div class="act-bgm">${a.bgm}</div>
+    </div>
+  `).join('');
+}
+function renderBan() {
+  document.getElementById('ban-wall').innerHTML = BANNED.map(w => `<span class="ban-chip">禁用 · ${w}</span>`).join('');
+}
+function switchTab(tabId) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('active', p.id === 'tab-' + tabId));
+}
+async function loadDocs() {
+  try {
+    rawDocs.skill = await (await fetch('./SKILL.md')).text();
+    document.getElementById('skill-preview').innerHTML = renderMarkdown(rawDocs.skill);
+    document.getElementById('skill-raw').textContent = rawDocs.skill;
+    document.getElementById('inv-skill-size').textContent = `${rawDocs.skill.replace(/\s+/g, '').length} 字 · Markdown`;
+  } catch (e) {
+    document.getElementById('skill-preview').textContent = '加载 SKILL.md 失败：' + e;
+  }
+  try {
+    rawDocs.style = await (await fetch('./references/style-bible.md')).text();
+    document.getElementById('style-preview').innerHTML = renderMarkdown(rawDocs.style);
+    document.getElementById('style-raw').textContent = rawDocs.style;
+    document.getElementById('inv-style-size').textContent = `${rawDocs.style.replace(/\s+/g, '').length} 字 · Markdown`;
+  } catch (e) {
+    document.getElementById('style-preview').textContent = '加载 style-bible.md 失败：' + e;
+  }
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  btn.onclick = () => switchTab(btn.dataset.tab);
+});
+document.addEventListener('click', (ev) => {
+  const jmp = ev.target?.closest?.('[data-jump]');
+  if (jmp) {
+    ev.preventDefault();
+    switchTab(jmp.dataset.jump);
+  }
+});
+document.querySelectorAll('.seg[data-mode-for]').forEach(seg => {
+  const key = seg.dataset.modeFor;
+  seg.querySelectorAll('button').forEach(btn => {
+    btn.onclick = () => {
+      seg.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      const isRaw = btn.dataset.mode === 'raw';
+      document.getElementById(`${key}-preview`).classList.toggle('hidden', isRaw);
+      document.getElementById(`${key}-raw`).classList.toggle('hidden', !isRaw);
+    };
+  });
+});
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.onclick = async () => {
+    const key = btn.dataset.copy;
+    try { await navigator.clipboard.writeText(rawDocs[key] || ''); } catch {}
+    toast('已复制文档全文');
+  };
+});
+
+(async () => {
+  await loadState();
+  renderRules();
+  renderActs();
+  renderBan();
+  loadDocs();
+})();
+</script>
+</body>
+</html>

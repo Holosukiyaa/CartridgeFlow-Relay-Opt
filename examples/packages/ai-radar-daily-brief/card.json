@@ -1,0 +1,100 @@
+{
+  "schema": "relay.card/1",
+  "id": "ai-daily-brief",
+  "title": "AI 晨报 · 雷达实拍证据与 13 动效制片厂",
+  "inputs": {
+    "story_count": {
+      "type": "string",
+      "required": true
+    },
+    "pick_mode": {
+      "type": "string",
+      "required": true
+    },
+    "editorial_style": {
+      "type": "string",
+      "required": true
+    },
+    "voice": {
+      "type": "string",
+      "required": true
+    },
+    "theme": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "select_tool": {
+      "role": "brief",
+      "name": "select_radar_stories"
+    },
+    "script_tool": {
+      "role": "brief",
+      "name": "compose_editorial_script"
+    },
+    "choreo_tool": {
+      "role": "brief",
+      "name": "choreograph_motion_shots"
+    },
+    "voice_tool": {
+      "role": "brief",
+      "name": "synthesize_news_voice"
+    },
+    "render_tool": {
+      "role": "brief",
+      "name": "render_and_commit_brief"
+    }
+  },
+  "steps": [
+    {
+      "id": "select_radar_stories",
+      "tool": "select_tool",
+      "args": {
+        "story_count": {"input": "story_count"},
+        "pick_mode": {"input": "pick_mode"}
+      }
+    },
+    {
+      "id": "compose_editorial_script",
+      "tool": "script_tool",
+      "args": {
+        "selection": {"step": "select_radar_stories"},
+        "editorial_style": {"input": "editorial_style"}
+      }
+    },
+    {
+      "id": "choreograph_motion_shots",
+      "tool": "choreo_tool",
+      "args": {
+        "editorial_pack": {"step": "compose_editorial_script"},
+        "theme": {"input": "theme"}
+      }
+    },
+    {
+      "id": "synthesize_news_voice",
+      "tool": "voice_tool",
+      "args": {
+        "deck": {"step": "choreograph_motion_shots"},
+        "voice": {"input": "voice"},
+        "editorial_style": {"input": "editorial_style"}
+      }
+    },
+    {
+      "id": "render_and_commit_brief",
+      "tool": "render_tool",
+      "args": {
+        "deck": {"step": "choreograph_motion_shots"},
+        "voice_plan": {"step": "synthesize_news_voice"},
+        "theme": {"input": "theme"},
+        "pick_mode": {"input": "pick_mode"}
+      }
+    }
+  ],
+  "outputs": {
+    "brief": {
+      "type": "object",
+      "from": {"step": "render_and_commit_brief"}
+    }
+  }
+}

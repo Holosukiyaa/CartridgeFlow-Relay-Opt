@@ -1,0 +1,128 @@
+{
+  "schema": "relay.package/1",
+  "card": "card.json",
+  "files": [
+    "card.json",
+    "slots.json",
+    "presets.json",
+    "render_c2v.mjs",
+    "server.py",
+    "README.md",
+    "config/editorial/EDITORIAL_BIBLE.md",
+    "config/editorial/editorial_style.json",
+    "rooms/__init__.py",
+    "rooms/room01_select.py",
+    "rooms/room02_script.py",
+    "rooms/room03_choreograph.py",
+    "rooms/room04_voice.py",
+    "rooms/room05_render.py",
+    "motion_lib/core.mjs",
+    "motion_lib/themes.mjs",
+    "motion_lib/transitions.mjs",
+    "motion_lib/registry.mjs",
+    "motion_lib/router.mjs",
+    "motion_lib/mascot.mjs",
+    "motion_lib/compositor.mjs",
+    "motion_lib/studio.html",
+    "motion_lib/lab_server.mjs",
+    "motion_lib/shots/morning_opener.mjs",
+    "motion_lib/shots/agenda_rail.mjs",
+    "motion_lib/shots/dossier_highlight.mjs",
+    "motion_lib/shots/event_timeline.mjs",
+    "motion_lib/shots/comment_feed.mjs",
+    "motion_lib/shots/bars_ranking.mjs",
+    "motion_lib/shots/spec_cards.mjs",
+    "motion_lib/shots/versus_bench.mjs",
+    "motion_lib/shots/arch_flow.mjs",
+    "motion_lib/shots/spotlight_zoom.mjs",
+    "motion_lib/shots/split_debate.mjs",
+    "motion_lib/shots/metric_brief.mjs",
+    "motion_lib/shots/takeaway_closing.mjs",
+    "motion_lib/assets/cat/cat_calm.png",
+    "motion_lib/assets/cat/cat_wave.png",
+    "motion_lib/assets/cat/cat_wave_left.png",
+    "motion_lib/assets/cat/cat_angry.png",
+    "motion_lib/assets/cat/cat_rig.json"
+  ],
+  "dependencies": {
+    "python": "Python 3.12 with mcp, requests, numpy, Pillow and edge-tts, plus Node.js 22+, Chrome/Edge and ffmpeg"
+  },
+  "roles": {
+    "brief": {
+      "source": {"dependency": "python"},
+      "args": [
+        {"literal": "-u"},
+        {"literal": "-B"},
+        {"file": "server.py"}
+      ],
+      "tools": [
+        "select_radar_stories",
+        "compose_editorial_script",
+        "choreograph_motion_shots",
+        "synthesize_news_voice",
+        "render_and_commit_brief"
+      ],
+      "pass_env": [
+        "TEMP",
+        "LOCALAPPDATA",
+        "USERPROFILE"
+      ]
+    }
+  },
+  "view": {
+    "inputs": [
+      {
+        "key": "story_count",
+        "label": "本期播报条数",
+        "default": "6",
+        "choices": ["4", "6", "8", "10"],
+        "max_chars": 4
+      },
+      {
+        "key": "pick_mode",
+        "label": "雷达仓提料与防重模式",
+        "default": "unbroadcast_top",
+        "choices": ["unbroadcast_top", "preview_top_no_mark", "pinned_first"],
+        "max_chars": 32
+      },
+      {
+        "key": "editorial_style",
+        "label": "主编口播与原话引述口径",
+        "default": "crisp_anchor",
+        "choices": ["crisp_anchor", "deep_analyst", "insider_brief"],
+        "max_chars": 24
+      },
+      {
+        "key": "voice",
+        "label": "播报主播声线",
+        "default": "yunyang",
+        "choices": ["yunyang", "xiaoxiao", "yunxi"],
+        "max_chars": 16
+      },
+      {
+        "key": "theme",
+        "label": "报刊视觉主题皮肤",
+        "default": "night-desk",
+        "choices": ["night-desk", "editorial-morning", "studio-slate"],
+        "max_chars": 24
+      }
+    ],
+    "fixed_inputs": {},
+    "outputs": [
+      {"label": "本期标题", "pointer": "/outputs/brief/title"},
+      {"label": "期号与防重记账", "pointer": "/outputs/brief/ledger_status"},
+      {"label": "待播余量", "pointer": "/outputs/brief/remaining_unbroadcast"},
+      {"label": "总镜头数", "pointer": "/outputs/brief/slide_count"},
+      {"label": "调用动效模块", "pointer": "/outputs/brief/modules_used"},
+      {"label": "成片时长(秒)", "pointer": "/outputs/brief/duration_sec"},
+      {"label": "主播配音", "pointer": "/outputs/brief/voice_label"},
+      {"label": "1080p 成片视频", "pointer": "/outputs/brief/video_path"},
+      {"label": "16:9 视频封面", "pointer": "/outputs/brief/cover_path"},
+      {"label": "9:16 竖屏封面", "pointer": "/outputs/brief/cover_9x16_path"},
+      {"label": "字幕文件(SRT)", "pointer": "/outputs/brief/srt_path"},
+      {"label": "文稿与时间轴", "pointer": "/outputs/brief/script_path"},
+      {"label": "多平台发布文案", "pointer": "/outputs/brief/publish_copy_path"},
+      {"label": "章节跳转摘要", "pointer": "/outputs/brief/chapters_summary"}
+    ]
+  }
+}

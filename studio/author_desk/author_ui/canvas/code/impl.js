@@ -4,10 +4,10 @@
 (function (global) {
   'use strict';
 
-  const NODE_WIDTH = 248;
+  const NODE_WIDTH = 340;
   const NODE_PORT_Y = 54;
-  const COL_STEP_X = 354;
-  const ROW_STEP_Y = 224;
+  const COL_STEP_X = 456;
+  const ROW_STEP_Y = 276;
 
   function computeAutoLayout(card, plan) {
     const steps = new Map((card?.steps || []).map((s) => [s.id, s]));
@@ -42,12 +42,12 @@
     return { ordered, edges, positions };
   }
 
-  function computeEdgeGeometry(fromPos, toPos, skipIndex) {
-    const sx = fromPos.x + NODE_WIDTH;
+  function computeEdgeGeometry(fromPos, toPos, skipIndex, fromWidth) {
+    const sx = fromPos.x + (fromWidth > 0 ? fromWidth : NODE_WIDTH);
     const sy = fromPos.y + NODE_PORT_Y;
     const tx = toPos.x;
     const ty = toPos.y + NODE_PORT_Y;
-    const isSkipSameRow = (tx - fromPos.x) > 420 && Math.abs(ty - sy) < 60;
+    const isSkipSameRow = (tx - fromPos.x) > Math.round(COL_STEP_X * 1.35) && Math.abs(ty - sy) < 60;
 
     if (isSkipSameRow) {
       const arcY = Math.min(fromPos.y, toPos.y) - 36 - (skipIndex % 3) * 26;
@@ -75,6 +75,20 @@
     return node;
   }
 
+  function ico(name, size = 13, fallback = '') {
+    if (global.CFIcons?.el) return global.CFIcons.el(name, { size });
+    return el('span', fallback);
+  }
+
+  function formatChipValue(opt) {
+    const raw = opt?.default;
+    if (raw === undefined || raw === null || String(raw).trim() === '') return '';
+    const s = String(raw).trim();
+    const mapped = opt?.choice_labels && typeof opt.choice_labels === 'object' ? opt.choice_labels[s] : '';
+    const base = mapped ? String(mapped).split(/[（(]/)[0].trim() : s;
+    return base.length > 180 ? `${base.slice(0, 179)}…` : base;
+  }
+
   function svgEl(tag, attrs, parent) {
     const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(attrs || {})) node.setAttribute(k, String(v));
@@ -89,6 +103,8 @@
     onSelectStep,
     onToggleInputPublic,
     onFocusOption,
+    onOpenNodePopover,
+    onOpenCodeEntry,
     onToggleGate,
     onTestStep,
     onOpenVault,
@@ -106,6 +122,7 @@
     let currentTrialSummaries = {};
     let currentStepMeta = {};
     let currentAttachedVaults = [];
+    let currentPresetPlan = null;
     let positions = new Map();
     let edges = [];
 
@@ -119,8 +136,8 @@
       if (oldSvg) oldSvg.remove();
       for (const oldGate of world.querySelectorAll('.edge-gate-pill')) oldGate.remove();
 
-      const maxX = Math.max(920, ...[...positions.values()].map((p) => p.x + 360));
-      const maxY = Math.max(620, ...[...positions.values()].map((p) => p.y + 420));
+      const maxX = Math.max(1080, ...[...positions.values()].map((p) => p.x + NODE_WIDTH + 180));
+      const maxY = Math.max(760, ...[...positions.values()].map((p) => p.y + 620));
       const svg = svgEl('svg', { class: 'graph-svg', width: maxX, height: maxY, 'aria-label': '步骤依赖连线' });
       const defs = svgEl('defs', {}, svg);
 
@@ -141,32 +158,38 @@
 
       let skipIndex = 0;
       const renderedGateForFrom = new Set();
+      const skippedMap = currentPresetPlan?.skipped_map || {};
 
       for (const edge of edges) {
         const from = positions.get(edge.from);
         const to = positions.get(edge.to);
         if (!from || !to) continue;
-        const geom = computeEdgeGeometry(from, to, skipIndex);
+        const fromCardEl = world.querySelector(`.work-card[data-node-id="${CSS.escape(edge.from)}"]`);
+        const fromW = (fromCardEl && fromCardEl.offsetWidth > 0) ? fromCardEl.offsetWidth : NODE_WIDTH;
+        const geom = computeEdgeGeometry(from, to, skipIndex, fromW);
         if (geom.isSkip) skipIndex += 1;
 
+        const edgeSkipped = Boolean(skippedMap[edge.from] || skippedMap[edge.to]);
         const gate = currentGates[edge.from];
-        const hasGate = Boolean(gate?.enabled);
-        const active = currentSelectedId && (edge.from === currentSelectedId || edge.to === currentSelectedId);
+        const hasGate = !edgeSkipped && Boolean(gate?.enabled);
+        const active = !edgeSkipped && currentSelectedId && (edge.from === currentSelectedId || edge.to === currentSelectedId);
 
         const path = svgEl('path', {
           d: geom.d,
-          class: `graph-edge${hasGate ? ' has-gate' : active ? ' is-active' : ''}`,
+          class: `graph-edge${edgeSkipped ? ' is-skipped-edge' : hasGate ? ' has-gate' : active ? ' is-active' : ''}`,
           'marker-end': hasGate ? 'url(#cf-arrow-gate)' : active ? 'url(#cf-arrow-active)' : 'url(#cf-arrow)'
         }, svg);
-        svgEl('title', {}, path).textContent = `${edge.from} → ${edge.to}（参数：${edge.args.join(', ')}）`;
+        svgEl('title', {}, path).textContent = edgeSkipped
+          ? `${edge.from} → ${edge.to}（当前预设已跳过）`
+          : `${edge.from} → ${edge.to}（参数：${edge.args.join(', ')}）`;
         path.addEventListener('click', (ev) => {
           if (isPickerActive && isPickerActive()) return;
           ev.stopPropagation();
           select(edge.to);
         });
 
-        // 在非跨步的主连线中点挂上可点击的「渠道 B：运行期干预口」闸门按钮
-        if (!geom.isSkip && gate && !renderedGateForFrom.has(edge.from)) {
+        // 在非跨步的主连线中点挂上可点击的「渠道 B：运行期干预口」闸门按钮（已跳过边不挂闸门）
+        if (!geom.isSkip && !edgeSkipped && gate && !renderedGateForFrom.has(edge.from)) {
           renderedGateForFrom.add(edge.from);
           const gb = el('button', hasGate ? `✋ ${gate.label}` : '⚡ 直通', `edge-gate-pill${hasGate ? ' active' : ''}`);
           gb.type = 'button';
@@ -177,7 +200,7 @@
           gb.dataset.pickLabel = `${currentStepMeta[edge.from]?.title || edge.from} · ${gate.label}`;
           gb.dataset.pickValue = hasGate ? '已开启' : '全自动直通';
           gb.dataset.pickStep = edge.from;
-          gb.dataset.pickHint = '作者决定交付给使用者后，运行到这一步结束时是否暂停让使用者受控介入。';
+          gb.dataset.pickHint = '当前预设决定运行到这一步结束时是否暂停让使用者受控介入。';
           gb.dataset.pickJson = JSON.stringify({
             step_id: edge.from,
             enabled: hasGate,
@@ -194,7 +217,28 @@
         }
       }
 
-      // 为步骤下方垂挂的无生命周期松管外挂仓绘制虚线连接杆并同步定位
+      // 若当前预设存在中间旁路跳过（bypass），绘制拱形虚线旁路直通连线
+      (currentPresetPlan?.bypass_edges || []).forEach((be, idx) => {
+        const from = positions.get(be.from);
+        const to = positions.get(be.to);
+        if (!from || !to) return;
+        const fromCardEl = world.querySelector(`.work-card[data-node-id="${CSS.escape(be.from)}"]`);
+        const fromW = (fromCardEl && fromCardEl.offsetWidth > 0) ? fromCardEl.offsetWidth : NODE_WIDTH;
+        const sx = from.x + fromW;
+        const sy = from.y + NODE_PORT_Y;
+        const tx = to.x;
+        const ty = to.y + NODE_PORT_Y;
+        const arcY = Math.min(from.y, to.y) - 44 - (idx % 2) * 24;
+        const d = `M ${sx} ${sy} C ${sx + 56} ${arcY}, ${tx - 56} ${arcY}, ${tx - 3} ${ty}`;
+        const arc = svgEl('path', {
+          d,
+          class: 'graph-edge is-bypass-arc',
+          'marker-end': 'url(#cf-arrow-active)'
+        }, svg);
+        svgEl('title', {}, arc).textContent = `当前预设旁路跳过 ${be.via_skipped}：${be.from} ⏭ ${be.to}`;
+      });
+
+      // 为步骤下方垂挂的无生命周期松管外挂仓绘制虚线连接杆并基于真实 DOM 高度零缝隙贴合定位
       const vaultsByStep = new Map();
       for (const v of currentAttachedVaults || []) {
         const sid = v.attached_to_step || '';
@@ -202,24 +246,30 @@
         if (!vaultsByStep.has(sid)) vaultsByStep.set(sid, []);
         vaultsByStep.get(sid).push(v);
       }
+      const VAULT_GAP = 24;
       for (const [sid, vList] of vaultsByStep.entries()) {
         const stepPos = positions.get(sid);
         const stepCardEl = world.querySelector(`.work-card[data-node-id="${CSS.escape(sid)}"]`);
-        const stepH = stepCardEl ? Math.max(150, stepCardEl.offsetHeight) : 176;
-        const anchorX = stepPos.x + NODE_WIDTH / 2;
-        const startY = stepPos.y + stepH;
-        vList.forEach((v, vIdx) => {
-          const cardTop = startY + 30 + vIdx * 114;
+        const stepW = (stepCardEl && stepCardEl.offsetWidth > 0) ? stepCardEl.offsetWidth : NODE_WIDTH;
+        const stepH = (stepCardEl && stepCardEl.offsetHeight > 0) ? stepCardEl.offsetHeight : 132;
+        const anchorX = Math.round(stepPos.x + stepW / 2);
+        let prevBottomY = stepPos.y + stepH;
+        vList.forEach((v) => {
+          const cardTop = Math.round(prevBottomY + VAULT_GAP);
           const vEl = world.querySelector(`.canvas-vault-card[data-vault-id="${CSS.escape(v.id)}"]`);
+          let vH = 88;
           if (vEl) {
-            vEl.style.left = `${stepPos.x}px`;
+            const vW = vEl.offsetWidth > 0 ? vEl.offsetWidth : stepW;
+            vEl.style.left = `${Math.round(stepPos.x + (stepW - vW) / 2)}px`;
             vEl.style.top = `${cardTop}px`;
+            if (vEl.offsetHeight > 0) vH = vEl.offsetHeight;
           }
-          const stemStartY = vIdx === 0 ? startY : (startY + 30 + (vIdx - 1) * 114 + 98);
+          const vaultDimmed = Boolean(skippedMap[sid]);
           svgEl('path', {
-            d: `M ${anchorX} ${stemStartY} L ${anchorX} ${cardTop}`,
-            class: `graph-edge-vault${v.kind === 'datastore' ? ' is-datastore' : ''}`
+            d: `M ${anchorX} ${Math.round(prevBottomY)} L ${anchorX} ${cardTop}`,
+            class: `graph-edge-vault${v.kind === 'datastore' ? ' is-datastore' : ''}${vaultDimmed ? ' is-dimmed' : ''}`
           }, svg);
+          prevBottomY = cardTop + vH;
         });
       }
 
@@ -244,21 +294,38 @@
       if (!positions.size) return;
       const rect = viewport.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const xs = [...positions.values()].map((p) => p.x);
-      const ys = [...positions.values()].map((p) => p.y);
-      const minX = Math.min(...xs);
-      const minY = Math.min(...ys);
-      const maxX = Math.max(...xs) + NODE_WIDTH;
-      const hasVaults = Array.isArray(currentAttachedVaults) && currentAttachedVaults.length > 0;
-      const maxY = Math.max(...ys) + (hasVaults ? 350 : 218);
-      const contentW = Math.max(280, maxX - minX);
-      const contentH = Math.max(190, maxY - minY);
-      const padX = 48;
-      const padTop = 64;
-      const padBottom = 56;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const [sid, p] of positions.entries()) {
+        const cardEl = world.querySelector(`.work-card[data-node-id="${CSS.escape(sid)}"]`);
+        const w = (cardEl && cardEl.offsetWidth > 0) ? cardEl.offsetWidth : NODE_WIDTH;
+        const h = (cardEl && cardEl.offsetHeight > 0) ? cardEl.offsetHeight : 180;
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x + w);
+        maxY = Math.max(maxY, p.y + h);
+      }
+      for (const vEl of world.querySelectorAll('.canvas-vault-card')) {
+        const vx = parseFloat(vEl.style.left) || 0;
+        const vy = parseFloat(vEl.style.top) || 0;
+        const vw = vEl.offsetWidth > 0 ? vEl.offsetWidth : NODE_WIDTH;
+        const vh = vEl.offsetHeight > 0 ? vEl.offsetHeight : 96;
+        minX = Math.min(minX, vx);
+        minY = Math.min(minY, vy);
+        maxX = Math.max(maxX, vx + vw);
+        maxY = Math.max(maxY, vy + vh);
+      }
+      if (!Number.isFinite(minX)) return;
+      const contentW = Math.max(320, maxX - minX);
+      const contentH = Math.max(200, maxY - minY);
+      const padX = 44;
+      const padTop = 62;
+      const padBottom = 52;
       const availW = Math.max(180, rect.width - padX * 2);
       const availH = Math.max(140, rect.height - padTop - padBottom);
-      scale = Math.min(1.02, Math.max(0.46, Math.min(availW / contentW, availH / contentH)));
+      scale = Math.min(1.02, Math.max(0.38, Math.min(availW / contentW, availH / contentH)));
       tx = padX + (availW - contentW * scale) / 2 - minX * scale;
       ty = padTop + (availH - contentH * scale) / 2 - minY * scale;
       applyTransform();
@@ -290,6 +357,7 @@
       currentTrialSummaries = opts.trialSummaries || {};
       currentStepMeta = opts.stepMeta || {};
       currentAttachedVaults = Array.isArray(opts.xray?.attached_vaults) ? opts.xray.attached_vaults : [];
+      currentPresetPlan = opts.presetPlan || null;
 
       const layout = computeAutoLayout(card, plan);
       currentPlan = layout.ordered;
@@ -315,19 +383,25 @@
 
         const meta = currentStepMeta[step.id] || {};
         const stepXray = xraySteps[step.id] || null;
+        const relayCfg = stepXray?.human_relay?.enabled ? stepXray.human_relay : null;
         const freedom = meta.freedom || stepXray?.freedom || 'locked';
-        const freedomText = meta.ftext || (
-          freedom === 'slot' ? '可换插槽' : freedom === 'vibe' ? 'AI 现场发挥' : '固定步骤'
-        );
+        const freedomText = relayCfg
+          ? '人工接力'
+          : (meta.ftext || (
+            freedom === 'slot' ? '可换插槽' : freedom === 'vibe' ? 'AI 现场发挥' : '固定步骤'
+          ));
         const title = meta.title || step.id;
         const summary = meta.summary || stepXray?.summary || `调用工具 ${step.tool}`;
         const num = String(index + 1).padStart(2, '0');
         const isAgentTouched = highlightedStepId && highlightedStepId === step.id;
+        const pStep = currentPresetPlan?.steps?.[step.id] || null;
+        const isSkipped = pStep?.action === 'skipped_by_preset';
+        const isStopAfter = Boolean(pStep?.is_stop_after);
 
         const cardEl = el(
           'article',
           '',
-          `work-card is-${freedom}${isAgentTouched ? ' ai-lit' : ''}`
+          `work-card is-${freedom}${relayCfg ? ' is-human-relay' : ''}${isAgentTouched ? ' ai-lit' : ''}${isSkipped ? ' is-skipped-preset' : ''}${isStopAfter ? ' is-stop-after-preset' : ''}`
         );
         cardEl.dataset.nodeId = step.id;
         cardEl.dataset.pickType = '流程节点';
@@ -351,32 +425,84 @@
         const head = el('div', '', 'wc-head');
         const headLeft = el('div', '', 'wc-head-left');
         headLeft.append(el('span', num, 'wc-num'), el('span', title, 'wc-title'));
-        head.append(headLeft, el('span', freedomText, `fbadge ${freedom}`));
+        const headRight = el('div', '', 'wc-head-right');
+        headRight.append(
+          el('span', relayCfg ? `✋ ${freedomText}` : freedomText, `fbadge ${relayCfg ? 'human-relay' : freedom}`)
+        );
+        const codeBtn = el('button', '', 'wc-code-btn');
+        codeBtn.type = 'button';
+        codeBtn.title = '查看本节点源码与接口';
+        codeBtn.setAttribute('aria-label', `查看 ${title} 代码`);
+        codeBtn.append(ico('code', 13, '</>'));
+        codeBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        codeBtn.addEventListener('click', (ev) => {
+          if (isPickerActive && isPickerActive()) return;
+          ev.stopPropagation();
+          select(step.id);
+          if (onOpenCodeEntry) onOpenCodeEntry(step, stepXray);
+        });
+        headRight.append(codeBtn);
+        head.append(headLeft, headRight);
 
         const sumEl = el('p', summary, 'wc-summary');
         main.append(head, sumEl);
 
-        // 极简可调项标签（只回答“我能怎么干预这个流程”，不把默认值与开放/锁死杂糅在节点上）
+        // 策略级预设状态条：一眼看清当前预设对本节点的裁枝、做法、子步跳过或口径特调
+        if (pStep) {
+          const pTags = [];
+          if (isSkipped) {
+            pTags.push({
+              txt: pStep.skip_reason === 'bypass' ? '⏭ 旁路跳过' : '⏭ 提前止步跳过',
+              cls: 'is-skip'
+            });
+          } else {
+            if (isStopAfter) pTags.push({ txt: '🏁 本预设终点', cls: 'is-stop' });
+            if (pStep.mode_label) pTags.push({ txt: `⚙ ${pStep.mode_label}`, cls: 'is-mode' });
+            if (Array.isArray(pStep.disabled_substeps) && pStep.disabled_substeps.length) {
+              pTags.push({ txt: `⏭ 内部跳 ${pStep.disabled_substeps.length} 子步`, cls: 'is-subskip' });
+            }
+            if (pStep.guidance && pStep.guidance.trim()) {
+              pTags.push({ txt: `💬 口径：${pStep.guidance.trim()}`, cls: 'is-guide' });
+            }
+          }
+          if (pTags.length) {
+            const pBar = el('div', '', 'wc-preset-bar');
+            pTags.forEach((t) => pBar.append(el('span', t.txt, `wc-preset-pill ${t.cls}`)));
+            main.append(pBar);
+          }
+        }
+
+        // 透明展示节点核心做法/规则说明（让 AI 筛选尺度或硬规则不再是黑盒）
+        const recipeNote = (stepXray?.recipe_note || stepXray?.vibe_guidance || '').trim();
+        if (recipeNote && !isSkipped) {
+          main.append(el('div', recipeNote, 'wc-recipe-note'));
+        }
+
+        // 极简可调项标签（同步亮出当前预设中文人话取值，切换预设时画布即刻反馈）
         const stepOpts = currentOptionsByStep.get(step.id) || [];
         if (stepOpts.length) {
           const tuneRow = el('div', '', 'wc-tune-chips');
           stepOpts.forEach((o) => {
-            const chip = el('button', `${o.public === false ? '🔒 ' : '🎛 '}${o.label || o.key}`, `wc-tune-chip${o.public === false ? ' is-locked' : ''}`);
+            const cleanLbl = String(o.short_label || o.label || o.key).split(/[（(]/)[0].trim();
+            const valPreview = formatChipValue(o);
+            const fullMapped = o.choice_labels?.[String(o.default ?? '')] || String(o.default ?? '');
+            const chipText = valPreview ? `${cleanLbl}: ${valPreview}` : cleanLbl;
+            const chip = el('button', '', `wc-tune-chip${o.public === false ? ' is-locked' : ''}`);
             chip.type = 'button';
-            chip.title = o.public === false
-              ? `分享时已锁定默认值（点击在右侧「🎛 干预与可调」查看）`
-              : `运行可调项 · 点击在右侧调整或试跑`;
-            chip.dataset.pickType = '可调项';
-            chip.dataset.pickLabel = o.label || o.key;
-            chip.dataset.pickValue = o.public === false ? '分享时锁定' : '运行可调';
+            if (o.public === false) chip.append(ico('lock', 11, ''));
+            chip.append(el('span', chipText));
+            chip.title = `${cleanLbl} = ${fullMapped || '留空'}（代号 ${o.key}）· 点击就地调整参数与插槽`;
+            chip.dataset.pickType = '预设参数';
+            chip.dataset.pickLabel = cleanLbl;
+            chip.dataset.pickValue = fullMapped;
             chip.dataset.pickStep = step.id;
-            chip.dataset.pickHint = `步骤 ${step.id} 的可调参数 ${o.key}`;
-            chip.dataset.pickJson = JSON.stringify({ key: o.key, label: o.label, choices: o.choices || [], public: o.public !== false });
+            chip.dataset.pickHint = `步骤 ${step.id} 的参数 ${o.key}`;
+            chip.dataset.pickJson = JSON.stringify({ key: o.key, label: o.label, default: o.default, choices: o.choices || [], public: o.public !== false });
             chip.addEventListener('pointerdown', (ev) => ev.stopPropagation());
             chip.addEventListener('click', (ev) => {
               if (isPickerActive && isPickerActive()) return;
               ev.stopPropagation();
-              if (onFocusOption) onFocusOption(o.key, step.id);
+              if (onFocusOption) onFocusOption(o.key, step.id, chip.getBoundingClientRect());
             });
             tuneRow.append(chip);
           });
@@ -394,18 +520,37 @@
           th.className = 'wc-trial-thumb';
           strip.append(th);
         }
-        const stTxt = trialSummary
-          ? trialSummary.text
-          : (testedCnt ? `已试跑 ${testedCnt} 次` : (isAgentTouched ? '✨ AI 刚更新' : '点底部试跑真数据'));
+        const stTxt = isSkipped
+          ? '⏭ 本预设已跳过'
+          : (trialSummary
+            ? trialSummary.text
+            : (relayCfg
+              ? `✋ 点试跑生成${relayCfg.external_tool_name ? ` ${relayCfg.external_tool_name} ` : ''}接力包`
+              : (testedCnt ? `已试跑 ${testedCnt} 次` : (isAgentTouched ? '✨ AI 刚更新' : '点底部试跑真数据'))));
         const stCls = trialSummary
-          ? (trialSummary.ok === true ? ' is-ok' : trialSummary.ok === false ? ' is-err' : '')
+          ? (trialSummary.isRelayWaiting ? ' is-relay' : trialSummary.ok === true ? ' is-ok' : trialSummary.ok === false ? ' is-err' : '')
           : '';
         strip.append(el('span', stTxt, `wc-trial-txt${stCls}`));
         foot.append(strip);
 
-        const runMini = el('button', '▶ 试跑', 'btn sm soft wc-run-btn');
+        const footActs = el('div', '', 'wc-foot-acts');
+        const tuneBtn = el('button', '', 'wc-tune-btn');
+        tuneBtn.type = 'button';
+        tuneBtn.title = '就地调整节点参数、插槽与当前预设策略';
+        tuneBtn.setAttribute('aria-label', `配置 ${title}`);
+        tuneBtn.append(ico('sliders', 12, '⚙'));
+        tuneBtn.addEventListener('pointerdown', (ev) => ev.stopPropagation());
+        tuneBtn.addEventListener('click', (ev) => {
+          if (isPickerActive && isPickerActive()) return;
+          ev.stopPropagation();
+          select(step.id);
+          if (onOpenNodePopover) onOpenNodePopover(step, cardEl.getBoundingClientRect());
+        });
+
+        const runMini = el('button', '', 'btn sm soft wc-run-btn');
         runMini.type = 'button';
-        runMini.title = '真实试跑本步骤并在右侧舞台查看结果';
+        runMini.title = '真实试跑本步骤并在底部舞台查看结果';
+        runMini.append(ico('play', 10, '▶'), el('span', '试跑'));
         runMini.addEventListener('pointerdown', (ev) => ev.stopPropagation());
         runMini.addEventListener('click', (ev) => {
           if (isPickerActive && isPickerActive()) return;
@@ -413,7 +558,8 @@
           select(step.id);
           if (onTestStep) onTestStep(step);
         });
-        foot.append(runMini);
+        footActs.append(tuneBtn, runMini);
+        foot.append(footActs);
 
         cardEl.append(main, foot, el('span', '', 'port port-in'), el('span', '', 'port port-out'));
 
@@ -451,31 +597,49 @@
         world.append(cardEl);
       });
 
-      // 渲染垂挂在步骤下方的无生命周期松管外挂仓卡片（如 Motion Lab / 证据素材仓）
+      // 渲染垂挂在步骤下方的无生命周期松管外挂仓卡片（Motion Lab / SQLite 数据仓 / 跨卡带共享媒体资产仓），并联动当前预设明暗
+      const skippedMapForVault = currentPresetPlan?.skipped_map || {};
       for (const v of currentAttachedVaults || []) {
         if (!v?.id || !positions.has(v.attached_to_step)) continue;
         const isDs = v.kind === 'datastore';
-        const vBtn = el('button', '', `canvas-vault-card${isDs ? ' is-datastore' : ''}`);
+        const isMv = v.kind === 'media_vault';
+        const isDv = v.kind === 'docs_vault';
+        const isVaultDimmed = Boolean(skippedMapForVault[v.attached_to_step]);
+        const vBtn = el(
+          'button',
+          '',
+          `canvas-vault-card${isDs ? ' is-datastore' : ''}${isMv ? ' is-media-vault' : ''}${isDv ? ' is-docs-vault' : ''}${isVaultDimmed ? ' is-dimmed-preset' : ''}`
+        );
         vBtn.type = 'button';
         vBtn.dataset.vaultId = v.id;
-        vBtn.dataset.pickType = '松管外挂仓';
+        vBtn.dataset.pickType = isMv ? '跨卡带共享媒体资产仓' : (isDv ? '原生文档规则仓' : '松管外挂仓');
         vBtn.dataset.pickLabel = v.title || v.id;
-        vBtn.dataset.pickValue = v.lifecycle === 'stateless' ? '无生命周期 · 松管' : '松管仓';
+        vBtn.dataset.pickValue = isMv ? '跨卡带共享 · 资产复用' : (isDv ? '原生 Markdown 预览仓' : (v.lifecycle === 'stateless' ? '无生命周期 · 松管' : '松管仓'));
         vBtn.dataset.pickStep = v.attached_to_step;
-        vBtn.dataset.pickHint = v.description || '挂载于该步骤的无生命周期资产/研收仓';
+        const vaultDesc = v.description || v.subtitle || '';
+        vBtn.dataset.pickHint = vaultDesc || '挂载于该步骤的无生命周期资产/研收仓';
         vBtn.dataset.pickJson = JSON.stringify(v);
 
         const top = el('div', '', 'cv-top');
+        const iconName = isMv ? 'package' : (isDs ? 'database' : 'book-open');
+        const badge = isMv ? '跨卡带共享' : (isDv ? '文档仓 · 自动预览' : '无生命周期 · 松管');
+        const titleWrap = el('span', '', 'cv-title');
+        titleWrap.append(ico(iconName, 13, ''), el('span', v.title || v.id));
         top.append(
-          el('span', `${isDs ? '🗂 ' : '✦ '}${v.title || v.id}`, 'cv-title'),
-          el('span', '无生命周期 · 松管', 'cv-badge')
+          titleWrap,
+          el('span', badge, `cv-badge${isMv ? ' is-mv' : ''}`)
         );
         vBtn.append(top);
-        if (v.description) vBtn.append(el('div', v.description, 'cv-desc'));
+        if (vaultDesc) vBtn.append(el('div', vaultDesc, 'cv-desc'));
         const foot = el('div', '', 'cv-foot');
+        const openTxt = el('span', '', 'cv-open-link');
+        openTxt.append(
+          el('span', isMv ? '管理共享资产' : (isDs ? '浏览数据 & 信源' : (isDv ? '阅读仓内文档' : '查看仓内详情'))),
+          ico('external-link', 11, '↗')
+        );
         foot.append(
-          el('span', isDs ? '随时浏览素材库' : '实时交互工作台'),
-          el('span', isDs ? '查看仓信息 ↗' : '直接打开 ↗')
+          el('span', isMv ? '多卡带读写同一角色/场景资产库' : (isDs ? '随时浏览库内数据与抓取源' : (isDv ? '自动扫描清单 + Markdown 预览' : '查看规则 / 模板预览'))),
+          openTxt
         );
         vBtn.append(foot);
 
@@ -494,7 +658,10 @@
       if (nextSel) select(nextSel, { silent: opts.silentSelect === true });
       else drawEdgesOnly();
 
-      if (!keepPositions) requestAnimationFrame(fitView);
+      requestAnimationFrame(() => {
+        drawEdgesOnly();
+        if (!keepPositions) fitView();
+      });
       return { ordered: currentPlan, edgesCount: edges.length };
     }
 

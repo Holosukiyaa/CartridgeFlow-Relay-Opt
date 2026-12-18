@@ -49,6 +49,35 @@ pub fn compute_next_due_after(now_epoch: u64, interval_secs: u64) -> u64 {
     now_epoch.saturating_add(interval_secs.max(1))
 }
 
+/// 校验并规范化每日定点时刻（"HH:MM"，00:00..=23:59）。
+pub fn parse_daily_hhmm(raw: &str) -> Option<(u32, u32, String)> {
+    let trimmed = raw.trim();
+    let (h_str, m_str) = trimmed.split_once(':')?;
+    if h_str.is_empty() || h_str.len() > 2 || m_str.len() != 2 {
+        return None;
+    }
+    let h: u32 = h_str.parse().ok()?;
+    let m: u32 = m_str.parse().ok()?;
+    if h > 23 || m > 59 {
+        return None;
+    }
+    Some((h, m, format!("{h:02}:{m:02}")))
+}
+
+/// 计算下一次本地每日定点 `"HH:MM"` 对应的 Unix 秒时间戳（默认 UTC+8 = +480 分钟，可按用户本地时区传入）。
+pub fn compute_next_daily_due(now_epoch: u64, hhmm: &str, tz_offset_mins: i32) -> Option<u64> {
+    let (h, m, _) = parse_daily_hhmm(hhmm)?;
+    let offset_secs = (tz_offset_mins.clamp(-720, 840) as i64) * 60;
+    let local_now = (now_epoch as i64).saturating_add(offset_secs);
+    let day_start_local = local_now.div_euclid(86_400) * 86_400;
+    let mut target_local = day_start_local + (h as i64) * 3600 + (m as i64) * 60;
+    if target_local <= local_now {
+        target_local += 86_400;
+    }
+    let due_utc = target_local - offset_secs;
+    Some(due_utc.max((now_epoch as i64) + 1) as u64)
+}
+
 pub fn evaluate_recovery_core(input: &RecoveryInput<'_>) -> RecoveryDecision {
     if input.is_paused {
         return RecoveryDecision::KeepPaused;

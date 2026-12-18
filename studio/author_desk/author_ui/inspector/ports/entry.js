@@ -7,7 +7,8 @@
     : global.CFAuthorInspectorImpl;
 
   const port = {
-    renderRightRail: impl.renderRightRail
+    renderRightRail: impl.renderRightRail,
+    renderNodePopover: impl.renderNodePopover
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = port;

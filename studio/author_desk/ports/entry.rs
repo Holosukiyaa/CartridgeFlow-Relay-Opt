@@ -8,7 +8,7 @@ mod actual;
 use crate::{
     agent_host::{
         AgentDriverManifest, AgentHost, AgentUiEvent, BuiltinLlmOverride, CfCardContext,
-        PermissionProfile, PromptAttachment, SendPromptRequest,
+        PermissionProfile, PromptAttachment, SaveCheckpointRequest, SendPromptRequest,
     },
     author_agent,
     author_studio::{self, DraftPackageSpec},
@@ -17,7 +17,7 @@ use crate::{
 };
 use serde_json::{Value, json};
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
@@ -31,6 +31,7 @@ pub struct AuthorDesk {
     agent_host: AgentHost,
     config_path: PathBuf,
     extra_cards: Arc<Mutex<BTreeMap<String, Value>>>,
+    deleted_cards: Arc<Mutex<BTreeSet<String>>>,
     dynamic_bindings: Arc<Mutex<Option<PathBuf>>>,
     local_server: Arc<Mutex<Option<actual::AuthorLocalServer>>>,
 }
@@ -49,6 +50,7 @@ impl AuthorDesk {
             agent_host,
             config_path: abs,
             extra_cards: Arc::new(Mutex::new(BTreeMap::new())),
+            deleted_cards: Arc::new(Mutex::new(BTreeSet::new())),
             dynamic_bindings: Arc::new(Mutex::new(None)),
             local_server: Arc::new(Mutex::new(None)),
         })
@@ -93,9 +95,16 @@ impl AuthorDesk {
         let mut search_dirs = vec![
             self.host.cards_root().to_path_buf(),
             self.host.runs_root().to_path_buf(),
+            actual::relay_store_root(self.host.runs_root()),
         ];
+        if let Some(parent) = self.host.runs_root().parent() {
+            search_dirs.push(parent.join("vaults"));
+        }
         if let Some(cid) = detail["card_id"].as_str().filter(|s| !s.is_empty()) {
             search_dirs.push(self.resolve_card_dir(cid));
+            if let Ok(rdir) = actual::relay_card_dir(self.host.runs_root(), cid) {
+                search_dirs.push(rdir.join("assets"));
+            }
         }
         let links = srv.register_trial_media(detail, &search_dirs);
         if !links.is_empty() {
@@ -166,6 +175,11 @@ impl AuthorDesk {
         match raw["op"].as_str() {
             Some("catalog") => {
                 let mut res = self.host.request(raw).await?;
+                let deleted = self
+                    .deleted_cards
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .clone();
                 let extras: Vec<Value> = self
                     .extra_cards
                     .lock()
@@ -174,9 +188,13 @@ impl AuthorDesk {
                     .filter_map(|v| v.get("card_entry").cloned())
                     .collect();
                 if let Some(arr) = res["cards"].as_array_mut() {
+                    arr.retain(|c| c["id"].as_str().is_none_or(|cid| !deleted.contains(cid)));
                     for ex in extras {
                         let cid = ex["id"].as_str().unwrap_or("");
-                        if !cid.is_empty() && !arr.iter().any(|c| c["id"].as_str() == Some(cid)) {
+                        if !cid.is_empty()
+                            && !deleted.contains(cid)
+                            && !arr.iter().any(|c| c["id"].as_str() == Some(cid))
+                        {
                             arr.push(ex);
                         }
                     }
@@ -186,6 +204,14 @@ impl AuthorDesk {
             }
             Some("inspect") => {
                 if let Some(cid) = raw["card_id"].as_str() {
+                    if self
+                        .deleted_cards
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .contains(cid)
+                    {
+                        return Err(api_error("card.not_found"));
+                    }
                     if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(cid).cloned() {
                         return Ok(json!({
                             "card": extra["card"],
@@ -195,7 +221,31 @@ impl AuthorDesk {
                         }));
                     }
                 }
-                self.host.request(raw).await
+                match self.host.request(raw.clone()).await {
+                    Ok(v) => Ok(v),
+                    Err(err) if err.code == "card.changed" => {
+                        if let Some(cid) = raw["card_id"].as_str() {
+                            let card_path = self.resolve_card_dir(cid).join("card.json");
+                            if let Ok(live) = author_studio::inspect_live_card_file(&card_path) {
+                                if let Some(dg) = live["digest"].as_str() {
+                                    let _ = actual::sync_card_digest_in_config(&self.config_path, cid, dg);
+                                }
+                                let mut map = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner());
+                                if let Some(existing) = map.get_mut(cid) {
+                                    existing["card"] = live["card"].clone();
+                                    existing["validation"] = live["validation"].clone();
+                                    existing["digest"] = live["digest"].clone();
+                                    existing["path"] = live["path"].clone();
+                                } else {
+                                    map.insert(cid.to_owned(), live.clone());
+                                }
+                                return Ok(live);
+                            }
+                        }
+                        Err(err)
+                    }
+                    Err(err) => Err(err),
+                }
             }
             Some("author_validate_draft") => {
                 let spec: DraftPackageSpec =
@@ -266,6 +316,10 @@ impl AuthorDesk {
                 {
                     Ok(res) => {
                         if let Some(cid) = res["card_id"].as_str() {
+                            self.deleted_cards
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .remove(cid);
                             self.extra_cards
                                 .lock()
                                 .unwrap_or_else(|e| e.into_inner())
@@ -279,6 +333,49 @@ impl AuthorDesk {
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "scaffold.failed", "message": msg}})),
                 }
             }
+            Some("author_card_delete") => {
+                let card_id = raw["card_id"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| api_error("input.invalid"))?
+                    .to_owned();
+                let removed_sessions = match self.agent_host.delete_sessions_for_card(&card_id).await {
+                    Ok(n) => n,
+                    Err(msg) => {
+                        return Ok(json!({"ok": false, "error": {"code": "card.delete_failed", "message": msg}}));
+                    }
+                };
+                let author_cfg = self.config_path.clone();
+                let cards_root = self.host.cards_root().to_path_buf();
+                let existing_b = self.effective_bindings_path();
+                let cid_for_task = card_id.clone();
+                match tokio::task::spawn_blocking(move || {
+                    author_studio::delete_card_from_workspace(
+                        &author_cfg,
+                        &cards_root,
+                        existing_b.as_deref(),
+                        &cid_for_task,
+                    )
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?
+                {
+                    Ok(mut res) => {
+                        self.extra_cards
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .remove(&card_id);
+                        self.deleted_cards
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .insert(card_id);
+                        res["removed_sessions"] = json!(removed_sessions);
+                        Ok(res)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "card.delete_failed", "message": msg}})),
+                }
+            }
             Some("author_vault_open") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
                 let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
@@ -288,6 +385,280 @@ impl AuthorDesk {
                         Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.not_found", "message": msg}})),
                     },
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": msg}})),
+                }
+            }
+            Some("author_docs_vault_read") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let rel_path = raw["rel_path"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match actual::docs_vault_read(self.host.cards_root(), card_id, vault_id, rel_path) {
+                    Ok(val) => Ok(val),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "docs_vault.read_failed", "message": msg}})),
+                }
+            }
+            Some("author_resolve_local_media") => {
+                let card_id = raw["card_id"].as_str().filter(|s| !s.trim().is_empty());
+                let paths: Vec<String> = raw["paths"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                match self.ensure_local_server() {
+                    Ok(guard) => Ok(guard.as_ref().unwrap().resolve_chat_media_batch(card_id, &paths)),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "media.unavailable", "message": msg}})),
+                }
+            }
+            Some("author_open_local_file") => {
+                let card_id = raw["card_id"].as_str().filter(|s| !s.trim().is_empty());
+                let path = raw["path"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let reveal = raw["reveal"].as_bool().unwrap_or(false);
+                match actual::open_local_file_in_os(
+                    self.host.cards_root(),
+                    self.host.runs_root(),
+                    card_id,
+                    path,
+                    reveal,
+                ) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "file.open_failed", "message": msg}})),
+                }
+            }
+            Some("author_media_vault_list") => {
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let card_id = raw["card_id"].as_str().filter(|s| !s.trim().is_empty());
+                let category = raw["category"].as_str();
+                let locked_only = raw["locked_only"].as_bool().unwrap_or(false);
+                let q = raw["q"].as_str();
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::media_vault_list(
+                    srv,
+                    self.host.cards_root(),
+                    self.host.runs_root(),
+                    card_id,
+                    vault_id,
+                    category,
+                    locked_only,
+                    q,
+                ) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "media_vault.list_failed", "message": msg}})),
+                }
+            }
+            Some("author_media_vault_save") => {
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::media_vault_save(srv, self.host.cards_root(), self.host.runs_root(), &raw) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "media_vault.save_failed", "message": msg}})),
+                }
+            }
+            Some("author_media_vault_mutate") => {
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::media_vault_mutate(srv, self.host.cards_root(), self.host.runs_root(), &raw) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "media_vault.mutate_failed", "message": msg}})),
+                }
+            }
+            Some("author_relay_read") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let step_id = raw["step_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().filter(|s| !s.trim().is_empty());
+                let ref_paths: Vec<String> = raw["ref_paths"]
+                    .as_array()
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(Value::as_str)
+                            .map(str::to_owned)
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::relay_state_read(
+                    srv,
+                    self.host.cards_root(),
+                    self.host.runs_root(),
+                    card_id,
+                    step_id,
+                    vault_id,
+                    &ref_paths,
+                ) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "relay.read_failed", "message": msg}})),
+                }
+            }
+            Some("author_relay_scan_downloads") => {
+                let media_kind = raw["media_kind"].as_str();
+                let limit = raw["limit"].as_u64().unwrap_or(20) as usize;
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::relay_scan_downloads(srv, media_kind, limit) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "relay.scan_failed", "message": msg}})),
+                }
+            }
+            Some("author_relay_submit_item") => {
+                let guard = self.ensure_local_server().ok();
+                let srv = guard.as_ref().and_then(|g| g.as_ref());
+                match actual::relay_submit_item(srv, self.host.cards_root(), self.host.runs_root(), &raw) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "relay.submit_failed", "message": msg}})),
+                }
+            }
+            Some("author_datastore_query") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
+                let cards_root = self.host.cards_root().to_path_buf();
+                let runs_root = self.host.runs_root().to_path_buf();
+                let params = raw.clone();
+                match tokio::task::spawn_blocking(move || {
+                    actual::query_datastore(&cards_root, &runs_root, &card_id, &vault_id, &params)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?
+                {
+                    Ok(val) => Ok(val),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "datastore.query_failed", "message": msg}})),
+                }
+            }
+            Some("author_datastore_mutate") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
+                let cards_root = self.host.cards_root().to_path_buf();
+                let runs_root = self.host.runs_root().to_path_buf();
+                let req_body = raw.clone();
+                match tokio::task::spawn_blocking(move || {
+                    actual::mutate_datastore(&cards_root, &runs_root, &card_id, &vault_id, &req_body)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?
+                {
+                    Ok(val) => {
+                        self.agent_host.emit_bridge_update(0, "", None, None, None);
+                        Ok(val)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "datastore.mutate_failed", "message": msg}})),
+                }
+            }
+            Some("author_datastore_fetch_now") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let Some(bindings_path) = self.effective_bindings_path() else {
+                    return Ok(json!({
+                        "ok": false,
+                        "error": {"code": "trial.no_bindings", "message": "当前工作区尚未配置 bindings.json，无法拉取上游数据。"}
+                    }));
+                };
+                let ws_hint = self.host.runs_root().parent().unwrap_or(self.host.runs_root());
+                let binding = match actual::resolve_datastore_binding(
+                    self.host.cards_root(),
+                    ws_hint,
+                    card_id,
+                    vault_id,
+                ) {
+                    Ok(b) => b,
+                    Err(msg) => {
+                        return Ok(json!({"ok": false, "error": {"code": "datastore.invalid", "message": msg}}));
+                    }
+                };
+                let Some(prod_card_id) = binding.producer_card.clone() else {
+                    return Ok(json!({
+                        "ok": false,
+                        "error": {"code": "datastore.no_producer", "message": "该数据仓未关联上游采集卡带（producer_card）。"}
+                    }));
+                };
+                let prod_step = binding.producer_step.clone().unwrap_or_else(|| "fetch_sources".to_owned());
+                let prod_card_val = if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(&prod_card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    match self.host.request(json!({"op": "inspect", "card_id": &prod_card_id})).await {
+                        Ok(v) => v["card"].clone(),
+                        Err(_) => {
+                            return Ok(json!({
+                                "ok": false,
+                                "error": {"code": "datastore.producer_missing", "message": format!("工作区中未找到上游采集卡带 `{prod_card_id}`。")}
+                            }));
+                        }
+                    }
+                };
+                let mut default_inputs = serde_json::Map::new();
+                if let Ok(cat) = self.host.request(json!({"op": "catalog"})).await {
+                    if let Some(arr) = cat["cards"].as_array() {
+                        if let Some(entry) = arr.iter().find(|c| c["id"].as_str() == Some(&prod_card_id)) {
+                            if let Some(inps) = entry["inputs"].as_array() {
+                                for inp in inps {
+                                    if let Some(k) = inp["key"].as_str() {
+                                        if let Some(def) = inp.get("default") {
+                                            default_inputs.insert(k.to_owned(), def.clone());
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let prod_card_dir = self.resolve_card_dir(&prod_card_id);
+                let req = TrialRequest {
+                    card_id: prod_card_id.clone(),
+                    step_id: prod_step.clone(),
+                    overrides: serde_json::Map::new(),
+                    upstream_overrides: serde_json::Map::new(),
+                    downstream: false,
+                    auto_upstream: true,
+                    sweep: None,
+                    preset_id: None,
+                    preset_name: None,
+                    stop_after: None,
+                    skipped_steps: BTreeMap::new(),
+                    step_strategies: BTreeMap::new(),
+                };
+                match author_trial::run_step_trial(
+                    &prod_card_dir,
+                    self.host.runs_root(),
+                    &bindings_path,
+                    &prod_card_val,
+                    &default_inputs,
+                    req,
+                )
+                .await
+                {
+                    Ok(exec) => {
+                        let primary_out = exec
+                            .record
+                            .steps
+                            .iter()
+                            .rev()
+                            .find(|s| s.step_id == prod_step)
+                            .and_then(|s| s.output.clone())
+                            .unwrap_or(Value::Null);
+                        let err_obj = if exec.record.ok {
+                            Value::Null
+                        } else {
+                            json!({
+                                "code": exec.record.error_code.clone().unwrap_or_else(|| "fetch.failed".to_owned()),
+                                "message": exec.record.error_message.clone().unwrap_or_else(|| "上游采集执行失败".to_owned()),
+                            })
+                        };
+                        Ok(json!({
+                            "ok": exec.record.ok,
+                            "trial_id": exec.record.trial_id,
+                            "producer_card": prod_card_id,
+                            "producer_step": prod_step,
+                            "elapsed_ms": exec.record.elapsed_ms,
+                            "output": primary_out,
+                            "error": err_obj,
+                        }))
+                    }
+                    Err(msg) => Ok(json!({
+                        "ok": false,
+                        "error": {"code": "datastore.fetch_failed", "message": msg}
+                    })),
                 }
             }
             Some("author_xray") => {
@@ -302,6 +673,85 @@ impl AuthorDesk {
                 };
                 let card_dir = self.resolve_card_dir(card_id);
                 Ok(author_agent::inspect_card_xray(&card_dir, &card_val))
+            }
+            Some("author_presets_list") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let card_val = if raw["card"].is_object() {
+                    raw["card"].clone()
+                } else if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    self.host
+                        .request(json!({"op": "inspect", "card_id": card_id}))
+                        .await?["card"]
+                        .clone()
+                };
+                let card_dir = self.resolve_card_dir(card_id);
+                Ok(author_agent::list_card_presets(&card_dir, &card_val))
+            }
+            Some("author_preset_compile") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let preset = raw.get("preset").filter(|v| v.is_object()).ok_or_else(|| api_error("input.invalid"))?;
+                let card_val = if raw["card"].is_object() {
+                    raw["card"].clone()
+                } else if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    self.host
+                        .request(json!({"op": "inspect", "card_id": card_id}))
+                        .await?["card"]
+                        .clone()
+                };
+                let card_dir = self.resolve_card_dir(card_id);
+                match author_agent::compile_card_preset(&card_dir, &card_val, preset) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "preset.invalid", "message": msg}})),
+                }
+            }
+            Some("author_preset_upsert") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let preset = raw.get("preset").filter(|v| v.is_object()).cloned().ok_or_else(|| api_error("input.invalid"))?;
+                let set_default = raw["set_default"].as_bool().unwrap_or(false);
+                let card_val = if raw["card"].is_object() {
+                    raw["card"].clone()
+                } else if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    self.host
+                        .request(json!({"op": "inspect", "card_id": card_id}))
+                        .await?["card"]
+                        .clone()
+                };
+                let card_dir = self.resolve_card_dir(card_id);
+                match author_agent::upsert_card_preset(&card_dir, self.host.runs_root(), &card_val, preset, set_default) {
+                    Ok(v) => {
+                        self.agent_host.emit_bridge_update(0, card_id, None, None, None);
+                        Ok(v)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "preset.invalid", "message": msg}})),
+                }
+            }
+            Some("author_preset_delete") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let preset_id = raw["preset_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let card_val = if raw["card"].is_object() {
+                    raw["card"].clone()
+                } else if let Some(extra) = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner()).get(card_id).cloned() {
+                    extra["card"].clone()
+                } else {
+                    self.host
+                        .request(json!({"op": "inspect", "card_id": card_id}))
+                        .await?["card"]
+                        .clone()
+                };
+                let card_dir = self.resolve_card_dir(card_id);
+                match author_agent::delete_card_preset(&card_dir, self.host.runs_root(), &card_val, preset_id) {
+                    Ok(v) => {
+                        self.agent_host.emit_bridge_update(0, card_id, None, None, None);
+                        Ok(v)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "preset.invalid", "message": msg}})),
+                }
             }
             Some("author_read_code_file") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
@@ -385,7 +835,35 @@ impl AuthorDesk {
                 }
                 let card_id = card["id"].as_str().unwrap_or("").to_owned();
                 let card_dir = self.resolve_card_dir(&card_id);
-                let default_inputs = raw["default_inputs"].as_object().cloned().unwrap_or_default();
+                let mut default_inputs = raw["default_inputs"].as_object().cloned().unwrap_or_default();
+                let preset_id_arg = raw["preset_id"].as_str().map(str::trim).filter(|s| !s.is_empty());
+                let inline_preset = raw.get("preset").filter(|v| v.is_object());
+                let explicit_stop_after = raw["stop_after"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let preset_bundle = match author_agent::resolve_preset_for_trial(
+                    &card_dir,
+                    &card,
+                    preset_id_arg,
+                    inline_preset,
+                ) {
+                    Ok(b) => b,
+                    Err(msg) => {
+                        return Ok(json!({
+                            "ok": false,
+                            "error": {"code": "preset.invalid", "message": msg}
+                        }));
+                    }
+                };
+                if let Some(ref bundle) = preset_bundle {
+                    if let Some(pinps) = bundle["inputs"].as_object() {
+                        for (k, v) in pinps {
+                            default_inputs.insert(k.clone(), v.clone());
+                        }
+                    }
+                }
                 let overrides = raw["overrides"].as_object().cloned().unwrap_or_default();
                 let upstream_overrides = raw["upstream_overrides"].as_object().cloned().unwrap_or_default();
                 let downstream = raw["downstream"].as_bool().unwrap_or(false);
@@ -398,6 +876,34 @@ impl AuthorDesk {
                     }
                     Some(TrialSweepSpec { param, values })
                 });
+                let preset_id = preset_bundle
+                    .as_ref()
+                    .and_then(|b| b["preset_id"].as_str())
+                    .map(str::to_owned);
+                let preset_name = preset_bundle
+                    .as_ref()
+                    .and_then(|b| b["preset_name"].as_str())
+                    .map(str::to_owned);
+                let stop_after = explicit_stop_after.or_else(|| {
+                    preset_bundle
+                        .as_ref()
+                        .and_then(|b| b["stop_after"].as_str())
+                        .map(str::to_owned)
+                });
+                let skipped_steps: BTreeMap<String, String> = preset_bundle
+                    .as_ref()
+                    .and_then(|b| b["skipped_map"].as_object())
+                    .map(|m| {
+                        m.iter()
+                            .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let step_strategies: BTreeMap<String, Value> = preset_bundle
+                    .as_ref()
+                    .and_then(|b| b["step_strategies"].as_object())
+                    .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+                    .unwrap_or_default();
                 let req = TrialRequest {
                     card_id: card_id.clone(),
                     step_id: step_id.clone(),
@@ -406,6 +912,11 @@ impl AuthorDesk {
                     downstream,
                     auto_upstream,
                     sweep,
+                    preset_id,
+                    preset_name,
+                    stop_after,
+                    skipped_steps,
+                    step_strategies,
                 };
                 match author_trial::run_step_trial(
                     &card_dir,
@@ -578,8 +1089,9 @@ impl AuthorDesk {
             }
             Some("agent_session_resume") => {
                 let session_id = raw["session_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let silent = raw["silent"].as_bool().unwrap_or(false);
                 let ctx = self.resolve_card_context(&raw, None).await?;
-                match self.agent_host.resume_session(session_id, ctx).await {
+                match self.agent_host.resume_session_with_mode(session_id, ctx, silent).await {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.resume_failed", "message": msg}})),
                 }
@@ -595,6 +1107,34 @@ impl AuthorDesk {
                 match self.agent_host.fork_session(session_id, branch_id, ctx).await {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.fork_failed", "message": msg}})),
+                }
+            }
+            Some("agent_session_restore_branch") => {
+                let branch_id = raw["branch_id"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("main");
+                let target_session_id = raw["target_session_id"].as_str().filter(|s| !s.trim().is_empty());
+                let source_session_id = raw["source_session_id"].as_str().filter(|s| !s.trim().is_empty());
+                let cutoff_message_id = raw["cutoff_message_id"].as_str().filter(|s| !s.trim().is_empty());
+                let branch_summary = raw["branch_summary"].as_str().filter(|s| !s.trim().is_empty());
+                let force_isolate = raw["force_isolate"].as_bool().unwrap_or(false);
+                let ctx = self.resolve_card_context(&raw, None).await?;
+                match self
+                    .agent_host
+                    .restore_branch_context(
+                        branch_id,
+                        target_session_id,
+                        source_session_id,
+                        cutoff_message_id,
+                        branch_summary,
+                        force_isolate,
+                        ctx,
+                    )
+                    .await
+                {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.branch_restore_failed", "message": msg}})),
                 }
             }
             Some("agent_session_switch_driver") => {
@@ -624,6 +1164,13 @@ impl AuthorDesk {
                 self.agent_host.stop_session(session_id).await;
                 Ok(json!({"ok": true, "session_id": session_id}))
             }
+            Some("agent_session_delete") => {
+                let session_id = raw["session_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match self.agent_host.delete_session(session_id).await {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "session.delete_failed", "message": msg}})),
+                }
+            }
             Some("agent_prompt_send") => {
                 let session_id = raw["session_id"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
                 let text = raw["text"].as_str().ok_or_else(|| api_error("input.invalid"))?.to_owned();
@@ -640,6 +1187,13 @@ impl AuthorDesk {
                     .get("builtin_llm")
                     .filter(|v| v.is_object())
                     .and_then(|v| serde_json::from_value(v.clone()).ok());
+                let draft_snapshot = raw.get("draft_snapshot").filter(|v| v.is_object()).cloned();
+                let preset_snapshot = raw.get("preset_snapshot").filter(|v| v.is_object()).cloned();
+                let latest_trial_id = raw["latest_trial_id"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
                 let ctx = self.resolve_card_context(&raw, None).await?;
                 let req = SendPromptRequest {
                     session_id,
@@ -648,10 +1202,90 @@ impl AuthorDesk {
                     annotation_ids,
                     attachments,
                     builtin_llm,
+                    draft_snapshot,
+                    preset_snapshot,
+                    latest_trial_id,
                 };
                 match self.agent_host.send_prompt(req, ctx).await {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(json!({"ok": false, "error": {"code": "agent.prompt_failed", "message": msg}})),
+                }
+            }
+            Some("agent_checkpoint_list") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                match self.agent_host.list_checkpoints(card_id) {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "checkpoint.list_failed", "message": msg}})),
+                }
+            }
+            Some("agent_checkpoint_save") => {
+                let session_id = raw["session_id"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let kind = raw["kind"].as_str().unwrap_or("edit").to_owned();
+                let title = raw["title"].as_str().unwrap_or("流程状态快照").to_owned();
+                let detail = raw["detail"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let draft_snapshot = raw.get("draft_snapshot").filter(|v| v.is_object()).cloned();
+                let preset_snapshot = raw.get("preset_snapshot").filter(|v| v.is_object()).cloned();
+                let latest_trial_id = raw["latest_trial_id"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned);
+                let ctx = self.resolve_card_context(&raw, None).await?;
+                let req = SaveCheckpointRequest {
+                    session_id,
+                    kind,
+                    title,
+                    detail,
+                    draft_snapshot,
+                    preset_snapshot,
+                    latest_trial_id,
+                };
+                match self.agent_host.save_checkpoint(req, ctx).await {
+                    Ok(v) => Ok(v),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "checkpoint.save_failed", "message": msg}})),
+                }
+            }
+            Some("agent_checkpoint_restore") => {
+                let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let checkpoint_id = raw["checkpoint_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let ctx = self.resolve_card_context(&raw, Some(card_id)).await?;
+                match self
+                    .agent_host
+                    .restore_checkpoint(card_id, checkpoint_id, ctx)
+                    .await
+                {
+                    Ok(v) => {
+                        let card_path = self.resolve_card_dir(card_id).join("card.json");
+                        if let Ok(live) = author_studio::inspect_live_card_file(&card_path) {
+                            if let Some(dg) = live["digest"].as_str() {
+                                let _ = actual::sync_card_digest_in_config(&self.config_path, card_id, dg);
+                            }
+                            let mut map = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(existing) = map.get_mut(card_id) {
+                                existing["card"] = live["card"].clone();
+                                existing["validation"] = live["validation"].clone();
+                                existing["digest"] = live["digest"].clone();
+                                existing["path"] = live["path"].clone();
+                            } else {
+                                map.insert(card_id.to_owned(), live);
+                            }
+                        } else if let Some(restored_card) = v.get("card").filter(|c| c.is_object()) {
+                            let mut map = self.extra_cards.lock().unwrap_or_else(|e| e.into_inner());
+                            if let Some(entry) = map.get_mut(card_id) {
+                                entry["card"] = restored_card.clone();
+                            }
+                        }
+                        Ok(v)
+                    }
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "checkpoint.restore_failed", "message": msg}})),
                 }
             }
             Some("agent_prompt_cancel") => {

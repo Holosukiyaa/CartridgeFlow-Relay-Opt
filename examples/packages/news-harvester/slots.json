@@ -177,7 +177,11 @@
       "kind": "datastore",
       "lifecycle": "stateless",
       "governance": "loose",
-      "description": "所有去重后的热点簇、一手正文、人物原话与实拍图都沉淀在这里，随时可供下游多张视频/周报卡带复用。"
+      "description": "所有去重后的热点簇、一手正文、人物原话与实拍图都沉淀在这里，随时浏览记录、置顶/忽略并维护抓取信源地址。",
+      "db_path": "../../news-data/news.db",
+      "sources_file": "sources.json",
+      "producer_card": "news-harvester",
+      "producer_step": "fetch_sources"
     }
   ]
 }

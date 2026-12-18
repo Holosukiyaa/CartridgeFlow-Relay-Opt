@@ -1,0 +1,129 @@
+{
+  "schema": "relay.card/1",
+  "id": "life-dungeon-drama",
+  "title": "人生副本短剧工厂 · 房间化透明全自动漫剧",
+  "inputs": {
+    "episode_topic": {
+      "type": "string",
+      "required": true
+    },
+    "custom_premise": {
+      "type": "string",
+      "required": false
+    },
+    "duration_tier": {
+      "type": "string",
+      "required": true
+    },
+    "visual_mode": {
+      "type": "string",
+      "required": true
+    },
+    "audio_mode": {
+      "type": "string",
+      "required": true
+    },
+    "aspect_ratio": {
+      "type": "string",
+      "required": true
+    }
+  },
+  "tools": {
+    "topic_tool": {
+      "role": "life_dungeon",
+      "name": "pick_topic_blueprint"
+    },
+    "draft_tool": {
+      "role": "life_dungeon",
+      "name": "draft_six_act_script"
+    },
+    "audit_tool": {
+      "role": "life_dungeon",
+      "name": "audit_five_iron_rules"
+    },
+    "cast_tool": {
+      "role": "life_dungeon",
+      "name": "lock_character_cast"
+    },
+    "panels_tool": {
+      "role": "life_dungeon",
+      "name": "render_comic_panels"
+    },
+    "audio_tool": {
+      "role": "life_dungeon",
+      "name": "produce_voice_and_bgm"
+    },
+    "video_tool": {
+      "role": "life_dungeon",
+      "name": "render_final_video"
+    }
+  },
+  "steps": [
+    {
+      "id": "pick_topic_blueprint",
+      "tool": "topic_tool",
+      "args": {
+        "episode_topic": { "input": "episode_topic" },
+        "custom_premise": { "input": "custom_premise" },
+        "duration_tier": { "input": "duration_tier" }
+      }
+    },
+    {
+      "id": "draft_six_act_script",
+      "tool": "draft_tool",
+      "args": {
+        "blueprint_pack": { "step": "pick_topic_blueprint" }
+      }
+    },
+    {
+      "id": "audit_five_iron_rules",
+      "tool": "audit_tool",
+      "args": {
+        "script_pack": { "step": "draft_six_act_script" }
+      }
+    },
+    {
+      "id": "produce_voice_and_bgm",
+      "tool": "audio_tool",
+      "args": {
+        "audited_script": { "step": "audit_five_iron_rules" },
+        "audio_mode": { "input": "audio_mode" }
+      }
+    },
+    {
+      "id": "lock_character_cast",
+      "tool": "cast_tool",
+      "args": {
+        "audited_script": { "step": "audit_five_iron_rules" },
+        "visual_mode": { "input": "visual_mode" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "render_comic_panels",
+      "tool": "panels_tool",
+      "args": {
+        "audited_script": { "step": "audit_five_iron_rules" },
+        "cast_pack": { "step": "lock_character_cast" },
+        "visual_mode": { "input": "visual_mode" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    },
+    {
+      "id": "render_final_video",
+      "tool": "video_tool",
+      "args": {
+        "audited_script": { "step": "audit_five_iron_rules" },
+        "panels_pack": { "step": "render_comic_panels" },
+        "audio_pack": { "step": "produce_voice_and_bgm" },
+        "aspect_ratio": { "input": "aspect_ratio" }
+      }
+    }
+  ],
+  "outputs": {
+    "episode": {
+      "type": "object",
+      "from": { "step": "render_final_video" }
+    }
+  }
+}

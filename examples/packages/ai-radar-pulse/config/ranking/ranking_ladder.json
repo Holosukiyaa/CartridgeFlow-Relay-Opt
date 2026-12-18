@@ -1,0 +1,37 @@
+{
+  "schema": "relay.radar-ranking/1",
+  "engine": "gemini-decision-2",
+  "weights": {
+    "public_prominence": 0.58,
+    "news_substance": 0.42,
+    "focus_keyword_bonus_per_hit": 0.12,
+    "fresh_6h_bonus": 0.18
+  },
+  "tier1_household_entities": [
+    "OpenAI", "ChatGPT", "GPT-5", "GPT-6", "Sam Altman",
+    "Google", "DeepMind", "Gemini", "Demis Hassabis",
+    "Anthropic", "Claude", "Dario Amodei",
+    "DeepSeek", "Qwen", "通义千问", "字节跳动", "豆包", "Seedance", "Kimi",
+    "NVIDIA", "Jensen Huang", "黄仁勋", "CUDA",
+    "Apple", "Meta", "Llama", "Mark Zuckerberg", "Yann LeCun",
+    "xAI", "Grok", "Elon Musk", "Microsoft", "Andrej Karpathy"
+  ],
+  "prominence_question": {
+    "instructions": "Rate the mainstream public awareness, brand prominence, and audience reach of the primary entity/person in this news item.",
+    "criteria": [
+      "Level 0 (Unknown Niche): Obscure individual repository or unknown minor project with zero mainstream awareness.",
+      "Level 1 (Developer Circle): Known within a specific programming/research sub-community (e.g. Go, Rust, Postgres, Linux, arXiv niche paper).",
+      "Level 2 (Prominent Tech Leader / Major Ecosystem): Well-known AI lab, famous researcher/founder (e.g. HuggingFace, Cursor, comma.ai, Stanford/MIT study, Ethan Mollick, Simon Willison, Thomas Wolf), or major open-source infrastructure.",
+      "Level 3 (Household Tech Giant / Global Headline Maker): Top-tier global AI & tech household names everyone follows closely (OpenAI, ChatGPT, Google, Gemini, DeepMind, Anthropic, Claude, DeepSeek, NVIDIA, Apple, Meta, xAI, Microsoft, Qwen, Sam Altman, Elon Musk, Karpathy)."
+    ]
+  },
+  "substance_question": {
+    "instructions": "Rate the actual news impact, novelty, hard evidence, and storytelling value of this event.",
+    "criteria": [
+      "Level 0 (Low Impact): Minor incremental tweak or routine commentary with little news hook.",
+      "Level 1 (Solid Update): Useful engineering finding, benchmark comparison, or notable feature release.",
+      "Level 2 (High-Value Story): Strong primary data, surprising investigation/vulnerability, sharp celebrity insight, or major 1.0 product milestone.",
+      "Level 3 (Blockbuster Breakthrough): Industry-shaking flagship model/product launch, major security/policy bombshell, or viral paradigm shift."
+    ]
+  }
+}

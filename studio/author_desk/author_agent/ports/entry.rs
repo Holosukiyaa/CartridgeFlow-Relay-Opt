@@ -29,7 +29,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-pub use actual::{AuthorBridgeState, is_agent_connected};
+pub use actual::{AuthorBridgeState, audit_card_ux_contract, audit_trial_trace_ux, is_agent_connected};
 
 /// 计算当前可执行文件旁边的核心 CLI 路径（用于给用户生成一键复制的 MCP 配置 JSON）。
 fn discover_cli_command_path() -> String {
@@ -59,6 +59,61 @@ pub fn read_card_code_file(
     line_hint: Option<usize>,
 ) -> Result<Value, String> {
     actual::read_card_code_file(cards_root, rel_file, symbol, line_hint)
+}
+
+/// 读取或合成卡带的策略级预设文档（含每个预设静态编译后的有效计划）。
+pub fn list_card_presets(cards_root: &Path, card: &Value) -> Value {
+    let xray = actual::build_card_xray(cards_root, card);
+    let steps_xray = xray["steps"].as_object().cloned().unwrap_or_default();
+    let doc = actual::build_effective_presets_doc(cards_root, card, &steps_xray);
+    json!({ "ok": true, "presets_doc": doc })
+}
+
+/// 静态预演编译单个策略级预设（校验提前止步与旁路合法性，返回画布与微流程联动所需的有效计划）。
+pub fn compile_card_preset(cards_root: &Path, card: &Value, preset: &Value) -> Result<Value, String> {
+    let xray = actual::build_card_xray(cards_root, card);
+    let steps_xray = xray["steps"].as_object().cloned().unwrap_or_default();
+    let plan = actual::compile_preset_plan(card, &steps_xray, preset)?;
+    Ok(json!({ "ok": true, "effective_plan": plan }))
+}
+
+/// 新增或更新单个策略级预设并原子落盘 `presets.json`，同时轻触桥接版本通知设计台/外部 Agent。
+pub fn upsert_card_preset(
+    cards_root: &Path,
+    runs_root: &Path,
+    card: &Value,
+    preset: Value,
+    set_default: bool,
+) -> Result<Value, String> {
+    let doc = actual::upsert_preset_item(cards_root, card, preset, set_default)?;
+    let mut state = actual::load_bridge_state(runs_root);
+    state.revision = state.revision.saturating_add(1);
+    let _ = actual::save_bridge_state(runs_root, &state);
+    Ok(json!({ "ok": true, "presets_doc": doc, "revision": state.revision }))
+}
+
+/// 删除单个策略级预设（至少保留 1 个预设）。
+pub fn delete_card_preset(
+    cards_root: &Path,
+    runs_root: &Path,
+    card: &Value,
+    preset_id: &str,
+) -> Result<Value, String> {
+    let doc = actual::delete_preset_item(cards_root, card, preset_id)?;
+    let mut state = actual::load_bridge_state(runs_root);
+    state.revision = state.revision.saturating_add(1);
+    let _ = actual::save_bridge_state(runs_root, &state);
+    Ok(json!({ "ok": true, "presets_doc": doc, "revision": state.revision }))
+}
+
+/// 为试跑引擎解析指定预设或草稿内联预设的完整执行包（inputs / stop_after / skipped_map / step_strategies）。
+pub fn resolve_preset_for_trial(
+    cards_root: &Path,
+    card: &Value,
+    preset_id: Option<&str>,
+    inline_preset: Option<&Value>,
+) -> Result<Option<Value>, String> {
+    actual::resolve_preset_execution_bundle(cards_root, card, preset_id, inline_preset)
 }
 
 /// 给设计台 GUI 返回当前 Agent 连接状态、一键接入 MCP 配置 JSON、以及最新共享草稿。
@@ -403,6 +458,21 @@ impl AuthorMcpServer {
         );
         let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
 
+        let view_inputs_json: Vec<Value> = draft
+            .view_inputs
+            .iter()
+            .filter_map(|v| serde_json::to_value(v).ok())
+            .collect();
+        let ux_lint = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+        let overview_hint = if ux_lint["issue_count"].as_u64().unwrap_or(0) > 0 {
+            format!(
+                "{} Call cf_slot_read(slot_id) or cf_step_xray(step_id) to inspect details.",
+                ux_lint["fix_hint"].as_str().unwrap_or("")
+            )
+        } else {
+            "Call cf_slot_read(slot_id) to inspect sample JSON & schema before writing a slot item, or cf_step_xray(step_id) to inspect step source code.".to_owned()
+        };
+
         Self::ok_result(json!({
             "ok": true,
             "active_card": {
@@ -415,7 +485,8 @@ impl AuthorMcpServer {
             "slots": slots_brief,
             "draft_inputs": draft.view_inputs,
             "draft_export_name": draft.export_name,
-            "next_hint": "Call cf_slot_read(slot_id) to inspect sample JSON & schema before writing a slot item, or cf_step_xray(step_id) to inspect step source code."
+            "ux_lint": ux_lint,
+            "next_hint": overview_hint
         }))
     }
 
@@ -648,6 +719,28 @@ impl AuthorMcpServer {
             state.highlighted_step_id = Some(new_id.to_owned());
             changes.push(format!("新增步骤 {new_id}"));
         }
+        if let Some(preset_val) = args.get("preset_upsert").filter(|v| v.is_object()) {
+            let set_default = args
+                .get("preset_set_default")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            let pid = preset_val["id"].as_str().unwrap_or("preset").to_owned();
+            if let Err(err) = actual::upsert_preset_item(
+                &self.ws.cards_root,
+                &draft.card,
+                preset_val.clone(),
+                set_default,
+            ) {
+                return Self::err_result("preset.invalid", err, "Fix preset fields or stop_after/bypass validity and retry.");
+            }
+            changes.push(format!("更新预设 {pid}"));
+        }
+        if let Some(del_pid) = args.get("preset_delete").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
+            if let Err(err) = actual::delete_preset_item(&self.ws.cards_root, &draft.card, del_pid.trim()) {
+                return Self::err_result("preset.invalid", err, "Check available preset IDs from cf_desk_overview.");
+            }
+            changes.push(format!("删除预设 {}", del_pid.trim()));
+        }
 
         let validation = author_studio::validate_draft(&draft, None);
         let active_id = draft.card["id"].as_str().unwrap_or("").to_owned();
@@ -711,6 +804,14 @@ impl AuthorMcpServer {
             );
         }
 
+        let view_inputs_json: Vec<Value> = draft
+            .view_inputs
+            .iter()
+            .filter_map(|v| serde_json::to_value(v).ok())
+            .collect();
+        let ux_lint = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+        let ux_fix = ux_lint["fix_hint"].as_str().unwrap_or("");
+
         if !do_export {
             state.draft = serde_json::to_value(&draft).ok();
             actual::record_agent_action(
@@ -722,11 +823,17 @@ impl AuthorMcpServer {
                 None,
             );
             let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+            let next_hint = if !ux_fix.is_empty() {
+                format!("{ux_fix} Fix ux_lint issues before exporting.")
+            } else {
+                "Call cf_validate_and_export(export=true) to write and C2a-verify the portable package.".to_owned()
+            };
             return Self::ok_result(json!({
                 "ok": true,
                 "exported": false,
                 "validation": validation,
-                "next_hint": "Call cf_validate_and_export(export=true) to write and C2a-verify the portable package."
+                "ux_lint": ux_lint,
+                "next_hint": next_hint
             }));
         }
 
@@ -746,6 +853,11 @@ impl AuthorMcpServer {
                     exported["folder_name"].as_str().map(str::to_owned),
                 );
                 let _ = actual::save_bridge_state(&self.ws.runs_root, &state);
+                let next_hint = if !ux_fix.is_empty() {
+                    format!("{ux_fix} Also report exported folder & package_digest to the user.")
+                } else {
+                    "Done! Report the exported folder, package_digest, and included files to the user.".to_owned()
+                };
                 Self::ok_result(json!({
                     "ok": true,
                     "exported": true,
@@ -756,7 +868,8 @@ impl AuthorMcpServer {
                     "c2a_verified": exported["c2a_verified"],
                     "files": exported["files"],
                     "plan": exported["plan"],
-                    "next_hint": "Done! Report the exported folder, package_digest, and included files to the user."
+                    "ux_lint": ux_lint,
+                    "next_hint": next_hint
                 }))
             }
             Err(err) => {
@@ -801,6 +914,24 @@ impl AuthorMcpServer {
         for inp in &draft.view_inputs {
             default_inputs.insert(inp.key.clone(), Value::String(inp.default.clone()));
         }
+        let preset_id_arg = args.get("preset_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
+        let explicit_stop_after = args.get("stop_after").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+        let preset_bundle = match actual::resolve_preset_execution_bundle(
+            &self.ws.cards_root,
+            &draft.card,
+            preset_id_arg,
+            None,
+        ) {
+            Ok(b) => b,
+            Err(err) => return Self::err_result("preset.invalid", err, "Check available preset_id values in presets_doc."),
+        };
+        if let Some(ref bundle) = preset_bundle {
+            if let Some(pinps) = bundle["inputs"].as_object() {
+                for (k, v) in pinps {
+                    default_inputs.insert(k.clone(), v.clone());
+                }
+            }
+        }
         let overrides = args
             .get("overrides")
             .and_then(Value::as_object)
@@ -822,6 +953,35 @@ impl AuthorMcpServer {
             Some(TrialSweepSpec { param, values })
         });
 
+        let preset_id = preset_bundle
+            .as_ref()
+            .and_then(|b| b["preset_id"].as_str())
+            .map(str::to_owned);
+        let preset_name = preset_bundle
+            .as_ref()
+            .and_then(|b| b["preset_name"].as_str())
+            .map(str::to_owned);
+        let stop_after = explicit_stop_after.or_else(|| {
+            preset_bundle
+                .as_ref()
+                .and_then(|b| b["stop_after"].as_str())
+                .map(str::to_owned)
+        });
+        let skipped_steps: std::collections::BTreeMap<String, String> = preset_bundle
+            .as_ref()
+            .and_then(|b| b["skipped_map"].as_object())
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, v)| v.as_str().map(|s| (k.clone(), s.to_owned())))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let step_strategies: std::collections::BTreeMap<String, Value> = preset_bundle
+            .as_ref()
+            .and_then(|b| b["step_strategies"].as_object())
+            .map(|m| m.iter().map(|(k, v)| (k.clone(), v.clone())).collect())
+            .unwrap_or_default();
+
         let active_card_id = draft.card["id"].as_str().unwrap_or("").to_owned();
         let req = TrialRequest {
             card_id: active_card_id.clone(),
@@ -831,6 +991,11 @@ impl AuthorMcpServer {
             downstream,
             auto_upstream,
             sweep,
+            preset_id,
+            preset_name,
+            stop_after,
+            skipped_steps,
+            step_strategies,
         };
 
         match author_trial::run_step_trial(
@@ -845,7 +1010,32 @@ impl AuthorMcpServer {
         {
             Ok(exec) => {
                 let rec = &exec.record;
-                let hint = if rec.ok {
+                let step_outputs: Vec<(String, Value)> = rec
+                    .steps
+                    .iter()
+                    .filter_map(|s| s.output.clone().map(|o| (s.step_id.clone(), o)))
+                    .collect();
+                let trace_ux = actual::audit_trial_trace_ux(&step_outputs);
+                let view_inputs_json: Vec<Value> = draft
+                    .view_inputs
+                    .iter()
+                    .filter_map(|v| serde_json::to_value(v).ok())
+                    .collect();
+                let card_ux = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+                let mut combined_issues: Vec<Value> = Vec::new();
+                if let Some(arr) = trace_ux["issues"].as_array() {
+                    combined_issues.extend(arr.iter().cloned());
+                }
+                if let Some(arr) = card_ux["issues"].as_array() {
+                    combined_issues.extend(arr.iter().cloned());
+                }
+                let ux_lint = json!({
+                    "ok": combined_issues.is_empty(),
+                    "issue_count": combined_issues.len(),
+                    "issues": combined_issues,
+                });
+
+                let base_hint = if rec.ok {
                     if rec.images.is_empty() {
                         format!(
                             "Trial {} succeeded ({}ms). Call cf_trial_promote(trial_id=\"{}\", reason=...) when human-approved, or pass downstream=true to test downstream steps.",
@@ -866,7 +1056,19 @@ impl AuthorMcpServer {
                         rec.trial_id, step_id, rec.trial_id
                     )
                 };
-                let payload = author_trial::build_compact_trial_payload(rec, &hint);
+                let hint = if rec.ok && ux_lint["issue_count"].as_u64().unwrap_or(0) > 0 {
+                    format!(
+                        "[UX 门禁提醒：发现 {} 项可读性待修，请先按 ux_lint.issues 补齐中文注释/消除截断再向用户交差] {}",
+                        ux_lint["issue_count"].as_u64().unwrap_or(0),
+                        base_hint
+                    )
+                } else {
+                    base_hint
+                };
+                let mut payload = author_trial::build_compact_trial_payload(rec, &hint);
+                if let Some(obj) = payload.as_object_mut() {
+                    obj.insert("ux_lint".to_owned(), ux_lint);
+                }
 
                 state.highlighted_step_id = Some(step_id.to_owned());
                 state.latest_trial_id = Some(rec.trial_id.clone());

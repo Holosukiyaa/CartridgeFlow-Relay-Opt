@@ -6,4 +6,5 @@
 - **与正式运行 100% 同源的沙箱环境**：通过 `R1` 加载同一份 `bindings.json`（同一命令、参数、`env_clear()` + `pass_env`、工作目录与超时），仅免去整包 `prepare` 与存证，确保试跑通过即等于正式运行环境一致。
 - **未脱敏真实诊断 + 显式截断告知**：本机试跑直接返回真实报错文本、进程退出码与 `stderr` 尾行；若日志或输出超长，显式标注总字节数与截断状态，并提供按需拉取完整内容的 `trial_id` 读取方式。
 - **单步 / 向下级联 / 参数批量扫频**：自动继承上游已锁定版本（或最近一次试跑结果，并明确标注来源），支持 `downstream: true` 一次跑完下游多步并收集预览图，支持 `sweep` 复用同一热子进程批量对比多组参数值及数值差异；预览图采集优先保留 `preview_path / storyboard_path / cover_path` 主图并为目标节点预留名额，防止上游中间图层挤占回传配额。
+- **策略预设裁枝、旁路依赖衔接与人工接力上下文透传**：支持按 `preset_id` / `stop_after` / `skipped_steps` 裁枝级联试跑（遇到提前止步或旁路跳过步骤自动标 `skipped_by_preset`，并为下游自动衔接已锁定/最近输出或旁路占位对象）；统一向试跑子进程注入 `CF_RELAY_PRESET_FILE`、`CF_RELAY_STATE_DIR`（人工接力状态仓）与 `CF_MEDIA_VAULT_ROOT`（跨卡带共享媒体仓）；级联中遇到返回 `relay_status: "awaiting_human"` 的人工接力节点时优雅暂停在当前接力步并回报 `awaiting_human_step`，待人类回填素材后再一键贯通下游。
 - **人类框选批注与一键转正锁定**：保存设计台图片上的归一化+像素双坐标框选批注供 AI 精准读取，确认满意后一键写入 `pinned.json` 锁定版本并追加 `<cards_root>/CHANGELOG.md`。
