@@ -3291,6 +3291,8 @@ fn r4b_and_r2e_security_and_concurrency_hardening() {
                         error_code: None,
                         error_message: None,
                         steps: None,
+                        usage: None,
+                        release_rev: None,
                     },
                     100,
                     None,
@@ -7664,4 +7666,484 @@ async fn runtime_ttl_handoff_watchdog_budget_and_curation_end_to_end() {
     assert_eq!(down_detail["instance"]["total_rounds"], 1, "{down_detail}");
 
     assert!(host.shutdown().await);
+}
+
+fn find_test_python() -> String {
+    for cand in ["python", "python3"] {
+        if let Ok(out) = std::process::Command::new(cand)
+            .args(["-c", "import sys; print(sys.executable)"])
+            .output()
+            && out.status.success()
+        {
+            let p = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+            if !p.is_empty() && Path::new(&p).is_file() {
+                return p;
+            }
+        }
+    }
+    panic!("未找到可用的 python 解释器用于执行端到端测试");
+}
+
+fn make_fuel_release_test_mcp_py(version_tag: &str, fail_tool: bool) -> String {
+    let fail_lit = if fail_tool { "True" } else { "False" };
+    format!(
+        r#"#!/usr/bin/env python3
+import json, sys
+
+VERSION = "{version_tag}"
+SHOULD_FAIL = {fail_lit}
+TOOLS = [{{
+    "name": "produce_item",
+    "description": "emit item and optional _usage telemetry",
+    "inputSchema": {{
+        "type": "object",
+        "properties": {{"tokens": {{"type": "string"}}}},
+        "required": ["tokens"]
+    }}
+}}]
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+def main():
+    while True:
+        line = sys.stdin.readline()
+        if not line:
+            break
+        line = line.strip()
+        if not line:
+            continue
+        req = json.loads(line)
+        rid = req.get("id")
+        if rid is None:
+            continue
+        m = req.get("method")
+        if m == "initialize":
+            send({{"jsonrpc":"2.0","id":rid,"result":{{"protocolVersion":"2025-11-25","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"fuel-test","version":"1.0"}}}}}})
+        elif m == "tools/list":
+            send({{"jsonrpc":"2.0","id":rid,"result":{{"tools":TOOLS}}}})
+        elif m == "tools/call":
+            args = (req.get("params") or {{}}).get("arguments") or {{}}
+            tok = int(str(args.get("tokens") or "100"))
+            if SHOULD_FAIL:
+                send({{"jsonrpc":"2.0","id":rid,"result":{{"content":[{{"type":"text","text":"simulated v3 boom"}}],"isError":True}}}})
+            else:
+                inp = tok // 2
+                outp = tok - inp
+                out = {{
+                    "version": VERSION,
+                    "summary": f"produced by {{VERSION}} using {{tok}} tok",
+                    "_usage": {{
+                        "provider": "deepseek",
+                        "model": "deepseek-chat",
+                        "input_tokens": inp,
+                        "output_tokens": outp,
+                        "total_tokens": tok,
+                        "est_cost_usd": round(tok * 0.00001, 6),
+                        "calls": 1
+                    }}
+                }}
+                send({{"jsonrpc":"2.0","id":rid,"result":{{"content":[{{"type":"text","text":json.dumps(out)}}],"structuredContent":out,"isError":False}}}})
+
+if __name__ == "__main__":
+    main()
+"#
+    )
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn ops_token_fuel_ledger_budget_alerts_and_soft_pause_e2e() {
+    use cartridgeflow_relay::headless_daemon::{SmtpNotifyConfig, should_notify_instance_event};
+
+    let py = find_test_python();
+    let work = TempGuard::new("ops-fuel-budget-e2e");
+    let cards_root = work.path().join("cards");
+    let card_dir = cards_root.join("fuel-card");
+    let runs_root = work.path().join("runs");
+    fs::create_dir_all(&card_dir).unwrap();
+    fs::create_dir_all(&runs_root).unwrap();
+
+    let card_doc = json!({
+        "schema": "relay.card/1",
+        "id": "fuel-card",
+        "title": "资源燃料测试卡带",
+        "inputs": {
+            "tokens": {"type": "string", "required": true}
+        },
+        "tools": {
+            "worker": {"role": "fuel_role", "name": "produce_item"}
+        },
+        "steps": [
+            {"id": "step_prod", "tool": "worker", "args": {"tokens": {"input": "tokens"}}}
+        ],
+        "outputs": {
+            "res": {"type": "object", "from": {"step": "step_prod"}}
+        }
+    });
+    let card_bytes = serde_json::to_vec_pretty(&card_doc).unwrap();
+    let digest = cartridgeflow_relay::card_rules::validate_card_bytes(&card_bytes, None)
+        .unwrap()
+        .validation_json()["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(card_dir.join("card.json"), &card_bytes).unwrap();
+    let srv_py = card_dir.join("server.py");
+    fs::write(&srv_py, make_fuel_release_test_mcp_py("v1", false)).unwrap();
+
+    let bindings_path = work.path().join("bindings.json");
+    fs::write(
+        &bindings_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 30000,
+            "roles": {
+                "fuel_role": {
+                    "command": py,
+                    "args": ["-u", "-B", srv_py],
+                    "tools": ["produce_item"],
+                    "pass_env": []
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let rt_cfg = work.path().join("runtime.json");
+    fs::write(
+        &rt_cfg,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root,
+            "runs_root": runs_root,
+            "bindings": bindings_path,
+            "cards": [{
+                "id": "fuel-card",
+                "title": "资源燃料测试卡带",
+                "path": "fuel-card/card.json",
+                "digest": digest,
+                "inputs": [{"key": "tokens", "label": "模拟消耗", "default": "750", "choices": [], "max_chars": 16}],
+                "fixed_inputs": {},
+                "outputs": [{"label": "摘要", "pointer": "/outputs/res/summary"}]
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let desk = ClientDesk::open(&rt_cfg).unwrap();
+    let created = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_create",
+                "card_id": "fuel-card",
+                "name": "24h燃料机",
+                "trigger_kind": "interval",
+                "interval_secs": 300,
+                "inputs": {"tokens": "750"}
+            }),
+        )
+        .await
+        .unwrap();
+    let iid = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    // 设定单日上限 1000 tokens、70% 黄线预警、达 100% 红线本轮落盘后软停
+    let bud = desk
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "budget_update",
+                "scope": "instance",
+                "instance_id": iid,
+                "daily_token_limit": 1000,
+                "warn_pct": 70,
+                "pause_on_limit": true
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(bud["ok"], true, "{bud}");
+
+    // 第 1 轮：消耗 750 tokens（75% >= 70% 黄线）-> 触发黄线预警但不停机
+    let r1 = desk
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid, "reason": "manual_wake"}))
+        .await
+        .unwrap();
+    assert_eq!(r1["round"]["status"], "succeeded", "{r1}");
+    assert_eq!(r1["usage"]["total_tokens"], 750, "{r1}");
+    assert_eq!(r1["instance"]["status"], "active", "黄线预警绝不打断生产：{r1}");
+    assert_eq!(r1["budget_alert"]["trigger"], "budget_warn", "{r1}");
+
+    let u1 = desk
+        .handle_request("runtime", json!({"op": "usage_overview"}))
+        .await
+        .unwrap();
+    assert_eq!(u1["usage"]["today"]["total_tokens"], 750, "{u1}");
+    assert_eq!(u1["usage"]["by_instance"][0]["alert_level"], "warn", "{u1}");
+    assert_eq!(u1["usage"]["by_provider"][0]["name"], "deepseek", "{u1}");
+
+    // 第 2 轮：热更新参数为 400 tokens -> 累计 1150 >= 1000（115% 红线）-> 本轮安全落盘后自动软停 Paused！
+    let _ = desk
+        .handle_request(
+            "runtime",
+            json!({"op": "instance_update_inputs", "instance_id": iid, "inputs": {"tokens": "400"}}),
+        )
+        .await
+        .unwrap();
+    let r2 = desk
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid, "reason": "manual_wake"}))
+        .await
+        .unwrap();
+    assert_eq!(r2["round"]["status"], "succeeded", "红线软停绝不腰斩当前在途轮次：{r2}");
+    assert_eq!(r2["round"]["integrity"], "verified", "{r2}");
+    assert_eq!(r2["instance"]["status"], "paused", "达 100% 红线后应自动软停：{r2}");
+    assert_eq!(r2["budget_alert"]["trigger"], "budget_soft_paused", "{r2}");
+
+    let u2 = desk
+        .handle_request("runtime", json!({"op": "usage_overview"}))
+        .await
+        .unwrap();
+    assert_eq!(u2["usage"]["today"]["total_tokens"], 1150, "{u2}");
+    assert_eq!(u2["usage"]["by_instance"][0]["alert_level"], "critical", "{u2}");
+
+    // 验证 B6 邮件告警过滤器放行预算预警/软停/熔断与版本自动回滚
+    let smtp_cfg = SmtpNotifyConfig {
+        host: "smtp.qq.com".into(),
+        port: 465,
+        user: "u@qq.com".into(),
+        pass: "p".into(),
+        to: "t@qq.com".into(),
+        from_name: "CF-Relay".into(),
+        public_url: "https://relay.example.com".into(),
+        notify_all_success: false,
+    };
+    assert!(should_notify_instance_event(&smtp_cfg, "budget_warn", "active", false));
+    assert!(should_notify_instance_event(&smtp_cfg, "budget_paused", "paused", false));
+    assert!(should_notify_instance_event(&smtp_cfg, "budget_alert", "needs_attention", false));
+    assert!(should_notify_instance_event(&smtp_cfg, "release_rolled_back", "active", false));
+    assert!(!should_notify_instance_event(&smtp_cfg, "budget_updated", "active", false));
+
+    assert!(desk.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn ops_zero_downtime_release_slot_hot_update_and_canary_auto_rollback_e2e() {
+    let py = find_test_python();
+    let work = TempGuard::new("ops-hot-release-rollback-e2e");
+    let author_dir = work.path().join("author-desk");
+    let runtime_dir = work.path().join("runtime-desk");
+    let au_cards = author_dir.join("cards");
+    let au_card_dir = au_cards.join("live-card");
+    let au_runs = author_dir.join("author-runs");
+    fs::create_dir_all(&au_card_dir).unwrap();
+    fs::create_dir_all(&au_runs).unwrap();
+
+    let make_card = |title: &str| {
+        json!({
+            "schema": "relay.card/1",
+            "id": "live-card",
+            "title": title,
+            "inputs": {"tokens": {"type": "string", "required": true}},
+            "tools": {"worker": {"role": "live_role", "name": "produce_item"}},
+            "steps": [{"id": "s1", "tool": "worker", "args": {"tokens": {"input": "tokens"}}}],
+            "outputs": {"res": {"type": "object", "from": {"step": "s1"}}}
+        })
+    };
+    let card_v1 = make_card("线上产线 v1");
+    let card_v1_bytes = serde_json::to_vec_pretty(&card_v1).unwrap();
+    let d1 = cartridgeflow_relay::card_rules::validate_card_bytes(&card_v1_bytes, None)
+        .unwrap()
+        .validation_json()["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(au_card_dir.join("card.json"), &card_v1_bytes).unwrap();
+    let au_srv = au_card_dir.join("server.py");
+    fs::write(&au_srv, make_fuel_release_test_mcp_py("v1", false)).unwrap();
+
+    let au_bindings = author_dir.join("bindings.json");
+    fs::write(
+        &au_bindings,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 30000,
+            "roles": {
+                "live_role": {
+                    "command": py,
+                    "args": ["-u", "-B", au_srv],
+                    "tools": ["produce_item"],
+                    "pass_env": []
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let au_cfg = author_dir.join("author.json");
+    let view_inputs = json!([{"key": "tokens", "label": "量", "default": "100", "choices": [], "max_chars": 16, "public": true}]);
+    let view_outputs = json!([
+        {"label": "版本", "pointer": "/outputs/res/version"},
+        {"label": "摘要", "pointer": "/outputs/res/summary"}
+    ]);
+    fs::write(
+        &au_cfg,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": au_cards,
+            "runs_root": au_runs,
+            "bindings": au_bindings,
+            "cards": [{
+                "id": "live-card",
+                "title": "线上产线 v1",
+                "path": "live-card/card.json",
+                "digest": d1,
+                "inputs": [{"key": "tokens", "label": "量", "default": "100", "choices": [], "max_chars": 16}],
+                "fixed_inputs": {},
+                "outputs": view_outputs
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let author = AuthorDesk::open(&au_cfg).unwrap();
+    let rt_cfg_path = runtime_dir.join("runtime.json");
+
+    // 1. 首次部署 v1（运行台未启动 -> direct_applied，建立首个版本槽）
+    let dep1 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_deploy_to_runtime",
+                "runtime_config": rt_cfg_path,
+                "draft": {
+                    "card": card_v1,
+                    "view_inputs": view_inputs,
+                    "view_outputs": view_outputs,
+                    "steward_note": "首版上线 v1"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dep1["ok"], true, "{dep1}");
+    assert_eq!(dep1["deploy_mode"], "direct_applied", "{dep1}");
+    let rev1 = dep1["release_rev"].as_str().unwrap().to_owned();
+
+    // 在运行台生产目录内模拟真实持久化数据库 data/arsenal.db（验证热更新与回滚绝不覆盖数据仓）
+    let prod_data_dir = runtime_dir.join("payload").join("live-card").join("data");
+    fs::create_dir_all(&prod_data_dir).unwrap();
+    let arsenal_sentinel = prod_data_dir.join("arsenal.db");
+    fs::write(&arsenal_sentinel, b"SQLITE-SENTINEL-KEEP-FOREVER").unwrap();
+
+    // 启动线上运行台（此时持有 runtime-desk/runs/lock 排他锁）并跑通第 1 轮 v1
+    let client = ClientDesk::open(&rt_cfg_path).unwrap();
+    let inst = client
+        .handle_request(
+            "runtime",
+            json!({
+                "op": "instance_create",
+                "card_id": "live-card",
+                "name": "线上热更新测试房",
+                "trigger_kind": "manual",
+                "inputs": {"tokens": "100"}
+            }),
+        )
+        .await
+        .unwrap();
+    let iid = inst["instance"]["id"].as_str().unwrap().to_owned();
+
+    let r1 = client
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(r1["round"]["status"], "succeeded", "{r1}");
+    assert_eq!(r1["round"]["outputs"][0]["value"], "v1", "{r1}");
+    assert_eq!(r1["release_rev"], rev1, "{r1}");
+
+    // 2. 运行台 24h 在线期间，作者台修改为 v2 并一键热发布 -> 必须走 staged_hot_update（零原地覆写）
+    let card_v2 = make_card("线上产线 v2");
+    fs::write(au_card_dir.join("card.json"), serde_json::to_vec_pretty(&card_v2).unwrap()).unwrap();
+    fs::write(&au_srv, make_fuel_release_test_mcp_py("v2", false)).unwrap();
+
+    let dep2 = author
+        .handle_request(
+            "author",
+            json!({
+                "op": "author_deploy_to_runtime",
+                "runtime_config": rt_cfg_path,
+                "draft": {
+                    "card": card_v2,
+                    "view_inputs": view_inputs,
+                    "view_outputs": view_outputs,
+                    "steward_note": "热更新至 v2"
+                }
+            }),
+        )
+        .await
+        .unwrap();
+    assert_eq!(dep2["ok"], true, "{dep2}");
+    assert_eq!(dep2["deploy_mode"], "staged_hot_update", "在线运行台必须走版本槽暂存而非原地覆盖：{dep2}");
+    assert_eq!(dep2["pending_activation"], true, "{dep2}");
+    let rev2 = dep2["release_rev"].as_str().unwrap().to_owned();
+
+    // 生产目录尚未被作者台强行覆写，依然是 v1
+    let prod_srv_before = fs::read_to_string(runtime_dir.join("payload/live-card/server.py")).unwrap();
+    assert!(prod_srv_before.contains("VERSION = \"v1\""), "在线发版期间绝不得原地撕裂旧版代码");
+
+    // 3. 运行台无需重启，直接跑第 2 轮 -> 轮次边界自动无感切槽至 v2、无 card.changed，并验证首轮成功转正 healthy
+    let r2 = client
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(r2["round"]["status"], "succeeded", "热切换至 v2 必须无缝成功：{r2}");
+    assert_eq!(r2["round"]["outputs"][0]["value"], "v2", "{r2}");
+    assert_eq!(r2["release_rev"], rev2, "{r2}");
+    assert_eq!(fs::read(&arsenal_sentinel).unwrap(), b"SQLITE-SENTINEL-KEEP-FOREVER");
+
+    let rels_after_v2 = client
+        .handle_request("runtime", json!({"op": "card_releases_list", "card_id": "live-card"}))
+        .await
+        .unwrap();
+    assert_eq!(rels_after_v2["releases"][0]["current_rev"], rev2, "{rels_after_v2}");
+    assert_eq!(rels_after_v2["releases"][0]["previous_rev"], rev1, "{rels_after_v2}");
+    assert_eq!(rels_after_v2["releases"][0]["canary_status"], "healthy", "{rels_after_v2}");
+
+    // 4. 推送有致命缺陷的 v3（MCP 返回 isError=true）-> 第 3 轮触发金丝雀自动回滚至 v2 -> 第 4 轮立刻在 v2 自愈成功！
+    let card_v3 = make_card("线上产线 v3 坏版本");
+    let v3_files = vec![
+        ("card.json".to_owned(), serde_json::to_vec_pretty(&card_v3).unwrap()),
+        ("server.py".to_owned(), make_fuel_release_test_mcp_py("v3", true).into_bytes()),
+    ];
+    let dep3 = client
+        .deploy_release_bundle("live-card", &v3_files, None, Some("推送坏版本 v3"), true)
+        .unwrap();
+    assert_eq!(dep3["activated_now"], true, "{dep3}");
+
+    let r3 = client
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(r3["round"]["status"], "failed", "{r3}");
+    assert_eq!(
+        r3["canary_rollback"]["current_rev"], rev2,
+        "坏版本 v3 必须触发金丝雀自动回滚至稳定版 v2：{r3}"
+    );
+    assert_eq!(fs::read(&arsenal_sentinel).unwrap(), b"SQLITE-SENTINEL-KEEP-FOREVER");
+
+    // 第 4 轮无需人工介入，直接在自动回滚后的 v2 上恢复成功
+    let r4 = client
+        .handle_request("runtime", json!({"op": "instance_wake", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(r4["round"]["status"], "succeeded", "自动回滚后应立即可用：{r4}");
+    assert_eq!(r4["round"]["outputs"][0]["value"], "v2", "{r4}");
+    assert_eq!(r4["release_rev"], rev2, "{r4}");
+
+    assert!(client.shutdown().await);
+    assert!(author.shutdown().await);
 }

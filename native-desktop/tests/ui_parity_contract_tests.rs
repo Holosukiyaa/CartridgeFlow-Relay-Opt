@@ -16,7 +16,7 @@ use std::path::PathBuf;
 
 #[test]
 fn l1_runtime_and_author_op_registries_are_complete_and_unique() {
-    assert_eq!(RUNTIME_REQUIRED_OPS.len(), 34, "运行台必须覆盖全部 34 个后端 op");
+    assert_eq!(RUNTIME_REQUIRED_OPS.len(), 39, "运行台必须覆盖全部 39 个后端 op");
     assert_eq!(AUTHOR_REQUIRED_OPS.len(), 58, "设计台必须覆盖全部 58 个显式后端 op");
     assert_eq!(RUNTIME_PUSH_EVENTS.len(), 6, "relay:event 必须覆盖全部 6 种事件");
     assert_eq!(AGENT_PUSH_EVENTS.len(), 8, "relay:agent_event 必须覆盖全部 8 种事件");
@@ -233,6 +233,11 @@ fn l1_native_ui_actually_wires_all_webview_active_ops() {
         ("runtime_env_save_keys", "req_runtime_env_save_keys"),
         ("runtime_resolve_media", "req_runtime_resolve_media"),
         ("runtime_reveal_media", "req_runtime_reveal_media"),
+        ("usage_overview", "req_usage_overview"),
+        ("budget_update", "req_budget_update"),
+        ("card_releases_list", "req_card_releases_list"),
+        ("card_hot_reload", "req_card_hot_reload"),
+        ("card_rollback_release", "req_card_rollback_release"),
     ];
     for (op, helper) in runtime_ui_ops {
         let direct = rt_ui.contains(&format!("\"{op}\""));

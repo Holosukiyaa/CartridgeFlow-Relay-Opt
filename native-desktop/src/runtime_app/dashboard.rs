@@ -1142,6 +1142,8 @@ impl RuntimeDeskApp {
                 }),
             ));
 
+        let ops_strip = self.render_ops_fuel_and_release_strip(cx);
+
         let main_scroll = div()
             .flex_1()
             .min_w_0()
@@ -1150,7 +1152,8 @@ impl RuntimeDeskApp {
             .px(px(26.))
             .py(px(20.))
             .v_flex()
-            .gap(px(26.))
+            .gap(px(22.))
+            .child(ops_strip)
             .child(rooms_section)
             .when_some(recent_section, |d, sec| d.child(sec))
             .child(templates_section)

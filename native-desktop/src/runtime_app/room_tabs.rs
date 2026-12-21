@@ -935,10 +935,13 @@ impl RuntimeDeskApp {
                 )
             });
 
+        let budget_release_group = self.render_room_budget_and_release_card(detail, cx);
+
         sheet = sheet
             .child(hot_group)
             .child(trigger_group)
             .child(watchdog_group)
+            .child(budget_release_group)
             .child(danger_group);
 
         div().size_full().child(div().size_full().child(sheet).overflow_y_scrollbar())

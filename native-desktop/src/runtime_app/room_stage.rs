@@ -832,6 +832,23 @@ impl RuntimeDeskApp {
         let round_id = round["round_id"].as_str().unwrap_or("round").to_owned();
         let dur = round["duration_ms"].as_u64().map(format_duration_ms).unwrap_or_default();
         let ts = round["timestamp_epoch"].as_u64().map(format_epoch_short).unwrap_or_default();
+        let usage_badge = round.get("usage").and_then(Value::as_object).and_then(|u| {
+            let tok = u.get("total_tokens").and_then(Value::as_u64).unwrap_or(0);
+            let cost = u.get("est_cost_usd").and_then(Value::as_f64).unwrap_or(0.0);
+            if tok == 0 && cost <= 0.0 {
+                None
+            } else {
+                Some(format!(
+                    "⚡ {} tok · ${:.4}",
+                    crate::runtime_app::ops_panel::format_tokens_compact(tok),
+                    cost
+                ))
+            }
+        });
+        let rel_badge = round["release_rev"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
         let st = round["status"].as_str().unwrap_or("");
         let is_failed_or_unknown = st != "succeeded";
         let (st_lbl, st_fg, st_bg, st_bd) = if st == "succeeded" {
@@ -879,6 +896,12 @@ impl RuntimeDeskApp {
                                     .child(div().text_lg().font_semibold().text_color(c(p.ink)).child(parsed.headline.clone()))
                                     .child(micro_badge(st_lbl, st_fg, st_bg, st_bd))
                                     .child(micro_badge(dur, p.ink_secondary, p.recess, p.border))
+                                    .when_some(usage_badge, |d, ub| {
+                                        d.child(micro_badge(ub, p.accent, p.accent_soft, p.accent_border))
+                                    })
+                                    .when_some(rel_badge, |d, rb| {
+                                        d.child(micro_badge(rb, p.ink_secondary, p.recess, p.border))
+                                    })
                                     .child(div().text_xs().text_color(c(p.ink_muted)).child(ts)),
                             )
                             .when(!parsed.submeta.is_empty(), |d| {

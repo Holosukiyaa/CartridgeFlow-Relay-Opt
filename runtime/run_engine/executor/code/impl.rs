@@ -80,7 +80,81 @@ pub struct StepCallbacks<'a> {
     pub build_outputs: &'a (dyn Fn(&Value, &Value, &StepValues) -> Result<Value, &'static str> + Sync),
     pub map_service_error: &'a (dyn Fn(ServiceError) -> (&'static str, &'static str, String) + Sync),
     pub on_publish_report: &'a mut (dyn FnMut(&Value, &str, &str) + Send),
+    pub on_step_usage: Option<&'a mut (dyn FnMut(&str, Value) + Send)>,
     pub spawn_artifact_import: Option<&'a mut (dyn FnMut(&str, &str, Value, Value) -> tokio::task::JoinHandle<StepIoOutcome> + Send)>,
+}
+
+fn read_u64_field(obj: &serde_json::Map<String, Value>, keys: &[&str]) -> u64 {
+    for k in keys {
+        if let Some(v) = obj.get(*k) {
+            if let Some(n) = v.as_u64() {
+                return n;
+            }
+            if let Some(f) = v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) {
+                return f.round() as u64;
+            }
+            if let Some(s) = v.as_str().and_then(|s| s.trim().parse::<u64>().ok()) {
+                return s;
+            }
+        }
+    }
+    0
+}
+
+fn read_f64_field(obj: &serde_json::Map<String, Value>, keys: &[&str]) -> f64 {
+    for k in keys {
+        if let Some(v) = obj.get(*k) {
+            if let Some(f) = v.as_f64().filter(|x| x.is_finite() && *x >= 0.0) {
+                return f;
+            }
+            if let Some(s) = v.as_str().and_then(|s| s.trim().parse::<f64>().ok()).filter(|x| x.is_finite() && *x >= 0.0) {
+                return s;
+            }
+        }
+    }
+    0.0
+}
+
+/// 从步骤返回对象中无侵入提取可选 `_usage` / `usage` / `_telemetry` 资源消耗快照（零破坏现有卡带协议）。
+pub fn extract_step_usage(value: &Value) -> Option<Value> {
+    let root_obj = value.as_object()?;
+    let usage_obj = root_obj
+        .get("_usage")
+        .and_then(Value::as_object)
+        .or_else(|| root_obj.get("usage").and_then(Value::as_object))
+        .or_else(|| root_obj.get("_telemetry").and_then(Value::as_object))?;
+    let input_tokens = read_u64_field(usage_obj, &["input_tokens", "prompt_tokens", "prompt_token_count"]);
+    let output_tokens = read_u64_field(usage_obj, &["output_tokens", "completion_tokens", "candidates_token_count"]);
+    let raw_total = read_u64_field(usage_obj, &["total_tokens", "total_token_count"]);
+    let total_tokens = if raw_total > 0 { raw_total } else { input_tokens.saturating_add(output_tokens) };
+    let image_count = read_u64_field(usage_obj, &["image_count", "images"]);
+    let audio_chars = read_u64_field(usage_obj, &["audio_chars", "tts_chars"]);
+    let est_cost_usd = read_f64_field(usage_obj, &["est_cost_usd", "cost_usd", "estimated_cost_usd"]);
+    let calls = read_u64_field(usage_obj, &["calls", "api_calls"]).max(1) as u32;
+    if total_tokens == 0 && image_count == 0 && audio_chars == 0 && est_cost_usd <= 0.0 {
+        return None;
+    }
+    let provider = usage_obj
+        .get("provider")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    let model = usage_obj
+        .get("model")
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty());
+    Some(serde_json::json!({
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "total_tokens": total_tokens,
+        "image_count": image_count,
+        "audio_chars": audio_chars,
+        "est_cost_usd": est_cost_usd,
+        "calls": calls,
+        "provider": provider,
+        "model": model,
+    }))
 }
 
 pub async fn execute_steps_core(
@@ -208,6 +282,11 @@ pub async fn execute_steps_core(
         }
 
         *local_step = None;
+        if let Some(usage_val) = extract_step_usage(&value)
+            && let Some(cb) = callbacks.on_step_usage.as_mut()
+        {
+            cb(step_id, usage_val);
+        }
         received.insert(step_id.to_owned(), value);
         report["steps"][index]["status"] = "succeeded".into();
         (callbacks.on_publish_report)(report, step_id, "succeeded");

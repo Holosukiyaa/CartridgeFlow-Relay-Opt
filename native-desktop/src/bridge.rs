@@ -247,6 +247,30 @@ impl RuntimeBridge {
         json!({"op": "steward_engine_save", "config": config})
     }
     pub fn req_steward_engine_test() -> Value { json!({"op": "steward_engine_test"}) }
+    pub fn req_usage_overview() -> Value { json!({"op": "usage_overview"}) }
+    pub fn req_budget_update(mut body: Value) -> Value {
+        body["op"] = json!("budget_update");
+        body
+    }
+    pub fn req_card_releases_list(card_id: Option<&str>) -> Value {
+        match card_id {
+            Some(cid) if !cid.is_empty() => json!({"op": "card_releases_list", "card_id": cid}),
+            _ => json!({"op": "card_releases_list"}),
+        }
+    }
+    pub fn req_card_hot_reload() -> Value { json!({"op": "card_hot_reload"}) }
+    pub fn req_card_rollback_release(
+        card_id: &str,
+        target_rev: Option<&str>,
+        reason: Option<&str>,
+    ) -> Value {
+        json!({
+            "op": "card_rollback_release",
+            "card_id": card_id,
+            "target_rev": target_rev,
+            "reason": reason,
+        })
+    }
     pub fn req_runtime_vault_list(card_id: &str, vault_id: Option<&str>) -> Value {
         match vault_id {
             Some(vid) => json!({"op": "runtime_vault_list", "card_id": card_id, "vault_id": vid}),

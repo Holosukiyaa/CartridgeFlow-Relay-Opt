@@ -37,6 +37,7 @@ pub enum RunEvent {
     RoomExited { room_id: String, summary: Value },
     RoomFailed { room_id: String, root_room_id: String, code: String, message: String },
     StepStatusChanged { request_id: String, step_id: String, status: String },
+    StepUsage { request_id: String, step_id: String, usage: Value },
     RunSettled { request_id: String, status: String },
 }
 

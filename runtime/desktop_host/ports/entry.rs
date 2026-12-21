@@ -16,8 +16,9 @@ use crate::{
         StewardEngineConfig,
     },
     instance_store::{
-        InstanceRecord, InstanceStatus, InstanceStore, MemoryRoundEntry, PolicyOverrideSnap,
-        TriggerKind, TriggerSpec, WatchdogConfig, now_epoch_secs,
+        FleetBudgetConfig, InstanceRecord, InstanceStatus, InstanceStore, MemoryRoundEntry,
+        PolicyOverrideSnap, RoundUsageSummary, TriggerKind, TriggerSpec, UsageLedgerEntry,
+        WatchdogConfig, collect_usage_from_outputs, now_epoch_secs,
     },
     records_vault::RecordStore,
     run_engine::RunManager,
@@ -29,9 +30,9 @@ use crate::{
 use serde_json::{Map, Value, json};
 use std::{
     collections::{BTreeMap, VecDeque},
-    path::Path,
+    path::{Path, PathBuf},
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, RwLock,
         atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
@@ -76,14 +77,20 @@ pub struct DesktopHost {
 
 struct HostInner {
     role: DesktopRole,
-    config: DesktopConfig,
+    config_path: PathBuf,
+    cards_root: PathBuf,
+    runs_root: PathBuf,
+    inst_records_dir: PathBuf,
+    cards_registry: RwLock<Vec<DesktopCard>>,
+    bindings_path: RwLock<Option<PathBuf>>,
     cards: Arc<CardStore>,
     records: Arc<RecordStore>,
     instance_records: Arc<RecordStore>,
     instances: Arc<InstanceStore>,
     base_policy: BasePolicyBounds,
-    manager: Option<RunManager>,
-    instance_manager: Option<RunManager>,
+    manager: RwLock<Option<RunManager>>,
+    instance_manager: RwLock<Option<RunManager>>,
+    release_lock: Mutex<()>,
     instance_exec_queue: tokio::sync::Mutex<()>,
     sessions: SingleRunHub,
     closed: AtomicBool,
@@ -195,9 +202,20 @@ impl DesktopHost {
         match instances.load_all() {
             Ok(saved_instances) => {
                 for mut inst in saved_instances {
-                    let Some(card) = config.cards.iter().find(|c| c.id == inst.card_id && c.digest == inst.card_digest) else {
+                    let Some(card) = config.cards.iter().find(|c| c.id == inst.card_id) else {
                         continue;
                     };
+                    // 若离线期间卡带已通过版本槽合法热更新，重开时自动采纳新 digest 避免老实例静默掉线
+                    if card.digest != inst.card_digest {
+                        inst.card_digest = card.digest.clone();
+                        inst.updated_at_epoch = now_epoch;
+                        let _ = instances.save(&inst);
+                        let _ = instances.append_log(
+                            &inst.id,
+                            "release_adopted",
+                            &format!("重开后自动采纳卡带新版本指纹 {}", card.digest),
+                        );
+                    }
                     let open_keys: Vec<String> = card.inputs.iter().map(|i| i.key.clone()).collect();
                     let overrides = PolicyOverrides {
                         max_auto_retries: inst.policy_overrides.max_auto_retries,
@@ -342,17 +360,30 @@ impl DesktopHost {
         }
 
         let (scheduler_stop, _) = watch::channel(false);
+        let init_bindings_path = config
+            .bindings
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(PathBuf::from);
+        let cards_root = config.cards_root.clone();
+        let runs_root = config.runs_root.clone();
         Ok(Self {
             inner: Arc::new(HostInner {
                 role,
-                config,
+                config_path: path.to_path_buf(),
+                cards_root,
+                runs_root,
+                inst_records_dir,
+                cards_registry: RwLock::new(config.cards),
+                bindings_path: RwLock::new(init_bindings_path),
                 cards,
                 records,
                 instance_records,
                 instances,
                 base_policy,
-                manager,
-                instance_manager,
+                manager: RwLock::new(manager),
+                instance_manager: RwLock::new(instance_manager),
+                release_lock: Mutex::new(()),
                 instance_exec_queue: tokio::sync::Mutex::new(()),
                 sessions,
                 closed: AtomicBool::new(false),
@@ -370,29 +401,365 @@ impl DesktopHost {
     }
 
     pub fn cards_root(&self) -> &Path {
-        &self.inner.config.cards_root
+        &self.inner.cards_root
+    }
+
+    fn cards_snapshot(&self) -> Vec<DesktopCard> {
+        self.inner
+            .cards_registry
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn current_manager(&self) -> Option<RunManager> {
+        self.inner
+            .manager
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn current_instance_manager(&self) -> Option<RunManager> {
+        self.inner
+            .instance_manager
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    fn has_manager(&self) -> bool {
+        self.inner
+            .manager
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
     }
 
     pub fn card_entries(&self) -> Vec<(String, String)> {
-        self.inner
-            .config
-            .cards
-            .iter()
-            .map(|c| (c.id.clone(), c.path.clone()))
+        self.cards_snapshot()
+            .into_iter()
+            .map(|c| (c.id, c.path))
             .collect()
     }
 
     pub fn runs_root(&self) -> &Path {
-        &self.inner.config.runs_root
+        &self.inner.runs_root
     }
 
     pub fn bindings_path(&self) -> Option<std::path::PathBuf> {
         self.inner
-            .config
+            .bindings_path
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// 进程内热重载 `runtime.json` 与 `bindings.json`（保留现有 RecordStore 排他锁、在途轮次与调度器，零停机切换）。
+    fn reload_cards_and_bindings_in_place(&self) -> Result<Vec<DesktopCard>, String> {
+        let is_digest = |s: &str| strict_json::is_sha256_digest(&Value::String(s.to_owned()));
+        let deps = actual::ConfigDeps {
+            is_valid_id: &safe_fs::is_valid_request_id,
+            is_digest: &is_digest,
+            canonical_dir: &safe_fs::canonical_existing_dir,
+            paths_overlap: &safe_fs::paths_overlap,
+            value_matches: &card_rules::value_matches,
+        };
+        let inspect_fn = |root: &Path, card_path: &str| {
+            let store = CardStore::open(root).map_err(|e| format!("打开卡带根目录失败：{e}"))?;
+            Ok(store.inspect(card_path, true))
+        };
+        let reloaded = actual::load_config_core(&self.inner.config_path, &inspect_fn, &deps)?;
+        let new_bindings_path = reloaded
             .bindings
             .as_str()
             .filter(|s| !s.trim().is_empty())
-            .map(std::path::PathBuf::from)
+            .map(PathBuf::from);
+        let new_bindings = new_bindings_path
+            .as_deref()
+            .map(|p| Bindings::load_with_artifacts(p, &self.inner.cards_root, &self.inner.runs_root))
+            .transpose()?;
+        let new_inst_bindings = new_bindings_path
+            .as_deref()
+            .map(|p| Bindings::load_with_artifacts(p, &self.inner.cards_root, &self.inner.inst_records_dir))
+            .transpose()?;
+
+        let new_mgr = new_bindings.map(|b| {
+            RunManager::new_persistent(self.inner.cards.clone(), b, self.inner.records.clone())
+        });
+        let new_inst_mgr = new_inst_bindings.map(|b| {
+            RunManager::new_rolling_persistent(
+                self.inner.cards.clone(),
+                b,
+                self.inner.instance_records.clone(),
+                32,
+            )
+        });
+
+        let new_cards = reloaded.cards;
+        {
+            *self.inner.cards_registry.write().unwrap_or_else(|e| e.into_inner()) = new_cards.clone();
+            *self.inner.bindings_path.write().unwrap_or_else(|e| e.into_inner()) = new_bindings_path;
+            *self.inner.manager.write().unwrap_or_else(|e| e.into_inner()) = new_mgr;
+            *self.inner.instance_manager.write().unwrap_or_else(|e| e.into_inner()) = new_inst_mgr;
+        }
+
+        // 将所有受影响实例的 card_digest 原子同步到新版本，彻底消除 card.changed 中断
+        if let Ok(all_insts) = self.inner.instances.load_all() {
+            let now = now_epoch_secs();
+            for inst in all_insts {
+                if let Some(card) = new_cards.iter().find(|c| c.id == inst.card_id)
+                    && card.digest != inst.card_digest
+                {
+                    let new_d = card.digest.clone();
+                    let _ = self.inner.instances.update(&inst.id, |latest| {
+                        latest.card_digest = new_d.clone();
+                        latest.updated_at_epoch = now;
+                    });
+                }
+            }
+        }
+        Ok(new_cards)
+    }
+
+    /// 检查并安全激活待生效的不可变版本槽（`pending_release.json`）；若指定卡带当前存在在途轮次，跳过等待下一轮次边界。
+    pub fn promote_pending_and_reload_if_needed(
+        &self,
+        only_card_id: Option<&str>,
+        allow_active_instance_id: Option<&str>,
+        now_epoch: u64,
+    ) -> Result<Value, String> {
+        let _rel_guard = self.inner.release_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let pending_ids = actual::list_pending_release_card_ids(&self.inner.cards_root);
+        let mut activated: Vec<Value> = Vec::new();
+        let mut deferred: Vec<String> = Vec::new();
+
+        let validate_card_fn = |bytes: &[u8]| -> Result<String, String> {
+            let valid = card_rules::validate_card_bytes(bytes, None)
+                .map_err(|e| format!("卡带规则校验未通过：{}", e.internal_reason))?;
+            valid.validation_json()["digest"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| "无法计算卡带摘要".to_owned())
+        };
+
+        for cid in pending_ids {
+            if let Some(target) = only_card_id
+                && cid != target
+            {
+                continue;
+            }
+            // 检查该卡带是否有其他在途运行实例，避免撕裂正在跑的轮次
+            let busy_other = {
+                let cancels = self.inner.instance_cancels.lock().unwrap_or_else(|e| e.into_inner());
+                let active_ids: Vec<String> = cancels.keys().cloned().collect();
+                drop(cancels);
+                active_ids.into_iter().any(|aid| {
+                    if allow_active_instance_id == Some(aid.as_str()) {
+                        return false;
+                    }
+                    self.inner
+                        .instances
+                        .load(&aid)
+                        .is_ok_and(|r| r.card_id == cid)
+                })
+            };
+            if busy_other {
+                deferred.push(cid);
+                continue;
+            }
+            let Some(pending) = actual::read_pending_release(&self.inner.cards_root, &cid) else {
+                continue;
+            };
+            let ptr = actual::activate_release_rev_on_disk(
+                &self.inner.config_path,
+                &self.inner.cards_root,
+                &cid,
+                &pending.target_rev,
+                false,
+                None,
+                now_epoch,
+                &validate_card_fn,
+            )?;
+            if let Ok(all_insts) = self.inner.instances.load_all() {
+                for inst in all_insts.into_iter().filter(|i| i.card_id == cid) {
+                    let _ = self.inner.instances.append_log(
+                        &inst.id,
+                        "release_activated",
+                        &format!(
+                            "热更新版本槽 {} 已无感激活（上一版本：{}，进入金丝雀验证）",
+                            ptr.current_rev,
+                            ptr.previous_rev.as_deref().unwrap_or("无")
+                        ),
+                    );
+                    self.emit_instance_updated(&cid, &inst.id, "release_activated");
+                }
+            }
+            activated.push(json!({
+                "card_id": cid,
+                "current_rev": ptr.current_rev,
+                "previous_rev": ptr.previous_rev,
+                "digest": ptr.digest,
+                "canary_status": ptr.canary_status,
+            }));
+        }
+
+        // 若有待激活版本落地，或外部离线改写了 runtime.json，同步热重载内存注册表与 Bindings
+        let need_reload = !activated.is_empty() || only_card_id.is_none();
+        let mut reloaded_cards = 0usize;
+        if need_reload {
+            let cards = self.reload_cards_and_bindings_in_place()?;
+            reloaded_cards = cards.len();
+        }
+        Ok(json!({
+            "ok": true,
+            "activated": activated,
+            "deferred": deferred,
+            "reloaded_cards": reloaded_cards,
+        }))
+    }
+
+    /// 供远程热发版通道（B6 `POST /api/deploy-release`）将文件包写入不可变版本槽，空闲时自动激活，忙时安全排队。
+    pub fn deploy_release_bundle(
+        &self,
+        card_id: &str,
+        files: &[(String, Vec<u8>)],
+        view: Option<&Value>,
+        note: Option<&str>,
+        activate_if_idle: bool,
+    ) -> Result<Value, String> {
+        let now = now_epoch_secs();
+        let validate_card_fn = |bytes: &[u8]| -> Result<String, String> {
+            let valid = card_rules::validate_card_bytes(bytes, None)
+                .map_err(|e| format!("卡带规则校验未通过：{}", e.internal_reason))?;
+            valid.validation_json()["digest"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| "无法计算卡带摘要".to_owned())
+        };
+        let pending = actual::stage_remote_bundle_release(
+            &self.inner.cards_root,
+            card_id,
+            files,
+            view,
+            note,
+            now,
+            &validate_card_fn,
+        )?;
+        let promotion = if activate_if_idle {
+            self.promote_pending_and_reload_if_needed(Some(card_id), None, now)
+                .ok()
+        } else {
+            None
+        };
+        let activated_now = promotion
+            .as_ref()
+            .and_then(|p| p["activated"].as_array())
+            .is_some_and(|a| !a.is_empty());
+        Ok(json!({
+            "ok": true,
+            "card_id": card_id,
+            "release_rev": pending.target_rev,
+            "digest": pending.digest,
+            "activated_now": activated_now,
+            "pending_activation": !activated_now,
+        }))
+    }
+
+    /// 回滚指定卡带到上一稳定版本（或显式目标版本），原子恢复文件与绑定并进程内热切换。
+    fn rollback_card_release_internal(
+        &self,
+        card_id: &str,
+        target_rev: Option<&str>,
+        reason: Option<&str>,
+        now_epoch: u64,
+        is_auto: bool,
+    ) -> Result<Value, String> {
+        let _rel_guard = self.inner.release_lock.lock().unwrap_or_else(|e| e.into_inner());
+        let ptr_now = actual::read_release_pointer(&self.inner.cards_root, card_id)
+            .ok_or_else(|| format!("卡带 `{card_id}` 尚未建立版本槽记录，无法回滚"))?;
+        let chosen_rev = target_rev
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| ptr_now.previous_rev.clone())
+            .ok_or_else(|| format!("卡带 `{card_id}` 没有可回滚的上一版本"))?;
+        let validate_card_fn = |bytes: &[u8]| -> Result<String, String> {
+            let valid = card_rules::validate_card_bytes(bytes, None)
+                .map_err(|e| format!("回滚目标版本校验失败：{}", e.internal_reason))?;
+            valid.validation_json()["digest"]
+                .as_str()
+                .map(str::to_owned)
+                .ok_or_else(|| "无法计算回滚版本摘要".to_owned())
+        };
+        let reason_str = reason.unwrap_or(if is_auto {
+            "新版本金丝雀轮次连续失败，自动回滚至上一稳定版本"
+        } else {
+            "操作者手动触发版本回滚"
+        });
+        let rolled = actual::activate_release_rev_on_disk(
+            &self.inner.config_path,
+            &self.inner.cards_root,
+            card_id,
+            &chosen_rev,
+            true,
+            Some(reason_str),
+            now_epoch,
+            &validate_card_fn,
+        )?;
+        self.reload_cards_and_bindings_in_place()?;
+
+        if let Ok(all_insts) = self.inner.instances.load_all() {
+            for inst in all_insts.into_iter().filter(|i| i.card_id == card_id) {
+                let kind = if is_auto { "release_auto_rollback" } else { "release_manual_rollback" };
+                let msg = format!(
+                    "{}：已从 {} 回滚至 {}（原因：{}）",
+                    if is_auto { "金丝雀自动回滚" } else { "版本手动回滚" },
+                    ptr_now.current_rev,
+                    rolled.current_rev,
+                    reason_str
+                );
+                let _ = self.inner.instances.append_log(&inst.id, kind, &msg);
+                let _ = self.inner.instances.update(&inst.id, |latest| {
+                    latest.card_digest = rolled.digest.clone();
+                    if is_auto {
+                        latest.notice = Some(msg.clone());
+                    }
+                    latest.updated_at_epoch = now_epoch;
+                });
+                let briefing = json!({
+                    "id": format!("brief-rb-{now_epoch}"),
+                    "instance_id": inst.id,
+                    "trigger": kind,
+                    "severity": if is_auto { "critical" } else { "info" },
+                    "summary": msg,
+                    "recommended_action": "产线已自动恢复到上一稳定版本继续运行；请在作者设计台复现修复新版本后再重新发布。",
+                    "created_at_epoch": now_epoch,
+                    "acknowledged": false,
+                });
+                let _ = self.inner.instances.update_steward_state(&inst.id, |st| {
+                    st.latest_briefing = Some(briefing.clone());
+                    st.messages.push(json!({
+                        "id": format!("msg-rb-{now_epoch}"),
+                        "role": "assistant",
+                        "kind": "briefing",
+                        "timestamp_epoch": now_epoch,
+                        "text": format!("【版本回滚通知】{msg}"),
+                        "briefing": briefing,
+                    }));
+                });
+                self.emit_instance_updated(card_id, &inst.id, "release_rolled_back");
+            }
+        }
+        Ok(json!({
+            "ok": true,
+            "card_id": card_id,
+            "from_rev": ptr_now.current_rev,
+            "current_rev": rolled.current_rev,
+            "digest": rolled.digest,
+            "canary_status": rolled.canary_status,
+            "reason": reason_str,
+        }))
     }
 
     pub fn subscribe_events(&self) -> broadcast::Receiver<DesktopPushEvent> {
@@ -433,7 +800,14 @@ impl DesktopHost {
         now_epoch: u64,
         trace: Option<TraceCollector>,
     ) -> usize {
-        if self.inner.closed.load(Ordering::Acquire) || self.inner.manager.is_none() {
+        if self.inner.closed.load(Ordering::Acquire) {
+            return 0;
+        }
+        // 空闲边界优先检查并无感激活待生效的版本槽热更新（仅针对无在途轮次的卡带）
+        if !actual::list_pending_release_card_ids(&self.inner.cards_root).is_empty() {
+            let _ = self.promote_pending_and_reload_if_needed(None, None, now_epoch);
+        }
+        if !self.has_manager() {
             return 0;
         }
         let mut executed = 0usize;
@@ -537,15 +911,17 @@ impl DesktopHost {
         executed
     }
 
-    fn find_card(&self, id: &str) -> Result<&DesktopCard, ApiError> {
+    fn find_card(&self, id: &str) -> Result<DesktopCard, ApiError> {
         if !safe_fs::is_valid_request_id(id) {
             return Err(api_error("input.invalid"));
         }
         self.inner
-            .config
-            .cards
+            .cards_registry
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
             .iter()
             .find(|c| c.id == id)
+            .cloned()
             .ok_or_else(|| api_error("operation.denied"))
     }
 
@@ -598,6 +974,11 @@ impl DesktopHost {
                 | "steward_engine_get"
                 | "steward_engine_save"
                 | "steward_engine_test"
+                | "usage_overview"
+                | "budget_update"
+                | "card_releases_list"
+                | "card_hot_reload"
+                | "card_rollback_release"
         );
         let allowed = match self.inner.role {
             DesktopRole::Author => common_ops || op == "inspect",
@@ -615,11 +996,17 @@ impl DesktopHost {
                 card_id,
                 request_id,
                 inputs,
-            } => self.start(self.find_card(&card_id)?, request_id, inputs).await,
+            } => {
+                let card = self.find_card(&card_id)?;
+                self.start(&card, request_id, inputs).await
+            }
             actual::DesktopRequest::Read {
                 card_id,
                 request_id,
-            } => self.read(self.find_card(&card_id)?, &request_id).await,
+            } => {
+                let card = self.find_card(&card_id)?;
+                self.read(&card, &request_id).await
+            }
             actual::DesktopRequest::Cancel {
                 card_id,
                 request_id,
@@ -724,6 +1111,11 @@ impl DesktopHost {
                 max_rounds,
                 on_complete_wake_instance_id,
                 auto_wake_on_fresh_count,
+                daily_token_limit,
+                daily_cost_limit_usd,
+                budget_warn_pct,
+                round_token_spike_limit,
+                budget_pause_on_limit,
             } => self.instance_update_watchdog(
                 &instance_id,
                 enabled,
@@ -734,6 +1126,11 @@ impl DesktopHost {
                 max_rounds,
                 on_complete_wake_instance_id,
                 auto_wake_on_fresh_count,
+                daily_token_limit,
+                daily_cost_limit_usd,
+                budget_warn_pct,
+                round_token_spike_limit,
+                budget_pause_on_limit,
             ),
             actual::DesktopRequest::InstanceRunReflection { instance_id } => {
                 self.instance_run_reflection(&instance_id, trace.as_ref())
@@ -742,6 +1139,33 @@ impl DesktopHost {
             actual::DesktopRequest::InstanceDelete { instance_id } => {
                 self.instance_delete(&instance_id)
             }
+            actual::DesktopRequest::UsageOverview {} => self.usage_overview(),
+            actual::DesktopRequest::BudgetUpdate {
+                scope,
+                instance_id,
+                daily_token_limit,
+                daily_cost_limit_usd,
+                warn_pct,
+                round_token_spike_limit,
+                pause_on_limit,
+            } => self.budget_update(
+                &scope,
+                instance_id.as_deref(),
+                daily_token_limit,
+                daily_cost_limit_usd,
+                warn_pct,
+                round_token_spike_limit,
+                pause_on_limit,
+            ),
+            actual::DesktopRequest::CardReleasesList { card_id } => {
+                self.card_releases_list(card_id.as_deref())
+            }
+            actual::DesktopRequest::CardHotReload {} => self.card_hot_reload(),
+            actual::DesktopRequest::CardRollbackRelease {
+                card_id,
+                target_rev,
+                reason,
+            } => self.card_rollback_release(&card_id, target_rev.as_deref(), reason.as_deref()),
             actual::DesktopRequest::StewardAsk {
                 instance_id,
                 message,
@@ -903,9 +1327,10 @@ impl DesktopHost {
             .instances
             .load_all()
             .map_err(|_| api_error("run.unavailable"))?;
+        let cards = self.cards_snapshot();
         let items: Vec<Value> = all
             .iter()
-            .filter(|inst| self.inner.config.cards.iter().any(|c| c.id == inst.card_id))
+            .filter(|inst| cards.iter().any(|c| c.id == inst.card_id))
             .map(|inst| self.serialize_instance_view(inst))
             .collect();
         Ok(json!({ "instances": items, "now_epoch": now_epoch_secs() }))
@@ -952,7 +1377,7 @@ impl DesktopHost {
         let eff_policy = instance_policy::resolve_policy(
             &self.inner.base_policy,
             &overrides,
-            self.inner.manager.is_some(),
+            self.has_manager(),
             &open_keys,
             trace,
         )
@@ -1221,7 +1646,7 @@ impl DesktopHost {
         let eff_policy = instance_policy::resolve_policy(
             &self.inner.base_policy,
             &overrides,
-            self.inner.manager.is_some(),
+            self.has_manager(),
             &open_keys,
             trace,
         )
@@ -1242,6 +1667,13 @@ impl DesktopHost {
             .read_steward_state(instance_id)
             .unwrap_or_default();
         let latest_briefing = steward_state.latest_briefing.clone();
+        let usage_rollup = self.inner.instances.compute_usage_rollup(now_epoch_secs());
+        let inst_usage = usage_rollup
+            .by_instance
+            .into_iter()
+            .find(|u| u.instance_id == inst.id);
+        let release_ptr = actual::read_release_pointer(&self.inner.cards_root, &inst.card_id);
+        let pending_rel = actual::read_pending_release(&self.inner.cards_root, &inst.card_id);
         Ok(json!({
             "instance": self.serialize_instance_view(&inst),
             "policy": eff_policy,
@@ -1249,8 +1681,17 @@ impl DesktopHost {
             "logs": logs,
             "steward_state": steward_state,
             "latest_briefing": latest_briefing,
+            "usage_summary": inst_usage,
+            "release": {
+                "current_rev": release_ptr.as_ref().map(|p| p.current_rev.clone()),
+                "previous_rev": release_ptr.as_ref().and_then(|p| p.previous_rev.clone()),
+                "canary_status": release_ptr.as_ref().map(|p| p.canary_status.clone()).unwrap_or_else(|| "legacy".into()),
+                "canary_failures": release_ptr.as_ref().map(|p| p.canary_failures).unwrap_or(0),
+                "rollback_reason": release_ptr.as_ref().and_then(|p| p.rollback_reason.clone()),
+                "pending_release": pending_rel,
+            },
             "rolling_vault": {
-                "enabled": self.inner.instance_manager.is_some(),
+                "enabled": self.current_instance_manager().is_some(),
                 "max_slots": crate::records_vault::MAX_SLOTS,
             },
         }))
@@ -1384,7 +1825,7 @@ impl DesktopHost {
         let eff_policy = instance_policy::resolve_policy(
             &self.inner.base_policy,
             &overrides,
-            self.inner.manager.is_some(),
+            self.has_manager(),
             &open_keys,
             trace,
         )
@@ -1651,8 +2092,9 @@ impl DesktopHost {
             .map_err(|_| api_error("run.unavailable"))?;
         let mut digests = Vec::new();
         let mut target_views = Vec::new();
+        let cards = self.cards_snapshot();
         for inst in all {
-            if !self.inner.config.cards.iter().any(|c| c.id == inst.card_id) {
+            if !cards.iter().any(|c| c.id == inst.card_id) {
                 continue;
             }
             let st = self.inner.instances.read_steward_state(&inst.id).ok();
@@ -1692,10 +2134,7 @@ impl DesktopHost {
                 target_views.push((inst.id.clone(), view));
             }
         }
-        let available_cards: Vec<FleetCardCatalogItem> = self
-            .inner
-            .config
-            .cards
+        let available_cards: Vec<FleetCardCatalogItem> = cards
             .iter()
             .map(|c| FleetCardCatalogItem {
                 id: c.id.clone(),
@@ -1707,7 +2146,7 @@ impl DesktopHost {
             FleetPublicView {
                 instances: digests,
                 available_cards,
-                execution_authorized: self.inner.manager.is_some(),
+                execution_authorized: self.has_manager(),
                 min_interval_secs: self.inner.base_policy.min_interval_secs,
                 max_interval_secs: self.inner.base_policy.max_interval_secs,
             },
@@ -1722,6 +2161,9 @@ impl DesktopHost {
             .instances
             .read_fleet_steward_state()
             .unwrap_or_default();
+        let usage_rollup = self.inner.instances.compute_usage_rollup(now_epoch_secs());
+        let cards_snap = self.cards_snapshot();
+        let releases_val = actual::list_card_releases(&self.inner.cards_root, &cards_snap, None);
         let active_briefings_count = fleet
             .instances
             .iter()
@@ -1740,6 +2182,8 @@ impl DesktopHost {
         Ok(json!({
             "fleet": fleet,
             "fleet_state": fleet_state,
+            "usage": usage_rollup,
+            "releases": releases_val["releases"],
             "summary": {
                 "total": fleet.instances.len(),
                 "active": fleet.instances.iter().filter(|i| i.status == "active").count(),
@@ -2187,12 +2631,9 @@ impl DesktopHost {
         now_epoch: u64,
         trace: Option<TraceCollector>,
     ) -> Result<Value, ApiError> {
-        let manager = self
-            .inner
-            .instance_manager
-            .as_ref()
-            .ok_or_else(|| api_error("run.denied"))?
-            .clone();
+        if self.current_instance_manager().is_none() {
+            return Err(api_error("run.denied"));
+        }
 
         // 同实例并发防重入闸门：已有在途轮次时直接拒为 instance.busy，绝不覆盖或误取消正在跑的轮次。
         let token = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -2227,12 +2668,60 @@ impl DesktopHost {
             return Err(api_error("run.cancelled"));
         }
 
+        // 轮次边界零停机热更新：在持有串行执行锁且本轮尚未启动任何子进程前，自动激活该卡带待生效的新版本槽
+        if let Ok(pre_inst) = self.inner.instances.load(instance_id) {
+            if actual::read_pending_release(&self.inner.cards_root, &pre_inst.card_id).is_some() {
+                let _ = self.promote_pending_and_reload_if_needed(
+                    Some(&pre_inst.card_id),
+                    Some(instance_id),
+                    now_epoch,
+                );
+            }
+        }
+
+        // 定时/自动触发前先检查是否已触及 100% 日预算红线：若开启超限软停，则自动暂停不继续烧耗
+        if matches!(trigger_reason, "interval_trigger" | "daily_trigger" | "auto_catchup") {
+            if let Ok(pre_inst) = self.inner.instances.load(instance_id) {
+                let rollup = self.inner.instances.compute_usage_rollup(now_epoch);
+                let fleet_hit = rollup.fleet_budget.pause_all_on_limit
+                    && rollup.fleet_alert_level == "critical";
+                let inst_hit = pre_inst.watchdog.budget_pause_on_limit
+                    && rollup
+                        .by_instance
+                        .iter()
+                        .find(|u| u.instance_id == instance_id)
+                        .is_some_and(|u| u.alert_level == "critical");
+                if fleet_hit || inst_hit {
+                    let msg = if fleet_hit {
+                        "全局单日资源预算已达 100% 红线，自动暂停定时触发，防止继续烧耗。"
+                    } else {
+                        "本实例单日资源预算已达 100% 红线，自动暂停定时触发，防止继续烧耗。"
+                    };
+                    if let Ok(paused) = self.inner.instances.update(instance_id, |latest| {
+                        latest.status = InstanceStatus::Paused;
+                        latest.notice = Some(msg.into());
+                        latest.updated_at_epoch = now_epoch;
+                    }) {
+                        let _ = self.inner.instances.append_log(instance_id, "budget_soft_paused", msg);
+                        self.emit_instance_updated(&paused.card_id, &paused.id, "budget_paused");
+                    }
+                    return Err(api_error("run.denied"));
+                }
+            }
+        }
+
+        let manager = self
+            .current_instance_manager()
+            .ok_or_else(|| api_error("run.denied"))?;
+
         let (inst, active_inputs, hot_applied) = self
             .inner
             .instances
             .commit_inputs_for_round(instance_id, trace.as_ref())
             .map_err(|_| api_error("run.unavailable"))?;
-        let card = self.find_card(&inst.card_id)?.clone();
+        let card = self.find_card(&inst.card_id)?;
+        let active_release_rev = actual::read_release_pointer(&self.inner.cards_root, &card.id)
+            .map(|p| p.current_rev);
 
         let open_keys: Vec<String> = card.inputs.iter().map(|i| i.key.clone()).collect();
         let overrides = PolicyOverrides {
@@ -2265,6 +2754,7 @@ impl DesktopHost {
         });
 
         let round_started = std::time::Instant::now();
+        let round_usage_acc = Arc::new(Mutex::new(RoundUsageSummary::default()));
         for attempt in 0..max_attempts {
             attempts_used = attempt + 1;
             let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
@@ -2277,26 +2767,40 @@ impl DesktopHost {
                 instance_id,
                 if attempt == 0 { "round_started" } else { "round_auto_retry" },
                 &format!(
-                    "触发第 {} 轮执行（第 {} 次尝试，原因：{trigger_reason}，单号：{round_id}）",
-                    round_no, attempts_used
+                    "触发第 {} 轮执行（第 {} 次尝试，原因：{trigger_reason}，单号：{round_id}{}）",
+                    round_no,
+                    attempts_used,
+                    active_release_rev
+                        .as_deref()
+                        .map(|r| format!("，版本槽：{r}"))
+                        .unwrap_or_default()
                 ),
             );
-            // 为长期实例单轮执行挂上实时事件转发，使前端/SSE 能实时看到每一步执行进度
+            // 为长期实例单轮执行挂上实时事件转发 + 步骤级资源消耗采集（StepUsage）
             let live_trace = trace.clone().unwrap_or_else(|| TraceCollector::new(round_id.clone()));
             let mut step_rx = live_trace.subscribe();
             let ev_tx = self.inner.events_tx.clone();
             let card_id_ev = card.id.clone();
             let inst_id_ev = instance_id.to_owned();
+            let usage_acc_ev = round_usage_acc.clone();
             let step_forwarder = tokio::spawn(async move {
                 while let Ok(ev) = step_rx.recv().await {
-                    if let RunEvent::StepStatusChanged { step_id, status, .. } = ev {
-                        let _ = ev_tx.send(DesktopPushEvent {
-                            kind: "instance_step".into(),
-                            card_id: card_id_ev.clone(),
-                            request_id: inst_id_ev.clone(),
-                            step_id: Some(step_id),
-                            status,
-                        });
+                    match ev {
+                        RunEvent::StepStatusChanged { step_id, status, .. } => {
+                            let _ = ev_tx.send(DesktopPushEvent {
+                                kind: "instance_step".into(),
+                                card_id: card_id_ev.clone(),
+                                request_id: inst_id_ev.clone(),
+                                step_id: Some(step_id),
+                                status,
+                            });
+                        }
+                        RunEvent::StepUsage { usage, .. } => {
+                            if let Ok(mut guard) = usage_acc_ev.lock() {
+                                guard.merge_step(&usage);
+                            }
+                        }
+                        _ => {}
                     }
                 }
             });
@@ -2310,6 +2814,8 @@ impl DesktopHost {
                     Some(live_trace),
                 )
                 .await;
+            // 给广播协程极短机会消费完最后一条 StepUsage 事件
+            tokio::task::yield_now().await;
             step_forwarder.abort();
             let result = result.map_err(|_| api_error("run.unavailable"))?;
             report = result
@@ -2541,6 +3047,22 @@ impl DesktopHost {
         }
 
         let duration_ms = round_started.elapsed().as_millis() as u64;
+        // 汇总本轮资源消耗（优先采用 R2c 实时采集的 StepUsage，若为空则回退扫描 report.outputs 中的 _usage）
+        let mut round_usage = round_usage_acc
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if round_usage.is_empty()
+            && let Some(outs) = report.get("outputs")
+        {
+            collect_usage_from_outputs(outs, &mut round_usage);
+        }
+        let usage_opt = if round_usage.is_empty() {
+            None
+        } else {
+            Some(round_usage.clone())
+        };
+
         let mem_entry = MemoryRoundEntry {
             round_id: round_id.clone(),
             timestamp_epoch: now_epoch,
@@ -2559,9 +3081,11 @@ impl DesktopHost {
                 .and_then(Value::as_str)
                 .map(str::to_owned),
             duration_ms: Some(duration_ms),
-            error_code: raw_err_code,
+            error_code: raw_err_code.clone(),
             error_message: raw_err_msg,
             steps: steps_arr,
+            usage: usage_opt.clone(),
+            release_rev: active_release_rev.clone(),
         };
         let updated_mem = self
             .inner
@@ -2577,11 +3101,238 @@ impl DesktopHost {
             instance_id,
             "round_finished",
             &format!(
-                "第 {} 轮结束（单号：{round_id}，状态：{status}，耗时 {:.1}s，尝试 {attempts_used} 次）",
+                "第 {} 轮结束（单号：{round_id}，状态：{status}，耗时 {:.1}s，尝试 {attempts_used} 次{}）",
                 saved_inst.total_rounds,
-                duration_ms as f64 / 1000.0
+                duration_ms as f64 / 1000.0,
+                usage_opt
+                    .as_ref()
+                    .map(|u| format!("，消耗 {} tok / ${:.4}", u.total_tokens, u.est_cost_usd))
+                    .unwrap_or_default()
             ),
         );
+
+        // Hook 0a: 资源燃料账本记账 + 三档预算告警与软停熔断（单轮飙升 / 100% 红线软停 / 70% 黄线告警）
+        let mut budget_event_status: Option<&'static str> = None;
+        let mut budget_alert_val: Option<Value> = None;
+        if let Some(ref u) = usage_opt {
+            let ledger_entry = UsageLedgerEntry {
+                timestamp_epoch: now_epoch,
+                instance_id: saved_inst.id.clone(),
+                instance_name: saved_inst.name.clone(),
+                card_id: card.id.clone(),
+                round_id: round_id.clone(),
+                source: "round".into(),
+                input_tokens: u.input_tokens,
+                output_tokens: u.output_tokens,
+                total_tokens: u.total_tokens,
+                image_count: u.image_count,
+                audio_chars: u.audio_chars,
+                est_cost_usd: u.est_cost_usd,
+                calls: u.calls,
+                provider: u.provider.clone(),
+                model: u.model.clone(),
+            };
+            let _ = self.inner.instances.append_usage_entry(&ledger_entry);
+
+            let rollup = self.inner.instances.compute_usage_rollup(now_epoch);
+            let inst_u = rollup.by_instance.iter().find(|x| x.instance_id == saved_inst.id);
+
+            // 1) 单轮 Token 飙升硬顶熔断告警
+            if let Some(spike_lim) = saved_inst.watchdog.round_token_spike_limit.filter(|&l| l > 0)
+                && u.total_tokens >= spike_lim
+            {
+                let msg = format!(
+                    "单轮资源消耗异常飙升：本轮消耗 {} tokens（已达单轮阈值 {} tokens，估算 ${:.4}），请检查模型上下文或重试循环。",
+                    u.total_tokens, spike_lim, u.est_cost_usd
+                );
+                let _ = self.inner.instances.append_log(instance_id, "budget_spike_alert", &msg);
+                let b_val = json!({
+                    "id": format!("brief-spike-{now_epoch}"),
+                    "instance_id": saved_inst.id,
+                    "trigger": "budget_spike",
+                    "severity": "critical",
+                    "summary": msg,
+                    "recommended_action": "建议检查本轮输出日志与上游输入长度，避免下一轮继续异常消耗。",
+                    "created_at_epoch": now_epoch,
+                    "acknowledged": false,
+                });
+                let _ = self.inner.instances.update_steward_state(instance_id, |st| {
+                    st.latest_briefing = Some(b_val.clone());
+                    st.messages.push(json!({
+                        "id": format!("msg-spike-{now_epoch}"),
+                        "role": "assistant",
+                        "kind": "briefing",
+                        "timestamp_epoch": now_epoch,
+                        "text": format!("【单轮消耗熔断预警】{msg}"),
+                        "briefing": b_val,
+                    }));
+                });
+                let _ = self.inner.instances.update(instance_id, |latest| {
+                    latest.notice = Some(msg.clone());
+                    if latest.status == InstanceStatus::Active {
+                        latest.status = InstanceStatus::NeedsAttention;
+                    }
+                    latest.updated_at_epoch = now_epoch;
+                });
+                budget_event_status = Some("budget_alert");
+                budget_alert_val = Some(b_val);
+            }
+
+            // 2) 红线 100% 软停（本轮已经安全落盘，绝不腰斩产物，收官后自动切 Paused）
+            let inst_critical = inst_u.is_some_and(|x| x.alert_level == "critical");
+            let fleet_critical = rollup.fleet_alert_level == "critical";
+            let should_soft_pause = (inst_critical && saved_inst.watchdog.budget_pause_on_limit)
+                || (fleet_critical && rollup.fleet_budget.pause_all_on_limit);
+            if should_soft_pause {
+                let msg = if fleet_critical {
+                    format!(
+                        "全局单日资源预算已达红线（今日累计 {} tokens / ${:.4}，占比 {:.0}%），本轮安全落盘后已自动软停。",
+                        rollup.today.total_tokens, rollup.today.est_cost_usd, rollup.fleet_pct_used
+                    )
+                } else {
+                    let iu = inst_u.unwrap();
+                    format!(
+                        "本实例单日资源预算已达红线（今日累计 {} tokens / ${:.4}，占比 {:.0}%），本轮安全落盘后已自动软停。",
+                        iu.today_tokens, iu.today_cost_usd, iu.pct_used
+                    )
+                };
+                let _ = self.inner.instances.append_log(instance_id, "budget_soft_paused", &msg);
+                let _ = self.inner.instances.update(instance_id, |latest| {
+                    latest.status = InstanceStatus::Paused;
+                    latest.notice = Some(msg.clone());
+                    latest.updated_at_epoch = now_epoch;
+                });
+                let b_val = json!({
+                    "id": format!("brief-budget-stop-{now_epoch}"),
+                    "instance_id": saved_inst.id,
+                    "trigger": "budget_soft_paused",
+                    "severity": "critical",
+                    "summary": msg,
+                    "recommended_action": "如需今日继续跑，请在运行台调高单日预算阈值后再恢复实例。",
+                    "created_at_epoch": now_epoch,
+                    "acknowledged": false,
+                });
+                let _ = self.inner.instances.update_steward_state(instance_id, |st| {
+                    st.latest_briefing = Some(b_val.clone());
+                    st.messages.push(json!({
+                        "id": format!("msg-bstop-{now_epoch}"),
+                        "role": "assistant",
+                        "kind": "briefing",
+                        "timestamp_epoch": now_epoch,
+                        "text": format!("【预算红线软停】{msg}"),
+                        "briefing": b_val,
+                    }));
+                });
+                budget_event_status = Some("budget_paused");
+                budget_alert_val = Some(b_val);
+            } else {
+                // 3) 黄线预警（同自然日仅推一次，绝不刷屏、绝不打断生产）
+                let inst_warn = inst_u.is_some_and(|x| x.alert_level == "warn");
+                let fleet_warn = rollup.fleet_alert_level == "warn";
+                if inst_warn || fleet_warn {
+                    let day_key = (now_epoch.saturating_add(8 * 3600)) / 86_400;
+                    let last_warn_day = updated_mem
+                        .as_ref()
+                        .and_then(|m| m.facts.get("last_budget_warn_day"))
+                        .and_then(Value::as_u64)
+                        .unwrap_or(0);
+                    if day_key > last_warn_day {
+                        let _ = self.inner.instances.update_memory_facts(instance_id, |facts| {
+                            facts.insert("last_budget_warn_day".into(), json!(day_key));
+                        });
+                        let msg = if fleet_warn {
+                            format!(
+                                "全局单日资源消耗已达黄线预警（今日 {} tokens / ${:.4}，已用 {:.0}%，阈值 {}%），产线继续正常运行。",
+                                rollup.today.total_tokens,
+                                rollup.today.est_cost_usd,
+                                rollup.fleet_pct_used,
+                                rollup.fleet_budget.warn_pct
+                            )
+                        } else {
+                            let iu = inst_u.unwrap();
+                            format!(
+                                "本实例单日资源消耗已达黄线预警（今日 {} tokens / ${:.4}，已用 {:.0}%，阈值 {}%），产线继续正常运行。",
+                                iu.today_tokens, iu.today_cost_usd, iu.pct_used, iu.warn_pct
+                            )
+                        };
+                        let _ = self.inner.instances.append_log(instance_id, "budget_warn", &msg);
+                        let b_val = json!({
+                            "id": format!("brief-budget-warn-{now_epoch}"),
+                            "instance_id": saved_inst.id,
+                            "trigger": "budget_warn",
+                            "severity": "warning",
+                            "summary": msg,
+                            "recommended_action": "请关注今日剩余额度或适时调整预算阈值。",
+                            "created_at_epoch": now_epoch,
+                            "acknowledged": false,
+                        });
+                        let _ = self.inner.instances.update_steward_state(instance_id, |st| {
+                            st.latest_briefing = Some(b_val.clone());
+                            st.messages.push(json!({
+                                "id": format!("msg-bwarn-{now_epoch}"),
+                                "role": "assistant",
+                                "kind": "briefing",
+                                "timestamp_epoch": now_epoch,
+                                "text": format!("【预算黄线提醒】{msg}"),
+                                "briefing": b_val,
+                            }));
+                        });
+                        if budget_event_status.is_none() {
+                            budget_event_status = Some("budget_warn");
+                            budget_alert_val = Some(b_val);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hook 0b: 版本槽金丝雀验证与连续失败自动回滚（保护 24h 产线免受坏版本拖垮）
+        let mut canary_rollback_val: Option<Value> = None;
+        if let Some(mut ptr) = actual::read_release_pointer(&self.inner.cards_root, &card.id)
+            && ptr.canary_status == "verifying"
+        {
+            if status == "succeeded" {
+                ptr.canary_status = "healthy".into();
+                ptr.canary_failures = 0;
+                if let Some(last) = ptr.history.last_mut()
+                    && last.rev_id == ptr.current_rev
+                {
+                    last.status = "healthy".into();
+                }
+                let _ = actual::write_release_pointer(&self.inner.cards_root, &ptr);
+                let _ = self.inner.instances.append_log(
+                    instance_id,
+                    "release_canary_passed",
+                    &format!("新版本槽 {} 首轮运行成功，金丝雀转正为 healthy", ptr.current_rev),
+                );
+            } else if matches!(status.as_str(), "failed" | "unknown") && ptr.previous_rev.is_some() {
+                ptr.canary_failures = ptr.canary_failures.saturating_add(1);
+                let fatal_code = matches!(
+                    raw_err_code.as_deref().unwrap_or(""),
+                    "run.binding" | "run.denied" | "run.tool" | "card.changed" | "run.card_changed" | "run.arguments" | "run.inputs"
+                );
+                let threshold = if fatal_code { 1 } else { ptr.canary_max_failures.max(1) };
+                if ptr.canary_failures >= threshold {
+                    let rb_reason = format!(
+                        "新版本 {} 金丝雀验证失败 {} 次（错误码：{}）",
+                        ptr.current_rev,
+                        ptr.canary_failures,
+                        raw_err_code.as_deref().unwrap_or(&status)
+                    );
+                    if let Ok(rb) = self.rollback_card_release_internal(
+                        &card.id,
+                        None,
+                        Some(&rb_reason),
+                        now_epoch,
+                        true,
+                    ) {
+                        canary_rollback_val = Some(rb);
+                    }
+                } else {
+                    let _ = actual::write_release_pointer(&self.inner.cards_root, &ptr);
+                }
+            }
+        }
 
         // Hook 1: on_round_completed —— 0 Token 确定性软异常看门狗（仅命中软异常时按需唤醒 AI 管家深度研判）
         let mut watchdog_alert: Option<Value> = None;
@@ -2660,7 +3411,7 @@ impl DesktopHost {
                 .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
                 .unwrap_or(0);
             if now_epoch >= last_handoff_ep.saturating_add(1800) {
-                let cards_root = self.inner.config.cards_root.clone();
+                let cards_root = self.inner.cards_root.clone();
                 let card_rel = card.path.clone();
                 let fresh_cnt = tokio::task::spawn_blocking(move || {
                     actual::probe_card_fresh_unbroadcast_count(&cards_root, &card_rel, now_epoch)
@@ -2716,12 +3467,17 @@ impl DesktopHost {
         self.inner
             .sessions
             .register_completed(round_id.clone(), card.id.clone(), report);
-        self.emit_instance_updated(&card.id, &final_inst.id, &status);
+        let notify_status = budget_event_status.unwrap_or(&status);
+        self.emit_instance_updated(&card.id, &final_inst.id, notify_status);
 
         Ok(json!({
             "instance": self.serialize_instance_view(&final_inst),
             "round": projected,
             "hot_update_applied": hot_applied,
+            "release_rev": active_release_rev,
+            "usage": usage_opt,
+            "budget_alert": budget_alert_val,
+            "canary_rollback": canary_rollback_val,
             "attempts": attempts_used,
             "duration_ms": duration_ms,
             "steward_diagnosis": steward_diagnosis,
@@ -2742,6 +3498,11 @@ impl DesktopHost {
         max_rounds: Option<u64>,
         on_complete_wake_instance_id: Option<String>,
         auto_wake_on_fresh_count: Option<u64>,
+        daily_token_limit: Option<u64>,
+        daily_cost_limit_usd: Option<f64>,
+        budget_warn_pct: Option<u32>,
+        round_token_spike_limit: Option<u64>,
+        budget_pause_on_limit: Option<bool>,
     ) -> Result<Value, ApiError> {
         let now = now_epoch_secs();
         let saved = self
@@ -2788,6 +3549,23 @@ impl DesktopHost {
                 if let Some(fc) = auto_wake_on_fresh_count {
                     inst.watchdog.auto_wake_on_fresh_count = if fc == 0 { None } else { Some(fc) };
                 }
+                if let Some(tl) = daily_token_limit {
+                    inst.watchdog.daily_token_limit = if tl == 0 { None } else { Some(tl) };
+                }
+                if let Some(cl) = daily_cost_limit_usd
+                    && cl.is_finite()
+                {
+                    inst.watchdog.daily_cost_limit_usd = if cl <= 0.0 { None } else { Some(cl) };
+                }
+                if let Some(wp) = budget_warn_pct {
+                    inst.watchdog.budget_warn_pct = wp.clamp(10, 95);
+                }
+                if let Some(sp) = round_token_spike_limit {
+                    inst.watchdog.round_token_spike_limit = if sp == 0 { None } else { Some(sp) };
+                }
+                if let Some(pl) = budget_pause_on_limit {
+                    inst.watchdog.budget_pause_on_limit = pl;
+                }
                 inst.updated_at_epoch = now;
             })
             .map_err(|_| api_error("run.unavailable"))?;
@@ -2809,6 +3587,168 @@ impl DesktopHost {
         );
         self.emit_instance_updated(&saved.card_id, &saved.id, "watchdog_updated");
         Ok(json!({ "ok": true, "instance": self.serialize_instance_view(&saved) }))
+    }
+
+    fn usage_overview(&self) -> Result<Value, ApiError> {
+        let rollup = self.inner.instances.compute_usage_rollup(now_epoch_secs());
+        Ok(json!({
+            "ok": true,
+            "usage": rollup,
+        }))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn budget_update(
+        &self,
+        scope: &str,
+        instance_id: Option<&str>,
+        daily_token_limit: Option<u64>,
+        daily_cost_limit_usd: Option<f64>,
+        warn_pct: Option<u32>,
+        round_token_spike_limit: Option<u64>,
+        pause_on_limit: Option<bool>,
+    ) -> Result<Value, ApiError> {
+        let now = now_epoch_secs();
+        match scope.trim() {
+            "fleet" => {
+                let mut cfg: FleetBudgetConfig = self.inner.instances.read_fleet_budget();
+                if let Some(tl) = daily_token_limit {
+                    cfg.daily_token_limit = if tl == 0 { None } else { Some(tl) };
+                }
+                if let Some(cl) = daily_cost_limit_usd
+                    && cl.is_finite()
+                {
+                    cfg.daily_cost_limit_usd = if cl <= 0.0 { None } else { Some(cl) };
+                }
+                if let Some(wp) = warn_pct {
+                    cfg.warn_pct = wp.clamp(10, 95);
+                }
+                if let Some(pl) = pause_on_limit {
+                    cfg.pause_all_on_limit = pl;
+                }
+                cfg.updated_at_epoch = now;
+                let saved = self
+                    .inner
+                    .instances
+                    .save_fleet_budget(&cfg)
+                    .map_err(|_| api_error("run.unavailable"))?;
+                let rollup = self.inner.instances.compute_usage_rollup(now);
+                Ok(json!({
+                    "ok": true,
+                    "scope": "fleet",
+                    "fleet_budget": saved,
+                    "usage": rollup,
+                }))
+            }
+            "instance" => {
+                let iid = instance_id
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                let saved = self
+                    .inner
+                    .instances
+                    .update(iid, |inst| {
+                        if let Some(tl) = daily_token_limit {
+                            inst.watchdog.daily_token_limit = if tl == 0 { None } else { Some(tl) };
+                        }
+                        if let Some(cl) = daily_cost_limit_usd
+                            && cl.is_finite()
+                        {
+                            inst.watchdog.daily_cost_limit_usd = if cl <= 0.0 { None } else { Some(cl) };
+                        }
+                        if let Some(wp) = warn_pct {
+                            inst.watchdog.budget_warn_pct = wp.clamp(10, 95);
+                        }
+                        if let Some(sp) = round_token_spike_limit {
+                            inst.watchdog.round_token_spike_limit = if sp == 0 { None } else { Some(sp) };
+                        }
+                        if let Some(pl) = pause_on_limit {
+                            inst.watchdog.budget_pause_on_limit = pl;
+                        }
+                        inst.updated_at_epoch = now;
+                    })
+                    .map_err(|_| api_error("run.unavailable"))?;
+                let _ = self.inner.instances.append_log(
+                    iid,
+                    "budget_updated",
+                    &format!(
+                        "更新资源预算阈值：日 Token 上限 {} · 日费用上限 {} · 黄线 {}% · 单轮熔断 {} · 超限软停 {}",
+                        saved
+                            .watchdog
+                            .daily_token_limit
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "不限".into()),
+                        saved
+                            .watchdog
+                            .daily_cost_limit_usd
+                            .map(|v| format!("${v:.2}"))
+                            .unwrap_or_else(|| "不限".into()),
+                        saved.watchdog.budget_warn_pct,
+                        saved
+                            .watchdog
+                            .round_token_spike_limit
+                            .map(|v| v.to_string())
+                            .unwrap_or_else(|| "不限".into()),
+                        if saved.watchdog.budget_pause_on_limit { "开启" } else { "关闭" },
+                    ),
+                );
+                self.emit_instance_updated(&saved.card_id, &saved.id, "budget_updated");
+                let rollup = self.inner.instances.compute_usage_rollup(now);
+                Ok(json!({
+                    "ok": true,
+                    "scope": "instance",
+                    "instance": self.serialize_instance_view(&saved),
+                    "usage": rollup,
+                }))
+            }
+            _ => Err(api_error("input.invalid")),
+        }
+    }
+
+    fn card_releases_list(&self, card_id: Option<&str>) -> Result<Value, ApiError> {
+        let cards = self.cards_snapshot();
+        Ok(actual::list_card_releases(&self.inner.cards_root, &cards, card_id))
+    }
+
+    fn card_hot_reload(&self) -> Result<Value, ApiError> {
+        match self.promote_pending_and_reload_if_needed(None, None, now_epoch_secs()) {
+            Ok(v) => Ok(v),
+            Err(msg) => Ok(json!({ "ok": false, "error": msg })),
+        }
+    }
+
+    fn card_rollback_release(
+        &self,
+        card_id: &str,
+        target_rev: Option<&str>,
+        reason: Option<&str>,
+    ) -> Result<Value, ApiError> {
+        if !safe_fs::is_valid_request_id(card_id) {
+            return Err(api_error("input.invalid"));
+        }
+        // 若该卡带正在执行轮次，拒绝原地回滚避免撕裂在途子进程
+        let busy = {
+            let cancels = self.inner.instance_cancels.lock().unwrap_or_else(|e| e.into_inner());
+            let ids: Vec<String> = cancels.keys().cloned().collect();
+            drop(cancels);
+            ids.into_iter().any(|aid| {
+                self.inner
+                    .instances
+                    .load(&aid)
+                    .is_ok_and(|r| r.card_id == card_id)
+            })
+        };
+        if busy {
+            return Ok(json!({
+                "ok": false,
+                "error": format!("卡带 `{card_id}` 当前有正在执行的轮次，请等待本轮结束后再触发回滚。")
+            }));
+        }
+        match self.rollback_card_release_internal(card_id, target_rev, reason, now_epoch_secs(), false) {
+            Ok(v) => Ok(v),
+            Err(msg) => Ok(json!({ "ok": false, "error": msg })),
+        }
     }
 
     async fn run_reflection_core(
@@ -2949,14 +3889,14 @@ impl DesktopHost {
     }
 
     async fn catalog(&self) -> Result<Value, ApiError> {
-        let cards_root = self.inner.config.cards_root.clone();
-        let cards: Vec<Value> = self
-            .inner
-            .config
-            .cards
+        let cards_root = self.inner.cards_root.clone();
+        let cards_snap = self.cards_snapshot();
+        let cards: Vec<Value> = cards_snap
             .iter()
             .map(|c| {
                 let pub_meta = actual::load_card_public_meta(&cards_root, &c.path);
+                let ptr = actual::read_release_pointer(&cards_root, &c.id);
+                let pending = actual::read_pending_release(&cards_root, &c.id);
                 json!({
                     "id": c.id,
                     "title": c.title,
@@ -2969,22 +3909,28 @@ impl DesktopHost {
                     "presets": pub_meta["presets"],
                     "attached_vaults": pub_meta["attached_vaults"],
                     "slots_public": pub_meta["slots_public"],
+                    "release_rev": ptr.as_ref().map(|p| p.current_rev.clone()),
+                    "canary_status": ptr.as_ref().map(|p| p.canary_status.clone()),
+                    "has_pending_release": pending.is_some(),
                 })
             })
             .collect();
         let entries = self.inner.sessions.list_entries();
         let mut runs = Vec::new();
         for (id, card_id) in entries {
-            let status = self
-                .read(self.find_card(&card_id)?, &id)
-                .await
-                .map(|v| v["status"].clone())
-                .unwrap_or(json!("unknown"));
+            let status = match self.find_card(&card_id) {
+                Ok(card) => self
+                    .read(&card, &id)
+                    .await
+                    .map(|v| v["status"].clone())
+                    .unwrap_or(json!("unknown")),
+                Err(_) => json!("unknown"),
+            };
             runs.push(json!({"card_id": card_id, "request_id": id, "status": status}));
         }
         Ok(json!({
             "role": self.inner.role.as_str(),
-            "can_run": self.inner.manager.is_some(),
+            "can_run": self.has_manager(),
             "cards": cards,
             "runs": runs
         }))
@@ -3004,14 +3950,16 @@ impl DesktopHost {
 
     async fn read(&self, card: &DesktopCard, id: &str) -> Result<Value, ApiError> {
         let spec = card_spec(card);
+        let mgr = self.current_manager();
+        let inst_mgr = self.current_instance_manager();
         self.inner
             .sessions
             .read(
                 &spec,
                 id,
-                self.inner.manager.as_ref(),
+                mgr.as_ref(),
                 &self.inner.records,
-                self.inner.instance_manager.as_ref(),
+                inst_mgr.as_ref(),
                 Some(&self.inner.instance_records),
                 |report, integrity| project_run_report(card, id, report, integrity),
             )
@@ -3026,6 +3974,7 @@ impl DesktopHost {
         supplied: Map<String, Value>,
     ) -> Result<Value, ApiError> {
         let spec = card_spec(card);
+        let mgr = self.current_manager();
         let events_tx = self.inner.events_tx.clone();
         let emit_event: Arc<dyn Fn(SessionPushEvent) + Send + Sync> = Arc::new(move |ev| {
             let _ = events_tx.send(DesktopPushEvent {
@@ -3044,7 +3993,7 @@ impl DesktopHost {
                 id,
                 supplied,
                 &self.inner.cards,
-                self.inner.manager.as_ref(),
+                mgr.as_ref(),
                 &self.inner.records,
                 &self.inner.closed,
                 |sup, contract| card.materialize(sup, contract, &card_rules::value_matches),
@@ -3080,12 +4029,11 @@ impl DesktopHost {
         if let Some(handle) = sched {
             let _ = tokio::time::timeout(Duration::from_secs(2), handle).await;
         }
-        let single_fut = self
-            .inner
-            .sessions
-            .shutdown(self.inner.manager.as_ref());
+        let mgr = self.current_manager();
+        let inst_mgr = self.current_instance_manager();
+        let single_fut = self.inner.sessions.shutdown(mgr.as_ref());
         let inst_fut = async {
-            match &self.inner.instance_manager {
+            match inst_mgr {
                 Some(m) => {
                     m.notify_eof();
                     tokio::time::timeout(Duration::from_secs(7), m.shutdown())

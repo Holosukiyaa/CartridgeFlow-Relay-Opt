@@ -62,6 +62,7 @@ pub enum RuntimeModal {
     },
     CreateInstance,
     EnvHealth,
+    OpsControl,
     StewardEngine,
     ThemeSettings,
     ImageLightbox {

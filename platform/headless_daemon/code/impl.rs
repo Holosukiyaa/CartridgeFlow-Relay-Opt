@@ -343,11 +343,23 @@ pub fn should_notify_instance_event(
 ) -> bool {
     if matches!(
         status,
-        "steward_reply" | "steward_denied" | "steward_proposed" | "briefing_ack" | "trigger_updated" | "hot_update"
+        "steward_reply"
+            | "steward_denied"
+            | "steward_proposed"
+            | "briefing_ack"
+            | "trigger_updated"
+            | "hot_update"
+            | "budget_updated"
+            | "watchdog_updated"
+            | "release_activated"
     ) {
         return false;
     }
-    if matches!(status, "failed" | "unknown") || inst_status == "needs_attention" {
+    if matches!(
+        status,
+        "failed" | "unknown" | "budget_warn" | "budget_paused" | "budget_alert" | "release_rolled_back"
+    ) || inst_status == "needs_attention"
+    {
         return true;
     }
     if status == "succeeded" && (cfg.notify_all_success || has_media_output) {
@@ -1841,6 +1853,122 @@ pub fn format_instances_table(list_resp: &Value) -> String {
             } else {
                 format!(" | {}", notice.chars().take(36).collect::<String>())
             }
+        ));
+    }
+    lines.join("\n")
+}
+
+/// 零外部依赖 Base64 解码器（供远程 `/api/deploy-release` 接收二进制或 UTF-8 卡带文件包）。
+pub fn decode_base64_std(input: &str) -> Result<Vec<u8>, String> {
+    let mut out = Vec::with_capacity(input.len() * 3 / 4);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for b in input.bytes() {
+        if b.is_ascii_whitespace() {
+            continue;
+        }
+        if b == b'=' {
+            break;
+        }
+        let val = match b {
+            b'A'..=b'Z' => b - b'A',
+            b'a'..=b'z' => b - b'a' + 26,
+            b'0'..=b'9' => b - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return Err("非法 Base64 字符".into()),
+        };
+        buf = (buf << 6) | (val as u32);
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push(((buf >> bits) & 0xff) as u8);
+        }
+    }
+    Ok(out)
+}
+
+pub fn format_usage_summary_text(resp: &Value) -> String {
+    let u = resp.get("usage").unwrap_or(resp);
+    let today = &u["today"];
+    let d7 = &u["last_7d"];
+    let fb = &u["fleet_budget"];
+    let mut lines = vec![
+        format!(
+            "=== 资源燃料消耗概览（全局状态：{} · 预算占用 {:.1}%） ===",
+            u["fleet_alert_level"].as_str().unwrap_or("ok"),
+            u["fleet_pct_used"].as_f64().unwrap_or(0.0)
+        ),
+        format!(
+            "今日：{} tokens（入 {} / 出 {}）· ${:.4} · {} 轮 · {} 次调用",
+            today["total_tokens"].as_u64().unwrap_or(0),
+            today["input_tokens"].as_u64().unwrap_or(0),
+            today["output_tokens"].as_u64().unwrap_or(0),
+            today["est_cost_usd"].as_f64().unwrap_or(0.0),
+            today["rounds"].as_u64().unwrap_or(0),
+            today["calls"].as_u64().unwrap_or(0),
+        ),
+        format!(
+            "近7日：{} tokens · ${:.4} · {} 轮",
+            d7["total_tokens"].as_u64().unwrap_or(0),
+            d7["est_cost_usd"].as_f64().unwrap_or(0.0),
+            d7["rounds"].as_u64().unwrap_or(0),
+        ),
+        format!(
+            "全局日预算：Token上限={} | 费用上限={} | 黄线={}% | 超限软停={}",
+            fb["daily_token_limit"]
+                .as_u64()
+                .map(|v| v.to_string())
+                .unwrap_or_else(|| "不限".into()),
+            fb["daily_cost_limit_usd"]
+                .as_f64()
+                .map(|v| format!("${v:.2}"))
+                .unwrap_or_else(|| "不限".into()),
+            fb["warn_pct"].as_u64().unwrap_or(70),
+            if fb["pause_all_on_limit"].as_bool().unwrap_or(true) { "开" } else { "关" },
+        ),
+    ];
+    if let Some(arr) = u["by_instance"].as_array()
+        && !arr.is_empty()
+    {
+        lines.push(String::new());
+        lines.push(format!("{:<24} {:<16} {:>10} {:>9} {:>7} {}", "INSTANCE", "CARD", "TODAY_TOK", "TODAY_USD", "USED%", "LEVEL"));
+        lines.push("-".repeat(80));
+        for row in arr {
+            lines.push(format!(
+                "{:<24} {:<16} {:>10} {:>9.4} {:>6.1}% {}",
+                row["instance_id"].as_str().unwrap_or("-"),
+                row["card_id"].as_str().unwrap_or("-"),
+                row["today_tokens"].as_u64().unwrap_or(0),
+                row["today_cost_usd"].as_f64().unwrap_or(0.0),
+                row["pct_used"].as_f64().unwrap_or(0.0),
+                row["alert_level"].as_str().unwrap_or("ok"),
+            ));
+        }
+    }
+    lines.join("\n")
+}
+
+pub fn format_releases_table(resp: &Value) -> String {
+    let Some(arr) = resp["releases"].as_array() else {
+        return "（无法读取版本槽状态）".into();
+    };
+    if arr.is_empty() {
+        return "当前无已注册卡带。".into();
+    }
+    let mut lines = vec![format!(
+        "{:<24} {:<24} {:<22} {:<12} {}",
+        "CARD_ID", "CURRENT_REV", "PREVIOUS_REV", "CANARY", "PENDING"
+    )];
+    lines.push("-".repeat(98));
+    for r in arr {
+        lines.push(format!(
+            "{:<24} {:<24} {:<22} {:<12} {}",
+            r["card_id"].as_str().unwrap_or("-"),
+            r["current_rev"].as_str().unwrap_or("(未建槽)"),
+            r["previous_rev"].as_str().unwrap_or("-"),
+            r["canary_status"].as_str().unwrap_or("legacy"),
+            r["pending_release"]["target_rev"].as_str().unwrap_or("-"),
         ));
     }
     lines.join("\n")

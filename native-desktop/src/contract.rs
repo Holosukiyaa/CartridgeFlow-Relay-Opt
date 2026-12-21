@@ -6,9 +6,9 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
 use std::path::PathBuf;
 
-/// 客户运行台全量后端 op（DesktopHost 25 + ClientDesk 9 = 34）。
+/// 客户运行台全量后端 op（DesktopHost 30 + ClientDesk 9 = 39）。
 pub const RUNTIME_REQUIRED_OPS: &[&str] = &[
-    // DesktopHost 核心 25 项
+    // DesktopHost 核心 30 项
     "catalog",
     "inspect",
     "start",
@@ -34,6 +34,11 @@ pub const RUNTIME_REQUIRED_OPS: &[&str] = &[
     "steward_engine_get",
     "steward_engine_save",
     "steward_engine_test",
+    "usage_overview",
+    "budget_update",
+    "card_releases_list",
+    "card_hot_reload",
+    "card_rollback_release",
     // ClientDesk 扩展 9 项
     "runtime_vault_list",
     "runtime_vault_read",

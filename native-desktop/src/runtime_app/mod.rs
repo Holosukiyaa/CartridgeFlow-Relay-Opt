@@ -2,6 +2,7 @@
 
 pub mod dashboard;
 pub mod modals;
+pub mod ops_panel;
 pub mod room_stage;
 pub mod room_tabs;
 pub mod state;
@@ -56,6 +57,8 @@ pub struct RuntimeDeskApp {
     pub instances: Vec<Value>,
     pub fleet_overview: Value,
     pub supply_chain: Value,
+    pub usage_overview: Value,
+    pub card_releases: Vec<Value>,
     pub current_detail: Option<Value>,
     pub env_health: Option<Value>,
     pub steward_engine: Option<Value>,
@@ -124,6 +127,15 @@ pub struct RuntimeDeskApp {
     pub wd_enabled: bool,
     pub wd_empty_streak_input: Entity<InputState>,
     pub wd_reflect_every_input: Entity<InputState>,
+    pub room_budget_tokens_input: Entity<InputState>,
+    pub room_budget_cost_input: Entity<InputState>,
+    pub room_budget_warn_input: Entity<InputState>,
+    pub room_budget_spike_input: Entity<InputState>,
+    pub room_budget_pause_on_limit: bool,
+    pub fleet_budget_tokens_input: Entity<InputState>,
+    pub fleet_budget_cost_input: Entity<InputState>,
+    pub fleet_budget_warn_input: Entity<InputState>,
+    pub fleet_budget_pause_on_limit: bool,
 
     // 管家引擎配置弹窗表单
     pub se_mode: String,
@@ -176,6 +188,13 @@ impl RuntimeDeskApp {
         let edit_wake_fresh_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
         let wd_empty_streak_input = cx.new(|cx| InputState::new(window, cx).default_value("2"));
         let wd_reflect_every_input = cx.new(|cx| InputState::new(window, cx).default_value("10"));
+        let room_budget_tokens_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
+        let room_budget_cost_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
+        let room_budget_warn_input = cx.new(|cx| InputState::new(window, cx).default_value("70"));
+        let room_budget_spike_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
+        let fleet_budget_tokens_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
+        let fleet_budget_cost_input = cx.new(|cx| InputState::new(window, cx).default_value("0"));
+        let fleet_budget_warn_input = cx.new(|cx| InputState::new(window, cx).default_value("70"));
 
         let se_provider_input = cx.new(|cx| InputState::new(window, cx).default_value("deepseek"));
         let se_base_url_input = cx.new(|cx| InputState::new(window, cx).placeholder("https://api.deepseek.com/v1"));
@@ -209,6 +228,8 @@ impl RuntimeDeskApp {
             instances: Vec::new(),
             fleet_overview: Value::Null,
             supply_chain: Value::Null,
+            usage_overview: Value::Null,
+            card_releases: Vec::new(),
             current_detail: None,
             env_health: None,
             steward_engine: None,
@@ -267,6 +288,15 @@ impl RuntimeDeskApp {
             wd_enabled: true,
             wd_empty_streak_input,
             wd_reflect_every_input,
+            room_budget_tokens_input,
+            room_budget_cost_input,
+            room_budget_warn_input,
+            room_budget_spike_input,
+            room_budget_pause_on_limit: true,
+            fleet_budget_tokens_input,
+            fleet_budget_cost_input,
+            fleet_budget_warn_input,
+            fleet_budget_pause_on_limit: true,
             se_mode: "api_direct".into(),
             se_provider_input,
             se_protocol: "openai_chat".into(),
@@ -766,6 +796,8 @@ impl RuntimeDeskApp {
             let sc_res = bridge.call(RuntimeBridge::req_runtime_supply_chain()).await;
             let env_res = bridge.call(RuntimeBridge::req_runtime_env_health()).await;
             let eng_res = bridge.call(RuntimeBridge::req_steward_engine_get()).await;
+            let u_res = bridge.call(RuntimeBridge::req_usage_overview()).await;
+            let r_res = bridge.call(RuntimeBridge::req_card_releases_list(None)).await;
             let _ = this.update(cx, |this, cx| {
                 if let Ok(v) = fl_res {
                     this.fleet_overview = v;
@@ -781,6 +813,12 @@ impl RuntimeDeskApp {
                         this.confirm_policy = cp.to_owned();
                     }
                     this.steward_engine = Some(v);
+                }
+                if let Ok(v) = u_res {
+                    this.usage_overview = v.get("usage").cloned().unwrap_or(v);
+                }
+                if let Ok(v) = r_res {
+                    this.card_releases = v["releases"].as_array().cloned().unwrap_or_default();
                 }
                 if this.prefs.runtime_fleet_open {
                     this.scroll_fleet_to_bottom();
@@ -856,6 +894,8 @@ impl RuntimeDeskApp {
                         if should_refresh {
                             let list = bridge.call(RuntimeBridge::req_instance_list()).await.ok();
                             let supply = bridge.call(RuntimeBridge::req_runtime_supply_chain()).await.ok();
+                            let usage = bridge.call(RuntimeBridge::req_usage_overview()).await.ok();
+                            let rels = bridge.call(RuntimeBridge::req_card_releases_list(None)).await.ok();
                             let detail = if let Some(ref iid) = active_inst {
                                 bridge.call(RuntimeBridge::req_instance_detail(iid)).await.ok()
                             } else {
@@ -867,6 +907,12 @@ impl RuntimeDeskApp {
                                 }
                                 if let Some(sc) = supply {
                                     this.supply_chain = sc;
+                                }
+                                if let Some(u) = usage {
+                                    this.usage_overview = u.get("usage").cloned().unwrap_or(u);
+                                }
+                                if let Some(r) = rels {
+                                    this.card_releases = r["releases"].as_array().cloned().unwrap_or_default();
                                 }
                                 if let Some(d) = detail {
                                     this.current_detail = Some(d);
@@ -1183,6 +1229,29 @@ impl RuntimeDeskApp {
         self.edit_wake_fresh_input.update(cx, |s, cx| s.set_value(wake_fresh, window, cx));
         self.wd_empty_streak_input.update(cx, |s, cx| s.set_value(empty_st, window, cx));
         self.wd_reflect_every_input.update(cx, |s, cx| s.set_value(refl_n, window, cx));
+        let wd = &inst["watchdog"];
+        let b_tok = wd["daily_token_limit"]
+            .as_u64()
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "0".into());
+        let b_cost = wd["daily_cost_limit_usd"]
+            .as_f64()
+            .map(|v| format!("{v:.2}"))
+            .unwrap_or_else(|| "0".into());
+        let b_warn = wd["budget_warn_pct"].as_u64().unwrap_or(70).to_string();
+        let b_spike = wd["round_token_spike_limit"]
+            .as_u64()
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "0".into());
+        self.room_budget_pause_on_limit = wd["budget_pause_on_limit"].as_bool().unwrap_or(true);
+        self.room_budget_tokens_input
+            .update(cx, |s, cx| s.set_value(b_tok, window, cx));
+        self.room_budget_cost_input
+            .update(cx, |s, cx| s.set_value(b_cost, window, cx));
+        self.room_budget_warn_input
+            .update(cx, |s, cx| s.set_value(b_warn, window, cx));
+        self.room_budget_spike_input
+            .update(cx, |s, cx| s.set_value(b_spike, window, cx));
     }
 
     pub fn rebuild_create_dynamic_inputs(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -3,8 +3,8 @@
 这间房是整座建筑的“透明行车记录仪”。打开录制开关后，每一笔请求经过的房间、耗时与根因错都会如实记录并广播：
 
 ```
-各房间入口 ─▶ enter / exit / fail / StepStatusChanged ─┬─▶ 实时广播频道（供桌面订阅）
-                                                       └─▶ 写出标准 trace.json（点亮全景图）
+各房间入口 ─▶ enter / exit / fail / StepStatusChanged / StepUsage ─┬─▶ 实时广播频道（供桌面订阅与账本汇总）
+                                                                  └─▶ 写出标准 trace.json（点亮全景图）
 ```
 
 同时记录第一处出错的根因房间号（如 `R2b` 或 `C1`），全链路 `TraceCollector` 内部状态锁已做防中毒保护，避免观测层引发级联 panic。

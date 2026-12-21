@@ -204,6 +204,18 @@ impl ClientDesk {
         self.host.runs_root()
     }
 
+    pub fn deploy_release_bundle(
+        &self,
+        card_id: &str,
+        files: &[(String, Vec<u8>)],
+        view: Option<&Value>,
+        note: Option<&str>,
+        activate_if_idle: bool,
+    ) -> Result<Value, String> {
+        self.host
+            .deploy_release_bundle(card_id, files, view, note, activate_if_idle)
+    }
+
     pub async fn shutdown(&self) -> bool {
         if let Some(media) = &self.media {
             media.stop();

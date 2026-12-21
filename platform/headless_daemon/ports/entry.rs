@@ -75,6 +75,14 @@ enum DaemonCommand {
         body: Value,
         reply: oneshot::Sender<Result<Value, Value>>,
     },
+    DeployRelease {
+        card_id: String,
+        files: Vec<(String, Vec<u8>)>,
+        view: Option<Value>,
+        note: Option<String>,
+        activate_if_idle: bool,
+        reply: oneshot::Sender<Result<Value, String>>,
+    },
     SubscribeSse {
         tx: std::sync::mpsc::SyncSender<Value>,
     },
@@ -198,6 +206,26 @@ pub fn start_headless_server(
                             Ok(val) => Ok(val),
                             Err(err) => Err(json!(err)),
                         };
+                        let _ = reply.send(out);
+                    });
+                }
+                DaemonCommand::DeployRelease {
+                    card_id,
+                    files,
+                    view,
+                    note,
+                    activate_if_idle,
+                    reply,
+                } => {
+                    let desk_clone = desk_for_dispatch.clone();
+                    tokio::task::spawn_blocking(move || {
+                        let out = desk_clone.deploy_release_bundle(
+                            &card_id,
+                            &files,
+                            view.as_ref(),
+                            note.as_deref(),
+                            activate_if_idle,
+                        );
                         let _ = reply.send(out);
                     });
                 }
@@ -705,6 +733,8 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                 "instances": inst_idx,
                 "fleet_summary": fleet_ov["summary"],
                 "fleet_alerts": fleet_alerts,
+                "usage": fleet_ov["usage"],
+                "releases": fleet_ov["releases"],
                 "artifacts_vault": {
                     "artifact_count": media["artifact_count"],
                     "raw_file_count": media["count"],
@@ -726,11 +756,161 @@ fn handle_connection(mut stream: std::net::TcpStream, state: Arc<DaemonState>) {
                     "fleet_ask": "POST /api/desktop_request {op:'fleet_ask', message}",
                     "artifacts_list": "GET /api/media",
                     "flows": "GET /api/flows",
+                    "usage": "GET /api/usage",
+                    "budget_update": "POST /api/budget",
+                    "releases": "GET /api/releases",
+                    "hot_reload": "POST /api/hot-reload",
+                    "rollback": "POST /api/rollback {card_id, target_rev?, reason?}",
+                    "deploy_release": "POST /api/deploy-release {card_id, files:[{path,text|base64}], view?, note?}",
                     "vault_state": "GET|POST /api/vault/{card_id}/{vault_id}/state",
                     "datastore_query": "GET /api/news?q=&flag=&origin_type=&evidence=&source=&sort=heat|latest|quotes|assets|mentions",
                 }
             });
             let _ = actual::write_json_response(&mut stream, 200, &index_payload);
+        }
+        ("GET", "/api/usage") => {
+            match dispatch_desktop_request(&state.cmd_tx, json!({"op": "usage_overview"})) {
+                Ok(val) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Err(err) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &err);
+                }
+            }
+        }
+        ("POST", "/api/budget") => {
+            let mut body: Value = match serde_json::from_slice(&req.body) {
+                Ok(v) => v,
+                Err(_) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"code": "input.invalid"}));
+                    return;
+                }
+            };
+            if let Some(m) = body.as_object_mut() {
+                m.insert("op".into(), json!("budget_update"));
+            }
+            match dispatch_desktop_request(&state.cmd_tx, body) {
+                Ok(val) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Err(err) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &err);
+                }
+            }
+        }
+        ("GET", "/api/releases") => {
+            let card_id = req.query.get("card_id").cloned();
+            let payload = match card_id {
+                Some(cid) if !cid.is_empty() => json!({"op": "card_releases_list", "card_id": cid}),
+                _ => json!({"op": "card_releases_list"}),
+            };
+            match dispatch_desktop_request(&state.cmd_tx, payload) {
+                Ok(val) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Err(err) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &err);
+                }
+            }
+        }
+        ("POST", "/api/hot-reload") => {
+            match dispatch_desktop_request(&state.cmd_tx, json!({"op": "card_hot_reload"})) {
+                Ok(val) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Err(err) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &err);
+                }
+            }
+        }
+        ("POST", "/api/rollback") => {
+            let mut body: Value = match serde_json::from_slice(&req.body) {
+                Ok(v) => v,
+                Err(_) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"code": "input.invalid"}));
+                    return;
+                }
+            };
+            if let Some(m) = body.as_object_mut() {
+                m.insert("op".into(), json!("card_rollback_release"));
+            }
+            match dispatch_desktop_request(&state.cmd_tx, body) {
+                Ok(val) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Err(err) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &err);
+                }
+            }
+        }
+        ("POST", "/api/deploy-release") => {
+            let body: Value = match serde_json::from_slice(&req.body) {
+                Ok(v) => v,
+                Err(_) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": "无效 JSON"}));
+                    return;
+                }
+            };
+            let Some(card_id) = body["card_id"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned) else {
+                let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": "缺少 card_id"}));
+                return;
+            };
+            let Some(files_arr) = body["files"].as_array() else {
+                let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": "缺少 files 数组"}));
+                return;
+            };
+            let mut files: Vec<(String, Vec<u8>)> = Vec::with_capacity(files_arr.len());
+            for item in files_arr {
+                let Some(rel) = item["path"].as_str().map(str::trim).filter(|s| !s.is_empty()) else {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": "files 项缺少 path"}));
+                    return;
+                };
+                let bytes = if let Some(b64) = item["base64"].as_str() {
+                    match actual::decode_base64_std(b64) {
+                        Ok(b) => b,
+                        Err(e) => {
+                            let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": format!("文件 {rel} base64 解码失败：{e}")}));
+                            return;
+                        }
+                    }
+                } else if let Some(text) = item["text"].as_str() {
+                    text.as_bytes().to_vec()
+                } else {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": format!("文件 {rel} 缺少 text 或 base64")}));
+                    return;
+                };
+                files.push((rel.to_owned(), bytes));
+            }
+            let view = body.get("view").filter(|v| v.is_object()).cloned();
+            let note = body["note"].as_str().map(str::to_owned);
+            let activate_if_idle = body["activate_if_idle"].as_bool().unwrap_or(true);
+            let (reply_tx, reply_rx) = oneshot::channel();
+            if state
+                .cmd_tx
+                .send(DaemonCommand::DeployRelease {
+                    card_id,
+                    files,
+                    view,
+                    note,
+                    activate_if_idle,
+                    reply: reply_tx,
+                })
+                .is_err()
+            {
+                let _ = actual::write_json_response(&mut stream, 503, &json!({"ok": false, "error": "run.unavailable"}));
+                return;
+            }
+            match reply_rx.blocking_recv() {
+                Ok(Ok(val)) => {
+                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                }
+                Ok(Err(msg)) => {
+                    let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": msg}));
+                }
+                Err(_) => {
+                    let _ = actual::write_json_response(&mut stream, 503, &json!({"ok": false, "error": "run.unavailable"}));
+                }
+            }
         }
         ("GET", "/api/media") => {
             let payload = actual::list_media_files(&state.paths.media_dir, &|p| {
@@ -1152,11 +1332,37 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             };
             actual::http_client_json(base_url, "GET", &path, None, tok_ref)?
         }
+        ["usage"] => actual::http_client_json(base_url, "GET", "/api/usage", None, tok_ref)?,
+        ["releases"] => actual::http_client_json(base_url, "GET", "/api/releases", None, tok_ref)?,
+        ["releases", card_id] => actual::http_client_json(
+            base_url,
+            "GET",
+            &format!("/api/releases?card_id={card_id}"),
+            None,
+            tok_ref,
+        )?,
+        ["reload"] => {
+            actual::http_client_json(base_url, "POST", "/api/hot-reload", Some(&json!({})), tok_ref)?
+        }
+        ["rollback", card_id] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/rollback",
+            Some(&json!({"card_id": card_id})),
+            tok_ref,
+        )?,
+        ["rollback", card_id, rev_id] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/rollback",
+            Some(&json!({"card_id": card_id, "target_rev": rev_id})),
+            tok_ref,
+        )?,
         ["notify-test"] => {
             actual::http_client_json(base_url, "POST", "/api/notify/test", Some(&json!({})), tok_ref)?
         }
         _ => {
-            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|schedule <id> <manual|interval <secs>>|ask <id> <消息>|fleet-status|fleet <消息>|logs <id>|media|news [关键词]|notify-test>".into());
+            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|schedule <id> <manual|interval <secs>>|ask <id> <消息>|fleet-status|fleet <消息>|usage|releases [card_id]|reload|rollback <card_id> [rev_id]|logs <id>|media|news [关键词]|notify-test>".into());
         }
     };
 
@@ -1168,6 +1374,8 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
     }
     match args.first().map(String::as_str) {
         Some("ls" | "list") => Ok(actual::format_instances_table(&val)),
+        Some("usage") => Ok(actual::format_usage_summary_text(&val)),
+        Some("releases") => Ok(actual::format_releases_table(&val)),
         Some("logs") => {
             let mut out = Vec::new();
             if let Some(logs) = val["logs"].as_array() {

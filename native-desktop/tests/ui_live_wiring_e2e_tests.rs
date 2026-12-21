@@ -81,6 +81,33 @@ fn l2_runtime_bridge_live_wiring_all_core_paths() {
         .expect("runtime_supply_chain 失败");
     check_ok_payload(&sc).expect("runtime_supply_chain ok 必须为 true");
 
+    // 3b. 资源燃料表、预算更新与零停机版本槽接口实盘接线
+    let uo = bridge
+        .call_blocking(RuntimeBridge::req_usage_overview())
+        .expect("usage_overview 失败");
+    check_ok_payload(&uo).expect("usage_overview ok 必须为 true");
+    assert!(uo["usage"]["today"].is_object(), "usage_overview 必须含 today 统计");
+    let bu = bridge
+        .call_blocking(RuntimeBridge::req_budget_update(json!({
+            "scope": "fleet",
+            "daily_token_limit": 500000,
+            "daily_cost_limit_usd": 12.5,
+            "warn_pct": 75,
+            "pause_on_limit": true,
+        })))
+        .expect("budget_update 失败");
+    check_ok_payload(&bu).expect("budget_update ok 必须为 true");
+    assert_eq!(bu["fleet_budget"]["daily_token_limit"], 500000);
+    let rels = bridge
+        .call_blocking(RuntimeBridge::req_card_releases_list(None))
+        .expect("card_releases_list 失败");
+    check_ok_payload(&rels).expect("card_releases_list ok 必须为 true");
+    assert!(rels["releases"].is_array(), "card_releases_list 必须含 releases 数组");
+    let hrel = bridge
+        .call_blocking(RuntimeBridge::req_card_hot_reload())
+        .expect("card_hot_reload 失败");
+    check_ok_payload(&hrel).expect("card_hot_reload ok 必须为 true");
+
     // 4. fleet_overview + fleet_ask（验证左栏总控 AI 实际读写 fleet_state.messages）
     let fl0 = bridge
         .call_blocking(RuntimeBridge::req_fleet_overview())

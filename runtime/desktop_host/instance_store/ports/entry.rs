@@ -8,9 +8,11 @@ use serde_json::{Map, Value, json};
 use std::path::Path;
 
 pub use actual::{
-    FleetStewardDiskState, InstanceLogEntry, InstanceMemory, InstanceRecord, InstanceStatus,
-    InstanceStewardDiskState, MemoryRoundEntry, PolicyOverrideSnap, TriggerKind, TriggerSpec,
-    WatchdogConfig, now_epoch_secs,
+    FleetBudgetConfig, FleetStewardDiskState, InstanceLogEntry, InstanceMemory, InstanceRecord,
+    InstanceStatus, InstanceStewardDiskState, InstanceUsageView, MemoryRoundEntry,
+    PolicyOverrideSnap, ProviderUsageView, RoundUsageSummary, TriggerKind, TriggerSpec,
+    UsageLedgerEntry, UsageRollup, UsageWindowStats, WatchdogConfig, collect_usage_from_outputs,
+    compute_budget_pct_and_level, now_epoch_secs,
 };
 
 const CODE_PATH: &str = "runtime/desktop_host/instance_store/code/impl.rs";
@@ -182,5 +184,21 @@ impl InstanceStore {
 
     pub fn delete(&self, id: &str) -> Result<(), String> {
         self.core.delete(id, &is_safe_instance_id)
+    }
+
+    pub fn append_usage_entry(&self, entry: &UsageLedgerEntry) -> Result<(), String> {
+        self.core.append_usage_entry(entry, &is_safe_instance_id)
+    }
+
+    pub fn read_fleet_budget(&self) -> FleetBudgetConfig {
+        self.core.read_fleet_budget()
+    }
+
+    pub fn save_fleet_budget(&self, cfg: &FleetBudgetConfig) -> Result<FleetBudgetConfig, String> {
+        self.core.save_fleet_budget(cfg)
+    }
+
+    pub fn compute_usage_rollup(&self, now_epoch: u64) -> UsageRollup {
+        self.core.compute_usage_rollup(now_epoch, &is_safe_instance_id)
     }
 }

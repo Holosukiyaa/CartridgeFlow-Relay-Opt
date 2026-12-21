@@ -114,6 +114,16 @@ pub async fn execute_steps(
         })
     };
 
+    let mut usage_cb = |step_id: &str, usage: Value| {
+        if let Some(t) = trace {
+            t.emit_event(RunEvent::StepUsage {
+                request_id: request_id.clone(),
+                step_id: step_id.to_owned(),
+                usage,
+            });
+        }
+    };
+
     let mut callbacks = actual::StepCallbacks {
         build_args: &run_admission::arguments,
         validate_schema: &run_preflight::validate_schema,
@@ -121,6 +131,7 @@ pub async fn execute_steps(
         build_outputs: &run_admission::outputs,
         map_service_error: &run_preflight::map_service_error,
         on_publish_report: &mut publish_cb,
+        on_step_usage: Some(&mut usage_cb),
         spawn_artifact_import: if records.is_some() {
             Some(&mut import_spawner)
         } else {

@@ -56,7 +56,7 @@ pub fn help_text() -> String {
                 cartridgeflow-relay package prepare <directory> --digest <hash> --local <file> --out <new-directory>\n\
                 cartridgeflow-relay serve --cards-root <directory> [--bindings <file>] [--runs-root <directory>]\n\
                 cartridgeflow-relay serve-runtime --config <runtime.json> [--listen 127.0.0.1:18420] [--data-dir <dir>] [--media-dir <dir>] [--news-db <file>]\n\
-                cartridgeflow-relay ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail|wake|pause|resume|catchup|skip|ask|logs|media|news|notify-test>\n\
+                cartridgeflow-relay ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail|wake|pause|resume|catchup|skip|ask|usage|releases|reload|rollback|logs|media|news|notify-test>\n\
                 cartridgeflow-relay author-mcp --config <author.json>\n\
                 cartridgeflow-relay demo-traces <output-directory>\n\n\
            --help           Show this help and exit\n\

@@ -33,6 +33,7 @@ impl RuntimeDeskApp {
             } => self.render_import_package_modal(preview, error, importing, installed, cx),
             RuntimeModal::CreateInstance => self.render_create_modal(window, cx),
             RuntimeModal::EnvHealth => self.render_env_health_modal(cx),
+            RuntimeModal::OpsControl => self.render_ops_control_modal(cx),
             RuntimeModal::StewardEngine => self.render_steward_engine_modal(cx),
             RuntimeModal::ThemeSettings => self.render_theme_modal(cx),
             RuntimeModal::ImageLightbox { title, path } => self.render_lightbox_modal(title, path, cx),
