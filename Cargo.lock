@@ -166,7 +166,7 @@ dependencies = [
 
 [[package]]
 name = "cartridgeflow-relay"
-version = "1.0.0-pre"
+version = "1.0.0-beta.1"
 dependencies = [
  "cap-std",
  "futures",

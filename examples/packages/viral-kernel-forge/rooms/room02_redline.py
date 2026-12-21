@@ -208,6 +208,15 @@ def decision_redline_gate(
             dropped_dup += 1
             continue
 
+        if str(it.get("track_id") or "") == "ui_craft_light_desktop" or str(it.get("source_kind") or "") == "ui_showcase":
+            enriched = dict(it)
+            enriched["canon_url"] = cu
+            enriched["title_hash"] = th
+            enriched["age_hours"] = 1.0
+            enriched["redline_prob"] = 0.96
+            vip_passthrough.append(enriched)
+            continue
+
         pub_ts = int(it.get("published_at") or 0)
         age_h = (now_ts - pub_ts) / 3600.0 if pub_ts > 0 else 9999.0
         if age_h > age_limit or age_h < -3:

@@ -52,6 +52,22 @@
       "steps": {}
     },
     {
+      "id": "ui-light-craft-deconstructor",
+      "name": "专拆『大厂浅色官网 & UI设计教学技巧』→ Figma / Nano Banana 3 / GPUI 复刻工单",
+      "badge": "浅色UI拆解 · Figma/Banana3",
+      "purpose": "浅色优先（Light Mode First），绝不走廉价模板：双轨轮询采集【34+ 著名大厂浅色官网（Apple/Stripe/Vercel/Figma/Notion/Things3/Ant/飞书等）CDP 1440×900 实拍与真实色阶】+【B站/YouTube UI 设计教学与浅色高级感小技巧视频 9 宫格抽帧与热评】，直接输出可落地的『Figma Variables/Auto-Layout 规范 + Nano Banana 3 付费高保真视觉稿 Prompt + 纯 Rust GPUI 浅色主题参数表』。",
+      "inputs": {
+        "track_profile": "ui_craft_light_desktop",
+        "vip_urls": "auto",
+        "focus_keywords": "浅色模式,Light Mode,大厂官网,Figma,Nano Banana 3,UI设计技巧,排版配色,GPUI",
+        "max_age_hours": "all_classic",
+        "min_kernel_score": "7.0",
+        "forge_engine": "vt_deepseek_gemini"
+      },
+      "stop_after": null,
+      "steps": {}
+    },
+    {
       "id": "high-craft-all",
       "name": "五大高流量作品全猎场（AI视频 + C2V动画 + 人生副本）",
       "badge": "全猎场 · 拆选题&做法",

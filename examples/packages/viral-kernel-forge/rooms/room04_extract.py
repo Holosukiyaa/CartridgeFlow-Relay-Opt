@@ -201,6 +201,36 @@ def _enrich_single_item(item: dict[str, Any]) -> dict[str, Any]:
     low = url.lower()
     out = dict(item)
 
+    # 0. 大厂浅色官网标杆网页（非 B站/YouTube 视频） -> 直接抓取 HTML 结构、标题文案与内联 CSS 变量/色板线索
+    if str(out.get("source_kind") or "") == "ui_showcase" and ("bilibili.com/" not in low and "youtu" not in low):
+        if "github.com/" in low:
+            readme = _extract_github_readme(url)
+            out["full_transcript"] = (f"目标浅色UI标杆：{out.get('title')}\n简介：{out.get('snippet')}\n\n【README 设计与架构说明】：\n{readme}").strip()[:8000]
+            out["top_comments"] = []
+            return out
+        try:
+            r_html = requests.get(url, headers={"User-Agent": UA_HEADERS["User-Agent"], "Accept": "text/html,*/*;q=0.8"}, timeout=12)
+            raw_html = r_html.text or ""
+            m_t = re.search(r"<title[^>]*>([\s\S]*?)</title>", raw_html, flags=re.I)
+            page_title = _strip_html(m_t.group(1)) if m_t else ""
+            css_vars = re.findall(r"(--[a-zA-Z0-9_-]{2,40}\s*:\s*[^;}\n]{1,60})", raw_html)[:45]
+            headings = [_strip_html(h) for h in re.findall(r"<h[1-3][^>]*>([\s\S]*?)</h[1-3]>", raw_html, flags=re.I)]
+            headings = [h for h in headings if 2 <= len(h) <= 100][:18]
+            plain = _strip_html(raw_html)[:3200]
+            if page_title and out.get("title", "").startswith("指定拆解作品"):
+                out["title"] = f"{page_title} · 浅色 UI 标杆"
+            out["full_transcript"] = (
+                f"目标 UI 页面标题：{page_title or out.get('title')}\n"
+                f"核心定位：{out.get('snippet')}\n"
+                f"主要视觉标题层级：{' | '.join(headings)}\n"
+                f"页面源码提取 CSS 变量样本：{' ; '.join(css_vars[:25])}\n\n"
+                f"页面首屏与功能结构文本：\n{plain}"
+            )[:7800]
+        except Exception as e:
+            out["full_transcript"] = f"目标 UI：{out.get('title')}\n简介：{out.get('snippet')}\n(HTML直抓降级:{str(e)[:60]})"
+        out["top_comments"] = []
+        return out
+
     # 1. B 站原生直取详情 + 高赞热评
     if "bilibili.com/" in low or "b23.tv/" in low:
         b_res = _extract_bilibili_local(out)

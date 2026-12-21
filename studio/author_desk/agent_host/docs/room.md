@@ -3,7 +3,7 @@
 一句话职责：做设计台的「AI 原生引擎总控与会话托管层」——只保留 1 套内置极简兜底引擎，开放标准化 `relay.agent-driver/1` 驱动契约热插拔 `agy(ACP)` / `claude` / `codex` / `gemini` 与自定义 CLI/SDK，并由 CF 统一接管零污染特调挂载、断线续接、分支分叉与换引擎交接。
 
 ```text
-C3b5 默认 Agent 视图 / 外弹 CLI
+GPUI 原生设计台 Agent 协同栏 / 外弹 CLI
   ──▶ C3 IPC ──▶ C3e 代理驱动与会话宿主
                    ├── 读取 C3c X-Ray + C3d 试跑血缘/批注 ──▶ 一跳 JSON 认知索引 & 护栏特调
                    ├── ACP v1 (agy) / stream-json (claude/codex) / cf-builtin ──▶ 实时流事件

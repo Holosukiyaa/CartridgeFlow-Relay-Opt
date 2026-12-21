@@ -10,7 +10,7 @@ use tokio::sync::broadcast;
 
 pub use actual::{WINDOW_LABEL, is_allowed_runtime_path};
 
-/// 供无头运行服务（B6）复用的嵌入式 R5 运行台前端静态资源（与 Tauri 桌面端 100% 同源，零重复维护）。
+/// 专供无头运行服务（B6 serve-runtime）托管的嵌入式 R5 远程网页运行台静态资源。
 pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
     match path {
         "/" | "/runtime.html" => Some((

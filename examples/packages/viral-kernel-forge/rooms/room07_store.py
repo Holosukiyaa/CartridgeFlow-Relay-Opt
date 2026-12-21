@@ -114,8 +114,9 @@ def _render_kernel_dossier_png(
 
     views = int(item.get("views") or 0)
     favs = int(item.get("favorites") or 0)
+    is_ui_fmt = str(item.get("track_id") or "") == "ui_craft_light_desktop" or "gpui" in str((forged.get("cf_pipeline_spec") or {}).get("format_type") or "").lower()
     tr_short = str(item.get("track_name") or "高流作品").split("·")[-1].strip()[:14]
-    tr_txt = f"{tr_short} · {_fmt_views(views)} / {favs}藏"
+    tr_txt = f"浅色 UI 工艺标杆 · {item.get('author', '')}" if is_ui_fmt else f"{tr_short} · {_fmt_views(views)} / {favs}藏"
     tb = draw.textbbox((0, 0), tr_txt, font=f_badge)
     tw = (tb[2] - tb[0]) + 22
     draw.rounded_rectangle([lx0, y, lx0 + tw, y + 32], radius=8, fill=teal_soft)
@@ -191,12 +192,16 @@ def _render_kernel_dossier_png(
         except Exception:
             draw.text((rx0 + 20, ry0 + 60), "（分镜雪碧图已存盘）", font=f_small, fill=(210, 214, 230))
 
-    # 右栏下半部：Google Flow Agent 多镜圣经 或 Code-to-Video 代码画面原语
+    # 右栏下半部：Google Flow Agent / 浅色 UI GPUI 规范 / Code-to-Video
     cf_spec = forged.get("cf_pipeline_spec") or {}
     is_flow_fmt = "flow" in str(cf_spec.get("format_type") or "").lower()
     cy0, cy1 = r_mid + 14, H - pad - 60
     draw.rounded_rectangle([rx0, cy0, rx1, cy1], radius=14, fill=accent_soft, outline=(202, 198, 248), width=2)
-    box_hdr = "我方 Google Flow Agent（Gemini 4 Neon）多镜复刻施工图" if is_flow_fmt else "我方 Code-to-Video / 强设定剧复刻施工图"
+    box_hdr = (
+        "我方 Figma / Nano Banana 3 / Rust GPUI 浅色复刻规范"
+        if is_ui_fmt
+        else ("我方 Google Flow Agent（Gemini 4 Neon）多镜复刻施工图" if is_flow_fmt else "我方 Code-to-Video / 强设定剧复刻施工图")
+    )
     draw.text((rx0 + 16, cy0 + 12), box_hdr, font=f_sec, fill=accent)
     cy = cy0 + 40
     fmt_txt = f"技术路线：{cf_spec.get('format_type', '2D C2V 程序化动画')}（{cf_spec.get('est_unit_cost', '<¥0.15')}）"
@@ -204,7 +209,7 @@ def _render_kernel_dossier_png(
         draw.text((rx0 + 16, cy), ln, font=f_bold_body, fill=ink)
         cy += 25
     cy += 6
-    prim_lbl = "Flow 视觉圣经&锁脸运镜：" if is_flow_fmt else "C2V 画面代码原语："
+    prim_lbl = "GPUI 浅色 Token：" if is_ui_fmt else ("Flow 视觉圣经&锁脸运镜：" if is_flow_fmt else "C2V 画面代码原语：")
     prim_txt = f"{prim_lbl}{cf_spec.get('c2v_visual_primitives', '')}"
     for ln in _wrap_text(draw, prim_txt, f_small, rw - 30, max_lines=5):
         draw.text((rx0 + 16, cy), ln, font=f_small, fill=ink2)
@@ -242,21 +247,34 @@ def _write_blueprint_md(
     forge_engine: str,
 ) -> None:
     cf_spec = forged.get("cf_pipeline_spec") or {}
-    is_flow_fmt = "flow" in str(cf_spec.get("format_type") or "").lower()
+    is_ui_fmt = str(item.get("track_id") or "") == "ui_craft_light_desktop" or "gpui" in str(cf_spec.get("format_type") or "").lower()
+    is_flow_fmt = (not is_ui_fmt) and ("flow" in str(cf_spec.get("format_type") or "").lower())
     prompt_target_lbl = (
-        "直接复制粘进 Google Flow Creative Agent（Gemini 4 Neon）一键出多镜头成片的导演工单"
-        if is_flow_fmt
-        else "直接复制喂给 CF 运行台 / C2V 生产线的开拍指令"
+        "直接发给 Nano Banana 3（高保真概念图）或 Figma / Rust GPUI 的浅色设计施工指令"
+        if is_ui_fmt
+        else (
+            "直接复制粘进 Google Flow Creative Agent（Gemini 4 Neon）一键出多镜头成片的导演工单"
+            if is_flow_fmt
+            else "直接复制喂给 CF 运行台 / C2V 生产线的开拍指令"
+        )
     )
     sec3_title = (
-        "## 三、我方降维复刻方案（Google Flow Creative Agent `Gemini 4 Neon` 多镜头成片施工规范）"
-        if is_flow_fmt
-        else "## 三、我方降维复刻方案（Code-to-Video `frame(t)` 代码动画 / 强设定剧施工规范）"
+        "## 三、我方浅色原生移植方案（Figma Auto-Layout/Variables + Nano Banana 3 + Rust GPUI）"
+        if is_ui_fmt
+        else (
+            "## 三、我方降维复刻方案（Google Flow Creative Agent `Gemini 4 Neon` 多镜头成片施工规范）"
+            if is_flow_fmt
+            else "## 三、我方降维复刻方案（Code-to-Video `frame(t)` 代码动画 / 强设定剧施工规范）"
+        )
     )
     prim_md_lbl = (
-        "Flow Agent 视觉圣经、角色锁脸锚点与多镜运镜规范"
-        if is_flow_fmt
-        else "C2V 画面代码原语与 `frame(t)` 状态跃迁设计"
+        "Figma Variables & Rust GPUI 浅色 `ThemeColor` 精准色阶规范"
+        if is_ui_fmt
+        else (
+            "Flow Agent 视觉圣经、角色锁脸锚点与多镜运镜规范"
+            if is_flow_fmt
+            else "C2V 画面代码原语与 `frame(t)` 状态跃迁设计"
+        )
     )
     slots_md = "\n".join(
         f"- **{s.get('slot_id', '')} `{s.get('ratio_pct', '')}` {s.get('slot_name', '')}**\n"
@@ -498,6 +516,21 @@ def archive_kernel_arsenal(forged_pack: dict[str, Any]) -> dict[str, Any]:
 
     _render_kernel_dossier_png(out_png, item, forged, total_kernels, total_seeds, forge_engine)
     _write_blueprint_md(out_md, item, forged, total_kernels, total_seeds, forge_engine)
+
+    # 浅色 UI 拆解模式：额外独立输出一份可直接用于 Figma Variables / Nano Banana 3 / Rust GPUI 的浅色设计规范
+    if str(item.get("track_id") or "") == "ui_craft_light_desktop" or str(item.get("source_kind") or "") in ("ui_showcase", "ui_tutorial_video"):
+        design_md_path = OUT_DIR / f"ui_figma_banana_spec_{now_ts}.md"
+        dom_json = json.dumps(item.get("ui_dom_tokens") or {}, ensure_ascii=False, indent=2)
+        design_md_text = (
+            f"# {forged.get('zh_title')} · Light Mode Spec (Figma / Nano Banana 3 / Rust GPUI)\n\n"
+            f"> Source: `{item.get('url')}` ({item.get('author')} · {item.get('source_kind')})\n\n"
+            f"## 1. Visual Philosophy (Light Mode First)\n{forged.get('why_it_exploded')}\n\n"
+            f"## 2. Exact Light-Mode Design Tokens\n{forged.get('visual_layout_dna')}\n\n"
+            f"## 3. Figma Variables & Rust `gpui-component` Theme Mapping\n{cf_spec.get('c2v_visual_primitives')}\n\n"
+            f"## 4. Figma / Nano Banana 3 Design System Bible\n{cf_spec.get('writer_system_prompt')}\n\n"
+            f"## 5. Measured CDP DOM & Pixel Evidence\n```json\n{dom_json}\n```\n"
+        )
+        design_md_path.write_text(design_md_text, encoding="utf-8")
 
     for pat in ("storyboard_evidence_*.png", "kernel_card_*.png", "kernel_blueprint_*.md"):
         files = sorted(OUT_DIR.glob(pat), key=lambda p: p.stat().st_mtime, reverse=True)

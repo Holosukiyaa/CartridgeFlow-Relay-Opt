@@ -49,7 +49,8 @@ FORBIDDEN_DIR_PREFIXES = (
     "演示产物/",
     "runs_root/",
     "target/",
-    "desktop/target/",
+    "native-desktop/target/",
+    "native-desktop/dist/",
     "workspace/",
 )
 

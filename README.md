@@ -2,10 +2,10 @@
 
 > **把“聊天式 AI 作坊”固化为“可观测、可复现、可挂机”的确定性卡带内容工厂。**
 >
-> 基于 **Rust + Tauri + Room-Based Observable Architecture（房间式可观测施工框架，3 大模块 / 43 间房）** 打造的 AI 卡带编排、试跑、授权执行与多平台运行台工程。
+> 基于 **Rust + GPUI + Room-Based Observable Architecture（房间式可观测施工框架，3 大模块 / 37 间房）** 打造的 AI 卡带编排、试跑、授权执行与多平台运行台工程。
 
 - **全景结构图与实时轨迹亮灯**：本地双击打开 [`index.html`](index.html)
-- **43 间房拆分判据与三格铁律**：阅读 [`ARCHITECTURE.md`](ARCHITECTURE.md)
+- **37 间房拆分判据与三格铁律**：阅读 [`ARCHITECTURE.md`](ARCHITECTURE.md)
 - **分平台运行台部署指南**：查看 [`deploy/README.md`](deploy/README.md)（[`deploy/windows/`](deploy/windows/README.md) ｜ [`deploy/linux/`](deploy/linux/README-holosukiya.md)）
 
 ---
@@ -39,8 +39,8 @@ flowchart LR
     end
 
     subgraph Runtime["客户运行台 · Client Runtime Desk (R5 / B6)"]
-        W1["Windows 桌面运行台<br/>deploy/windows/ (Tauri)"]
-        L1["Linux 无头运行台<br/>deploy/linux/ (Web + CLI + systemd)"]
+        W1["桌面原生运行台<br/>native-desktop (Pure Rust + GPUI)"]
+        L1["Linux 无头运行台<br/>deploy/linux/ (B6 Web + CLI + systemd)"]
     end
 
     subgraph Cards["旗舰卡带矩阵 (examples/packages/)"]
@@ -65,10 +65,10 @@ flowchart LR
 
 | 平台目录 | 定位与形态 | 核心产物 | 当前状态 |
 | :--- | :--- | :--- | :---: |
-| [`deploy/windows/`](deploy/windows/README.md) | **Windows 桌面版运行台 + 作者开发台**<br/>Tauri + WebView2 图形双端、本地卡带热调试与成片预览 | `cartridgeflow-relay.exe`<br/>`relay-author.exe`<br/>`relay-runtime.exe` | 已实战跑通（主力生产） |
+| [`deploy/windows/`](deploy/windows/README.md) | **Windows 原生桌面版运行台 + 作者开发台**<br/>Pure Rust + GPUI（`native-desktop/`，零 WebView2），双击自举、`.cfcard` 关联与商业安装器 | `cartridgeflow-relay.exe`<br/>`cf-author-native.exe`<br/>`cf-runtime-native.exe` | 已实战跑通（主力生产） |
 | [`deploy/linux/`](deploy/linux/README-holosukiya.md) | **Linux 无头运行台 + Web 守护服务**<br/>Debian 13 + systemd + Cloudflare Tunnel + `ctl` 命令行 | `cartridgeflow-relay`（无头 Web/CLI） | 持续研制中（下一阶段重点） |
 
-> 提示：客户运行台前端（`runtime/client_desk/code/ui/`）同时服务于 **Windows Tauri 运行台** 与 **Linux B6 无头 Web 面板**，一次 UI 优化双端同步生效。
+> 提示：桌面端已全面升级为 **Pure Rust + GPUI** 原生双端（`native-desktop/`），进程内直连 `AuthorDesk` / `ClientDesk`（旧 Tauri/WebView2 壳与 `C3b` 作者前端已退役）；`R5` 嵌入式网页（`runtime/client_desk/code/ui/`、`R5a`/`R5b`）保留专供 **Linux `B6` 无头 Web 面板**使用。
 
 ---
 
@@ -85,38 +85,44 @@ flowchart LR
 
 ---
 
-## 五、房间式工程地图（3 大模块 / 43 间房）
+## 五、房间式工程地图（3 大模块 / 37 间房）
 
 每间房严格遵守 **三格铁律（`ports/` `code/` `docs/`）**，由 `tools/health_check.py` 与 `.githooks` 自动守门：
 
 - **接口与底座（B 族 · 7 间房，`platform/` + `src/`）**：`B0` 顶层汇总、`B1` CLI、`B2` MCP 服务端、`B3` 严格 JSON/摘要、`B4` 安全路径与系统原语、`B5` 运行事件与轨迹、`B6` 无头运行服务与通知。
-- **卡带与创作台（C 族 · 16 间房，`studio/`）**：`C1` 卡带校验、`C2` 目录包检查与本机准备、`C3` 作者开发台（`C3a` 编排导出、`C3b` 模块化前端总装 `C3b1~C3b5`、`C3c` X-Ray 透视与 `author-mcp`、`C3d` 隔离试跑实验室、`C3e` AI 代理驱动与会话宿主）。
-- **运行台（R 族 · 20 间房，`runtime/`）**：`R1` 本机授权与绑定、`R2` 单轮执行引擎（`R2a~R2e`）、`R3` 持久保险库、`R4` 长期实例调度与管家（`R4a~R4e`）、`R5` 客户运行台前端（`R5a` 单次舞台 / `R5b` 长期守护台）。
+- **卡带与创作台（C 族 · 10 间房，`studio/`）**：`C1` 卡带校验、`C2` 目录包检查与本机准备、`C3` 作者开发台（`C3a` 编排导出、`C3c` X-Ray 透视与 `author-mcp`、`C3d` 隔离试跑实验室、`C3e` AI 代理驱动与会话宿主；桌面界面由顶层 `native-desktop` GPUI `cf-author-native` 进程内直连承载）。
+- **运行台（R 族 · 20 间房，`runtime/`）**：`R1` 本机授权与绑定、`R2` 单轮执行引擎（`R2a~R2e`）、`R3` 持久保险库、`R4` 长期实例调度与管家（`R4a~R4e`）、`R5` 客户运行台（`ClientDesk` 供 GPUI `cf-runtime-native` 直连，`R5a`/`R5b` 嵌入式网页专供 `B6` 无头看板）。
 
 ---
 
 ## 六、Windows 快速上手
 
 ### 1. 环境准备
-- Rust MSVC 工具链（`stable-x86_64-pc-windows-msvc`）与 Windows WebView2 Runtime
+- Rust MSVC 工具链（`stable-x86_64-pc-windows-msvc`）——**无需 WebView2 / Electron / Chromium**
 - Python 3.12+（执行卡带内部房间逻辑）
-- 在本机环境变量中配置所需模型 API Key（如 `GEMINI_API_KEY`、`DEEPSEEK_API_KEY`）；**严禁写入仓库文件**
+- 在本机环境变量或 `%LOCALAPPDATA%\CartridgeFlow\local.env` 中配置所需模型 API Key（如 `GEMINI_API_KEY`、`DEEPSEEK_API_KEY`）；**严禁写入仓库文件**
 
-### 2. 一键编译与拉起 Windows 双桌面台
+### 2. 一键编译、打包与拉起 Windows 原生双端（GPUI）
 ```powershell
-# 1) 编译核心引擎、Windows 作者开发台与客户运行台
-powershell -ExecutionPolicy Bypass -File .\deploy\windows\build_windows_desks.ps1 -Profile release
+# 1) 编译 GPUI 原生作者设计台与客户运行台，并生成便携安装 ZIP / Inno Setup 安装器
+powershell -ExecutionPolicy Bypass -File .\deploy\windows\build_commercial_installer.ps1
 
-# 2) 初始化脱敏配置并一键启动作者台 + 运行台
-powershell -ExecutionPolicy Bypass -File .\deploy\windows\launch_windows_desks.ps1 -Role both -Profile release
+# 或在 native-desktop 目录直接编译释放版双端
+Push-Location native-desktop; cargo +stable-x86_64-pc-windows-msvc build --release --bins; Pop-Location
+
+# 2) 一键启动原生作者设计台 + 客户运行台（缺默认配置时自动零参数自举）
+powershell -ExecutionPolicy Bypass -File .\deploy\windows\launch_native_desks.ps1 -Mode both
 ```
 
 ### 3. 工程校验与常用开发命令
 ```powershell
-# 离线运行全部 50 项 Rust 集成与安全边界测试
+# 离线运行全部核心引擎集成与安全边界测试
 cargo +stable-x86_64-pc-windows-msvc test --offline --locked
 
-# 运行 43 间房跨房边界与文档保鲜体检
+# 离线运行 GPUI 原生双端 L1 契约与 L2 实盘接线测试
+Push-Location native-desktop; cargo +stable-x86_64-pc-windows-msvc test --offline; Pop-Location
+
+# 运行 37 间房跨房边界与文档保鲜体检
 $env:PYTHONUTF8 = "1"; python -B tools/health_check.py
 
 # 刷新全景可观测结构图数据（供 index.html 展示）
@@ -137,8 +143,8 @@ cargo run --offline --locked -- author-mcp --config <author.json>
 
 ## 八、近期演进路线
 
-- [x] 核心 43 间房可观测架构、隔离试跑实验室（`C3d`）与 `author-mcp` 联动
+- [x] 核心房间可观测架构、隔离试跑实验室（`C3d`）与 `author-mcp` 联动
 - [x] 上下游内容工厂闭环跑通（`viral-kernel-forge` → `c2v-mechanism-studio` & `life-dungeon-studio`）
 - [x] 分平台运行台目录拆分（`deploy/windows/` 与 `deploy/linux/`）
-- [ ] **UI / 交互深度升级**：重构作者开发台（`C3b`）与客户运行台（`R5`）的视觉层级、信息密度与操作体验（联动 Google Stitch 设计规范）
+- [x] **纯 Rust + GPUI 原生双端桌面升级与旧 Tauri/WebView2 桌面端退役**（`cf-author-native` / `cf-runtime-native` + `.cfcard` 商业安装套件，`R5` 网页专供 `B6` 无头看板）
 - [ ] **Linux 无头运行台完整上线**：在 Debian 13 VPS 实机编译部署，打通 7×24 长期实例巡航、外网 Web 面板与卡带跨平台兼容

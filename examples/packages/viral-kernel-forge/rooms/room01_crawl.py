@@ -184,23 +184,25 @@ def _search_bilibili_works(tracks: list[dict[str, Any]], round_idx: int) -> list
                     comms = int(row.get("review") or 0)
                     danmaku = int(row.get("video_review") or 0)
                     likes = int(row.get("like") or favs)
-                    if views < 25000:
+                    is_ui_tr = tr.get("id") == "ui_craft_light_desktop"
+                    min_views = 3000 if is_ui_tr else 25000
+                    if views < min_views:
                         continue
                     pub_ts = int(row.get("pubdate") or row.get("senddate") or 0)
                     pic = str(row.get("pic") or "")
                     if pic.startswith("//"):
                         pic = "https:" + pic
                     # 流量爆发系数：兼顾几十万~数百万真实播放量级与高收藏含金量
-                    fav_rate = min(0.18, favs / max(views, 25000))
-                    outlier = round(min(50.0, max(2.0, (views / 65000.0) + fav_rate * 120.0)), 1)
+                    fav_rate = min(0.18, favs / max(views, min_views))
+                    outlier = round(min(50.0, max(2.0, (views / (15000.0 if is_ui_tr else 65000.0)) + fav_rate * 120.0)), 1)
                     items.append(
                         {
                             "track_id": tr["id"],
                             "track_name": tr["name"],
                             "track_weight": float(tr.get("track_weight", 0.9)),
                             "tech_stack_hint": tr.get("tech_stack_hint", ""),
-                            "source_name": f"B站爆款作品 · {q}",
-                            "source_kind": "bilibili_video",
+                            "source_name": f"B站UI教学技巧 · {q}" if is_ui_tr else f"B站爆款作品 · {q}",
+                            "source_kind": "ui_tutorial_video" if is_ui_tr else "bilibili_video",
                             "bili_aid": aid,
                             "bili_bvid": bvid,
                             "duration_sec": dur_sec,
@@ -236,6 +238,14 @@ def crawl_viral_pool(
 
     vip_items = _parse_vip_urls(vip_urls)
     prof = (track_profile or "all_4_priority").strip()
+    is_ui_mode = prof == "ui_craft_light_desktop"
+    if is_ui_mode:
+        for vi in vip_items:
+            vi["track_id"] = "ui_craft_light_desktop"
+            vi["track_name"] = "指定浅色 UI 标杆 · 设计内核逆向"
+            vi["source_kind"] = "ui_showcase"
+            vi["tech_stack_hint"] = "Figma Variables/Auto-Layout + Nano Banana 3 高精视觉稿 + 纯 Rust GPUI (gpui-component 1.0) 浅色主题体系"
+
     if prof == "vip_inbox_only":
         selected_tracks = []
     elif prof == "c2v_only":
@@ -243,13 +253,128 @@ def crawl_viral_pool(
     elif prof in {t["id"] for t in all_tracks}:
         selected_tracks = [t for t in all_tracks if t["id"] == prof]
     else:
-        selected_tracks = list(all_tracks)
+        selected_tracks = [t for t in all_tracks if t.get("id") != "ui_craft_light_desktop"]
 
     round_idx = _load_cursor()
     _save_cursor(round_idx + 1)
 
     candidates: list[dict[str, Any]] = list(vip_items)
     source_stats: dict[str, int] = {"vip_manual": len(vip_items)}
+
+    if is_ui_mode:
+        now_ts = int(time.time())
+        prefer_video = (round_idx % 2 == 1)
+        ui_web_items: list[dict[str, Any]] = []
+        for tr in selected_tracks:
+            for idx_b, bm in enumerate(tr.get("ui_benchmarks") or []):
+                ui_web_items.append(
+                    {
+                        "track_id": "ui_craft_light_desktop",
+                        "track_name": tr["name"],
+                        "track_weight": float(tr.get("track_weight", 1.05)),
+                        "tech_stack_hint": tr.get("tech_stack_hint", ""),
+                        "source_name": f"大厂浅色官网 · {bm.get('author', 'Design Benchmark')}",
+                        "source_kind": "ui_showcase",
+                        "is_vip": False,
+                        "benchmark_order": idx_b + (100 if prefer_video else 0),
+                        "title": str(bm.get("title") or bm.get("url") or ""),
+                        "url": str(bm.get("url") or "").strip(),
+                        "snippet": str(bm.get("snippet") or ""),
+                        "author": str(bm.get("author") or "UI Benchmark"),
+                        "author_followers": 100000,
+                        "views": int(bm.get("views") or 850000),
+                        "likes": int(bm.get("likes") or 70000),
+                        "favorites": int(bm.get("likes") or 70000),
+                        "comments": 320,
+                        "outlier_ratio": round(18.0 - idx_b * 0.25, 1),
+                        "published_at": now_ts - 3600 * (idx_b + 1),
+                    }
+                )
+        def _fetch_ui_yt() -> list[dict[str, Any]]:
+            yqs = []
+            for tr in selected_tracks:
+                yqs.extend(tr.get("youtube_queries") or [])
+            if not yqs:
+                return []
+            q_pick = yqs[round_idx % len(yqs)]
+            res = probe_post(
+                "/probe/youtube_search",
+                {"queries": [q_pick], "per_query": 5, "max_age_hours": 87600},
+                timeout=12,
+            )
+            out_yt: list[dict[str, Any]] = []
+            tr0 = selected_tracks[0]
+            for it in (res or {}).get("items") or []:
+                views = int(it.get("views") or 0)
+                dur = int(it.get("duration_sec") or 0)
+                if views < 8000 or dur > 1800:
+                    continue
+                out_yt.append(
+                    {
+                        "track_id": "ui_craft_light_desktop",
+                        "track_name": tr0["name"],
+                        "track_weight": float(tr0.get("track_weight", 1.05)),
+                        "tech_stack_hint": tr0.get("tech_stack_hint", ""),
+                        "source_name": f"YouTube UI教学技巧 · {q_pick[:24]}",
+                        "source_kind": "ui_tutorial_video",
+                        "duration_sec": dur,
+                        "is_vip": False,
+                        "title": it.get("title", ""),
+                        "url": it.get("url", ""),
+                        "snippet": it.get("snippet", ""),
+                        "author": it.get("author", ""),
+                        "author_followers": int(it.get("author_followers") or 0),
+                        "views": views,
+                        "likes": int(it.get("likes") or 0),
+                        "favorites": int(it.get("likes") or 0),
+                        "comments": int(it.get("comments") or 0),
+                        "outlier_ratio": round(min(45.0, max(2.0, views / 25000.0)), 1),
+                        "thumbnail": it.get("thumbnail", ""),
+                        "published_at": int(it.get("published_at") or (now_ts - 86400 * 5)),
+                    }
+                )
+            return out_yt
+
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as ex_ui:
+            f_ui_bl = ex_ui.submit(_search_bilibili_works, selected_tracks, round_idx)
+            f_ui_yt = ex_ui.submit(_fetch_ui_yt)
+            try:
+                ui_bili = f_ui_bl.result(timeout=14)
+            except Exception:
+                ui_bili = []
+            try:
+                ui_yt = f_ui_yt.result(timeout=14)
+            except Exception:
+                ui_yt = []
+        # 交替混合 B 站中文 UI 技巧与 YouTube 英文 UI 技巧
+        ui_vid_items: list[dict[str, Any]] = []
+        for idx_mix in range(max(len(ui_bili), len(ui_yt))):
+            if idx_mix < len(ui_bili):
+                ui_vid_items.append(ui_bili[idx_mix])
+            if idx_mix < len(ui_yt):
+                ui_vid_items.append(ui_yt[idx_mix])
+        for idx_v, v_it in enumerate(ui_vid_items):
+            v_it["benchmark_order"] = idx_v + (0 if prefer_video else 100)
+        source_stats["ui_benchmarks"] = len(ui_web_items)
+        source_stats["ui_tutorial_videos"] = len(ui_vid_items)
+        candidates.extend(ui_vid_items if prefer_video else ui_web_items)
+        candidates.extend(ui_web_items if prefer_video else ui_vid_items)
+        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        POOL_CACHE_PATH.write_text(
+            json.dumps({"fetched_at": now_ts, "items": candidates}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+        elapsed = round(time.time() - t0, 2)
+        mode_lbl = "本轮优先拆 UI 教学/技巧视频" if prefer_video else "本轮优先拆著名大厂浅色官网"
+        return {
+            "pool_cache_path": str(POOL_CACHE_PATH),
+            "track_profile": prof,
+            "vip_count": len(vip_items),
+            "total_fetched": len(candidates),
+            "source_breakdown": source_stats,
+            "elapsed_sec": elapsed,
+            "headline": f"浅色 UI 双轨捕猎完成（{mode_lbl}）：大厂官网 {len(ui_web_items)} 个 + UI教学技巧视频 {len(ui_vid_items)} 部",
+        }
 
     yt_query_to_track: dict[str, dict[str, Any]] = {}
     for tr in selected_tracks:

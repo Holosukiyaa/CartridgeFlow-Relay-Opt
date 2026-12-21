@@ -11,10 +11,10 @@ runs_root/
 workspace/
 
 # === 编译与缓存产物 ===
-bin/
+/bin/
 target/
-desktop/target/
-desktop/ui/
+native-desktop/target/
+native-desktop/dist/
 **/__pycache__/
 *.py[cod]
 .pytest_cache/

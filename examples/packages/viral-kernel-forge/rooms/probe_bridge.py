@@ -13,8 +13,9 @@ from typing import Any
 import requests
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT_DIR / "data"
 SOURCES_CFG_PATH = ROOT_DIR / "config" / "sources" / "viral_sources.json"
-TOKEN_PATH = ROOT_DIR / "data" / "probe_token.txt"
+TOKEN_PATH = DATA_DIR / "probe_token.txt"
 
 
 def _no_proxy_session() -> requests.Session:

@@ -107,6 +107,65 @@
         "cognitive bias stick figure animation",
         "social psychology experiment animated"
       ]
+    },
+    {
+      "id": "ui_craft_light_desktop",
+      "name": "猎场6 · 大厂浅色官网 & UI设计教学技巧逆向池",
+      "priority_rank": 6,
+      "track_weight": 1.05,
+      "tech_stack_hint": "浅色优先（Light Mode First）· Figma Variables/Auto-Layout 规范 + Nano Banana 3 高保真视觉稿 Prompt + 纯 Rust GPUI (gpui-component) 浅色主题参数",
+      "bilibili_queries": [
+        "浅色 UI 设计 技巧 高级感",
+        "B端 后台 UI 设计 排版 配色",
+        "Figma 自动布局 设计系统 技巧",
+        "苹果 官网 UI 设计 拆解 细节",
+        "UI 设计 留白 卡片 阴影 描边",
+        "网页设计 高级感 配色 排版 教程",
+        "桌面端 软件 界面 设计 规范",
+        "Figma 变量 组件库 实战 技巧"
+      ],
+      "youtube_queries": [
+        "light mode ui design tips clean minimal",
+        "apple stripe linear website design breakdown",
+        "figma design system light mode tutorial",
+        "clean saas dashboard ui design tricks"
+      ],
+      "ui_benchmarks": [
+        { "title": "Things 3 Mac Features · 苹果设计奖级暖白清透浅色桌面工坊", "url": "https://culturedcode.com/things/features/", "author": "Cultured Code", "views": 960000, "likes": 82000, "snippet": "苹果设计奖级浅色桌面天花板：柔白画布、微灰侧栏、无噪音圆角卡片与清爽呼吸留白。" },
+        { "title": "Apple macOS · 苹果官方系统级浅色毛玻璃与精致排版", "url": "https://www.apple.com/macos/", "author": "Apple", "views": 990000, "likes": 95000, "snippet": "苹果官网浅色视觉标杆：超高对比字体节奏、柔和浅灰区块切换与克制留白。" },
+        { "title": "Apple Human Interface Guidelines · 苹果官方设计规范浅色官网", "url": "https://developer.apple.com/design/human-interface-guidelines/", "author": "Apple Design", "views": 950000, "likes": 88000, "snippet": "苹果官方 HIG 浅色文档与桌面组件规范标杆，极高可读性与层次清晰度。" },
+        { "title": "Stripe Official · 硅谷第一金融科技大厂浅色官网与微动效卡片", "url": "https://stripe.com/", "author": "Stripe", "views": 980000, "likes": 92000, "snippet": "公认的现代 SaaS 浅色官网教科书：柔和光晕点缀、精密微卡片与极强排版秩序。" },
+        { "title": "Stripe Docs · 顶级开发者文档与浅色三栏阅读体验", "url": "https://docs.stripe.com/", "author": "Stripe", "views": 910000, "likes": 81000, "snippet": "浅色三栏技术工作台典范：左导航、中正文、右代码/检视面板的极致平衡。" },
+        { "title": "Bear Notes · 暖纸白极简编辑风三栏客户端", "url": "https://bear.app/", "author": "Shiny Frog", "views": 880000, "likes": 74000, "snippet": "温暖舒适的纸感浅色界面：高雅排版比例、单点强调色与细腻图标线宽。" },
+        { "title": "Notion Product · 极净白纸模块化工作区官网", "url": "https://www.notion.com/product", "author": "Notion Labs", "views": 970000, "likes": 86000, "snippet": "浅色高信息密度工作站代表：微暖侧栏底色 + 纯白主文档舞台 + 零多余装饰。" },
+        { "title": "Figma Design · 专业工具栏、画布与右侧属性检查器浅色官网", "url": "https://www.figma.com/design/", "author": "Figma", "views": 960000, "likes": 85000, "snippet": "作者开发台画布与属性检查器的黄金标杆：浅灰画布、纯白浮动工具条与清晰层级。" },
+        { "title": "Craft Docs · 柔光浅灰层次与微立体卡片质感", "url": "https://www.craft.do/", "author": "Craft", "views": 840000, "likes": 69000, "snippet": "兼具温度与现代精密感的浅色桌面应用，柔和圆角与浅灰画布衬托纯白内容卡片。" },
+        { "title": "Shadcn/ui Tasks · 高信息密度浅色任务表格与状态胶囊", "url": "https://ui.shadcn.com/examples/tasks", "author": "shadcn / Vercel", "views": 870000, "likes": 73000, "snippet": "面向运行台/调度任务列表的浅色精密表格、组合筛选胶囊与状态徽章排版范式。" },
+        { "title": "Shadcn/ui Blocks · 现代浅色应用块与侧栏组件库全景", "url": "https://ui.shadcn.com/blocks", "author": "shadcn / Vercel", "views": 860000, "likes": 72000, "snippet": "覆盖侧栏工作台、表单设置页、图表卡片与导航条的现代浅色组件工艺合集。" },
+        { "title": "Vercel Geist Design · 瑞士极简黑白灰浅色设计系统官网", "url": "https://vercel.com/design", "author": "Vercel", "views": 930000, "likes": 80000, "snippet": "工业级浅色高对比极简组件规范，1px 细线与纯黑实底按钮控制视觉重心。" },
+        { "title": "Ant Design 5 · 蚂蚁企业级浅色桌面中后台设计系统", "url": "https://ant.design/", "author": "Ant Group", "views": 940000, "likes": 84000, "snippet": "中文 B 端浅色中后台与运行台界面规范标杆，极强中文排版与高信息密度组织能力。" },
+        { "title": "Arco Design · 字节跳动浅色企业级设计体系官网", "url": "https://arco.design/", "author": "ByteDance", "views": 890000, "likes": 76000, "snippet": "字节跳动现代浅色专业工作台风格：清爽蓝白层次、高对比中文可读性与克制卡片边界。" },
+        { "title": "Semi Design · 抖音前端浅色模块化设计系统", "url": "https://semi.design/", "author": "ByteDance", "views": 850000, "likes": 71000, "snippet": "高质感浅色现代工具组件体系，色彩变量系统化程度极高。" },
+        { "title": "飞书 Feishu · 现代中文浅色多维生产力工作台官网", "url": "https://www.feishu.cn/", "author": "ByteDance Feishu", "views": 950000, "likes": 83000, "snippet": "中文生产力软件浅色 UI 标杆：清爽灰白层次、柔和微蓝点缀与高舒适度中文字体阶梯。" },
+        { "title": "Dropbox Brand · 经典大厂浅色模块化网格与色彩层次", "url": "https://brand.dropbox.com/", "author": "Dropbox", "views": 880000, "likes": 75000, "snippet": "极其克制的瑞士网格、大留白与大胆低饱和浅色模块组合。" },
+        { "title": "Airbnb Design · 顶级温润浅色卡片与人情味排版官网", "url": "https://airbnb.design/", "author": "Airbnb", "views": 900000, "likes": 79000, "snippet": "温润舒适的暖白浅色卡片哲学，用清晰图文留白替代厚重边界框。" },
+        { "title": "Google Material Design 3 · 谷歌官方浅色表面色调层级规范", "url": "https://m3.material.io/", "author": "Google Design", "views": 940000, "likes": 82000, "snippet": "系统化的 Surface Container 浅色五级灰阶体系（Surface Lowest 到 Highest），极适合原生 UI 移植。" },
+        { "title": "Tailwind CSS · 现代原子化浅色文档与组件演示官网", "url": "https://tailwindcss.com/", "author": "Tailwind Labs", "views": 920000, "likes": 81000, "snippet": "精密 1px 虚线网格、高可读性 Slate 浅色色阶与代码/预览联动排版。" },
+        { "title": "Cal.com · 极简黑白灰浅色日程与工具产品官网", "url": "https://cal.com/", "author": "Cal.com", "views": 830000, "likes": 68000, "snippet": "简洁利落的浅色开源 SaaS 官网，卡片圆角、边框与按钮克制度极高。" },
+        { "title": "Dub.co · 新生代极简浅色分析控制台官网", "url": "https://dub.co/", "author": "Dub", "views": 820000, "likes": 66000, "snippet": "极清爽浅色微灰卡片、极轻投影与清晰数据指标视觉焦点。" },
+        { "title": "Clerk · 顶级浅色认证面板与表单交互组件官网", "url": "https://clerk.com/", "author": "Clerk", "views": 860000, "likes": 71000, "snippet": "输入框、密钥配置面板、验证弹窗等外围配置 UI 的浅色细节教科书。" },
+        { "title": "Radix UI · 无障碍精密浅色桌面组件原语官网", "url": "https://www.radix-ui.com/", "author": "WorkOS / Radix", "views": 840000, "likes": 69000, "snippet": "下拉菜单、弹窗、标签页、滑块等桌面级微交互控件的浅色美学标杆。" },
+        { "title": "Atlassian Design System · 大厂浅色企业级工作台设计系统", "url": "https://atlassian.design/", "author": "Atlassian", "views": 870000, "likes": 73000, "snippet": "严谨的中性灰白层级与状态语义色（成功/告警/阻断）规范，极适合运行台移植。" },
+        { "title": "GitHub Primer Design · 开发者工具浅色高密度界面规范", "url": "https://primer.style/", "author": "GitHub", "views": 910000, "likes": 79000, "snippet": "高信息密度浅色开发工具界面标杆：浅灰顶栏、纯白内容区、1px 柔和边框与标签体系。" },
+        { "title": "Loom · 明快浅色视频工作台与媒体卡片官网", "url": "https://www.loom.com/", "author": "Loom", "views": 830000, "likes": 67000, "snippet": "视频产物预览画廊、播放卡片与柔和浅色背景结合的优秀参考。" },
+        { "title": "Pitch · 极简精致浅色演示文稿工作区官网", "url": "https://pitch.com/", "author": "Pitch", "views": 810000, "likes": 64000, "snippet": "清透浅色画布、精巧浮层工具条与克制色块点缀。" },
+        { "title": "Apple Mac · 苹果硬件与桌面软件展示浅色视觉官网", "url": "https://www.apple.com/mac/", "author": "Apple", "views": 970000, "likes": 91000, "snippet": "极简苹果浅色产品网格、超干净圆角大卡片与舒适视觉留白。" },
+        { "title": "Next.js Official · 现代极简黑白浅色工程官网", "url": "https://nextjs.org/", "author": "Vercel", "views": 900000, "likes": 78000, "snippet": "网格发丝线、高对比标题排版与清晰双主题切换示范。" },
+        { "title": "Element Plus · 经典清爽蓝白浅色组件官网", "url": "https://element-plus.org/zh-CN/", "author": "Element Plus", "views": 860000, "likes": 74000, "snippet": "中文桌面与后台用户最熟悉耐看的浅色清爽控件比例参考。" },
+        { "title": "Plane · 现代开源项目管理浅色工作台官网", "url": "https://plane.so/", "author": "Plane", "views": 800000, "likes": 63000, "snippet": "轻量级浅色项目卡片、看板状态流与清爽侧栏结构。" },
+        { "title": "Readwise · 暖纸极简阅读与知识库界面官网", "url": "https://readwise.io/", "author": "Readwise", "views": 790000, "likes": 62000, "snippet": "长时间阅读零疲劳的暖白浅色文档与高亮批注视觉规范。" },
+        { "title": "Stripe Payments · 大厂复杂金融表单与浅色微交互官网", "url": "https://stripe.com/payments", "author": "Stripe", "views": 910000, "likes": 79000, "snippet": "复杂配置表单与实时状态卡如何做得轻盈优雅的浅色教科书。" }
+      ]
     }
   ]
 }

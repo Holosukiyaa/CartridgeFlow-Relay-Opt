@@ -73,6 +73,37 @@ def decision_potential_rank(
             "leaderboard_top8": [{"rank": 1, "title": lead["title"], "score": 9.2, "track": lead["track_name"]}],
         }
 
+    # 若全部为浅色 UI 工艺标杆（大厂官网 + UI教学技巧视频双轨轮询），优先按本轮交替顺序选最优未拆解项
+    ui_items = [it for it in survivors if str(it.get("track_id") or "") == "ui_craft_light_desktop" or str(it.get("source_kind") or "") in ("ui_showcase", "ui_tutorial_video")]
+    if ui_items and len(ui_items) == len(survivors):
+        user_kws = [k.strip().lower() for k in re.split(r"[,，;；]+", focus_keywords or "") if k.strip()]
+        scored_ui: list[tuple[int, float, dict[str, Any]]] = []
+        for idx_u, it in enumerate(ui_items):
+            blob = f"{it.get('title') or ''} {it.get('snippet') or ''} {it.get('url') or ''}".lower()
+            hits = sum(1 for k in user_kws if k in blob)
+            ord_v = int(it.get("benchmark_order", idx_u))
+            tier = 0 if ord_v < 100 else 1
+            sc = round(min(9.6, 8.75 + hits * 0.14 + min(0.35, math.log1p(max(0, int(it.get("views") or 0))) * 0.025) - (ord_v % 100) * 0.015), 2)
+            en = dict(it)
+            en["calibrated_kernel_score"] = sc
+            en["priority_index"] = round(min(99.0, sc * 10.0), 1)
+            en["mode_tag"] = "UI教学技巧视频 · 优选" if it.get("source_kind") == "ui_tutorial_video" else "大厂浅色官网 · 优选"
+            scored_ui.append((tier, sc, en))
+        scored_ui.sort(key=lambda x: (x[0], -x[1], int(x[2].get("benchmark_order", 99))))
+        top_ui = scored_ui[0][2]
+        return {
+            "picked": top_ui,
+            "vip_batch": [],
+            "fresh_empty": False,
+            "existing_kernels": existing_kernels,
+            "existing_seeds": existing_seeds,
+            "rank_headline": f"浅色 UI 双轨排榜完成：锁定未拆解目标《{top_ui['title']}》（{top_ui['mode_tag']} · {top_ui['calibrated_kernel_score']}）",
+            "leaderboard_top8": [
+                {"rank": i + 1, "title": x[2]["title"], "score": x[1], "track": x[2]["mode_tag"]}
+                for i, x in enumerate(scored_ui[:8])
+            ],
+        }
+
     rank_cfg = json.loads(RANKING_PATH.read_text(encoding="utf-8"))
     track_weights = rank_cfg.get("track_priority_weights") or {}
     weights = rank_cfg.get("weights") or {}

@@ -2,17 +2,23 @@
 
 from __future__ import annotations
 
+import asyncio
+import base64
 import datetime as dt
 import io
 import json
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
+import aiohttp
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageStat
 
 from rooms.decision_client import audit_screenshot_with_decision2
 
@@ -200,21 +206,329 @@ def _compose_youtube_4grid(vid: str, dest_png: Path, title: str, views: int) -> 
     return True
 
 
+BROWSER_CANDS = [
+    r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+    r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+]
+
+UI_DOM_EXTRACT_JS = r"""
+(() => {
+  const rgbToHex = (c) => {
+    if (!c) return '';
+    const m = c.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/i);
+    if (!m) return '';
+    if (m[4] !== undefined && parseFloat(m[4]) < 0.08) return '';
+    const toH = (n) => Math.max(0, Math.min(255, parseInt(n, 10))).toString(16).padStart(2, '0');
+    return '#' + toH(m[1]) + toH(m[2]) + toH(m[3]);
+  };
+  const topN = (map, n) => [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(x => x[0]);
+  const bgMap = new Map(), fgMap = new Map(), bdMap = new Map(), radMap = new Map(), shdMap = new Map(), fontMap = new Map();
+  const sample = Array.from(document.querySelectorAll('body, header, nav, aside, main, section, button, a, input, div')).slice(0, 320);
+  for (const el of sample) {
+    const cs = getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+    const bg = rgbToHex(cs.backgroundColor);
+    if (bg) bgMap.set(bg, (bgMap.get(bg) || 0) + 1);
+    const fg = rgbToHex(cs.color);
+    if (fg) fgMap.set(fg, (fgMap.get(fg) || 0) + 1);
+    if (parseFloat(cs.borderTopWidth) > 0) {
+      const bd = rgbToHex(cs.borderTopColor);
+      if (bd) bdMap.set(bd, (bdMap.get(bd) || 0) + 1);
+    }
+    if (cs.borderRadius && cs.borderRadius !== '0px' && !cs.borderRadius.includes('%')) {
+      radMap.set(cs.borderRadius.split(' ')[0], (radMap.get(cs.borderRadius.split(' ')[0]) || 0) + 1);
+    }
+    if (cs.boxShadow && cs.boxShadow !== 'none') {
+      shdMap.set(cs.boxShadow.slice(0, 72), (shdMap.get(cs.boxShadow.slice(0, 72)) || 0) + 1);
+    }
+    if (cs.fontFamily) {
+      const ff = cs.fontFamily.split(',')[0].replace(/["']/g, '').trim();
+      if (ff) fontMap.set(ff, (fontMap.get(ff) || 0) + 1);
+    }
+  }
+  const bodyCs = getComputedStyle(document.body);
+  const h1 = document.querySelector('h1');
+  const h1Cs = h1 ? getComputedStyle(h1) : null;
+  const nav = document.querySelector('aside, nav');
+  const navCs = nav ? getComputedStyle(nav) : null;
+  const rootVars = {};
+  try {
+    const rs = getComputedStyle(document.documentElement);
+    for (const sheet of Array.from(document.styleSheets).slice(0, 6)) {
+      let rules = [];
+      try { rules = Array.from(sheet.cssRules || []); } catch (_) { continue; }
+      for (const r of rules) {
+        if (r.selectorText && r.selectorText.includes(':root') && r.style) {
+          for (let i = 0; i < r.style.length && Object.keys(rootVars).length < 36; i++) {
+            const p = r.style[i];
+            if (p && p.startsWith('--')) rootVars[p] = rs.getPropertyValue(p).trim().slice(0, 48);
+          }
+        }
+      }
+    }
+  } catch (_) {}
+  return {
+    title: document.title || '',
+    body_bg: rgbToHex(bodyCs.backgroundColor) || '#ffffff',
+    body_ink: rgbToHex(bodyCs.color) || '#111827',
+    body_font: (bodyCs.fontFamily || '').slice(0, 90),
+    body_size: bodyCs.fontSize || '14px',
+    h1_size: h1Cs ? h1Cs.fontSize : '',
+    h1_weight: h1Cs ? h1Cs.fontWeight : '',
+    nav_bg: navCs ? rgbToHex(navCs.backgroundColor) : '',
+    top_backgrounds: topN(bgMap, 6),
+    top_inks: topN(fgMap, 5),
+    top_borders: topN(bdMap, 4),
+    top_radii: topN(radMap, 5),
+    top_shadows: topN(shdMap, 3),
+    top_fonts: topN(fontMap, 4),
+    root_vars: rootVars
+  };
+})()
+"""
+
+
+async def _cdp_capture_light_ui(browser_bin: str, url: str, prof_dir: str, timeout_secs: int = 28) -> tuple[bytes, dict[str, Any]]:
+    child_env = os.environ.copy()
+    child_env["TEMP"] = prof_dir
+    child_env["TMP"] = prof_dir
+    child_env["LOCALAPPDATA"] = prof_dir
+    proc = subprocess.Popen(
+        [
+            browser_bin,
+            "--headless=new",
+            "--disable-gpu",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--hide-scrollbars",
+            "--mute-audio",
+            "--window-size=1440,900",
+            "--remote-debugging-port=0",
+            f"--user-data-dir={prof_dir}",
+            "about:blank",
+        ],
+        env=child_env,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=0x08000000 if os.name == "nt" else 0,
+    )
+    try:
+        port_file = Path(prof_dir) / "DevToolsActivePort"
+        for _ in range(45):
+            if port_file.is_file() and port_file.stat().st_size > 0:
+                break
+            await asyncio.sleep(0.08)
+        if not port_file.is_file():
+            return (b"", {})
+        port = int(port_file.read_text(encoding="utf-8").splitlines()[0].strip())
+        async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=timeout_secs)) as sess:
+            page_ws = ""
+            for _ in range(18):
+                try:
+                    async with sess.get(f"http://127.0.0.1:{port}/json/list") as r:
+                        targets = await r.json()
+                    hit = next((t.get("webSocketDebuggerUrl") for t in targets if t.get("type") == "page"), "")
+                    if hit:
+                        page_ws = hit
+                        break
+                except Exception:
+                    pass
+                await asyncio.sleep(0.1)
+            if not page_ws:
+                return (b"", {})
+
+            async with sess.ws_connect(page_ws, max_msg_size=32 * 1024 * 1024) as ws:
+                msg_id = 0
+
+                async def cdp(method: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+                    nonlocal msg_id
+                    msg_id += 1
+                    cid = msg_id
+                    await ws.send_json({"id": cid, "method": method, "params": params or {}})
+                    while True:
+                        msg = await ws.receive(timeout=14)
+                        if msg.type != aiohttp.WSMsgType.TEXT:
+                            raise RuntimeError("ws_closed")
+                        data = json.loads(msg.data)
+                        if data.get("id") == cid:
+                            return data.get("result") or {}
+
+                await cdp("Page.enable")
+                await cdp("Emulation.setDeviceMetricsOverride", {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False})
+                # Force Light Mode explicitly!
+                await cdp("Emulation.setEmulatedMedia", {"features": [{"name": "prefers-color-scheme", "value": "light"}]})
+                await cdp("Page.navigate", {"url": url})
+                await asyncio.sleep(4.2)
+
+                # Gently dismiss cookie banners and force light class if site toggles dark via html class
+                await cdp(
+                    "Runtime.evaluate",
+                    {
+                        "expression": (
+                            "(() => {"
+                            "document.documentElement.classList.remove('dark');"
+                            "if (document.documentElement.getAttribute('data-theme')==='dark') document.documentElement.setAttribute('data-theme','light');"
+                            "document.querySelectorAll('[id*=\"cookie\" i],[class*=\"cookie\" i],[class*=\"consent\" i]').forEach(e=>{if(e.getBoundingClientRect().height<260)e.style.display='none';});"
+                            "})()"
+                        )
+                    },
+                )
+                await asyncio.sleep(0.8)
+
+                ev = await cdp("Runtime.evaluate", {"expression": UI_DOM_EXTRACT_JS, "returnByValue": True})
+                dom_tokens = ((ev.get("result") or {}).get("value")) or {}
+                if not isinstance(dom_tokens, dict):
+                    dom_tokens = {}
+
+                # Check for 404 / empty error pages so we never deconstruct a broken URL
+                body_check = await cdp("Runtime.evaluate", {"expression": "(document.body.innerText||'').trim().slice(0,220)", "returnByValue": True})
+                body_head = str(((body_check.get("result") or {}).get("value")) or "").lower()
+                if "this page could not be found" in body_head or (len(body_head) < 40 and "404" in body_head):
+                    return (b"", {"error": "http_404_page"})
+
+                shot = await cdp("Page.captureScreenshot", {"format": "png", "fromSurface": True})
+                png_bytes = base64.b64decode(shot.get("data") or "") if shot.get("data") else b""
+                return (png_bytes, dom_tokens)
+    finally:
+        try:
+            proc.terminate()
+            proc.wait(timeout=3)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+
+
+def _compose_light_ui_forensics_board(raw_png: bytes, dom_tokens: dict[str, Any], dest_png: Path, title: str, url: str) -> tuple[bool, list[str]]:
+    if not raw_png or len(raw_png) < 4096:
+        return (False, [])
+    web_img = Image.open(io.BytesIO(raw_png)).convert("RGB")
+    stat = ImageStat.Stat(web_img)
+    if max(stat.stddev) < 4.0:
+        return (False, [])
+
+    # Quantize top dominant pixel swatches from actual rendered screenshot
+    small = web_img.resize((360, 225), Image.Resampling.BILINEAR).quantize(colors=8, method=Image.Quantize.MEDIANCUT)
+    pal = small.getpalette() or []
+    counts = sorted(small.getcolors() or [], reverse=True)
+    pixel_hexes: list[str] = []
+    for _, idx in counts[:8]:
+        r, g, b = pal[idx * 3 : idx * 3 + 3]
+        hx = f"#{r:02x}{g:02x}{b:02x}"
+        if hx not in pixel_hexes:
+            pixel_hexes.append(hx)
+
+    # Merge DOM-extracted colors + pixel swatches for crisp swatch bar
+    swatches: list[tuple[str, str]] = []
+    for lbl, hx in [
+        ("画布底色", str(dom_tokens.get("body_bg") or (pixel_hexes[0] if pixel_hexes else "#ffffff"))),
+        ("侧栏/次层", str(dom_tokens.get("nav_bg") or ((dom_tokens.get("top_backgrounds") or ["#f6f7f9"])[min(1, len(dom_tokens.get("top_backgrounds") or []) - 1)]))),
+        ("描边细线", str((dom_tokens.get("top_borders") or ["#e4e4e7"])[0])),
+        ("主墨色", str(dom_tokens.get("body_ink") or "#18181b")),
+    ]:
+        if re.match(r"^#[0-9a-fA-F]{6}$", hx):
+            swatches.append((lbl, hx.upper()))
+    for hx in pixel_hexes:
+        if len(swatches) >= 7:
+            break
+        if all(hx.upper() != s[1] for s in swatches):
+            swatches.append(("实拍色阶", hx.upper()))
+
+    W, H_WEB = 1440, 900
+    head_h, foot_h = 48, 92
+    web_fit = web_img.resize((W, H_WEB), Image.Resampling.LANCZOS)
+    board = Image.new("RGB", (W, head_h + H_WEB + foot_h), (249, 250, 251))
+    board.paste(web_fit, (0, head_h))
+    draw = ImageDraw.Draw(board)
+    f_b = _load_font(17)
+    f_s = _load_font(14)
+
+    # Crisp light-mode forensic header bar
+    draw.rectangle([0, 0, W, head_h], fill=(255, 255, 255))
+    draw.line([(0, head_h - 1), (W, head_h - 1)], fill=(228, 228, 231), width=1)
+    tag = "浅色 UI 实拍取证 · Light Mode 1440×900"
+    tw = draw.textbbox((0, 0), tag, font=f_b)[2] + 22
+    draw.rounded_rectangle([16, 9, 16 + tw, 39], radius=7, fill=(24, 24, 27))
+    draw.text((27, 13), tag, font=f_b, fill=(255, 255, 255))
+    short_u = (url[:68] + "…") if len(url) > 68 else url
+    draw.text((28 + tw, 15), f"{title[:28]}  |  {short_u}", font=f_s, fill=(82, 82, 91))
+
+    # Bottom real swatch + computed typography/radius telemetry bar
+    fy = head_h + H_WEB
+    draw.rectangle([0, fy, W, fy + foot_h], fill=(250, 250, 250))
+    draw.line([(0, fy), (W, fy)], fill=(228, 228, 231), width=1)
+
+    sx = 18
+    for lbl, hx in swatches[:7]:
+        rgb = tuple(int(hx[i : i + 2], 16) for i in (1, 3, 5))
+        draw.rounded_rectangle([sx, fy + 16, sx + 132, fy + 76], radius=8, fill=(255, 255, 255), outline=(228, 228, 231), width=1)
+        draw.rounded_rectangle([sx + 10, fy + 26, sx + 48, fy + 66], radius=6, fill=rgb, outline=(212, 212, 216), width=1)
+        draw.text((sx + 56, fy + 27), lbl, font=f_s, fill=(113, 113, 122))
+        draw.text((sx + 56, fy + 48), hx, font=f_s, fill=(24, 24, 27))
+        sx += 142
+
+    fonts = ", ".join((dom_tokens.get("top_fonts") or [dom_tokens.get("body_font") or "Inter"])[:2])
+    radii = ", ".join((dom_tokens.get("top_radii") or ["6px", "8px"])[:3])
+    meta_x = max(sx + 10, W - 410)
+    draw.text((meta_x, fy + 22), f"字体：{fonts[:34]}", font=f_s, fill=(39, 39, 42))
+    draw.text((meta_x, fy + 48), f"正文 {dom_tokens.get('body_size','14px')} / 标题 {dom_tokens.get('h1_size','24px')} · 圆角 {radii[:24]}", font=f_s, fill=(113, 113, 122))
+
+    dest_png.parent.mkdir(parents=True, exist_ok=True)
+    board.save(str(dest_png), format="PNG", optimize=True)
+    return (True, pixel_hexes)
+
+
+def _capture_light_ui_cdp_forensics(url: str, dest_png: Path, title: str) -> tuple[bool, dict[str, Any], str]:
+    browser_bin = next((b for b in BROWSER_CANDS if os.path.isfile(b)), "")
+    if not browser_bin:
+        return (False, {}, "本机未找到 Edge/Chrome 浏览器")
+    prof_dir = tempfile.mkdtemp(prefix="cf-ui-cdp-")
+    try:
+        import concurrent.futures as _cf
+        with _cf.ThreadPoolExecutor(max_workers=1) as _ex:
+            raw_png, dom_tokens = _ex.submit(
+                lambda: asyncio.run(_cdp_capture_light_ui(browser_bin, url, prof_dir, timeout_secs=28))
+            ).result(timeout=34)
+        ok, px_hex = _compose_light_ui_forensics_board(raw_png, dom_tokens, dest_png, title, url)
+        if ok:
+            dom_tokens["pixel_swatches"] = px_hex
+            return (True, dom_tokens, f"CDP 强制浅色模式实拍 1440×900 界面 + 实测 {len(px_hex)} 组色阶与 DOM CSS 参数")
+        return (False, dom_tokens, "CDP 页面截屏为空白或加载超时")
+    except Exception as e:
+        return (False, {}, f"CDP 浅色实拍异常：{str(e)[:120]}")
+    finally:
+        shutil.rmtree(prof_dir, ignore_errors=True)
+
+
 def capture_hook_evidence(extracted_pack: dict[str, Any]) -> dict[str, Any]:
-    """步骤 05：免下视频直抽原作品全片 9 宫格分镜雪碧图（B站 videoshot / YouTube 多段抽帧），暴露真实视觉与动画做法。"""
+    """步骤 05：视频类免下视频抽9宫格分镜；浅色 UI 标杆则用 CDP 强制浅色模式实拍 1440×900 界面 + 真实色阶与 DOM CSS 提取。"""
     if extracted_pack.get("empty"):
         return extracted_pack
 
     item = dict(extracted_pack["item"])
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     ts = int(time.time())
-    dest_png = OUT_DIR / f"storyboard_evidence_{ts}.png"
-
     url = str(item.get("url") or "")
+    is_ui_web = str(item.get("source_kind") or "") == "ui_showcase" and ("bilibili.com/" not in url.lower() and "youtu" not in url.lower())
+    dest_png = OUT_DIR / (f"ui_light_forensics_{ts}.png" if is_ui_web else f"storyboard_evidence_{ts}.png")
+
     views = int(item.get("views") or 0)
     title = str(item.get("title") or "")
     ok = False
     note = "未抽帧"
+
+    if is_ui_web and url.startswith("http"):
+        ok, dom_tokens, note = _capture_light_ui_cdp_forensics(url, dest_png, title)
+        item["ui_dom_tokens"] = dom_tokens
+        if ok:
+            item["origin_screenshot_path"] = str(dest_png)
+            item["evidence_note"] = note
+            out_pack = dict(extracted_pack)
+            out_pack["item"] = item
+            return out_pack
 
     m_bv = re.search(r"(BV[0-9A-Za-z]+)", url)
     m_yt = re.search(r"(?:v=|youtu\.be/)([0-9A-Za-z_-]{11})", url)

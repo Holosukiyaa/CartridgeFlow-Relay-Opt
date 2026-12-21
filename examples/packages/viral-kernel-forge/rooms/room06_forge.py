@@ -57,16 +57,38 @@ def _extract_json_obj(raw: str) -> dict[str, Any] | None:
     return None
 
 
-def _cold_read_storyboard_craft(shot_path_str: str, is_flow_video: bool = False) -> str:
-    """用 VT Gemini 3.8 Flash 直接看 9 宫格真实分镜雪碧图，客观还原原片的画面制作做法与分镜运镜链。"""
+def _cold_read_storyboard_craft(
+    shot_path_str: str,
+    is_flow_video: bool = False,
+    is_ui_craft: bool = False,
+    is_ui_video: bool = False,
+) -> str:
+    """用 Gemini 3.8 Flash 多模态冷读真实截图（视频9宫格分镜 / UI教学视频9宫格 / 浅色大厂官网1440x900实拍色卡板）。"""
     if not shot_path_str:
-        return "（无分镜雪碧图，依据文稿与题材结构逆向推演画面做法）"
+        return "（无实拍取证图，依据 DOM/CSS 或逐字稿数据推演）"
     p = Path(shot_path_str)
     if not p.is_file():
-        return "（无分镜雪碧图）"
+        return "（无实拍取证图）"
     try:
         b64 = base64.b64encode(p.read_bytes()).decode("ascii")
-        if is_flow_video:
+        if is_ui_craft and is_ui_video:
+            prompt = (
+                "这是一部 UI 设计教学/浅色模式进阶技巧视频的 9 宫格真实分镜板（含讲师 Figma 实操界面、前后对比图与字幕）。"
+                "请作为顶级桌面端 UI 设计总监『冷读』输出（320字以内，拒绝套话）：\n"
+                "1. 【讲师展示的核心 UI 前后对比/技巧】：画面中具体演示了什么改版对比或 Figma 实操步骤（如层级降噪、浅色灰阶拉开、Auto-Layout 间距、1px 描边、字体字重对比、按钮克制）？\n"
+                "2. 【实拍画面中的视觉参数特征】：能看到的浅色背景/卡片反差、圆角风格、图标线条粗细、高亮主色克制度如何？\n"
+                "3. 【可直接迁移到 Figma Variables + Nano Banana 3 + Rust GPUI 浅色桌面运行台的 3 条硬核规则】。"
+            )
+        elif is_ui_craft:
+            prompt = (
+                "这是一张著名大厂官网/顶级浅色模式（Light Mode）界面的 1440×900 真实运行截图及底部实测像素色卡条。"
+                "请作为 Apple / Stripe / Figma 级别的资深桌面端 UI 视觉总监『冷读』拆解（320字以内，拒绝套话）：\n"
+                "1. 【浅色表面色阶与留白哲学】：画布底色、侧栏/导航底色、内容卡片白之间拉开了多少微妙灰阶差？为什么高级耐看不刺眼也不发脏？\n"
+                "2. 【描边、阴影与圆角克制度】：1px 边框多淡？阴影几乎不可见还是极轻投影？圆角是 6/8/12px 还是药丸态？\n"
+                "3. 【排版层级、信息密度与主色占比】：字号/字重/行高如何拉开主次？高亮强调色占全屏不到百分之几？有没有任何多余装饰或廉价渐变？\n"
+                "4. 【最值得直接抄进 Figma / Nano Banana 3 与 Rust GPUI 浅色桌面运行台的 3 个细节】。"
+            )
+        elif is_flow_video:
             prompt = (
                 "这是一部高流量 AI 生成视频作品的全片 9 宫格真实时间轴抽帧板。请作为 AI 影视逆向导演『冷读』输出（250字以内紧凑给出）：\n"
                 "1. 【AI视觉材质与光影圣经】：画风是什么（如：微缩移轴黏土/写实电影感/赛博悬疑/3D皮克斯毛绒/复古怪谈）？色温、焦段景深与光影质感如何？\n"
@@ -83,9 +105,32 @@ def _cold_read_storyboard_craft(shot_path_str: str, is_flow_video: bool = False)
         res = probe_post("/probe/vision_cold_read", {"image_b64": b64, "prompt": prompt}, timeout=45)
         if res and res.get("visual_craft_notes"):
             return str(res["visual_craft_notes"]).strip()
+        # 本机 Gemini API 兜底多模态冷读（避免隧道离线时盲猜）
+        gm_key = _read_env_or_hkcu("GEMINI_API_KEY")
+        if gm_key:
+            rg = requests.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+                headers={"X-goog-api-key": gm_key, "Content-Type": "application/json"},
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"inlineData": {"mimeType": "image/png", "data": b64}},
+                                {"text": prompt},
+                            ]
+                        }
+                    ]
+                },
+                timeout=45,
+            )
+            if rg.status_code == 200:
+                parts = (((rg.json().get("candidates") or [{}])[0].get("content") or {}).get("parts")) or []
+                txt = "\n".join(str(x.get("text") or "") for x in parts if isinstance(x, dict)).strip()
+                if txt:
+                    return txt
     except Exception:
         pass
-    return "（分镜图已落盘存证）"
+    return "（实拍取证图已落盘存证）"
 
 
 def _call_vt_via_vps(model_name: str, sys_prompt: str, user_prompt: str) -> dict[str, Any] | None:
@@ -94,7 +139,7 @@ def _call_vt_via_vps(model_name: str, sys_prompt: str, user_prompt: str) -> dict
         {
             "model": model_name,
             "temperature": 0.28,
-            "max_tokens": 2900,
+            "max_tokens": 5500,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": sys_prompt},
@@ -117,19 +162,18 @@ def _call_direct_openai_compat(base_url: str, api_key: str, model: str, sys_prom
     payload: dict[str, Any] = {
         "model": model,
         "temperature": 0.28,
-        "max_tokens": 2900,
+        "max_tokens": 6500,
+        "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": sys_prompt},
             {"role": "user", "content": user_prompt},
         ],
     }
-    if "deepseek" in base_url.lower():
-        payload["response_format"] = {"type": "json_object"}
     r = requests.post(
         url,
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
         json=payload,
-        timeout=50,
+        timeout=70,
     )
     r.raise_for_status()
     content = r.json()["choices"][0]["message"]["content"]
@@ -178,17 +222,71 @@ def forge_kernel_feedstock(
     except Exception:
         gate_score = 7.6
 
+    is_ui_craft = (
+        str(item.get("track_id") or "") == "ui_craft_light_desktop"
+        or str(item.get("source_kind") or "") in ("ui_showcase", "ui_tutorial_video")
+    )
     is_flow_video = (
-        str(item.get("track_id") or "") == "ai_gen_video_flow"
-        or "google flow" in (focus_keywords or "").lower()
-        or "ai短片" in (focus_keywords or "").lower()
+        not is_ui_craft
+        and (
+            str(item.get("track_id") or "") == "ai_gen_video_flow"
+            or "google flow" in (focus_keywords or "").lower()
+            or "ai短片" in (focus_keywords or "").lower()
+        )
     )
 
-    # 第 1 步：多模态冷读 9 宫格分镜雪碧图，看清原片真实的画面与分镜做法
-    visual_cold_read = _cold_read_storyboard_craft(str(item.get("origin_screenshot_path") or ""), is_flow_video=is_flow_video)
+    # 第 1 步：多模态冷读真实取证图（浅色大厂官网实拍色卡板 / UI教学视频 9 宫格分镜）
+    is_ui_video = str(item.get("source_kind") or "") == "ui_tutorial_video"
+    visual_cold_read = _cold_read_storyboard_craft(
+        str(item.get("origin_screenshot_path") or ""),
+        is_flow_video=is_flow_video,
+        is_ui_craft=is_ui_craft,
+        is_ui_video=is_ui_video,
+    )
     item["visual_cold_read"] = visual_cold_read
 
-    if is_flow_video:
+    if is_ui_craft:
+        system_prompt = (
+            "你是 Apple Design Award / Linear / Stripe / Figma 级别的『浅色桌面软件 UI 设计系统逆向总架构师 & Rust GPUI 视觉工程专家』。\n"
+            "用户明确要求：**1) 浅色模式优先（Light Mode First），绝不使用 Google Stitch 廉价模板，也不搞花哨暗黑炫光！2) 设计交付面向 Figma（Variables 变量 + Auto-Layout 自动布局规范）+ Nano Banana 3（高保真浅色桌面 UI 视觉稿生成 Prompt）+ 纯 Rust GPUI (`gpui-component`) 浅色代码主题！**\n"
+            "输入可能是【著名大厂官网的 1440×900 浅色模式实拍 + 真实 DOM CSS 色阶】，也可能是【B站/YouTube UI 设计教学与小技巧视频的 9 宫格分镜 + 逐字稿 + 弹幕热评】。\n"
+            "请彻底拆透其中的浅色高级感核心法则与可迁移细节，输出可直接复刻到 CartridgeFlow 浅色原生桌面端的完整工程规格！\n\n"
+            "【硬核输出铁律】：\n"
+            "- 严禁空洞夸赞『简洁美观、用户体验好』！必须给出**精确 Hex 色值、px 字号/字重、px 圆角、px 间距、1px 描边对比度或具体可落地的 Figma 实操技巧**。\n"
+            "- `cf_pipeline_spec.c2v_visual_primitives` 必须写明可直接用于 **Figma Variables + Rust `gpui-component` 浅色主题** 的核心 Token 映射（`window_bg / sidebar_bg / surface_card / border_subtle / border_strong / ink_primary / ink_secondary / ink_muted / accent_primary / accent_soft / radius / shadow`）。\n"
+            "- `cf_pipeline_spec.writer_system_prompt` 必须是一份完整、可直接发给 **Figma 设计师/插件 或 Nano Banana 3（付费高精生图模型）** 的浅色桌面 UI 视觉圣经（含精确 Light Mode Hex 色阶、Auto-Layout 栅格、字体排印阶梯与反 AI 廉价味禁令，220-380字）。\n"
+            "- 只输出一个合法 JSON 对象，字段严格如下：\n"
+            "{\n"
+            '  "zh_title": "一针见血点破该浅色官网或UI技巧『核心美学/设计技法』的拆解标题（16-30字）",\n'
+            '  "kernel_score": <7.0到9.8的严苛评分浮点数>,\n'
+            '  "verdict": "浅色天花板|精密工坊标杆|高质技法 之一",\n'
+            '  "why_it_exploded": "【为什么高级耐看 / 技巧底层原理】点透这套浅色官网或视频技巧凭什么让界面一下子脱掉廉价感、全天耐看不刺眼？（55-110字）",\n'
+            '  "original_craft_breakdown": "【像素级工艺 / 技法步骤拆解】结合实拍冷读与色阶/教学内容，逐项量化：画布/侧栏/卡片三级浅色梯度、1px 细线透明度、阴影取舍、字号字重梯度与核心操作步骤（60-120字）",\n'
+            '  "top_comment_insight": "【防翻车红线与高赞顿悟】模仿这类浅色设计或实操技巧时最容易踩的 3 个坑（如灰得发脏、边框太重像表格、彩色按钮满屏）及避坑量化红线（45-95字）",\n'
+            '  "hook_3s_formula": "浅色桌面首屏 3 秒高级感公式：[三级浅色表面色阶] + [1px 微弱描边] + [单点克制主色 <5%] + [清晰视觉主焦]",\n'
+            '  "visual_layout_dna": "完整浅色 Light-Mode Token 表：画布 #XXXXXX / 侧栏 #XXXXXX / 卡片 #FFFFFF / 细描边 #XXXXXX / 主墨 #XXXXXX / 次墨 #XXXXXX / 弱墨 #XXXXXX / 强调色 #XXXXXX / 圆角 Xpx / 正文 Xpx / 标题 Xpx / 阴影规范",\n'
+            '  "slot_state_machine": [\n'
+            '    {"slot_id": "Z1", "slot_name": "区域或技法模块名(如:顶部极简标题栏/左侧微灰导航栏/主舞台卡片区/Figma变量规范/微交互状态)", "ratio_pct": "20%", "mechanism": "该区域的浅色层次、Auto-Layout 规则与留白法则", "fill_template": "具体像素尺寸/栏宽/内边距/Hex色值与交互选中态规范"}\n'
+            "  ],\n"
+            '  "cf_pipeline_spec": {\n'
+            '    "format_type": "Figma Auto-Layout/Variables + Nano Banana 3 高精视觉稿 + 纯 Rust GPUI 浅色原生桌面 UI",\n'
+            '    "est_unit_cost": "Nano Banana 3 约 $0.034/屏 + 纯 Rust GPUI 内存 ~35-55MB（Windows/Linux双原生）",\n'
+            '    "c2v_visual_primitives": "Figma Variables & GPUI ThemeColor 浅色精准映射：window_bg=#XXXXXX, sidebar_bg=#XXXXXX, surface_card=#FFFFFF, border_subtle=#XXXXXX, ink_primary=#XXXXXX, ink_muted=#XXXXXX, accent=#XXXXXX, radius=Xpx, shadow=...",\n'
+            '    "recommended_nodes": ["01 Figma Variables 浅色变量锁定", "02 Nano Banana 3 生成高保真浅色视觉定稿", "03 Rust GPUI 浅色 theme.rs 落地", "04 客户运行台与作者台双端实装"],\n'
+            '    "writer_system_prompt": "完整可直接用于 Figma 设计规范或 Nano Banana 3 生图的浅色桌面 UI 视觉圣经（含严格 Light Mode Hex 色阶、Auto-Layout 间距栅格、组件圆角边框细则与反 AI 廉价味禁令，220-380字）"\n'
+            "  },\n"
+            '  "feedstock_seeds": [\n'
+            "    {\n"
+            '      "seed_title": "CartridgeFlow 移植方案（如：浅色原生客户运行台·单次制片舞台 / 浅色长期巡航守护台 / 浅色原生作者开发台画布）",\n'
+            '      "opening_hook": "该界面首屏一眼看到的高级浅色布局与视觉主焦点设计",\n'
+            '      "core_mechanism": "如何把本大厂官网或教学视频的浅色表面色阶、1px 细线、留白节律与组件交互完整移植到 Figma 与 Rust GPUI（70-130字）",\n'
+            '      "twist_payoff": "相比普通 AI 模板，在浅色通透度、中文信息扫描效率与低内存原生手感上的跃迁点（35-75字）",\n'
+            '      "ready_input_prompt": "一段 160-240 字可直接发给 Nano Banana 3（生成 16:9 高保真浅色桌面 UI 视觉概念图）或导入 Figma Auto-Layout 的精准施工指令（自带精确 Hex 色板、栏宽像素、中文标题与零暗黑炫光约束）"\n'
+            "    }\n"
+            "  ]\n"
+            "}"
+        )
+    elif is_flow_video:
         system_prompt = (
             "你是顶级的『百万 AI 生成视频逆向总导演 & Google Flow Creative Agent (Gemini 4 Neon) 多镜头成片架构师』。\n"
             "用户是 Google AI Ultra 订阅用户，拥有昨天刚上线的 **Google Flow Creative Agent（底层由 Gemini 4 Neon 驱动，支持一段总导演 Brief 自动锁角色定妆 + 连续生成多镜头 Veo 视频 + 原生环境音效与对白，且包含在 Ultra 订阅内 0 额外 API 现金消耗！）**。\n"
@@ -292,16 +390,18 @@ def forge_kernel_feedstock(
         ) or "（暂无评论文本）"
         dur_s = int(item.get("duration_sec") or 0)
         dur_str = f"{dur_s // 60}分{dur_s % 60}秒" if dur_s > 0 else "未知时长"
+        dom_block = ""
+        if is_ui_craft and isinstance(item.get("ui_dom_tokens"), dict) and item["ui_dom_tokens"]:
+            dom_block = f"\n\n【浏览器 CDP 浅色模式实测 DOM/CSS 计算参数与像素色阶】：\n{json.dumps(item['ui_dom_tokens'], ensure_ascii=False)[:2400]}"
         user_prompt = (
-            f"所属作品猎场：{item.get('track_name')}\n"
-            f"我方拟采用复刻武器栈：{item.get('tech_stack_hint')}\n"
-            f"原作品来源：{item.get('source_name')} -> {item.get('url')}（作者：{item.get('author')}，时长：{dur_str}）\n"
-            f"真实市场流量验证：播放量 {item.get('views')} | 点赞 {item.get('likes')} | 收藏 {item.get('favorites', 0)} | 评论/弹幕 {item.get('comments')}\n"
-            f"用户偏好母题：{focus_keywords}\n"
-            f"原作品标题：《{item.get('title')}》\n\n"
-            f"【原作品全片 9 宫格真实分镜画面冷读（实测视觉做法）】：\n{visual_cold_read}\n\n"
-            f"【提取到的作品字幕 / 章节结构 / 导语详情】：\n{str(item.get('full_transcript') or item.get('snippet') or '')[:4200]}\n\n"
-            f"【观众高赞热评（爽点与槽点证据）】：\n{comms_block}"
+            f"所属拆解猎场：{item.get('track_name')}\n"
+            f"我方拟采用技术栈：{item.get('tech_stack_hint')}\n"
+            f"拆解目标来源：{item.get('source_name')} -> {item.get('url')}（作者/团队：{item.get('author')}）\n"
+            f"用户偏好关键词：{focus_keywords}\n"
+            f"拆解目标标题：《{item.get('title')}》\n\n"
+            f"【真实实拍取证图多模态视觉冷读】：\n{visual_cold_read}{dom_block}\n\n"
+            f"【提取到的页面结构/文案/CSS 变量详情】：\n{str(item.get('full_transcript') or item.get('snippet') or '')[:3800]}\n\n"
+            f"【观众/社区反馈实证】：\n{comms_block}"
         )
 
     eng_pref = (forge_engine or "vt_deepseek_gemini").strip()
@@ -337,10 +437,12 @@ def forge_kernel_feedstock(
         try:
             res = fn(system_prompt, user_prompt)
             if not res:
+                last_err = f"{label}:empty_or_invalid_json"
                 continue
             ok_q, q_reason = _audit_forged_quality(res)
             if not ok_q:
-                retry_up = user_prompt + f"\n\n【质检打回重炼：上次输出未过审（{q_reason}），必须完整拆出 4~5 幕做法槽位、具体的 C2V 代码画面原语规格以及 3 份高概念作品施工单！】"
+                last_err = f"{label}:audit_fail:{q_reason}"
+                retry_up = user_prompt + f"\n\n【质检打回重炼：上次输出未过审（{q_reason}），必须完整拆出 4~5 个结构模块、精确规范与 3 份移植施工单！】"
                 res2 = fn(system_prompt, retry_up)
                 if res2 and _audit_forged_quality(res2)[0]:
                     res = res2
