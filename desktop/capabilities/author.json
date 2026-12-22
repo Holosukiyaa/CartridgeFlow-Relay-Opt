@@ -1,0 +1,14 @@
+{
+  "identifier": "author",
+  "local": true,
+  "webviews": [
+    "author"
+  ],
+  "permissions": [
+    "core:event:default",
+    "allow-desktop-request",
+    "allow-sync-window-theme",
+    "allow-open-external-path",
+    "allow-read-local-text-file"
+  ]
+}

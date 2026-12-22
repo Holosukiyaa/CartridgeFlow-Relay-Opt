@@ -174,15 +174,19 @@ pub async fn execute_steps_core(
     let plan = report["steps"].as_array().cloned().unwrap_or_default();
 
     for (index, entry) in plan.iter().enumerate() {
-        let step_id = entry["id"].as_str().unwrap();
+        let step_id = entry["id"]
+            .as_str()
+            .ok_or_else(|| StepFailure::new("run.card", "$.steps", "执行计划缺少步骤 id"))?;
         let step = card["steps"]
             .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["id"] == step_id)
-            .unwrap();
-        let alias = step["tool"].as_str().unwrap();
-        let cap = &capabilities[alias];
+            .and_then(|arr| arr.iter().find(|s| s["id"] == step_id))
+            .ok_or_else(|| StepFailure::new("run.card", "$.steps", format!("卡带缺少步骤 `{step_id}`")))?;
+        let alias = step["tool"]
+            .as_str()
+            .ok_or_else(|| StepFailure::new("run.card", "$.steps", format!("步骤 `{step_id}` 缺少 tool 字段")))?;
+        let cap = capabilities
+            .get(alias)
+            .ok_or_else(|| StepFailure::new("run.tool", "$.tools", format!("步骤 `{step_id}` 引用的工具 `{alias}` 未完成预检")))?;
 
         let arguments = (callbacks.build_args)(step, inputs, &received)
             .map_err(|code| StepFailure::new(code, "$.steps", format!("步骤 `{step_id}` 参数解析失败")))?;
@@ -194,8 +198,11 @@ pub async fn execute_steps_core(
             )
         })?;
 
-        let params = CallToolRequestParams::new(cap.name.to_owned())
-            .with_arguments(arguments.as_object().unwrap().clone());
+        let arg_map = arguments
+            .as_object()
+            .ok_or_else(|| StepFailure::new("run.arguments", "$.steps", format!("步骤 `{step_id}` 参数必须是 JSON 对象")))?
+            .clone();
+        let params = CallToolRequestParams::new(cap.name.to_owned()).with_arguments(arg_map);
         if cancel.load(Ordering::Acquire) {
             return Err(StepFailure::new("run.cancelled", "$", "发往外部工具前检测到取消信号"));
         }
@@ -218,9 +225,14 @@ pub async fn execute_steps_core(
             })?;
         *pending = Some(handle);
 
-        let raw_result = (&mut pending.as_mut().unwrap().rx)
-            .await
-            .map_err(|_| StepFailure::new("run.transport", "$.steps", format!("步骤 `{step_id}` 等待响应通道中断")))?;
+        let raw_result = {
+            let pending_handle = pending
+                .as_mut()
+                .ok_or_else(|| StepFailure::new("run.transport", "$.steps", format!("步骤 `{step_id}` 请求句柄丢失")))?;
+            (&mut pending_handle.rx)
+                .await
+                .map_err(|_| StepFailure::new("run.transport", "$.steps", format!("步骤 `{step_id}` 等待响应通道中断")))?
+        };
         *pending = None;
         let server_result = raw_result.map_err(|e| {
             let (code, path, detail) = (callbacks.map_service_error)(e);
@@ -271,7 +283,16 @@ pub async fn execute_steps_core(
         if let Some(spawner) = callbacks.spawn_artifact_import.as_mut() {
             let job = spawner(cap.role, step_id, value.clone(), report.clone());
             *io = Some(job);
-            let awaited = io.as_mut().unwrap().await;
+            let awaited = match io.as_mut() {
+                Some(h) => h.await,
+                None => {
+                    return Err(StepFailure::new(
+                        "run.storage",
+                        "$",
+                        "导入产物后台任务句柄丢失",
+                    ));
+                }
+            };
             *io = None;
             let (updated_report, import_res) = awaited
                 .map_err(|_| StepFailure::new("run.storage", "$", "导入产物后台任务异常中止"))?;

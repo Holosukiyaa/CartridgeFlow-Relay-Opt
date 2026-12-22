@@ -12,11 +12,11 @@ use crate::contract::{
     MetroStepNode, SharedSlotArc, UiPreferences, build_metro_topology, parse_keyword_tags,
 };
 use crate::runtime_app::state::open_file_in_os;
-use crate::theme::{CfPalette, CfThemeVariant, apply_cf_theme, c, palette};
+use crate::theme::{CfPalette, CfThemeVariant, MONO_FONT, SANS_FONT, apply_cf_theme, c, palette};
+use crate::ui_kit::btn_mono;
 use crate::widgets::{encode_base64, icon_label, lucide_icon};
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::StyledExt;
 use gpui_kit::component::input::{EditorState, InputEvent, InputState};
-use gpui_kit::component::{Sizable as _, StyledExt};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
@@ -187,8 +187,19 @@ pub struct AuthorDeskApp {
     pub log_only_selected_step: bool,
     pub slots_only_selected_step: bool,
     pub inspector_advanced_slot_open: bool,
+    pub inspector_source_tab: bool,
+    pub trial_history_menu_open: bool,
+    pub step_menu_open: bool,
+    pub switcher_card_id: String,
+    pub switcher_preset_id: String,
+    pub dock_logs_follow: bool,
+    pub agent_actions_open: bool,
     pub preset_diff_inspect_id: Option<String>,
     pub open_enum_slot: Option<String>,
+    pub canvas_open_slot_menu: Option<(usize, String)>,
+    pub dock_expanded_large: bool,
+    pub selected_datastore_row: usize,
+    pub trial_result_view_tab: usize,
 
     // 全局拾取模式 & 弹窗 & Toast 自动消失
     pub picker_mode: bool,
@@ -351,8 +362,19 @@ impl AuthorDeskApp {
             log_only_selected_step: false,
             slots_only_selected_step: true,
             inspector_advanced_slot_open: false,
+            inspector_source_tab: false,
+            trial_history_menu_open: false,
+            step_menu_open: false,
+            switcher_card_id: String::new(),
+            switcher_preset_id: String::new(),
+            dock_logs_follow: true,
+            agent_actions_open: false,
             preset_diff_inspect_id: None,
             open_enum_slot: None,
+            canvas_open_slot_menu: None,
+            dock_expanded_large: false,
+            selected_datastore_row: 0,
+            trial_result_view_tab: 0,
             picker_mode: false,
             picked_context: None,
             active_modal: AuthorModal::None,
@@ -535,6 +557,10 @@ impl AuthorDeskApp {
         self.relay_downloads.clear();
         self.highlighted_slot_key = None;
         self.open_enum_slot = None;
+        self.canvas_open_slot_menu = None;
+        self.dock_expanded_large = false;
+        self.selected_datastore_row = 0;
+        self.trial_result_view_tab = 0;
         self.node_drag_offsets.clear();
         self.canvas_layout_manual = false;
         self.canvas_auto_fitted_key.clear();
@@ -1893,6 +1919,7 @@ impl AuthorDeskApp {
         .detach();
     }
 
+    #[allow(dead_code)]
     pub fn upsert_slot_definition(&mut self, cx: &mut Context<Self>) {
         let slot_id = self.slot_upsert_id_input.read(cx).value().trim().to_owned();
         if slot_id.is_empty() {
@@ -3897,6 +3924,7 @@ impl AuthorDeskApp {
         match kind {
             "datastore" => {
                 self.datastore_rows.clear();
+                self.selected_datastore_row = 0;
                 self.ds_sources_tab = false;
                 // 切仓彻底清空缓存与同步标记，绝不残留上一个数据仓的 sources.json！
                 self.ds_sources_cache.clear();
@@ -4165,6 +4193,7 @@ impl AuthorDeskApp {
         .detach();
     }
 
+    #[allow(dead_code)]
     pub fn save_datastore_sources(&mut self, vault_id: String, cx: &mut Context<Self>) {
         let raw = self.ds_sources_editor.read(cx).value().to_string();
         let raw = raw.trim().to_owned();
@@ -4607,9 +4636,37 @@ impl AuthorDeskApp {
         self.push_log(
             "picker",
             AuthorLogLevel::Info,
-            format!("已拾取目标「{label}」送入 AI 代理"),
+            format!("已点选「{label}」送入 AI 助手"),
         );
-        self.set_toast(format!("已拾取「{label}」发给 AI 代理"), cx);
+        self.set_toast(format!("已选中「{label}」，直接在右侧告诉 AI 怎么改即可"), cx);
+    }
+
+    /// AI 优先一站式入口：自动打开右侧 AI 助手、挂载精确上下文胶囊，并可选预填或直接发送中文指令。
+    pub fn ask_ai_with_context(
+        &mut self,
+        label: String,
+        context_val: Value,
+        prompt_text: String,
+        auto_send: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.active_modal = AuthorModal::None;
+        self.canvas_open_slot_menu = None;
+        self.picked_context = Some((label.clone(), context_val));
+        self.prefs.author_agent_open = true;
+        self.save_prefs();
+        self.refresh_agent_panel(cx);
+        if auto_send {
+            self.send_agent_prompt(Some(prompt_text), window, cx);
+        } else {
+            let p_val = prompt_text.clone();
+            self.agent_prompt_input.update(cx, |st, cx| {
+                st.set_value(p_val, window, cx);
+            });
+            self.set_toast(format!("已定位「{label}」，按回车或补充你的想法发给 AI"), cx);
+        }
+        cx.notify();
     }
 
     pub fn switch_theme(&mut self, variant: CfThemeVariant, cx: &mut Context<Self>) {
@@ -4617,6 +4674,10 @@ impl AuthorDeskApp {
         self.prefs.theme = variant.as_str().to_owned();
         self.save_prefs();
         apply_cf_theme(variant, cx);
+        crate::win_shell::sync_window_dark_titlebar(
+            "CartridgeFlow · 作者设计台",
+            variant.is_dark(),
+        );
         cx.notify();
     }
 
@@ -4633,15 +4694,24 @@ impl AuthorDeskApp {
             } else if self.agent_driver_menu_open
                 || self.agent_model_menu_open
                 || self.agent_slash_open
+                || self.step_menu_open
+                || self.trial_history_menu_open
                 || self.open_enum_slot.is_some()
+                || self.canvas_open_slot_menu.is_some()
             {
                 self.agent_driver_menu_open = false;
                 self.agent_model_menu_open = false;
                 self.agent_slash_open = false;
+                self.step_menu_open = false;
+                self.trial_history_menu_open = false;
                 self.open_enum_slot = None;
+                self.canvas_open_slot_menu = None;
                 cx.notify();
             } else if self.active_modal != AuthorModal::None {
                 self.active_modal = AuthorModal::None;
+                cx.notify();
+            } else if self.dock_expanded_large {
+                self.dock_expanded_large = false;
                 cx.notify();
             }
         } else if ev.keystroke.modifiers.control && ev.keystroke.key.eq_ignore_ascii_case("b") {
@@ -4668,53 +4738,308 @@ impl Render for AuthorDeskApp {
             .find(|pr| pr["id"].as_str() == Some(self.selected_preset_id.as_str()))
             .and_then(|pr| pr["name"].as_str())
             .unwrap_or("默认预设");
-        let preset_name: String = if preset_name_full.chars().count() > 20 {
-            format!("{}…", preset_name_full.chars().take(19).collect::<String>())
+        let preset_name: String = if preset_name_full.chars().count() > 34 {
+            format!("{}…", preset_name_full.chars().take(33).collect::<String>())
         } else {
             preset_name_full.to_owned()
         };
 
-        // 52px 清爽顶栏（严禁 macOS 左上角三点）
+        let total_steps = self.metro_nodes.len();
+        let cur_step_no = if total_steps > 0 {
+            format!("{:02}", self.selected_step_idx + 1)
+        } else {
+            "--".to_owned()
+        };
+        let cur_step_label = self
+            .metro_nodes
+            .get(self.selected_step_idx)
+            .map(|n| n.label.clone())
+            .unwrap_or_else(|| "未选步骤".into());
+        let is_dark = self.theme.is_dark();
+
+        // 48px Studio 单顶栏（1:1 对齐 Figma Make `Header.tsx`，严禁 macOS 左上角三点）
         let topbar = div()
-            .h(px(52.))
-            .px(px(16.))
-            .bg(c(p.surface))
+            .h(px(48.))
+            .flex_shrink_0()
+            .px(px(14.))
+            .bg(c(p.rail))
             .border_b_1()
             .border_color(c(p.border))
             .h_flex()
             .items_center()
             .justify_between()
             .gap(px(10.))
+            // 左区：无边框卡带/预设面包屑 + 未保存琥珀胶囊
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
                     .h_flex()
                     .items_center()
                     .gap(px(8.))
                     .child(
                         div()
+                            .id("author-card-preset-crumb")
+                            .cursor_pointer()
+                            .min_w_0()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .px(px(8.))
+                            .py(px(4.))
+                            .rounded(px(6.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_modal = AuthorModal::CardPresetMenu;
+                                cx.notify();
+                            }))
+                            .child(lucide_icon("workflow", 14.0, p.ink_secondary))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .max_w(px(260.))
+                                    .truncate()
+                                    .text_size(px(13.5))
+                                    .font_bold()
+                                    .text_color(c(p.ink))
+                                    .child(card_title),
+                            )
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(13.))
+                                    .text_color(c(p.ink_muted))
+                                    .child("/"),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .max_w(px(200.))
+                                    .truncate()
+                                    .text_size(px(12.5))
+                                    .font_medium()
+                                    .text_color(c(p.ink_secondary))
+                                    .child(preset_name),
+                            )
+                            .child(lucide_icon("chevron-down", 12.0, p.ink_muted)),
+                    )
+                    .when(self.dirty_preset, |d| {
+                        d.child(
+                            div()
+                                .id("author-save-preset-btn")
+                                .flex_shrink_0()
+                                .cursor_pointer()
+                                .px(px(8.))
+                                .py(px(3.))
+                                .rounded(px(99.))
+                                .bg(c(p.warn_soft))
+                                .border_1()
+                                .border_color(c(p.warn_border))
+                                .h_flex()
+                                .items_center()
+                                .gap(px(5.))
+                                .text_xs()
+                                .font_semibold()
+                                .text_color(c(p.warn))
+                                .on_click(cx.listener(|this, _, _, cx| this.save_current_preset(cx)))
+                                .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(c(p.warn)))
+                                .child("保存修改"),
+                        )
+                    }),
+            )
+            // 中区：无外框极简步骤步进器（1:1 对齐 Header.tsx：[<] 01 / 07 · 标题 [>]）
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(2.))
+                    .child(
+                        div()
+                            .id("au-step-prev")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.step_menu_open = false;
+                                if this.selected_step_idx > 0 {
+                                    this.selected_step_idx -= 1;
+                                    this.focus_canvas_on_step(this.selected_step_idx);
+                                    this.load_selected_step_trial(cx);
+                                    cx.notify();
+                                }
+                            }))
+                            .child(lucide_icon(
+                                "chevron-left",
+                                15.0,
+                                if self.selected_step_idx > 0 {
+                                    p.ink_secondary
+                                } else {
+                                    p.ink_muted
+                                },
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("au-step-nav-label")
+                            .cursor_pointer()
+                            .h(px(28.))
+                            .px(px(10.))
+                            .rounded(px(6.))
+                            .when(self.step_menu_open, |d| d.bg(c(p.surface_soft)))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.step_menu_open = !this.step_menu_open;
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .font_family(MONO_FONT)
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_muted))
+                                    .child(format!("{cur_step_no} / {:02}", total_steps)),
+                            )
+                            .child(div().text_color(c(p.ink_muted)).child("·"))
+                            .child(
+                                div()
+                                    .max_w(px(180.))
+                                    .truncate()
+                                    .text_size(px(13.))
+                                    .font_semibold()
+                                    .text_color(c(p.ink))
+                                    .child(cur_step_label.clone()),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .id("au-step-next")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.step_menu_open = false;
+                                if this.selected_step_idx + 1 < this.metro_nodes.len() {
+                                    this.selected_step_idx += 1;
+                                    this.focus_canvas_on_step(this.selected_step_idx);
+                                    this.load_selected_step_trial(cx);
+                                    cx.notify();
+                                }
+                            }))
+                            .child(lucide_icon(
+                                "chevron-right",
+                                15.0,
+                                if self.selected_step_idx + 1 < total_steps {
+                                    p.ink_secondary
+                                } else {
+                                    p.ink_muted
+                                },
+                            )),
+                    ),
+            )
+            // 右区：极简主次分层 —— 次要工具用轻图标，焦点留给「AI 助手」与「部署 / 分享」
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_flex()
+                    .items_center()
+                    .justify_end()
+                    .gap(px(4.))
+                    .child(
+                        div()
+                            .id("author-enterprise-audit-btn")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_card_enterprise_audit(cx);
+                            }))
+                            .child(lucide_icon("shield-check", 14.0, p.ink_muted)),
+                    )
+                    .child(
+                        div()
+                            .id("author-runtime-mirror-btn")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.open_runtime_mirror_modal(cx);
+                            }))
+                            .child(lucide_icon("activity", 14.0, p.ink_muted)),
+                    )
+                    .child(
+                        div()
+                            .id("au-theme-quick")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.switch_theme(this.theme.toggled(), cx);
+                            }))
+                            .child(lucide_icon(
+                                if is_dark { "sun" } else { "moon" },
+                                14.0,
+                                p.ink_muted,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("author-settings-btn")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_modal = AuthorModal::Settings;
+                                cx.notify();
+                            }))
+                            .child(lucide_icon("settings", 14.0, p.ink_muted)),
+                    )
+                    .child(div().mx(px(4.)).w(px(1.)).h(px(16.)).bg(c(p.border)))
+                    .child(
+                        div()
                             .id("author-agent-switch")
                             .cursor_pointer()
+                            .h(px(28.))
                             .px(px(10.))
-                            .py(px(5.))
-                            .rounded(px(8.))
+                            .rounded(px(6.))
                             .bg(c(if self.prefs.author_agent_open {
-                                p.accent
-                            } else {
                                 p.accent_soft
+                            } else {
+                                p.surface
                             }))
                             .border_1()
                             .border_color(c(if self.prefs.author_agent_open {
-                                p.accent
-                            } else {
                                 p.accent_border
-                            }))
-                            .text_xs()
-                            .font_bold()
-                            .text_color(c(if self.prefs.author_agent_open {
-                                0xFFFFFF
                             } else {
-                                p.accent
+                                p.border
                             }))
+                            .h_flex()
+                            .items_center()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.prefs.author_agent_open = !this.prefs.author_agent_open;
                                 if !this.prefs.author_agent_open {
@@ -4730,206 +5055,110 @@ impl Render for AuthorDeskApp {
                                 cx.notify();
                             }))
                             .child(icon_label(
+                                "bot",
+                                13.5,
                                 if self.prefs.author_agent_open {
-                                    "panel-left-close"
+                                    p.accent
                                 } else {
-                                    "panel-left-open"
+                                    p.ink
                                 },
-                                13.0,
-                                if self.prefs.author_agent_open { 0xFFFFFF } else { p.accent },
-                                if self.prefs.author_agent_open { "收起 AI" } else { "展开 AI" },
+                                "AI 助手",
                                 5.0,
                             )),
                     )
                     .child(
                         div()
-                            .id("author-card-preset-crumb")
+                            .id("author-deploy-btn")
+                            .ml(px(4.))
                             .cursor_pointer()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(7.))
-                            .px(px(10.))
-                            .py(px(5.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
                             .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = AuthorModal::CardPresetMenu;
-                                cx.notify();
+                                this.validate_and_open_deploy(cx);
                             }))
-                            .child(lucide_icon("workflow", 13.0, p.accent))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("卡带"))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_bold()
-                                    .text_color(c(p.ink))
-                                    .child(card_title),
-                            )
-                            .child(lucide_icon("chevron-right", 12.0, p.ink_muted))
-                            .child(
-                                div()
-                                    .px(px(8.))
-                                    .py(px(2.))
-                                    .rounded(px(6.))
-                                    .bg(c(p.accent_soft))
-                                    .h_flex()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(lucide_icon("sliders-horizontal", 11.5, p.accent))
-                                    .child(div().text_xs().text_color(c(p.accent)).child("预设"))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(c(p.accent))
-                                            .child(preset_name),
-                                    ),
-                            )
-                            .child(lucide_icon("chevron-down", 12.0, p.ink_muted)),
-                    )
-                    .when(self.dirty_preset, |d| {
-                        d.child(
-                            div()
-                                .id("author-save-preset-btn")
-                                .cursor_pointer()
-                                .px(px(9.))
-                                .py(px(4.))
-                                .rounded(px(7.))
-                                .bg(c(p.warn_soft))
-                                .border_1()
-                                .border_color(c(p.warn_border))
-                                .text_xs()
-                                .font_bold()
-                                .text_color(c(p.warn))
-                                .on_click(cx.listener(|this, _, _, cx| this.save_current_preset(cx)))
-                                .child(icon_label("check", 12.0, p.warn, "保存*", 4.0)),
-                        )
-                    }),
-            )
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .child(
-                        div()
-                            .id("author-picker-btn")
-                            .cursor_pointer()
-                            .px(px(10.))
-                            .py(px(6.))
-                            .rounded(px(8.))
-                            .bg(c(if self.picker_mode {
-                                p.accent
-                            } else {
-                                p.surface_soft
-                            }))
-                            .border_1()
-                            .border_color(c(if self.picker_mode {
-                                p.accent
-                            } else {
-                                p.border_strong
-                            }))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(if self.picker_mode { 0xFFFFFF } else { p.ink }))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.picker_mode = !this.picker_mode;
-                                cx.notify();
-                            }))
-                            .child(icon_label(
-                                "crosshair",
-                                13.0,
-                                if self.picker_mode { 0xFFFFFF } else { p.ink_secondary },
-                                if self.picker_mode { "退出拾取 (Esc)" } else { "拾取发给 AI" },
-                                5.0,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .id("author-enterprise-audit-btn")
-                            .cursor_pointer()
-                            .px(px(10.))
-                            .py(px(6.))
-                            .rounded(px(8.))
-                            .bg(c(p.ok_soft))
-                            .border_1()
-                            .border_color(c(p.ok_border))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(p.ok))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_card_enterprise_audit(cx);
-                            }))
-                            .child(icon_label("shield-check", 13.0, p.ok, "整链体检", 5.0)),
-                    )
-                    .child(
-                        div()
-                            .id("author-runtime-mirror-btn")
-                            .cursor_pointer()
-                            .px(px(10.))
-                            .py(px(6.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(p.ink_secondary))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_runtime_mirror_modal(cx);
-                            }))
-                            .child(icon_label("activity", 13.0, p.ink_secondary, "运行态", 5.0)),
-                    )
-                    .child(
-                        Button::new("author-deploy-btn")
-                            .small()
-                            .primary()
-                            .label("部署 / 分享")
-                            .on_click(cx.listener(|this, _, _, cx| this.validate_and_open_deploy(cx))),
-                    )
-                    .child(
-                        div()
-                            .id("author-settings-btn")
-                            .cursor_pointer()
-                            .w(px(30.))
-                            .h(px(30.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = AuthorModal::Settings;
-                                cx.notify();
-                            }))
-                            .child(lucide_icon("settings", 15.0, p.ink_secondary)),
+                            .child(btn_mono(None, "部署 / 分享", p).h(px(28.)).px(px(12.)).text_size(px(12.))),
                     ),
             );
 
         let mut main_row = div()
             .flex_1()
             .min_h_0()
+            .w_full()
+            .overflow_hidden()
             .bg(c(p.page))
-            .h_flex();
+            .flex()
+            .flex_row()
+            .items_stretch();
 
-        if self.prefs.author_agent_open {
-            main_row = main_row.child(self.render_agent_drawer(cx));
+        // 100% 满宽主画布 + 底部试跑台（支持一键「放大看结果」展开为宽敞沉浸工作区）
+        if !(self.prefs.author_agent_open && self.agent_fullscreen) {
+            let center_stage = if self.dock_expanded_large && !self.prefs.author_logs_collapsed {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .bg(c(p.page))
+                    .v_flex()
+                    .child(
+                        div()
+                            .h(px(36.))
+                            .flex_shrink_0()
+                            .px(px(16.))
+                            .bg(c(p.page))
+                            .border_b_1()
+                            .border_color(c(p.border))
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_secondary))
+                                    .child(lucide_icon("workflow", 13.0, p.accent))
+                                    .child(format!("正在宽屏检阅第 {cur_step_no} 步「{cur_step_label}」的结果与设置")),
+                            )
+                            .child(
+                                div()
+                                    .id("exit-dock-large-top")
+                                    .cursor_pointer()
+                                    .px(px(10.))
+                                    .py(px(3.))
+                                    .rounded(px(6.))
+                                    .bg(c(p.surface))
+                                    .border_1()
+                                    .border_color(c(p.border))
+                                    .h_flex()
+                                    .items_center()
+                                    .gap(px(5.))
+                                    .text_size(px(12.))
+                                    .font_medium()
+                                    .text_color(c(p.ink))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.dock_expanded_large = false;
+                                        cx.notify();
+                                    }))
+                                    .child(lucide_icon("chevron-down", 12.5, p.ink_secondary))
+                                    .child("恢复流程图与分栏"),
+                            ),
+                    )
+                    .child(self.render_github_bottom_dock(cx))
+            } else {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .bg(c(p.page))
+                    .v_flex()
+                    .child(self.render_workflow_map_canvas(cx))
+                    .child(self.render_github_bottom_dock(cx))
+            };
+            main_row = main_row.child(center_stage);
         }
 
-        if !(self.prefs.author_agent_open && self.agent_fullscreen) {
-            let center_stage = div()
-                .flex_1()
-                .min_w_0()
-                .h_full()
-                .bg(c(p.page))
-                .v_flex()
-                .child(self.render_workflow_map_canvas(cx))
-                .child(self.render_github_bottom_dock(cx));
-            main_row = main_row.child(center_stage);
+        // 可选右侧 AI 代理抽屉（默认收起 0px）
+        if self.prefs.author_agent_open {
+            main_row = main_row.child(self.render_agent_drawer(cx));
         }
 
         let mut root = div()
@@ -4938,6 +5167,7 @@ impl Render for AuthorDeskApp {
             .on_key_down(cx.listener(Self::handle_key_down))
             .size_full()
             .relative()
+            .font_family(SANS_FONT)
             .bg(c(p.rail))
             .text_color(c(p.ink))
             .text_sm()
@@ -4949,11 +5179,18 @@ impl Render for AuthorDeskApp {
                         .px(px(16.))
                         .py(px(6.))
                         .bg(c(p.accent))
-                        .text_color(c(0xFFFFFF))
+                        .text_color(c(p.run_fg))
                         .text_xs()
+                        .font_semibold()
                         .h_flex()
                         .justify_between()
-                        .child("🎯 拾取模式已开启：点击任意步骤卡片、停顿口、外挂仓或插槽即可送入 AI 代理会话")
+                        .child(icon_label(
+                            "crosshair",
+                            12.5,
+                            p.run_fg,
+                            "点选提问已开启：点击任意步骤卡片、外挂仓或设置项，直接交给右侧 AI 助手帮你修改或讲解",
+                            6.0,
+                        ))
                         .child("按 Esc 退出"),
                 )
             })
@@ -5006,6 +5243,85 @@ impl Render for AuthorDeskApp {
                         cx.notify();
                     }))
                     .child(msg),
+            );
+        }
+
+        // 1:1 对齐 `Header.tsx` 居中步骤快速跳转下拉菜单
+        if self.step_menu_open {
+            root = root.child(
+                div()
+                    .id("au-step-menu-backdrop")
+                    .absolute()
+                    .inset_0()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.step_menu_open = false;
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .absolute()
+                            .top(px(50.))
+                            .left_0()
+                            .right_0()
+                            .flex()
+                            .justify_center()
+                            .child(
+                                div()
+                                    .id("au-step-menu-card")
+                                    .w(px(264.))
+                                    .p(px(5.))
+                                    .rounded(px(10.))
+                                    .bg(c(p.rail))
+                                    .border_1()
+                                    .border_color(c(p.border_strong))
+                                    .v_flex()
+                                    .gap(px(2.))
+                                    .on_click(|_, _, cx| cx.stop_propagation())
+                                    .children(self.metro_nodes.iter().enumerate().map(|(si, n)| {
+                                        let act = si == self.selected_step_idx;
+                                        let tried = n.last_duration_ms.is_some();
+                                        let locked = n.freedom == "locked";
+                                        div()
+                                            .id(SharedString::from(format!("au-step-opt-{si}")))
+                                            .cursor_pointer()
+                                            .h(px(30.))
+                                            .px(px(9.))
+                                            .rounded(px(6.))
+                                            .bg(c(if act { p.surface_soft } else { p.rail }))
+                                            .h_flex()
+                                            .items_center()
+                                            .gap(px(8.))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.step_menu_open = false;
+                                                this.selected_step_idx = si;
+                                                this.focus_canvas_on_step(si);
+                                                this.load_selected_step_trial(cx);
+                                                cx.notify();
+                                            }))
+                                            .child(
+                                                div()
+                                                    .font_family(MONO_FONT)
+                                                    .text_size(px(11.))
+                                                    .text_color(c(p.ink_muted))
+                                                    .child(format!("{:02}", si + 1)),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_size(px(12.5))
+                                                    .font_medium()
+                                                    .text_color(c(if act { p.ink } else { p.ink_secondary }))
+                                                    .child(n.label.clone()),
+                                            )
+                                            .when(tried, |d| d.child(lucide_icon("check", 12.0, p.ok)))
+                                            .when(locked, |d| {
+                                                d.child(div().text_size(px(10.5)).text_color(c(p.ink_muted)).child("锁死"))
+                                            })
+                                    })),
+                            ),
+                    ),
             );
         }
 

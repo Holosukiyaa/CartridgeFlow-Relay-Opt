@@ -1,17 +1,22 @@
-//! 作者设计台：全功能左侧 ACP AI 代理中枢（全 6 种 /slash 富卡片、思考/工具过程、可划选 Markdown、内联图库、模型/驱动选择器、附件上传、全屏双栏、自动滚底、断线重连）+ 全部弹窗（步骤解剖、数据仓策展+sources编排、媒体仓缩略图上传锁定删除、文档仓富文本预览、带行号源码查看器、运行态镜像、卡带删除、三分页设置与 MCP 中心）。
+//! 1:1 从零重写 `设计台.zip/src/app/AgentDrawer.tsx` + `Modals.tsx`：
+//! - 右侧 360px 极简 ACP AI 代理抽屉（单行顶栏 + 会话胶囊条 + 驱动/模型选择芯片 + 极简对话流 + 底部圆角输入卡）
+//! - 统一 Obsidian `modal_shell` 弹窗体系：部署/分享、卡带与预设管理（带人类可读 Diff）、步骤解剖/源码（三栏 AnatomyCol）、三大外挂仓、整链体检、运行态镜像与设置中心。
 
 use crate::author_app::AuthorDeskApp;
 use crate::author_app::state::*;
-use crate::runtime_app::state::{format_epoch_short, open_file_in_os};
-use crate::theme::{CfThemeVariant, c};
-use crate::widgets::{
-    format_numbered_code, icon_label, lucide_icon, micro_badge, micro_icon_badge,
-    selectable_code_block, selectable_markdown, status_dot,
+use crate::human_view::{
+    extract_human_trial_result, format_cn_count, human_key_label, human_scalar_value,
+    render_human_json_cards,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Editor, Input};
+use crate::runtime_app::state::open_file_in_os;
+use crate::theme::{CfThemeVariant, MONO_FONT, c};
+use crate::ui_kit::{btn_mono, btn_outline, dot, field_label, left_bar};
+use crate::widgets::{
+    format_numbered_code, lucide_icon, selectable_code_block, selectable_markdown,
+};
+use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Sizable as _, StyledExt};
+use gpui_kit::component::StyledExt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ObjectFit,
@@ -22,29 +27,16 @@ use serde_json::{Value, json};
 use std::path::PathBuf;
 
 impl AuthorDeskApp {
-    /// 全功能左侧 ACP AI 代理协同中枢（默认收起 0px，支持调宽与一键全屏）
+    /// 1:1 渲染 `设计台.zip/src/app/AgentDrawer.tsx` 右侧 360px AI 代理抽屉。
     pub fn render_agent_drawer(&self, cx: &mut Context<Self>) -> Div {
         let p = self.p();
-        let card_title = self.card_json["title"]
-            .as_str()
-            .unwrap_or(&self.selected_card_id)
-            .to_owned();
-        let host_ok = self
-            .agent_bridge_status
-            .as_ref()
-            .and_then(|s| s["ok"].as_bool())
-            .unwrap_or(true);
         let active_drv_name = self.driver_display_name(&self.active_driver_id);
-        let perm_label = if self.agent_perm_mode == "safe_tune" {
-            "安全微调档"
-        } else {
-            "卡带开发档"
-        };
+        let cur_step = self.metro_nodes.get(self.selected_step_idx);
+        let context_label = cur_step
+            .map(|n| format!("{:02} {}", self.selected_step_idx + 1, n.label))
+            .unwrap_or_else(|| self.selected_card_id.clone());
         let is_disconnected = self.agent_status_text.contains("断开")
-            || self.agent_status_text.contains("异常")
-            || self.agent_status_text.contains("待机");
-
-        // 从 session_meta 提取当前模型与可选模型列表
+            || self.agent_status_text.contains("异常");
         let cur_model = self
             .agent_session_meta
             .as_ref()
@@ -54,7 +46,7 @@ impl AuthorDeskApp {
                     .or_else(|| m["model"].as_str())
                     .or_else(|| m["config"]["model"].as_str())
             })
-            .unwrap_or("")
+            .unwrap_or("默认模型")
             .to_owned();
         let avail_models: Vec<(String, String)> = self
             .agent_session_meta
@@ -67,386 +59,509 @@ impl AuthorDeskApp {
             .map(|arr| {
                 arr.iter()
                     .filter_map(|x| {
-                        let id = x["id"].as_str().or_else(|| x["value"].as_str()).or_else(|| x.as_str())?;
-                        let name = x["name"].as_str().or_else(|| x["label"].as_str()).unwrap_or(id);
+                        let id = x["id"]
+                            .as_str()
+                            .or_else(|| x["value"].as_str())
+                            .or_else(|| x.as_str())?;
+                        let name = x["name"]
+                            .as_str()
+                            .or_else(|| x["label"].as_str())
+                            .unwrap_or(id);
                         Some((id.to_owned(), name.to_owned()))
                     })
                     .collect()
             })
             .unwrap_or_default();
 
-        // 1. 品牌与宿主连接状态顶条（含宽度调节 + 全屏双栏切换 + 收起）
-        let brand_bar = div()
+        // 1. 44px 极简顶栏（Bot + AI 助手 + [对话 | 终端] 分段器 + 关闭）
+        let header = div()
+            .h(px(44.))
             .flex_shrink_0()
-            .px(px(12.))
-            .py(px(9.))
-            .bg(c(p.surface))
+            .pl(px(16.))
+            .pr(px(8.))
             .border_b_1()
             .border_color(c(p.border))
             .h_flex()
             .items_center()
-            .justify_between()
-            .gap(px(6.))
+            .gap(px(8.))
+            .child(lucide_icon("bot", 15.0, p.accent))
             .child(
                 div()
-                    .min_w_0()
-                    .h_flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .w(px(24.))
-                            .h(px(24.))
-                            .flex_shrink_0()
-                            .rounded(px(7.))
-                            .bg(c(p.accent))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .child(lucide_icon("workflow", 13.5, 0xFFFFFF)),
-                    )
-                    .child(
-                        div()
-                            .min_w_0()
-                            .overflow_hidden()
-                            .v_flex()
-                            .child(div().font_bold().text_xs().text_color(c(p.ink)).child("CartridgeFlow"))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child(card_title)),
-                    ),
+                    .text_size(px(13.5))
+                    .font_semibold()
+                    .text_color(c(p.ink))
+                    .child("AI 助手"),
             )
             .child(
                 div()
-                    .flex_shrink_0()
+                    .ml_auto()
                     .h_flex()
                     .items_center()
-                    .gap(px(3.))
+                    .gap(px(4.))
                     .child(
                         div()
-                            .px(px(7.))
-                            .py(px(2.))
-                            .rounded(px(99.))
-                            .bg(c(if host_ok { p.ok_soft } else { p.warn_soft }))
+                            .h(px(24.))
+                            .p(px(2.))
+                            .rounded(px(6.))
+                            .bg(c(p.recess))
                             .border_1()
-                            .border_color(c(if host_ok { p.ok_border } else { p.warn_border }))
+                            .border_color(c(p.border))
                             .h_flex()
                             .items_center()
-                            .gap(px(4.))
-                            .child(status_dot(if host_ok { p.ok } else { p.warn }))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(if host_ok { p.ok } else { p.warn }))
-                                    .child(if host_ok { "宿主已连" } else { "待连接" }),
+                            .gap(px(2.))
+                            .children(
+                                [(AgentPaneTab::Agent, "对话"), (AgentPaneTab::Cli, "终端")]
+                                    .into_iter()
+                                    .map(|(tab, lbl)| {
+                                        let act = self.agent_tab == tab;
+                                        div()
+                                            .id(SharedString::from(format!("ag-tab-{lbl}")))
+                                            .cursor_pointer()
+                                            .h(px(18.))
+                                            .px(px(7.))
+                                            .rounded(px(4.))
+                                            .bg(c(if act { p.surface_soft } else { p.recess }))
+                                            .h_flex()
+                                            .items_center()
+                                            .text_size(px(11.))
+                                            .font_medium()
+                                            .text_color(c(if act { p.ink } else { p.ink_muted }))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.agent_tab = tab;
+                                                if tab == AgentPaneTab::Cli
+                                                    && this.agent_terminal_spec.is_none()
+                                                {
+                                                    this.launch_agent_cli_terminal(false, cx);
+                                                }
+                                                cx.notify();
+                                            }))
+                                            .child(lbl)
+                                    }),
                             ),
                     )
-                    .when(!self.agent_fullscreen, |d| {
-                        d.child(
-                            Button::new("ag-narrow")
-                                .xsmall()
-                                .ghost()
-                                .label("‹")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.prefs.author_agent_width = (this.prefs.author_agent_width - 44.0).max(320.0);
-                                    this.save_prefs();
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            Button::new("ag-wide")
-                                .xsmall()
-                                .ghost()
-                                .label("›")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.prefs.author_agent_width = (this.prefs.author_agent_width + 44.0).min(640.0);
-                                    this.save_prefs();
-                                    cx.notify();
-                                })),
-                        )
-                    })
                     .child(
-                        Button::new("ag-full-toggle")
-                            .xsmall()
-                            .ghost()
-                            .label(if self.agent_fullscreen { "退出全屏" } else { "⤢" })
+                        div()
+                            .id("ag-full-toggle")
+                            .cursor_pointer()
+                            .w(px(24.))
+                            .h(px(24.))
+                            .rounded(px(5.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.agent_fullscreen = !this.agent_fullscreen;
                                 cx.notify();
-                            })),
+                            }))
+                            .child(lucide_icon("maximize-2", 12.5, p.ink_muted)),
                     )
                     .child(
-                        Button::new("ag-close")
-                            .xsmall()
-                            .ghost()
-                            .label("收起")
+                        div()
+                            .id("ag-close")
+                            .cursor_pointer()
+                            .w(px(24.))
+                            .h(px(24.))
+                            .rounded(px(5.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_size(px(14.))
+                            .text_color(c(p.ink_muted))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.agent_fullscreen = false;
                                 this.prefs.author_agent_open = false;
                                 this.save_prefs();
                                 cx.notify();
-                            })),
+                            }))
+                            .child("×"),
                     ),
             );
 
-        // 2. Agent / CLI 切换 + 实时状态条
-        let mode_strip = div()
+        // 2. 40px 胶囊会话条 + 新建 + 紧凑会话/检查点管理入口
+        let sessions_bar = div()
+            .h(px(40.))
             .flex_shrink_0()
             .px(px(12.))
-            .py(px(7.))
-            .bg(c(p.surface_soft))
-            .border_b_1()
-            .border_color(c(p.border))
             .h_flex()
             .items_center()
-            .justify_between()
+            .gap(px(4.))
             .child(
                 div()
+                    .flex_1()
+                    .min_w_0()
+                    .overflow_hidden()
                     .h_flex()
+                    .items_center()
                     .gap(px(4.))
-                    .children([(AgentPaneTab::Agent, "sparkles", "Agent"), (AgentPaneTab::Cli, "terminal", "CLI")].into_iter().map(|(tab, icon_name, lbl)| {
-                        let act = self.agent_tab == tab;
-                        let col = if act { p.ink } else { p.ink_muted };
+                    .children(self.agent_sessions.iter().take(4).enumerate().map(|(i, s)| {
+                        let sid = s["session_id"].as_str().unwrap_or("").to_owned();
+                        let act = self.active_session_id.as_deref() == Some(sid.as_str());
+                        let raw = s["last_user_message"]
+                            .as_str()
+                            .filter(|x| !x.trim().is_empty())
+                            .or_else(|| s["title"].as_str())
+                            .unwrap_or("新会话");
+                        let short: String = if raw.chars().count() > 8 {
+                            format!("{}…", raw.chars().take(7).collect::<String>())
+                        } else {
+                            raw.to_owned()
+                        };
+                        let sid_c = sid.clone();
                         div()
-                            .id(SharedString::from(format!("ag-tab-{lbl}")))
+                            .id(SharedString::from(format!("ag-sess-{i}")))
                             .cursor_pointer()
-                            .px(px(9.))
-                            .py(px(3.))
-                            .rounded(px(6.))
-                            .bg(c(if act { p.surface } else { p.surface_soft }))
-                            .border_1()
-                            .border_color(c(if act { p.border_strong } else { p.surface_soft }))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(col))
+                            .h(px(24.))
+                            .px(px(10.))
+                            .rounded_full()
+                            .bg(c(if act { p.surface_soft } else { p.rail }))
+                            .when(act, |d| d.border_1().border_color(c(p.border)))
+                            .h_flex()
+                            .items_center()
+                            .text_size(px(11.5))
+                            .text_color(c(if act { p.ink } else { p.ink_muted }))
                             .on_click(cx.listener(move |this, _, _, cx| {
-                                this.agent_tab = tab;
-                                if tab == AgentPaneTab::Cli && this.agent_terminal_spec.is_none() {
-                                    this.launch_agent_cli_terminal(false, cx);
-                                }
-                                cx.notify();
+                                this.select_agent_session(sid_c.clone(), cx);
                             }))
-                            .child(icon_label(icon_name, 12.0, col, lbl, 4.5))
+                            .child(short)
                     })),
             )
             .child(
                 div()
+                    .id("ag-new-sess")
+                    .cursor_pointer()
+                    .w(px(24.))
+                    .h(px(24.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.start_new_agent_session(None, cx);
+                    }))
+                    .child(lucide_icon("plus", 13.0, p.ink_muted)),
+            )
+            .child(
+                div()
+                    .id("ag-actions-toggle")
+                    .cursor_pointer()
+                    .h(px(24.))
+                    .px(px(6.))
+                    .rounded(px(5.))
+                    .when(self.agent_actions_open, |d| d.bg(c(p.surface_soft)))
+                    .h_flex()
+                    .items_center()
+                    .text_size(px(11.5))
+                    .text_color(c(p.ink_muted))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.agent_actions_open = !this.agent_actions_open;
+                        cx.notify();
+                    }))
+                    .child("管理"),
+            );
+
+        // 3. 驱动 + 模型 单行芯片条 + 绿灯状态点
+        let driver_strip = div()
+            .flex_shrink_0()
+            .px(px(12.))
+            .pb(px(10.))
+            .border_b_1()
+            .border_color(c(p.border))
+            .h_flex()
+            .items_center()
+            .gap(px(4.))
+            .child(
+                div()
+                    .id("ag-drv-chip")
+                    .cursor_pointer()
+                    .h(px(24.))
+                    .px(px(8.))
+                    .rounded(px(5.))
+                    .bg(c(if self.agent_driver_menu_open {
+                        p.surface_soft
+                    } else {
+                        p.rail
+                    }))
                     .h_flex()
                     .items_center()
                     .gap(px(5.))
-                    .child(status_dot(if self.agent_streaming {
-                        p.accent
+                    .text_size(px(11.5))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.agent_driver_menu_open = !this.agent_driver_menu_open;
+                        this.agent_model_menu_open = false;
+                        cx.notify();
+                    }))
+                    .child(div().text_color(c(p.ink_muted)).child("驱动"))
+                    .child(div().text_color(c(p.ink_secondary)).child(active_drv_name.clone()))
+                    .child(lucide_icon("chevron-down", 11.0, p.ink_muted)),
+            )
+            .child(
+                div()
+                    .id("ag-model-chip")
+                    .cursor_pointer()
+                    .h(px(24.))
+                    .px(px(8.))
+                    .rounded(px(5.))
+                    .bg(c(if self.agent_model_menu_open {
+                        p.surface_soft
+                    } else {
+                        p.rail
+                    }))
+                    .h_flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .text_size(px(11.5))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.agent_model_menu_open = !this.agent_model_menu_open;
+                        this.agent_driver_menu_open = false;
+                        cx.notify();
+                    }))
+                    .child(div().text_color(c(p.ink_muted)).child("模型"))
+                    .child(
+                        div()
+                            .max_w(px(100.))
+                            .truncate()
+                            .text_color(c(p.ink_secondary))
+                            .child(cur_model),
+                    )
+                    .child(lucide_icon("chevron-down", 11.0, p.ink_muted)),
+            )
+            .child(
+                div()
+                    .ml_auto()
+                    .px(px(4.))
+                    .h_flex()
+                    .items_center()
+                    .gap(px(5.))
+                    .child(dot(if self.agent_streaming {
+                        p.lav
                     } else if is_disconnected {
                         p.warn
                     } else {
                         p.ok
-                    }))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(c(p.ink_secondary))
-                            .child(self.agent_status_text.clone()),
-                    ),
+                    })),
             );
 
-        // 3. 会话管理条（多会话切换 + 新建 + 续接 + 停用 + 删除 + 存快照 + 回溯）
-        let active_sid_for_ops = self.active_session_id.clone();
-        let session_bar = div()
+        // 4. 可展开的小面板（会话操作/检查点/驱动列表/模型列表）
+        let active_sid = self.active_session_id.clone();
+        let sub_popovers = div()
             .flex_shrink_0()
-            .px(px(10.))
-            .py(px(7.))
-            .bg(c(p.rail))
-            .border_b_1()
-            .border_color(c(p.border))
             .v_flex()
-            .gap(px(6.))
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(4.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .h_flex()
-                            .flex_wrap()
-                            .gap(px(4.))
-                            .children(self.agent_sessions.iter().take(6).enumerate().map(|(i, s)| {
-                                let sid = s["session_id"].as_str().unwrap_or("").to_owned();
-                                let act = self.active_session_id.as_deref() == Some(sid.as_str());
-                                let raw_lbl = s["last_user_message"]
-                                    .as_str()
-                                    .filter(|x| !x.trim().is_empty())
-                                    .or_else(|| s["title"].as_str())
-                                    .unwrap_or("新会话");
-                                let short: String = if raw_lbl.chars().count() > 10 {
-                                    format!("{}…", raw_lbl.chars().take(9).collect::<String>())
-                                } else {
-                                    raw_lbl.to_owned()
-                                };
-                                let sid_c = sid.clone();
-                                div()
-                                    .id(SharedString::from(format!("ag-sess-{i}")))
-                                    .cursor_pointer()
-                                    .px(px(7.))
-                                    .py(px(3.))
-                                    .rounded(px(6.))
-                                    .bg(c(if act { p.accent_soft } else { p.surface }))
-                                    .border_1()
-                                    .border_color(c(if act { p.accent_border } else { p.border }))
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(if act { p.accent } else { p.ink_secondary }))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.select_agent_session(sid_c.clone(), cx);
-                                    }))
-                                    .child(format!("#{} {short}", i + 1))
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex_shrink_0()
-                            .h_flex()
-                            .gap(px(3.))
-                            .child(
-                                Button::new("ag-new-sess")
-                                    .xsmall()
-                                    .ghost()
-                                    .label("+ 新会话")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.start_new_agent_session(None, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("ag-save-cp")
-                                    .xsmall()
-                                    .ghost()
-                                    .label("存快照")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.save_agent_checkpoint(cx);
-                                    })),
-                            )
-                            .when(!self.agent_checkpoints.is_empty(), |d| {
-                                let cp_cnt = self.agent_checkpoints.len();
-                                d.child(
-                                    Button::new("ag-toggle-cp")
-                                        .xsmall()
-                                        .ghost()
-                                        .label(format!("回溯({cp_cnt})"))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.agent_checkpoints_open = !this.agent_checkpoints_open;
-                                            cx.notify();
-                                        })),
-                                )
-                            }),
-                    ),
-            )
-            .when_some(active_sid_for_ops.clone(), |d, sid| {
-                let sid_r = sid.clone();
-                let sid_st = sid.clone();
-                let sid_del = sid;
+            .when(self.agent_actions_open, |d| {
+                let sid_r = active_sid.clone();
+                let sid_st = active_sid.clone();
+                let sid_del = active_sid.clone();
+                let cp_cnt = self.agent_checkpoints.len();
                 d.child(
                     div()
-                        .v_flex()
-                        .gap(px(4.))
-                        .child(
-                            div()
-                                .text_xs()
-                                .text_color(c(if is_disconnected { p.warn } else { p.ink_muted }))
-                                .child(if is_disconnected { "会话已断开，可重连续接或分叉实验" } else { "当前会话操作" }),
-                        )
-                        .child(
-                            div()
-                                .h_flex()
-                                .flex_wrap()
-                                .gap(px(3.))
-                                .when(is_disconnected, |x| {
-                                    x.child(
-                                        Button::new("ag-sess-resume")
-                                            .xsmall()
-                                            .primary()
-                                            .label("重连")
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.resume_agent_session(sid_r.clone(), false, cx);
-                                            })),
-                                    )
-                                })
-                                .child(
-                                    Button::new("ag-sess-fork")
-                                        .xsmall()
-                                        .ghost()
-                                        .label("分叉")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.fork_agent_session(cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("ag-sess-branch-main")
-                                        .xsmall()
-                                        .ghost()
-                                        .label("主分支")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.restore_agent_branch("main".into(), cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("ag-sess-stop")
-                                        .xsmall()
-                                        .ghost()
-                                        .label("停用")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.stop_agent_session(sid_st.clone(), cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("ag-sess-del")
-                                        .xsmall()
-                                        .ghost()
-                                        .label("删除")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.delete_agent_session(sid_del.clone(), cx);
-                                        })),
-                                ),
-                        ),
-                )
-            })
-            .when(self.agent_checkpoints_open && !self.agent_checkpoints.is_empty(), |d| {
-                d.child(
-                    div()
+                        .mx(px(12.))
+                        .mt(px(8.))
                         .p(px(8.))
                         .rounded(px(8.))
                         .bg(c(p.surface))
                         .border_1()
                         .border_color(c(p.border))
                         .v_flex()
-                        .gap(px(5.))
-                        .child(div().text_xs().font_semibold().text_color(c(p.ink_muted)).child("时光检查点回溯（点击还原卡带+对话）"))
-                        .children(self.agent_checkpoints.iter().rev().take(8).enumerate().map(|(i, cp)| {
-                            let cpid = cp["checkpoint_id"].as_str().unwrap_or("").to_owned();
-                            let title = cp["title"].as_str().unwrap_or(&cpid).to_owned();
-                            let seq = cp["seq"].as_u64().unwrap_or(i as u64);
-                            let cpid_c = cpid.clone();
+                        .gap(px(6.))
+                        .child(
                             div()
+                                .flex()
+                                .flex_wrap()
+                                .gap(px(4.))
+                                .child(
+                                    div()
+                                        .id("ag-save-cp")
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.save_agent_checkpoint(cx);
+                                        }))
+                                        .child(btn_outline(None, "存快照", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                )
+                                .when(cp_cnt > 0, |x| {
+                                    x.child(
+                                        div()
+                                            .id("ag-toggle-cp")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.agent_checkpoints_open = !this.agent_checkpoints_open;
+                                                cx.notify();
+                                            }))
+                                            .child(btn_outline(None, format!("回溯 ({cp_cnt})"), p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                    )
+                                })
+                                .child(
+                                    div()
+                                        .id("ag-sess-fork")
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.fork_agent_session(cx);
+                                        }))
+                                        .child(btn_outline(None, "分叉", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                )
+                                .child(
+                                    div()
+                                        .id("ag-sess-main")
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.restore_agent_branch("main".into(), cx);
+                                        }))
+                                        .child(btn_outline(None, "主分支", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                )
+                                .when_some(sid_r, |x, sid| {
+                                    x.child(
+                                        div()
+                                            .id("ag-sess-resume")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.resume_agent_session(sid.clone(), false, cx);
+                                            }))
+                                            .child(btn_outline(None, "续接", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                    )
+                                })
+                                .when_some(sid_st, |x, sid| {
+                                    x.child(
+                                        div()
+                                            .id("ag-sess-stop")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.stop_agent_session(sid.clone(), cx);
+                                            }))
+                                            .child(btn_outline(None, "停用", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                    )
+                                })
+                                .when_some(sid_del, |x, sid| {
+                                    x.child(
+                                        div()
+                                            .id("ag-sess-del")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.delete_agent_session(sid.clone(), cx);
+                                            }))
+                                            .child(btn_outline(None, "删除", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                    )
+                                }),
+                        )
+                        .when(self.agent_checkpoints_open && !self.agent_checkpoints.is_empty(), |x| {
+                            x.child(
+                                div()
+                                    .pt(px(6.))
+                                    .border_t_1()
+                                    .border_color(c(p.border))
+                                    .v_flex()
+                                    .gap(px(4.))
+                                    .children(self.agent_checkpoints.iter().rev().take(6).enumerate().map(
+                                        |(ci, cp)| {
+                                            let cpid = cp["checkpoint_id"].as_str().unwrap_or("").to_owned();
+                                            let title = cp["title"].as_str().unwrap_or(&cpid).to_owned();
+                                            let cpid_c = cpid.clone();
+                                            div()
+                                                .h_flex()
+                                                .items_center()
+                                                .justify_between()
+                                                .text_size(px(11.5))
+                                                .child(div().truncate().text_color(c(p.ink_secondary)).child(title))
+                                                .child(
+                                                    div()
+                                                        .id(SharedString::from(format!("cp-res-{ci}")))
+                                                        .cursor_pointer()
+                                                        .text_color(c(p.accent))
+                                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                                            this.restore_agent_checkpoint(cpid_c.clone(), window, cx);
+                                                        }))
+                                                        .child("还原"),
+                                                )
+                                        },
+                                    )),
+                            )
+                        }),
+                )
+            })
+            .when(self.agent_driver_menu_open, |d| {
+                d.child(
+                    div()
+                        .mx(px(12.))
+                        .mt(px(8.))
+                        .p(px(6.))
+                        .rounded(px(8.))
+                        .bg(c(p.surface))
+                        .border_1()
+                        .border_color(c(p.border_strong))
+                        .v_flex()
+                        .gap(px(2.))
+                        .children(self.agent_drivers.iter().enumerate().map(|(di, drv)| {
+                            let did = drv["manifest"]["id"].as_str().unwrap_or("").to_owned();
+                            let dname = drv["manifest"]["name"].as_str().unwrap_or(&did).to_owned();
+                            let avail = drv["available"].as_bool().unwrap_or(false);
+                            let act = did == self.active_driver_id;
+                            let did_c = did.clone();
+                            div()
+                                .id(SharedString::from(format!("ag-drv-opt-{di}")))
+                                .cursor_pointer()
+                                .h(px(28.))
+                                .px(px(8.))
+                                .rounded(px(5.))
+                                .bg(c(if act { p.surface_soft } else { p.surface }))
                                 .h_flex()
                                 .items_center()
                                 .justify_between()
-                                .gap(px(6.))
-                                .child(div().text_xs().text_color(c(p.ink)).child(format!("#{seq} {title}")))
+                                .text_size(px(12.))
+                                .text_color(c(if act { p.ink } else { p.ink_secondary }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.agent_driver_menu_open = false;
+                                    this.switch_agent_driver(did_c.clone(), cx);
+                                }))
+                                .child(dname)
                                 .child(
-                                    Button::new(SharedString::from(format!("cp-res-{i}")))
-                                        .xsmall()
-                                        .ghost()
-                                        .label("还原")
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.restore_agent_checkpoint(cpid_c.clone(), window, cx);
-                                        })),
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(c(if avail { p.ok } else { p.ink_muted }))
+                                        .child(if avail { "可用" } else { "未就绪" }),
                                 )
+                        })),
+                )
+            })
+            .when(self.agent_model_menu_open, |d| {
+                d.child(
+                    div()
+                        .mx(px(12.))
+                        .mt(px(8.))
+                        .p(px(6.))
+                        .rounded(px(8.))
+                        .bg(c(p.surface))
+                        .border_1()
+                        .border_color(c(p.border_strong))
+                        .v_flex()
+                        .gap(px(2.))
+                        .when(avail_models.is_empty(), |x| {
+                            x.child(
+                                div()
+                                    .px(px(8.))
+                                    .py(px(6.))
+                                    .text_size(px(11.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child("当前驱动未上报可选模型列表"),
+                            )
+                        })
+                        .children(avail_models.into_iter().enumerate().map(|(mi, (mid, mname))| {
+                            div()
+                                .id(SharedString::from(format!("ag-mod-opt-{mi}")))
+                                .cursor_pointer()
+                                .h(px(28.))
+                                .px(px(8.))
+                                .rounded(px(5.))
+                                .h_flex()
+                                .items_center()
+                                .text_size(px(12.))
+                                .text_color(c(p.ink_secondary))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.agent_model_menu_open = false;
+                                    this.set_agent_session_config("model", None, mid.clone(), cx);
+                                }))
+                                .child(mname)
                         })),
                 )
             });
 
-        // 4. 中间主区（CLI 终端面板 或 Agent 富媒体对话流）
+        // 5. 对话主体（CLI 终端面板 或 Agent 极简消息流）
         let stage_body: AnyElement = if self.agent_tab == AgentPaneTab::Cli {
             let cmd_preview = self
                 .agent_terminal_spec
@@ -457,72 +572,47 @@ impl AuthorDeskApp {
                         .or_else(|| ts["command_line"].as_str())
                         .or_else(|| ts["command"].as_str())
                         .map(str::to_owned)
-                        .unwrap_or_else(|| serde_json::to_string_pretty(ts).unwrap_or_default())
+                        .unwrap_or_else(|| "$ 尚未获取到驱动终端命令".into())
                 })
-                .unwrap_or_else(|| format!("等待加载 {active_drv_name} 特调 CLI 命令…"));
+                .unwrap_or_else(|| format!("$ 等待加载 {active_drv_name} 原生 CLI 命令…"));
             let cmd_cp = cmd_preview.clone();
             div()
                 .flex_1()
                 .min_h_0()
-                .p(px(12.))
+                .p(px(14.))
                 .v_flex()
                 .gap(px(10.))
                 .child(
                     div()
-                        .p(px(12.))
-                        .rounded(px(9.))
-                        .bg(c(p.surface))
+                        .rounded(px(8.))
+                        .bg(c(p.recess))
                         .border_1()
                         .border_color(c(p.border))
-                        .v_flex()
+                        .p(px(12.))
+                        .child(selectable_code_block("cli-cmd-code", "sh", &cmd_preview)),
+                )
+                .child(
+                    div()
+                        .h_flex()
                         .gap(px(8.))
-                        .child(div().text_xs().font_bold().text_color(c(p.ink)).child("零污染外弹原生 CLI 终端"))
                         .child(
                             div()
-                                .text_xs()
-                                .text_color(c(p.ink_secondary))
-                                .child("自动注入当前卡带一跳 JSON 索引与 author-mcp 10 工具，不改写本机全局 CLI 配置。"),
+                                .id("cli-pop-btn")
+                                .flex_1()
+                                .cursor_pointer()
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.launch_agent_cli_terminal(true, cx);
+                                }))
+                                .child(btn_mono(Some("terminal"), "弹出原生终端", p).w_full().h(px(28.)).text_size(px(12.))),
                         )
                         .child(
                             div()
-                                .p(px(9.))
-                                .rounded(px(7.))
-                                .bg(c(p.rail))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .child(selectable_code_block("cli-cmd-code", "sh", &cmd_preview)),
-                        )
-                        .child(
-                            div()
-                                .h_flex()
-                                .gap(px(6.))
-                                .child(
-                                    Button::new("cli-pop-btn")
-                                        .small()
-                                        .primary()
-                                        .label("弹出原生 CLI 窗口")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.launch_agent_cli_terminal(true, cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("cli-refresh-btn")
-                                        .small()
-                                        .ghost()
-                                        .label("刷新命令")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.launch_agent_cli_terminal(false, cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new("cli-copy-btn")
-                                        .small()
-                                        .ghost()
-                                        .label("复制命令")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.copy_text(cmd_cp.clone(), "CLI 启动命令", cx);
-                                        })),
-                                ),
+                                .id("cli-copy-btn")
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text(cmd_cp.clone(), "CLI 启动命令", cx);
+                                }))
+                                .child(btn_outline(Some("copy"), "复制", p).h(px(28.)).text_size(px(12.))),
                         ),
                 )
                 .overflow_y_scrollbar()
@@ -533,128 +623,377 @@ impl AuthorDeskApp {
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
-                .p(px(10.))
+                .px(px(14.))
+                .py(px(14.))
                 .v_flex()
-                .gap(px(8.))
+                .gap(px(16.))
                 .track_scroll(&self.agent_scroll)
                 .vertical_scrollbar(&self.agent_scroll)
                 .when(self.agent_messages.is_empty(), |d| {
                     d.child(
                         div()
-                            .p(px(12.))
-                            .rounded(px(10.))
-                            .bg(c(p.surface))
-                            .border_1()
-                            .border_color(c(p.border))
+                            .py(px(40.))
                             .v_flex()
+                            .items_center()
                             .gap(px(8.))
+                            .child(lucide_icon("bot", 20.0, p.ink_muted))
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .font_medium()
+                                    .text_color(c(p.ink_secondary))
+                                    .child("新会话"),
+                            )
+                            .child(
+                                div()
+                                    .max_w(px(260.))
+                                    .text_center()
+                                    .text_size(px(12.))
+                                    .line_height(px(18.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child("直接用大白话告诉我你想改哪一步、换什么题材或调整什么规则，所有参数和档案我都会自动帮你改好。"),
+                            )
+                            .child(
+                                div()
+                                    .mt(px(6.))
+                                    .flex()
+                                    .flex_wrap()
+                                    .justify_center()
+                                    .gap(px(6.))
+                                    .children(["用白话介绍这套流程", "帮我优化当前这一步", "帮我换个高流量题材方向"].into_iter().enumerate().map(|(qi, qt)| {
+                                        div()
+                                            .id(SharedString::from(format!("ag-quick-{qi}")))
+                                            .cursor_pointer()
+                                            .h(px(26.))
+                                            .px(px(10.))
+                                            .rounded(px(6.))
+                                            .border_1()
+                                            .border_color(c(p.border))
+                                            .h_flex()
+                                            .items_center()
+                                            .text_size(px(11.5))
+                                            .text_color(c(p.ink_secondary))
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                this.send_agent_prompt(Some(qt.to_owned()), window, cx);
+                                            }))
+                                            .child(qt)
+                                    })),
+                            ),
+                    )
+                })
+                .children(
+                    self.agent_messages
+                        .iter()
+                        .enumerate()
+                        .map(|(mi, m)| self.render_clean_agent_msg(mi, m, &active_drv_name, cx)),
+                )
+                .when(self.agent_streaming, |d| {
+                    d.child(
+                        div()
+                            .v_flex()
+                            .gap(px(6.))
                             .child(
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .justify_between()
-                                    .child(div().text_xs().font_bold().text_color(c(p.ink)).child("CF 适配宿主已就绪"))
-                                    .child(micro_badge(active_drv_name.clone(), p.accent, p.accent_soft, p.accent_border)),
+                                    .gap(px(6.))
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_muted))
+                                    .child(lucide_icon("loader-circle", 13.0, p.ink_muted))
+                                    .child(format!("{active_drv_name} 正在思考…")),
                             )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(c(p.ink_secondary))
-                                    .child(format!(
-                                        "已挂载当前卡带一跳 JSON 索引与 author-mcp 10 工具（{perm_label}）。所有回复支持原生 Markdown 与鼠标划选复制："
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_wrap()
-                                    .gap(px(5.))
-                                    .children(
-                                        ["解读当前卡带流程与插槽", "检查当前步骤产出并给优化建议", "/usage", "/sessions", "/model"]
-                                            .into_iter()
-                                            .enumerate()
-                                            .map(|(qi, qtxt)| {
-                                                div()
-                                                    .id(SharedString::from(format!("ag-quick-{qi}")))
-                                                    .cursor_pointer()
-                                                    .px(px(8.))
-                                                    .py(px(4.))
-                                                    .rounded(px(7.))
-                                                    .bg(c(p.accent_soft))
-                                                    .border_1()
-                                                    .border_color(c(p.accent_border))
-                                                    .text_xs()
-                                                    .font_semibold()
-                                                    .text_color(c(p.accent))
-                                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                                        this.send_agent_prompt(Some(qtxt.to_owned()), window, cx);
-                                                    }))
-                                                    .child(qtxt)
-                                            }),
-                                    ),
-                            ),
-                    )
-                })
-                .children(self.agent_messages.iter().enumerate().map(|(mi, m)| {
-                    self.render_agent_message_card(mi, m, cx)
-                }))
-                .when(self.agent_streaming, |d| {
-                    d.child(
-                        div()
-                            .p(px(9.))
-                            .rounded(px(8.))
-                            .bg(c(p.accent_soft))
-                            .border_1()
-                            .border_color(c(p.accent_border))
-                            .v_flex()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(p.accent))
-                                    .child(format!("⏳ {}", self.agent_status_text)),
-                            )
-                            .when(!self.agent_live_thinking.is_empty(), |x| {
-                                let preview: String = self.agent_live_thinking.chars().rev().take(240).collect::<String>().chars().rev().collect();
-                                x.child(div().text_xs().text_color(c(p.ink_muted)).child(format!("思考轨迹：{preview}")))
-                            })
                             .when(!self.agent_live_tools.is_empty(), |x| {
-                                x.child(div().flex().flex_wrap().gap(px(4.)).children(
-                                    self.agent_live_tools.iter().map(|(t, st)| {
-                                        micro_badge(format!("🔧 {t} · {st}"), p.info, p.surface, p.border)
-                                    }),
-                                ))
+                                x.children(self.agent_live_tools.iter().map(|(tn, st)| {
+                                    div()
+                                        .h(px(26.))
+                                        .px(px(8.))
+                                        .rounded(px(6.))
+                                        .bg(c(p.recess))
+                                        .h_flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .text_size(px(11.))
+                                        .child(div().text_color(c(p.ink_secondary)).child(tn.clone()))
+                                        .child(div().text_color(c(p.ink_muted)).child(st.clone()))
+                                }))
                             }),
                     )
                 })
                 .into_any_element()
         };
 
-        // 5. 底部输入与高频控制坞（驱动选择器弹出层 + 实时模型切换 + 附件上传 + 斜杠菜单）
-        let drawer_w = self.prefs.author_agent_width.clamp(320.0, 640.0);
+        // 6. 底部极简圆角输入卡（对齐 `AgentDrawer.tsx` composer）
+        let slash_popover = if self.agent_slash_open && self.agent_tab == AgentPaneTab::Agent {
+            let cmds: Vec<(String, String)> = if !self.agent_commands.is_empty() {
+                self.agent_commands
+                    .iter()
+                    .take(8)
+                    .filter_map(|c| {
+                        let name = c["name"].as_str().or_else(|| c["command"].as_str())?;
+                        let desc = c["description"].as_str().unwrap_or("");
+                        let cmd_s = if name.starts_with('/') {
+                            name.to_owned()
+                        } else {
+                            format!("/{name}")
+                        };
+                        Some((cmd_s, desc.to_owned()))
+                    })
+                    .collect()
+            } else {
+                vec![
+                    ("/usage".into(), "查看当前用量".into()),
+                    ("/sessions".into(), "列出历史会话".into()),
+                    ("/model".into(), "查看或切换模型".into()),
+                ]
+            };
+            Some(
+                div()
+                    .mb(px(6.))
+                    .p(px(4.))
+                    .rounded(px(8.))
+                    .bg(c(p.surface))
+                    .border_1()
+                    .border_color(c(p.border_strong))
+                    .v_flex()
+                    .gap(px(2.))
+                    .children(cmds.into_iter().enumerate().map(|(si, (cmd, desc))| {
+                        let cmd_c = cmd.clone();
+                        div()
+                            .id(SharedString::from(format!("ag-sl-{si}")))
+                            .cursor_pointer()
+                            .h(px(28.))
+                            .px(px(8.))
+                            .rounded(px(5.))
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(8.))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.agent_slash_open = false;
+                                this.send_agent_prompt(Some(cmd_c.clone()), window, cx);
+                            }))
+                            .child(div().text_size(px(12.)).text_color(c(p.ink)).child(cmd))
+                            .child(div().truncate().text_size(px(11.)).text_color(c(p.ink_muted)).child(desc))
+                    })),
+            )
+        } else {
+            None
+        };
+
+        let composer = div()
+            .flex_shrink_0()
+            .px(px(12.))
+            .pb(px(12.))
+            .v_flex()
+            .when_some(slash_popover, |d, pop| d.child(pop))
+            .child(
+                div()
+                    .rounded(px(12.))
+                    .bg(c(p.surface))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .v_flex()
+                    // 已拾取引用/附件芯片条
+                    .when(
+                        self.picked_context.is_some()
+                            || !self.pending_annotation_ids.is_empty()
+                            || !self.pending_attachments.is_empty(),
+                        |d| {
+                            d.child(
+                                div()
+                                    .px(px(10.))
+                                    .pt(px(8.))
+                                    .flex()
+                                    .flex_wrap()
+                                    .gap(px(4.))
+                                    .when_some(self.picked_context.clone(), |x, (lbl, _)| {
+                                        x.child(
+                                            div()
+                                                .h(px(22.))
+                                                .px(px(7.))
+                                                .rounded(px(5.))
+                                                .bg(c(p.recess))
+                                                .h_flex()
+                                                .items_center()
+                                                .gap(px(5.))
+                                                .text_size(px(11.))
+                                                .text_color(c(p.ink_secondary))
+                                                .child(lbl)
+                                                .child(
+                                                    div()
+                                                        .id("clr-picked")
+                                                        .cursor_pointer()
+                                                        .text_color(c(p.ink_muted))
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.picked_context = None;
+                                                            cx.notify();
+                                                        }))
+                                                        .child("×"),
+                                                ),
+                                        )
+                                    })
+                                    .when(!self.pending_attachments.is_empty(), |x| {
+                                        x.child(
+                                            div()
+                                                .h(px(22.))
+                                                .px(px(7.))
+                                                .rounded(px(5.))
+                                                .bg(c(p.recess))
+                                                .h_flex()
+                                                .items_center()
+                                                .gap(px(5.))
+                                                .text_size(px(11.))
+                                                .text_color(c(p.ink_secondary))
+                                                .child(format!("{} 个附件", self.pending_attachments.len()))
+                                                .child(
+                                                    div()
+                                                        .id("clr-atts")
+                                                        .cursor_pointer()
+                                                        .text_color(c(p.ink_muted))
+                                                        .on_click(cx.listener(|this, _, _, cx| {
+                                                            this.pending_attachments.clear();
+                                                            cx.notify();
+                                                        }))
+                                                        .child("×"),
+                                                ),
+                                        )
+                                    }),
+                            )
+                        },
+                    )
+                    .child(div().px(px(8.)).pt(px(6.)).child(Input::new(&self.agent_prompt_input)))
+                    .child(
+                        div()
+                            .px(px(8.))
+                            .py(px(6.))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(
+                                div()
+                                    .id("ag-slash-btn")
+                                    .cursor_pointer()
+                                    .w(px(24.))
+                                    .h(px(24.))
+                                    .rounded(px(5.))
+                                    .when(self.agent_slash_open, |d| d.bg(c(p.surface_soft)))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_muted))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.agent_slash_open = !this.agent_slash_open;
+                                        cx.notify();
+                                    }))
+                                    .child("/"),
+                            )
+                            .child(
+                                div()
+                                    .id("ag-attach-btn")
+                                    .cursor_pointer()
+                                    .w(px(24.))
+                                    .h(px(24.))
+                                    .rounded(px(5.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.pick_agent_attachment(cx);
+                                    }))
+                                    .child(lucide_icon("upload", 12.5, p.ink_muted)),
+                            )
+                            .child(
+                                div()
+                                    .id("ag-perm-toggle")
+                                    .cursor_pointer()
+                                    .h(px(22.))
+                                    .px(px(6.))
+                                    .rounded(px(5.))
+                                    .h_flex()
+                                    .items_center()
+                                    .text_size(px(10.5))
+                                    .text_color(c(p.ink_muted))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_agent_permission(cx);
+                                    }))
+                                    .child(if self.agent_perm_mode == "safe_tune" {
+                                        "安全微调"
+                                    } else {
+                                        "卡带开发"
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_size(px(11.))
+                                    .text_color(c(p.ink_muted))
+                                    .child(format!("上下文 · {context_label}")),
+                            )
+                            .when(self.agent_streaming, |d| {
+                                d.child(
+                                    div()
+                                        .id("ag-cancel-btn")
+                                        .cursor_pointer()
+                                        .h(px(24.))
+                                        .px(px(8.))
+                                        .rounded(px(6.))
+                                        .bg(c(p.err_soft))
+                                        .h_flex()
+                                        .items_center()
+                                        .text_size(px(11.))
+                                        .text_color(c(p.err))
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.cancel_agent_prompt(cx);
+                                        }))
+                                        .child("停止"),
+                                )
+                            })
+                            .when(!self.agent_streaming, |d| {
+                                d.child(
+                                    div()
+                                        .id("ag-send-btn")
+                                        .cursor_pointer()
+                                        .w(px(24.))
+                                        .h(px(24.))
+                                        .rounded(px(6.))
+                                        .bg(c(p.cta_bg))
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.send_agent_prompt(None, window, cx);
+                                        }))
+                                        .child(lucide_icon("arrow-up", 13.0, p.cta_fg)),
+                                )
+                            }),
+                    ),
+            );
+
         let mut root_drawer = div()
             .h_full()
             .overflow_hidden()
             .bg(c(p.rail))
-            .border_r_1()
+            .border_l_1()
             .border_color(c(p.border))
             .v_flex();
         if self.agent_fullscreen {
             root_drawer = root_drawer.flex_1().min_w_0();
         } else {
-            root_drawer = root_drawer.w(px(drawer_w));
+            root_drawer = root_drawer.w(px(360.));
         }
 
         root_drawer
-            .child(brand_bar)
-            .child(mode_strip)
-            .child(session_bar)
-            // 权限审批待确认卡（动态渲染 perm["options"]，支持全部权限选项）
+            .child(header)
+            .child(sessions_bar)
+            .child(driver_strip)
+            .child(sub_popovers)
+            // 权限审批待确认卡
             .when_some(self.agent_pending_perm.clone(), |d, perm| {
                 let req_id = perm["request_id"].as_str().unwrap_or("").to_owned();
                 let title = perm["title"].as_str().unwrap_or("代理请求权限确认").to_owned();
-                let desc = perm["description"].as_str().unwrap_or("").to_owned();
                 let opts: Vec<(String, String)> = perm["options"]
                     .as_array()
                     .map(|a| {
@@ -675,476 +1014,148 @@ impl AuthorDeskApp {
                     });
                 d.child(
                     div()
-                        .m(px(10.))
+                        .mx(px(12.))
+                        .mt(px(8.))
                         .p(px(10.))
                         .rounded(px(8.))
-                        .bg(c(p.warn_soft))
+                        .bg(c(p.surface))
                         .border_1()
                         .border_color(c(p.warn_border))
                         .v_flex()
-                        .gap(px(6.))
-                        .child(div().text_xs().font_semibold().text_color(c(p.warn)).child(title))
-                        .when(!desc.is_empty(), |x| {
-                            x.child(div().text_xs().text_color(c(p.ink_secondary)).child(desc))
-                        })
-                        .child(div().h_flex().flex_wrap().gap(px(6.)).children(
-                            opts.into_iter().enumerate().map(|(oi, (oid, olbl))| {
+                        .gap(px(8.))
+                        .child(div().text_size(px(12.)).font_semibold().text_color(c(p.warn)).child(title))
+                        .child(div().h_flex().gap(px(6.)).children(opts.into_iter().enumerate().map(
+                            |(oi, (oid, olbl))| {
                                 let rid_c = req_id.clone();
-                                let btn = Button::new(SharedString::from(format!("perm-opt-{oi}")))
-                                    .xsmall()
-                                    .label(olbl);
-                                let btn = if oi == 0 { btn.primary() } else { btn.ghost() };
-                                btn.on_click(cx.listener(move |this, _, _, cx| {
-                                    this.reply_agent_permission(rid_c.clone(), oid.clone(), cx);
-                                }))
-                            }),
-                        )),
+                                div()
+                                    .id(SharedString::from(format!("perm-opt-{oi}")))
+                                    .flex_1()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.reply_agent_permission(rid_c.clone(), oid.clone(), cx);
+                                    }))
+                                    .child(if oi == 0 {
+                                        btn_mono(None, olbl, p).w_full().h(px(26.)).text_size(px(11.5))
+                                    } else {
+                                        btn_outline(None, olbl, p).w_full().h(px(26.)).text_size(px(11.5))
+                                    })
+                            },
+                        ))),
                 )
             })
-            // 拾取槽 / 批注 / 附件待发芯片区
-            .when(
-                self.picked_context.is_some()
-                    || !self.pending_annotation_ids.is_empty()
-                    || !self.pending_attachments.is_empty(),
-                |d| {
-                    d.child(
-                        div()
-                            .mx(px(10.))
-                            .mt(px(8.))
-                            .p(px(8.))
-                            .rounded(px(7.))
-                            .bg(c(p.accent_soft))
-                            .border_1()
-                            .border_color(c(p.accent_border))
-                            .v_flex()
-                            .gap(px(4.))
-                            .when_some(self.picked_context.clone(), |x, (lbl, _)| {
-                                x.child(
-                                    div()
-                                        .h_flex()
-                                        .justify_between()
-                                        .text_xs()
-                                        .child(format!("🎯 拾取：{lbl}"))
-                                        .child(
-                                            Button::new("clr-picked")
-                                                .xsmall()
-                                                .ghost()
-                                                .label("×")
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.picked_context = None;
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                )
-                            })
-                            .when(!self.pending_annotation_ids.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .h_flex()
-                                        .justify_between()
-                                        .text_xs()
-                                        .child(format!("📌 已附带 {} 条图片框选批注", self.pending_annotation_ids.len()))
-                                        .child(
-                                            Button::new("clr-anns")
-                                                .xsmall()
-                                                .ghost()
-                                                .label("×")
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.pending_annotation_ids.clear();
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                )
-                            })
-                            .when(!self.pending_attachments.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .h_flex()
-                                        .justify_between()
-                                        .text_xs()
-                                        .child(format!("📎 已挂载 {} 个本地附件", self.pending_attachments.len()))
-                                        .child(
-                                            Button::new("clr-atts")
-                                                .xsmall()
-                                                .ghost()
-                                                .label("×")
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.pending_attachments.clear();
-                                                    cx.notify();
-                                                })),
-                                        ),
-                                )
-                            }),
-                    )
-                },
-            )
             .child(stage_body)
-            .child(
-                div()
-                    .flex_shrink_0()
-                    .p(px(10.))
-                    .bg(c(p.surface))
-                    .border_t_1()
-                    .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(7.))
-                    // 驱动选择展开面板（查看全部驱动及可用状态）
-                    .when(self.agent_driver_menu_open, |d| {
-                        d.child(
-                            div()
-                                .p(px(8.))
-                                .rounded(px(8.))
-                                .bg(c(p.rail))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(4.))
-                                .child(div().text_xs().font_semibold().text_color(c(p.ink_muted)).child("选择外部 Agent 驱动"))
-                                .children(self.agent_drivers.iter().enumerate().map(|(di, drv)| {
-                                    let did = drv["manifest"]["id"].as_str().unwrap_or("").to_owned();
-                                    let dname = drv["manifest"]["name"].as_str().unwrap_or(&did).to_owned();
-                                    let avail = drv["available"].as_bool().unwrap_or(false);
-                                    let act = did == self.active_driver_id;
-                                    let did_c = did.clone();
-                                    div()
-                                        .id(SharedString::from(format!("ag-drv-pick-{di}")))
-                                        .cursor_pointer()
-                                        .px(px(8.))
-                                        .py(px(5.))
-                                        .rounded(px(6.))
-                                        .bg(c(if act { p.accent_soft } else { p.surface }))
-                                        .border_1()
-                                        .border_color(c(if act { p.accent_border } else { p.border }))
-                                        .h_flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.agent_driver_menu_open = false;
-                                            this.switch_agent_driver(did_c.clone(), cx);
-                                        }))
-                                        .child(div().text_xs().font_semibold().text_color(c(if act { p.accent } else { p.ink })).child(dname))
-                                        .child(micro_badge(
-                                            if avail { "已就绪" } else { "未检测" },
-                                            if avail { p.ok } else { p.ink_muted },
-                                            if avail { p.ok_soft } else { p.recess },
-                                            if avail { p.ok_border } else { p.border },
-                                        ))
-                                })),
-                        )
-                    })
-                    // 模型快捷切换面板（agent_session_set_config）
-                    .when(self.agent_model_menu_open && !avail_models.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .p(px(8.))
-                                .rounded(px(8.))
-                                .bg(c(p.rail))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .flex()
-                                .flex_wrap()
-                                .gap(px(4.))
-                                .children(avail_models.iter().enumerate().map(|(mi, (mid, mname))| {
-                                    let act = mid == &cur_model;
-                                    let mid_c = mid.clone();
-                                    div()
-                                        .id(SharedString::from(format!("ag-mdl-pick-{mi}")))
-                                        .cursor_pointer()
-                                        .px(px(8.))
-                                        .py(px(4.))
-                                        .rounded(px(6.))
-                                        .bg(c(if act { p.accent_soft } else { p.surface }))
-                                        .border_1()
-                                        .border_color(c(if act { p.accent_border } else { p.border }))
-                                        .text_xs()
-                                        .text_color(c(if act { p.accent } else { p.ink }))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.agent_model_menu_open = false;
-                                            this.set_agent_session_config("model", None, mid_c.clone(), cx);
-                                        }))
-                                        .child(mname.clone())
-                                })),
-                        )
-                    })
-                    // `/` 命令板
-                    .when(self.agent_slash_open && !self.agent_commands.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .p(px(6.))
-                                .rounded(px(7.))
-                                .bg(c(p.rail))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .flex()
-                                .flex_wrap()
-                                .gap(px(4.))
-                                .children(self.agent_commands.iter().take(12).enumerate().map(|(ci, cmd)| {
-                                    let cname = cmd["name"]
-                                        .as_str()
-                                        .or_else(|| cmd["command"].as_str())
-                                        .unwrap_or("")
-                                        .to_owned();
-                                    let full = if cname.starts_with('/') { cname } else { format!("/{cname}") };
-                                    let full_c = full.clone();
-                                    div()
-                                        .id(SharedString::from(format!("ag-cmd-{ci}")))
-                                        .cursor_pointer()
-                                        .px(px(7.))
-                                        .py(px(3.))
-                                        .rounded(px(5.))
-                                        .bg(c(p.surface))
-                                        .border_1()
-                                        .border_color(c(p.border))
-                                        .text_xs()
-                                        .font_semibold()
-                                        .text_color(c(p.accent))
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.send_agent_prompt(Some(full_c.clone()), window, cx);
-                                        }))
-                                        .child(full)
-                                })),
-                        )
-                    })
-                    .child(
-                        div()
-                            .h_flex()
-                            .gap(px(6.))
-                            .child(div().flex_1().child(Input::new(&self.agent_prompt_input).small()))
-                            .child(
-                                Button::new("ag-send-btn")
-                                    .small()
-                                    .primary()
-                                    .label(if self.agent_streaming { "停止" } else { "发送 ↵" })
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        if this.agent_streaming {
-                                            this.cancel_agent_prompt(cx);
-                                            return;
-                                        }
-                                        this.send_agent_prompt(None, window, cx);
-                                    })),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .flex_wrap()
-                            .items_center()
-                            .justify_between()
-                            .gap(px(4.))
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(px(4.))
-                                    .child(
-                                        div()
-                                            .id("ag-driver-menu-btn")
-                                            .cursor_pointer()
-                                            .px(px(8.))
-                                            .py(px(3.))
-                                            .rounded(px(6.))
-                                            .bg(c(p.surface_soft))
-                                            .border_1()
-                                            .border_color(c(p.border))
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(c(p.ink))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.agent_driver_menu_open = !this.agent_driver_menu_open;
-                                                this.agent_model_menu_open = false;
-                                                cx.notify();
-                                            }))
-                                            .child(format!("★ {active_drv_name} ▾")),
-                                    )
-                                    .when(!cur_model.is_empty() || !avail_models.is_empty(), |d| {
-                                        let m_lbl = if cur_model.is_empty() { "模型".into() } else { cur_model.clone() };
-                                        d.child(
-                                            div()
-                                                .id("ag-model-menu-btn")
-                                                .cursor_pointer()
-                                                .px(px(7.))
-                                                .py(px(3.))
-                                                .rounded(px(6.))
-                                                .bg(c(p.surface_soft))
-                                                .border_1()
-                                                .border_color(c(p.border))
-                                                .text_xs()
-                                                .text_color(c(p.accent))
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.agent_model_menu_open = !this.agent_model_menu_open;
-                                                    this.agent_driver_menu_open = false;
-                                                    cx.notify();
-                                                }))
-                                                .child(format!("{m_lbl} ▾")),
-                                        )
-                                    })
-                                    .child(
-                                        div()
-                                            .id("ag-perm-toggle")
-                                            .cursor_pointer()
-                                            .px(px(7.))
-                                            .py(px(3.))
-                                            .rounded(px(6.))
-                                            .bg(c(p.surface_soft))
-                                            .border_1()
-                                            .border_color(c(p.border))
-                                            .text_xs()
-                                            .text_color(c(p.ink_secondary))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.toggle_agent_permission(cx);
-                                            }))
-                                            .child(perm_label),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(3.))
-                                    .child(
-                                        Button::new("ag-attach-file")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("📎")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.pick_agent_attachment(cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("ag-slash-toggle")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("/")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.agent_slash_open = !this.agent_slash_open;
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("ag-pop-cli")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("CLI ↗")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.launch_agent_cli_terminal(true, cx);
-                                            })),
-                                    ),
-                            ),
-                    ),
-            )
+            .child(composer)
     }
 
-    /// 渲染单条 AI 代理消息（含 thinking 块、tools 历史调用胶囊、可选中 Markdown、全部 6 种 `/slash` 富卡片、内联本地图预览、步骤/试跑跳转芯片）
-    fn render_agent_message_card(&self, mi: usize, m: &Value, cx: &mut Context<Self>) -> Div {
+    fn render_clean_agent_msg(
+        &self,
+        mi: usize,
+        m: &Value,
+        driver_name: &str,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = self.p();
         let role = m["role"].as_str().unwrap_or("assistant");
-        let sender = m["sender"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or(match role {
-                "user" => "你",
-                "system" => "CF 适配宿主",
-                _ => "AI 代理",
-            })
-            .to_owned();
-        let ts = m["epoch"]
-            .as_u64()
-            .filter(|&e| e > 0)
-            .map(format_epoch_short)
-            .unwrap_or_default();
-        let text = m["text"]
-            .as_str()
-            .or_else(|| m["content"].as_str())
-            .unwrap_or("")
-            .to_owned();
+        let text = m["text"].as_str().unwrap_or("").trim().to_owned();
+        if role == "user" {
+            return div()
+                .rounded(px(8.))
+                .bg(c(p.surface))
+                .border_1()
+                .border_color(c(p.border))
+                .px(px(12.))
+                .py(px(10.))
+                .text_size(px(12.5))
+                .text_color(c(p.ink))
+                .child(text);
+        }
         let thinking = m["thinking"].as_str().unwrap_or("").trim().to_owned();
-        let tools_arr = m["tools"].as_array().cloned().unwrap_or_default();
+        let tools = m["tools"]
+            .as_array()
+            .or_else(|| m["tool_calls"].as_array())
+            .cloned()
+            .unwrap_or_default();
         let rich_card = m.get("rich_card").filter(|rc| rc.is_object()).cloned();
         let step_ref = m["step_id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
         let trial_ref = m["trial_id"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-        let is_u = role == "user";
-        let is_sys = role == "system";
-
-        // 提取消息中已解析的本地图片路径（来自 resolved_chat_media 缓存）
         let inline_imgs: Vec<String> = self
             .resolved_chat_media
             .iter()
-            .filter(|(raw, _)| text.contains(raw.as_str()))
+            .filter(|(raw, abs)| text.contains(raw.as_str()) && std::path::Path::new(abs).is_file())
             .map(|(_, abs)| abs.clone())
-            .filter(|abs| std::path::Path::new(abs).is_file())
             .take(4)
             .collect();
 
         div()
-            .p(px(10.))
-            .rounded(px(9.))
-            .bg(c(if is_u {
-                p.accent_soft
-            } else if is_sys {
-                p.surface_soft
-            } else {
-                p.surface
-            }))
-            .border_1()
-            .border_color(c(if is_u { p.accent_border } else { p.border }))
             .v_flex()
-            .gap(px(5.))
+            .gap(px(8.))
             .child(
                 div()
                     .h_flex()
                     .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_bold()
-                            .text_color(c(if is_u { p.accent } else { p.ink }))
-                            .child(sender),
-                    )
-                    .child(div().text_xs().text_color(c(p.ink_muted)).child(ts)),
+                    .gap(px(6.))
+                    .text_size(px(11.))
+                    .text_color(c(p.ink_muted))
+                    .child(lucide_icon("bot", 12.0, p.ink_muted))
+                    .child(driver_name.to_owned()),
             )
             .when(!thinking.is_empty(), |d| {
-                let short_th: String = thinking.chars().take(420).collect();
+                let short_th: String = thinking.chars().take(360).collect();
                 d.child(
                     div()
-                        .p(px(7.))
+                        .relative()
                         .rounded(px(6.))
-                        .bg(c(p.rail))
-                        .border_l_2()
-                        .border_color(c(p.accent_border))
-                        .text_xs()
+                        .bg(c(p.recess))
+                        .pl(px(12.))
+                        .pr(px(10.))
+                        .py(px(7.))
+                        .text_size(px(11.5))
                         .text_color(c(p.ink_muted))
-                        .child(format!("💭 思考过程：{short_th}")),
+                        .child(left_bar(6.0, 0.0, 2.0, p.border_strong))
+                        .child(short_th),
                 )
             })
-            .when(!tools_arr.is_empty(), |d| {
-                d.child(div().flex().flex_wrap().gap(px(4.)).children(
-                    tools_arr.into_iter().take(12).map(|t| {
-                        let name = t["title"]
-                            .as_str()
-                            .or_else(|| t["name"].as_str())
-                            .unwrap_or("tool");
-                        let st = t["status"].as_str().unwrap_or("done");
-                        micro_badge(format!("🔧 {name} · {st}"), p.info, p.info_soft, p.border)
-                    }),
-                ))
+            .children(tools.into_iter().take(8).map(|tc| {
+                let tn = tc["title"]
+                    .as_str()
+                    .or_else(|| tc["name"].as_str())
+                    .unwrap_or("tool")
+                    .to_owned();
+                let st = tc["status"].as_str().unwrap_or("done").to_owned();
+                div()
+                    .h(px(26.))
+                    .px(px(8.))
+                    .rounded(px(6.))
+                    .bg(c(p.recess))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_size(px(11.))
+                    .child(div().truncate().text_color(c(p.ink_secondary)).child(tn))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(lucide_icon("check", 11.0, p.ok))
+                            .child(div().text_color(c(p.ink_muted)).child(st)),
+                    )
+            }))
+            .when_some(rich_card, |d, rc| {
+                d.child(self.render_obsidian_slash_card(mi, &rc, cx))
             })
             .when(!text.is_empty(), |d| {
-                d.child(selectable_markdown(
-                    SharedString::from(format!("ag-msg-md-{mi}")),
-                    text,
-                ))
+                d.child(selectable_markdown(SharedString::from(format!("ag-md-{mi}")), text))
             })
-            .when_some(rich_card, |d, rc| d.child(self.render_slash_rich_card(mi, &rc, cx)))
             .when(!inline_imgs.is_empty(), |d| {
                 d.child(div().flex().flex_wrap().gap(px(6.)).children(
                     inline_imgs.into_iter().enumerate().map(|(ii, ip)| {
                         let ip_full = ip.clone();
                         div()
                             .id(SharedString::from(format!("chat-img-{mi}-{ii}")))
-                            .w(px(136.))
-                            .h(px(90.))
                             .cursor_pointer()
+                            .w(px(132.))
+                            .h(px(84.))
                             .rounded(px(6.))
                             .overflow_hidden()
                             .border_1()
@@ -1157,71 +1168,73 @@ impl AuthorDeskApp {
                                 };
                                 cx.notify();
                             }))
-                            .child(img(PathBuf::from(&ip)).w_full().h_full().object_fit(ObjectFit::Cover))
+                            .child(
+                                img(PathBuf::from(&ip))
+                                    .w_full()
+                                    .h_full()
+                                    .object_fit(ObjectFit::Cover),
+                            )
                     }),
                 ))
             })
             .when(step_ref.is_some() || trial_ref.is_some(), |d| {
                 d.child(
                     div()
-                        .pt(px(2.))
                         .h_flex()
                         .flex_wrap()
-                        .gap(px(5.))
-                        .when_some(step_ref, |row, sid| {
+                        .gap(px(6.))
+                        .when_some(step_ref, |x, sid| {
                             let sid_c = sid.clone();
-                            row.child(
+                            x.child(
                                 div()
                                     .id(SharedString::from(format!("msg-jump-step-{mi}")))
                                     .cursor_pointer()
-                                    .px(px(7.))
-                                    .py(px(2.))
-                                    .rounded(px(6.))
-                                    .bg(c(p.accent_soft))
-                                    .border_1()
-                                    .border_color(c(p.accent_border))
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(p.accent))
                                     .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.jump_to_step_by_id(&sid_c, cx);
+                                        if let Some(idx) = this
+                                            .metro_nodes
+                                            .iter()
+                                            .position(|n| n.id == sid_c)
+                                        {
+                                            this.selected_step_idx = idx;
+                                            this.focus_canvas_on_step(idx);
+                                            this.load_selected_step_trial(cx);
+                                            cx.notify();
+                                        }
                                     }))
-                                    .child(format!("定位到 {sid}")),
+                                    .child(btn_outline(Some("arrow-right"), format!("定位步骤 {sid}"), p).h(px(22.)).px(px(7.)).text_size(px(11.))),
                             )
                         })
-                        .when_some(trial_ref, |row, tid| {
+                        .when_some(trial_ref, |x, tid| {
                             let tid_c = tid.clone();
-                            row.child(
+                            x.child(
                                 div()
-                                    .id(SharedString::from(format!("msg-jump-trial-{mi}")))
+                                    .id(SharedString::from(format!("msg-jump-tr-{mi}")))
                                     .cursor_pointer()
-                                    .px(px(7.))
-                                    .py(px(2.))
-                                    .rounded(px(6.))
-                                    .bg(c(p.ok_soft))
-                                    .border_1()
-                                    .border_color(c(p.ok_border))
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(p.ok))
                                     .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.dock_tab = AuthorDockTab::Trial;
+                                        this.prefs.author_logs_collapsed = false;
                                         this.open_trial_by_id(&tid_c, cx);
                                     }))
-                                    .child(format!("查看 {tid}")),
+                                    .child(btn_outline(Some("play"), format!("查看试跑 #{tid}"), p).h(px(22.)).px(px(7.)).text_size(px(11.))),
                             )
                         }),
                 )
             })
     }
 
-    /// 完整渲染后端 `agent_host` 全部 6 种 `/slash` 富卡片（usage_card / sessions_card / config_card / auth_card / status_card / help_card）
-    fn render_slash_rich_card(&self, mi: usize, rc: &Value, cx: &mut Context<Self>) -> Div {
+    /// 完整渲染后端 `agent_host` 全部 6 种 `/slash` 富卡片（Obsidian 极简风格）。
+    fn render_obsidian_slash_card(
+        &self,
+        mi: usize,
+        rc: &Value,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let p = self.p();
         let kind = rc["kind"].as_str().unwrap_or("");
         let mut card = div()
-            .p(px(9.))
-            .rounded(px(7.))
-            .bg(c(p.rail))
+            .p(px(10.))
+            .rounded(px(8.))
+            .bg(c(p.surface))
             .border_1()
             .border_color(c(p.border))
             .v_flex()
@@ -1232,30 +1245,33 @@ impl AuthorDeskApp {
                 let dname = rc["driver_name"].as_str().unwrap_or("Agent");
                 let tier = rc["tier_name"].as_str().unwrap_or("默认档位");
                 let desc = rc["description"].as_str().unwrap_or("");
-                let ctx_used = rc["context_used"].as_u64();
-                let ctx_size = rc["context_size"].as_u64();
                 card = card.child(
                     div()
                         .h_flex()
                         .items_center()
                         .justify_between()
-                        .child(div().text_xs().font_bold().text_color(c(p.ink)).child(format!("{dname} 订阅配额")))
-                        .child(micro_badge(tier.to_owned(), p.accent, p.accent_soft, p.accent_border)),
+                        .child(div().text_size(px(12.)).font_semibold().text_color(c(p.ink)).child(format!("{dname} 订阅配额")))
+                        .child(div().text_size(px(11.)).text_color(c(p.ok)).child(tier.to_owned())),
                 );
                 if !desc.is_empty() {
-                    card = card.child(div().text_xs().text_color(c(p.ink_muted)).child(desc.to_owned()));
+                    card = card.child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(desc.to_owned()));
                 }
-                if let (Some(u), Some(s)) = (ctx_used, ctx_size) {
+                if let (Some(u), Some(s)) = (rc["context_used"].as_u64(), rc["context_size"].as_u64()) {
                     if s > 0 {
                         let pct = ((u as f64 / s as f64) * 100.0).min(100.0);
-                        card = card.child(div().text_xs().text_color(c(p.ink_secondary)).child(format!("上下文窗口：{u} / {s} ({pct:.1}%)")));
+                        card = card.child(
+                            div()
+                                .font_family(MONO_FONT)
+                                .text_size(px(11.5))
+                                .text_color(c(p.ink_secondary))
+                                .child(format!("上下文窗口：{u} / {s} ({pct:.1}%)")),
+                        );
                     }
                 }
                 if let Some(groups) = rc["groups"].as_array() {
                     for g in groups {
-                        let gtitle = g["title"].as_str().or_else(|| g["name"].as_str()).unwrap_or("");
-                        if !gtitle.is_empty() {
-                            card = card.child(div().text_xs().font_semibold().text_color(c(p.ink_secondary)).child(gtitle.to_owned()));
+                        if let Some(gt) = g["title"].as_str().or_else(|| g["name"].as_str()).filter(|s| !s.is_empty()) {
+                            card = card.child(div().text_size(px(11.5)).font_semibold().text_color(c(p.ink_secondary)).child(gt.to_owned()));
                         }
                         if let Some(buckets) = g["buckets"].as_array() {
                             for b in buckets {
@@ -1266,22 +1282,19 @@ impl AuthorDeskApp {
                                     Some(r) => format!("• {blbl}：剩余 {r:.0}% {}", if reset.is_empty() { String::new() } else { format!("({reset})") }),
                                     None => format!("• {blbl} {reset}"),
                                 };
-                                card = card.child(div().text_xs().text_color(c(p.ink)).child(txt));
+                                card = card.child(div().text_size(px(11.5)).text_color(c(p.ink)).child(txt));
                             }
                         }
                     }
-                }
-                if let Some(raw) = rc["raw_text"].as_str().filter(|s| !s.trim().is_empty()) {
-                    if rc["groups"].as_array().is_none_or(|a| a.is_empty()) {
-                        card = card.child(selectable_code_block(SharedString::from(format!("rc-use-{mi}")), "text", raw));
-                    }
+                } else if let Some(raw) = rc["raw_text"].as_str().filter(|s| !s.trim().is_empty()) {
+                    card = card.child(selectable_code_block(SharedString::from(format!("rc-use-{mi}")), "text", raw));
                 }
             }
             "sessions_card" => {
                 let drv_id = rc["driver_id"].as_str().unwrap_or(&self.active_driver_id).to_owned();
                 let cf_list = rc["cf_sessions"].as_array().cloned().unwrap_or_default();
                 let native_list = rc["native_sessions"].as_array().cloned().unwrap_or_default();
-                card = card.child(div().text_xs().font_bold().text_color(c(p.ink)).child("本卡带历史会话 & 驱动原生会话"));
+                card = card.child(div().text_size(px(12.)).font_semibold().text_color(c(p.ink)).child("历史会话与驱动原生会话"));
                 for (si, s) in cf_list.into_iter().take(6).enumerate() {
                     let sid = s["session_id"].as_str().unwrap_or("").to_owned();
                     let title = s["title"].as_str().or_else(|| s["last_user_message"].as_str()).unwrap_or(&sid).to_owned();
@@ -1292,20 +1305,20 @@ impl AuthorDeskApp {
                             .items_center()
                             .justify_between()
                             .gap(px(6.))
-                            .child(div().text_xs().text_color(c(p.ink)).child(format!("CF · {title}")))
+                            .child(div().truncate().text_size(px(11.5)).text_color(c(p.ink)).child(format!("CF · {title}")))
                             .child(
-                                Button::new(SharedString::from(format!("rc-cf-{mi}-{si}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label("续接")
+                                div()
+                                    .id(SharedString::from(format!("rc-cf-{mi}-{si}")))
+                                    .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.resume_agent_session(sid_c.clone(), false, cx);
-                                    })),
+                                    }))
+                                    .child(btn_outline(None, "续接", p).h(px(22.)).px(px(7.)).text_size(px(11.))),
                             ),
                     );
                 }
-                for (ni, ns) in native_list.into_iter().take(8).enumerate() {
-                    let nsid = ns["id"].as_str().or_else(|| ns["session_id"].as_str()).unwrap_or("").to_owned();
+                for (ni, ns) in native_list.into_iter().take(6).enumerate() {
+                    let nsid = ns["session_id"].as_str().or_else(|| ns["id"].as_str()).unwrap_or("").to_owned();
                     let ntitle = ns["title"].as_str().or_else(|| ns["summary"].as_str()).unwrap_or(&nsid).to_owned();
                     let drv_c = drv_id.clone();
                     let ntitle_c = ntitle.clone();
@@ -1315,15 +1328,15 @@ impl AuthorDeskApp {
                             .items_center()
                             .justify_between()
                             .gap(px(6.))
-                            .child(div().text_xs().text_color(c(p.ink_secondary)).child(format!("原生 · {ntitle}")))
+                            .child(div().truncate().text_size(px(11.5)).text_color(c(p.ink_secondary)).child(format!("原生 · {ntitle}")))
                             .child(
-                                Button::new(SharedString::from(format!("rc-nat-{mi}-{ni}")))
-                                    .xsmall()
-                                    .primary()
-                                    .label("接入原生会话")
+                                div()
+                                    .id(SharedString::from(format!("rc-nat-{mi}-{ni}")))
+                                    .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.attach_native_agent_session(drv_c.clone(), nsid.clone(), Some(ntitle_c.clone()), cx);
-                                    })),
+                                    }))
+                                    .child(btn_mono(None, "接入", p).h(px(22.)).px(px(7.)).text_size(px(11.))),
                             ),
                     );
                 }
@@ -1331,20 +1344,12 @@ impl AuthorDeskApp {
             "config_card" => {
                 let focus = rc["focus"].as_str().unwrap_or("model").to_owned();
                 let meta = &rc["session_meta"];
-                card = card.child(div().text_xs().font_bold().text_color(c(p.ink)).child(format!("实时热切换 ({focus})")));
+                card = card.child(div().text_size(px(12.)).font_semibold().text_color(c(p.ink)).child(format!("实时热切换 ({focus})")));
                 if let Some(note) = rc["note"].as_str().filter(|s| !s.is_empty()) {
-                    card = card.child(div().text_xs().text_color(c(p.ink_muted)).child(note.to_owned()));
+                    card = card.child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(note.to_owned()));
                 }
-                let models = meta["models"]
-                    .as_array()
-                    .or_else(|| meta["available_models"].as_array())
-                    .cloned()
-                    .unwrap_or_default();
-                let modes = meta["modes"]
-                    .as_array()
-                    .or_else(|| meta["available_modes"].as_array())
-                    .cloned()
-                    .unwrap_or_default();
+                let models = meta["models"].as_array().or_else(|| meta["available_models"].as_array()).cloned().unwrap_or_default();
+                let modes = meta["modes"].as_array().or_else(|| meta["available_modes"].as_array()).cloned().unwrap_or_default();
                 let items = if focus == "mode" && !modes.is_empty() { modes } else { models };
                 if !items.is_empty() {
                     let kind_c = focus.clone();
@@ -1353,13 +1358,13 @@ impl AuthorDeskApp {
                             let val = it["id"].as_str().or_else(|| it["value"].as_str()).or_else(|| it.as_str()).unwrap_or("").to_owned();
                             let lbl = it["name"].as_str().or_else(|| it["label"].as_str()).unwrap_or(&val).to_owned();
                             let k_click = kind_c.clone();
-                            Button::new(SharedString::from(format!("rc-cfg-{mi}-{ci}")))
-                                .xsmall()
-                                .ghost()
-                                .label(lbl)
+                            div()
+                                .id(SharedString::from(format!("rc-cfg-{mi}-{ci}")))
+                                .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.set_agent_session_config(&k_click, None, val.clone(), cx);
                                 }))
+                                .child(btn_outline(None, lbl, p).h(px(24.)).px(px(8.)).text_size(px(11.)))
                         }),
                     ));
                 }
@@ -1368,22 +1373,22 @@ impl AuthorDeskApp {
                 let action = rc["action"].as_str().unwrap_or("auth");
                 let cmd_line = rc["command_line"].as_str().unwrap_or("").to_owned();
                 let note = rc["note"].as_str().or_else(|| rc["detail"].as_str()).unwrap_or("").to_owned();
-                card = card.child(div().text_xs().font_bold().text_color(c(p.ink)).child(format!("认证操作 · {action}")));
+                card = card.child(div().text_size(px(12.)).font_semibold().text_color(c(p.ink)).child(format!("认证操作 · {action}")));
                 if !note.is_empty() {
-                    card = card.child(div().text_xs().text_color(c(p.ink_secondary)).child(note));
+                    card = card.child(div().text_size(px(11.5)).text_color(c(p.ink_secondary)).child(note));
                 }
                 if !cmd_line.is_empty() {
                     let cp = cmd_line.clone();
                     card = card
                         .child(selectable_code_block(SharedString::from(format!("rc-auth-{mi}")), "sh", &cmd_line))
                         .child(
-                            Button::new(SharedString::from(format!("rc-auth-cp-{mi}")))
-                                .xsmall()
-                                .ghost()
-                                .label("复制登录命令")
+                            div()
+                                .id(SharedString::from(format!("rc-auth-cp-{mi}")))
+                                .cursor_pointer()
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.copy_text(cp.clone(), "登录命令", cx);
-                                })),
+                                }))
+                                .child(btn_outline(Some("copy"), "复制登录命令", p).h(px(24.)).text_size(px(11.))),
                         );
                 }
             }
@@ -1393,63 +1398,152 @@ impl AuthorDeskApp {
                 let cid = rc["card_id"].as_str().unwrap_or("");
                 let auth_txt = rc["auth_status_text"].as_str().unwrap_or("");
                 card = card
-                    .child(div().text_xs().font_bold().text_color(c(p.ink)).child(format!("运行状态 · {dname}")))
-                    .child(div().text_xs().text_color(c(p.ink_secondary)).child(format!("可执行路径：{rpath}")))
-                    .child(div().text_xs().text_color(c(p.ink_secondary)).child(format!("当前卡带：{cid}")));
+                    .child(div().text_size(px(12.)).font_semibold().text_color(c(p.ink)).child(format!("运行状态 · {dname}")))
+                    .child(div().text_size(px(11.5)).text_color(c(p.ink_secondary)).child(format!("可执行路径：{rpath}")))
+                    .child(div().text_size(px(11.5)).text_color(c(p.ink_secondary)).child(format!("当前卡带：{cid}")));
                 if !auth_txt.is_empty() {
-                    card = card.child(div().text_xs().text_color(c(p.ok)).child(format!("账号状态：{auth_txt}")));
+                    card = card.child(div().text_size(px(11.5)).text_color(c(p.ok)).child(auth_txt.to_owned()));
                 }
-            }
-            "help_card" => {
-                let mut cmds: Vec<String> = Vec::new();
-                for key in ["host_commands", "agent_commands"] {
-                    if let Some(arr) = rc[key].as_array() {
-                        for c_obj in arr {
-                            if let Some(n) = c_obj["name"].as_str().or_else(|| c_obj["command"].as_str()) {
-                                let full = if n.starts_with('/') { n.to_owned() } else { format!("/{n}") };
-                                if !cmds.contains(&full) {
-                                    cmds.push(full);
-                                }
-                            }
-                        }
-                    }
-                }
-                card = card
-                    .child(div().text_xs().font_bold().text_color(c(p.ink)).child("可用斜杠命令（点击直发）"))
-                    .child(div().flex().flex_wrap().gap(px(5.)).children(
-                        cmds.into_iter().enumerate().map(|(hi, cstr)| {
-                            let cs = cstr.clone();
-                            Button::new(SharedString::from(format!("rc-hlp-{mi}-{hi}")))
-                                .xsmall()
-                                .ghost()
-                                .label(cstr)
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.send_agent_prompt(Some(cs.clone()), window, cx);
-                                }))
-                        }),
-                    ));
             }
             _ => {
-                let pretty = serde_json::to_string_pretty(rc).unwrap_or_default();
-                card = card.child(selectable_code_block(SharedString::from(format!("rc-gen-{mi}")), "json", &pretty));
+                card = card.child(crate::human_view::render_human_json_cards(
+                    &format!("rc-human-{mi}"),
+                    rc,
+                    p,
+                    None,
+                ));
             }
         }
         card
     }
 
-    pub fn render_author_modal(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    // =========================================================================
+    // 1:1 统一 Obsidian 弹窗体系（对齐 `设计台.zip/src/app/Modals.tsx`）
+    // =========================================================================
+
+    fn modal_shell(
+        &self,
+        width: f32,
+        title: impl Into<SharedString>,
+        subtitle: Option<String>,
+        body: AnyElement,
+        footer: Option<Div>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.p();
-        let inner = match self.active_modal.clone() {
-            AuthorModal::None => return div().into_any_element(),
-            AuthorModal::CommandPalette => self.render_cmd_palette(cx),
-            AuthorModal::CardPresetMenu => self.render_card_preset_modal(cx),
+        div()
+            .id("author-modal-scrim")
+            .absolute()
+            .inset_0()
+            .bg(rgba(0x040406A8))
+            .flex()
+            .items_center()
+            .justify_center()
+            .p(px(24.))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| {
+                    this.active_modal = AuthorModal::None;
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .id("author-modal-card")
+                    .w(px(width))
+                    .max_h(px(760.))
+                    .rounded(px(14.))
+                    .bg(c(p.rail))
+                    .border_1()
+                    .border_color(c(p.border_strong))
+                    .overflow_hidden()
+                    .v_flex()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    // 顶栏
+                    .child(
+                        div()
+                            .flex_shrink_0()
+                            .px(px(20.))
+                            .py(px(16.))
+                            .border_b_1()
+                            .border_color(c(p.border))
+                            .h_flex()
+                            .items_start()
+                            .justify_between()
+                            .gap(px(12.))
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .v_flex()
+                                    .child(
+                                        div()
+                                            .text_size(px(15.))
+                                            .font_semibold()
+                                            .text_color(c(p.ink))
+                                            .child(title.into()),
+                                    )
+                                    .when_some(subtitle, |d, sub| {
+                                        d.child(
+                                            div()
+                                                .mt(px(3.))
+                                                .text_size(px(12.))
+                                                .text_color(c(p.ink_muted))
+                                                .child(sub),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                div()
+                                    .id("author-modal-close-x")
+                                    .cursor_pointer()
+                                    .w(px(26.))
+                                    .h(px(26.))
+                                    .rounded(px(6.))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_size(px(15.))
+                                    .text_color(c(p.ink_muted))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.active_modal = AuthorModal::None;
+                                        cx.notify();
+                                    }))
+                                    .child("×"),
+                            ),
+                    )
+                    // 主体
+                    .child(div().flex_1().min_h_0().v_flex().child(body))
+                    // 可选底栏
+                    .when_some(footer, |d, f| {
+                        d.child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(20.))
+                                .py(px(12.))
+                                .border_t_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.surface))
+                                .h_flex()
+                                .items_center()
+                                .gap(px(8.))
+                                .child(f),
+                        )
+                    }),
+            )
+            .into_any_element()
+    }
+
+    pub fn render_author_modal(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let modal = self.active_modal.clone();
+        match modal {
+            AuthorModal::None => div().into_any_element(),
             AuthorModal::DeployExport => self.render_deploy_modal(cx),
-            AuthorModal::NewCard => self.render_new_card_modal(cx),
-            AuthorModal::ConfirmDeleteCard { card_id, title } => self.render_delete_card_confirm_modal(card_id, title, cx),
-            AuthorModal::StepInspector { step_idx } => self.render_step_inspector_modal(step_idx, cx),
-            AuthorModal::VaultDocs { vault_id, title } => self.render_docs_vault_modal(vault_id, title, cx),
-            AuthorModal::VaultDatastore { vault_id, title } => self.render_datastore_modal(vault_id, title, window, cx),
-            AuthorModal::VaultMedia { vault_id, title } => self.render_media_vault_modal(vault_id, title, cx),
+            AuthorModal::CardPresetMenu => self.render_switcher_modal(cx),
+            AuthorModal::StepInspector { step_idx } => self.render_inspector_modal(step_idx, cx),
             AuthorModal::CodeViewer {
                 title,
                 path,
@@ -1470,1606 +1564,2396 @@ impl AuthorDeskApp {
                 focus_entry_only,
                 cx,
             ),
-            AuthorModal::Settings => self.render_author_settings_modal(cx),
-            AuthorModal::RuntimeMirror => self.render_runtime_mirror_modal(cx),
+            AuthorModal::VaultDocs { vault_id, title } => {
+                self.render_vault_docs_modal(vault_id, title, cx)
+            }
+            AuthorModal::VaultDatastore { vault_id, title } => {
+                self.render_vault_datastore_modal(vault_id, title, window, cx)
+            }
+            AuthorModal::VaultMedia { vault_id, title } => {
+                self.render_vault_media_modal(vault_id, title, cx)
+            }
             AuthorModal::CardEnterpriseAudit { loading, report } => {
-                self.render_card_enterprise_audit_modal(loading, report, cx)
+                self.render_audit_modal(loading, report, cx)
+            }
+            AuthorModal::RuntimeMirror => self.render_runtime_mirror_modal(cx),
+            AuthorModal::Settings => self.render_author_settings_modal(cx),
+            AuthorModal::NewCard => self.render_new_card_modal(cx),
+            AuthorModal::ConfirmDeleteCard { card_id, title } => {
+                self.render_delete_card_modal(card_id, title, cx)
+            }
+            AuthorModal::CommandPalette => self.render_command_palette_modal(cx),
+            AuthorModal::ImageFullscreen { title, path } => {
+                self.render_image_fullscreen_modal(title, path, cx)
             }
             AuthorModal::PresetCompilePreview { title, content } => {
-                let cp = content.clone();
-                self.a_modal_shell(
-                    title,
-                    860.0,
-                    div()
-                        .v_flex()
-                        .gap(px(8.))
-                        .child(div().text_xs().text_color(c(p.ink_muted)).child("以下为后端 `author_preset_compile` 编译生成的真实执行计划（含步骤旁路、模式与最终覆盖入参）："))
-                        .child(selectable_code_block("preset-compile-preview-json", "json", &content)),
-                    div().h_flex().child(
-                        Button::new("pc-copy-json")
-                            .small()
-                            .primary()
-                            .label("复制编译结果 JSON")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.copy_text(cp.clone(), "预设编译 JSON", cx);
-                            })),
-                    ),
-                    cx,
-                )
-            }
-            AuthorModal::ImageFullscreen { title, path } => {
-                let p_open = path.clone();
-                let p_rev = path.clone();
-                self.a_modal_shell(
-                    title,
-                    1120.0,
-                    div()
-                        .h(px(620.))
-                        .rounded(px(8.))
-                        .bg(c(p.gallery_frame))
-                        .p(px(10.))
-                        .child(img(PathBuf::from(&path)).w_full().h_full().object_fit(ObjectFit::Contain)),
-                    div()
-                        .h_flex()
-                        .gap(px(8.))
-                        .child(
-                            Button::new("imgf-os")
-                                .small()
-                                .ghost()
-                                .label("外部看图")
-                                .on_click(move |_, _, _| open_file_in_os(&p_open)),
-                        )
-                        .child(
-                            Button::new("imgf-dir")
-                                .small()
-                                .ghost()
-                                .label("定位目录")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.open_local_file_via_backend(p_rev.clone(), true, cx);
-                                })),
-                        ),
-                    cx,
-                )
-            }
-        };
-
-        div()
-            .id("author-modal-bg")
-            .absolute()
-            .inset_0()
-            .bg(rgba(0x14151C78))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_click(cx.listener(|this, _, _, cx| {
-                this.active_modal = AuthorModal::None;
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .id("author-modal-guard")
-                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(inner),
-            )
-            .into_any_element()
-    }
-
-    fn a_modal_shell(
-        &self,
-        title: impl Into<SharedString>,
-        w: f32,
-        body: Div,
-        footer: Div,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let p = self.p();
-        div()
-            .w(px(w))
-            .max_h(px(780.))
-            .rounded(px(12.))
-            .bg(c(p.surface))
-            .border_1()
-            .border_color(c(p.border_strong))
-            .v_flex()
-            .child(
-                div()
-                    .px(px(18.))
-                    .py(px(12.))
-                    .border_b_1()
-                    .border_color(c(p.border))
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().font_semibold().text_sm().child(title.into()))
-                    .child(
-                        Button::new("am-x")
-                            .xsmall()
-                            .ghost()
-                            .label("关闭 (Esc)")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = AuthorModal::None;
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .child(div().flex_1().min_h_0().p(px(18.)).child(body).overflow_y_scrollbar())
-            .child(
-                div()
-                    .px(px(18.))
-                    .py(px(10.))
-                    .border_t_1()
-                    .border_color(c(p.border))
-                    .h_flex()
-                    .justify_end()
-                    .gap(px(8.))
-                    .child(footer),
-            )
-    }
-
-    fn render_cmd_palette(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let q = self.cmd_search_input.read(cx).value().trim().to_lowercase();
-        let mut items: Vec<(String, String, usize)> = Vec::new();
-        for (i, n) in self.metro_nodes.iter().enumerate() {
-            if q.is_empty() || n.label.to_lowercase().contains(&q) || n.id.to_lowercase().contains(&q) {
-                items.push((format!("定位步骤 {:02} · {}", i + 1, n.label), n.id.clone(), i));
+                self.render_compile_preview_modal(title, content, cx)
             }
         }
-        let body = div()
-            .v_flex()
-            .gap(px(10.))
-            .child(Input::new(&self.cmd_search_input).small())
-            .child(div().v_flex().gap(px(4.)).children(
-                items.into_iter().enumerate().map(|(k, (lbl, sub, step_idx))| {
-                    div()
-                        .id(SharedString::from(format!("cmd-it-{k}")))
-                        .cursor_pointer()
-                        .px(px(10.))
-                        .py(px(8.))
-                        .rounded(px(7.))
-                        .bg(c(p.rail))
-                        .h_flex()
-                        .justify_between()
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.selected_step_idx = step_idx;
-                            this.focus_canvas_on_step(step_idx);
-                            this.load_selected_step_trial(cx);
-                            this.active_modal = AuthorModal::None;
-                            cx.notify();
-                        }))
-                        .child(div().text_xs().font_medium().child(lbl))
-                        .child(div().text_xs().text_color(c(p.ink_muted)).child(sub))
-                }),
-            ));
-        self.a_modal_shell("全局快捷命令面板 (Ctrl+K)", 560.0, body, div(), cx)
     }
 
-    /// 节点内部解剖与策略微调弹层（对齐 WebView `author_inspector_impl.js`：子步骤解剖、旁路开关、本预设终点、执行模式与发给 AI 微调）
-    fn render_step_inspector_modal(&self, step_idx: usize, cx: &mut Context<Self>) -> Div {
+    /// 1:1 还原 `Modals.tsx` `DeployModal`（草稿校验 2 列网格 + 零停机热部署绿条卡 + 导出 .cfcard 紫条卡）。
+    fn render_deploy_modal(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.p();
-        let Some(node) = self.metro_nodes.get(step_idx).cloned() else {
-            return self.a_modal_shell("节点解剖", 680.0, div().child("未选中有效步骤"), div(), cx);
-        };
-        let meta = self
-            .xray_json
+        let card_title = self.card_json["title"]
+            .as_str()
+            .unwrap_or(&self.selected_card_id);
+        let preset_name = self
+            .current_preset_value()
+            .and_then(|pr| pr["name"].as_str())
+            .unwrap_or("默认预设");
+        let val_ok = self
+            .validate_report
             .as_ref()
-            .and_then(|x| x["steps"].get(&node.id).or_else(|| x["slots"]["steps"].get(&node.id)))
-            .cloned()
-            .unwrap_or(Value::Null);
-        let summary = meta["summary"].as_str().unwrap_or("").to_owned();
-        let guidance = meta["vibe_guidance"].as_str().unwrap_or("").to_owned();
-        let internal_flow = meta["internal_flow"].as_array().cloned().unwrap_or_default();
-        let modes = meta["modes"].as_array().cloned().unwrap_or_default();
-
-        let preset_val = self
-            .presets
-            .iter()
-            .find(|pr| pr["id"].as_str() == Some(self.selected_preset_id.as_str()));
-        let is_stop_after = preset_val.and_then(|pr| pr["stop_after"].as_str()) == Some(node.id.as_str());
-        let is_bypassed = preset_val
-            .and_then(|pr| pr["steps"][&node.id]["enabled"].as_bool())
-            == Some(false);
-        let cur_mode = preset_val
-            .and_then(|pr| pr["steps"][&node.id]["mode"].as_str())
+            .and_then(|v| v["valid"].as_bool().or_else(|| v["ok"].as_bool()))
+            .unwrap_or(self.validate_report.is_none());
+        let val_digest: String = self
+            .validate_report
+            .as_ref()
+            .and_then(|v| v["digest"].as_str())
+            .unwrap_or("")
+            .chars()
+            .take(18)
+            .collect();
+        let val_err = self
+            .validate_report
+            .as_ref()
+            .and_then(|v| {
+                v["error"]["message"]
+                    .as_str()
+                    .or_else(|| v["error"].as_str())
+            })
             .unwrap_or("")
             .to_owned();
-
-        let sid_stop = node.id.clone();
-        let sid_byp = node.id.clone();
-        let sid_ai = node.id.clone();
-        let slbl_ai = node.label.clone();
+        let deploy_done = self
+            .deploy_report
+            .as_ref()
+            .is_some_and(|d| {
+                d["ok"].as_bool().unwrap_or(false)
+                    || d["deployed"].as_bool().unwrap_or(false)
+                    || d["package_path"].as_str().is_some()
+                    || d["target_dir"].as_str().is_some()
+            });
+        let deploy_msg = self
+            .deploy_report
+            .as_ref()
+            .and_then(|d| {
+                d["package_path"]
+                    .as_str()
+                    .or_else(|| d["target_dir"].as_str())
+                    .or_else(|| d["message"].as_str())
+            })
+            .unwrap_or("已同步到运行台版本槽")
+            .to_owned();
+        let step_cnt = self.metro_nodes.len();
+        let slot_cnt = self
+            .effective_inputs
+            .len()
+            .max(
+                self.current_catalog_card()
+                    .and_then(|c| c["inputs"].as_array())
+                    .map(|a| a.len())
+                    .unwrap_or(0),
+            );
+        let checks = [
+            (
+                "拓扑校验",
+                if !val_digest.is_empty() {
+                    format!("{step_cnt} 步无环 · #{val_digest}")
+                } else {
+                    format!("{step_cnt} 步无环 · 无悬空输入")
+                },
+                val_ok,
+            ),
+            ("插槽契约", format!("{slot_cnt} 项已声明 · 共享 {} 项", self.shared_arcs.len()), val_ok),
+            ("停顿口", format!("{} 处人工放行节点", self.pause_steps.len()), true),
+            ("草稿状态", if self.dirty_preset { "部署前自动保存修改".into() } else { "草稿已同步".into() }, true),
+        ];
 
         let body = div()
+            .p(px(20.))
             .v_flex()
-            .gap(px(12.))
+            .gap(px(18.))
             .child(
                 div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_sm().font_bold().child(format!("{:02} {} ({})", step_idx + 1, node.label, node.id)))
-                    .child(micro_badge(node.freedom.clone(), p.accent, p.accent_soft, p.accent_border)),
-            )
-            .when(!summary.is_empty(), |d| {
-                d.child(div().text_xs().text_color(c(p.ink_secondary)).child(summary))
-            })
-            .when(!guidance.is_empty(), |d| {
-                d.child(
-                    div()
-                        .p(px(10.))
-                        .rounded(px(7.))
-                        .bg(c(p.rail))
-                        .border_l_2()
-                        .border_color(c(p.accent))
-                        .text_xs()
-                        .text_color(c(p.ink_secondary))
-                        .child(guidance),
-                )
-            })
-            .child(
-                div()
-                    .p(px(12.))
-                    .rounded(px(9.))
-                    .bg(c(p.surface_soft))
-                    .border_1()
-                    .border_color(c(p.border))
                     .v_flex()
                     .gap(px(8.))
-                    .child(div().text_xs().font_semibold().child("本预设节点级运行策略"))
                     .child(
                         div()
-                            .h_flex()
-                            .flex_wrap()
-                            .gap(px(8.))
-                            .child(
-                                Button::new("ins-toggle-bypass")
-                                    .xsmall()
-                                    .ghost()
-                                    .label(if is_bypassed { "⏭ 当前：旁路跳过（点此恢复执行）" } else { "✓ 当前：正常执行（点此旁路跳过）" })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_step_bypass_in_preset(sid_byp.clone(), cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new("ins-toggle-stop")
-                                    .xsmall()
-                                    .ghost()
-                                    .label(if is_stop_after { "🏁 当前：本预设终点（点此取消）" } else { "设为本预设终点 (stop_after)" })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_step_stop_after_in_preset(sid_stop.clone(), cx);
-                                    })),
-                            ),
-                    )
-                    .when(!modes.is_empty(), |d| {
-                        let sid_m = node.id.clone();
-                        d.child(div().h_flex().flex_wrap().gap(px(5.)).children(
-                            modes.into_iter().enumerate().map(|(mi, m)| {
-                                let mid = m["id"].as_str().or_else(|| m.as_str()).unwrap_or("").to_owned();
-                                let mlbl = m["label"].as_str().unwrap_or(&mid).to_owned();
-                                let act = mid == cur_mode;
-                                let sid_c = sid_m.clone();
-                                Button::new(SharedString::from(format!("ins-mode-{mi}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label(if act { format!("✓ {mlbl}") } else { mlbl })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.set_step_mode_in_preset(sid_c.clone(), mid.clone(), cx);
-                                    }))
-                            }),
-                        ))
-                    }),
-            )
-            .when(!internal_flow.is_empty(), |d| {
-                d.child(div().text_xs().font_semibold().text_color(c(p.ink_muted)).child(format!("内部微流程解剖（{} 个子环节）", internal_flow.len())))
-                    .child(div().v_flex().gap(px(6.)).children(
-                        internal_flow.into_iter().enumerate().map(|(si, sub)| {
-                            let stitle = sub["label"].as_str().or_else(|| sub["title"].as_str()).or_else(|| sub["id"].as_str()).unwrap_or("子环节").to_owned();
-                            let sdesc = sub["description"].as_str().or_else(|| sub["summary"].as_str()).unwrap_or("").to_owned();
-                            let skind = sub["kind"].as_str().unwrap_or("substep").to_owned();
-                            div()
-                                .p(px(9.))
-                                .rounded(px(8.))
-                                .bg(c(p.rail))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(3.))
-                                .child(
-                                    div()
-                                        .h_flex()
-                                        .justify_between()
-                                        .child(div().text_xs().font_semibold().child(format!("{}. {stitle}", si + 1)))
-                                        .child(micro_badge(skind, p.ink_secondary, p.surface, p.border)),
-                                )
-                                .when(!sdesc.is_empty(), |x| {
-                                    x.child(div().text_xs().text_color(c(p.ink_muted)).child(sdesc))
-                                })
-                        }),
-                    ))
-            })
-            .child(
-                div()
-                    .p(px(10.))
-                    .rounded(px(9.))
-                    .bg(c(p.surface_soft))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(7.))
-                    .child(
-                        div()
-                            .id("ins-adv-slot-toggle")
-                            .cursor_pointer()
                             .h_flex()
                             .items_center()
                             .justify_between()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.inspector_advanced_slot_open = !this.inspector_advanced_slot_open;
-                                cx.notify();
-                            }))
-                            .child(div().text_xs().font_semibold().text_color(c(p.ink_secondary)).child("⚙ 高级开发者选项：直接写回插槽定义 JSON（author_slot_upsert）"))
-                            .child(div().text_xs().text_color(c(p.accent)).child(if self.inspector_advanced_slot_open { "收起 ▴" } else { "展开编辑 ▾" })),
-                    )
-                    .when(self.inspector_advanced_slot_open, |d| {
-                        d.child(
-                            div()
-                                .h_flex()
-                                .gap(px(6.))
-                                .child(div().flex_1().child(Input::new(&self.slot_upsert_id_input).small()))
-                                .child(div().flex_1().child(Input::new(&self.slot_upsert_item_input).small())),
-                        )
-                        .child(Editor::new(&self.slot_upsert_editor).h(px(110.)).bordered(true))
-                        .child(
-                            div().h_flex().justify_end().child(
-                                Button::new("ins-upsert-slot")
-                                    .xsmall()
-                                    .primary()
-                                    .label("写入插槽 JSON")
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.upsert_slot_definition(cx);
-                                    })),
-                            ),
-                        )
-                    }),
-            );
-
-        let footer = div()
-            .h_flex()
-            .gap(px(8.))
-            .child(
-                Button::new("ins-compile-preview")
-                    .small()
-                    .ghost()
-                    .label("编译预览")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.compile_preview_current_preset(cx);
-                    })),
-            )
-            .child(
-                Button::new("ins-ask-ai")
-                    .small()
-                    .ghost()
-                    .label("🎯 带此节点解剖去让 AI 改")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.active_modal = AuthorModal::None;
-                        this.pick_target_for_ai(
-                            format!("步骤解剖 · {slbl_ai} ({sid_ai})"),
-                            json!({"kind": "step_inspector", "step_id": sid_ai}),
-                            cx,
-                        );
-                    })),
-            )
-            .child(
-                Button::new("ins-save-pre")
-                    .small()
-                    .primary()
-                    .label("保存预设变更")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.save_current_preset(cx);
-                    })),
-            );
-
-        self.a_modal_shell("节点内部解剖与运行策略", 740.0, body, footer, cx)
-    }
-
-    fn render_card_preset_modal(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let working_snapshot = self.current_working_preset_snapshot();
-        let saved_current = self.current_preset_value().cloned();
-        let unsaved_diff = if self.dirty_preset {
-            saved_current
-                .as_ref()
-                .map(|saved| compute_preset_human_diff(saved, &working_snapshot, self.xray_json.as_ref()))
-        } else {
-            None
-        };
-
-        let body = div()
-            .v_flex()
-            .gap(px(14.))
-            .child(
-                div()
-                    .h_flex()
-                    .justify_between()
-                    .child(div().text_xs().font_semibold().child("切换或删除卡带项目"))
-                    .child(
-                        Button::new("cp-new-card")
-                            .xsmall()
-                            .primary()
-                            .label("+ 新建卡带脚手架")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = AuthorModal::NewCard;
-                                cx.notify();
-                            })),
-                    ),
-            )
-            .child(div().v_flex().gap(px(6.)).children(
-                self.catalog_cards.iter().enumerate().map(|(i, card)| {
-                    let cid = card["id"].as_str().unwrap_or("").to_owned();
-                    let title = card["title"].as_str().unwrap_or(&cid).to_owned();
-                    let act = cid == self.selected_card_id;
-                    let cid_c = cid.clone();
-                    let cid_del = cid.clone();
-                    let title_del = title.clone();
-                    div()
-                        .p(px(8.))
-                        .rounded(px(8.))
-                        .bg(c(if act { p.accent_soft } else { p.rail }))
-                        .border_1()
-                        .border_color(c(if act { p.accent } else { p.border }))
-                        .h_flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .id(SharedString::from(format!("cp-card-{i}")))
-                                .flex_1()
-                                .cursor_pointer()
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(c(if act { p.accent } else { p.ink }))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.load_card(&cid_c, window, cx);
-                                    this.active_modal = AuthorModal::None;
-                                }))
-                                .child(format!("{title} ({cid})")),
-                        )
-                        .child(
-                            Button::new(SharedString::from(format!("cp-card-del-{i}")))
-                                .xsmall()
-                                .ghost()
-                                .label("删除")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.active_modal = AuthorModal::ConfirmDeleteCard {
-                                        card_id: cid_del.clone(),
-                                        title: title_del.clone(),
-                                    };
-                                    cx.notify();
-                                })),
-                        )
-                }),
-            ))
-            .when_some(unsaved_diff, |d, udiff| {
-                let mut all_lines: Vec<String> = Vec::new();
-                all_lines.extend(udiff.input_changes.iter().cloned());
-                all_lines.extend(udiff.bypass_changes.iter().cloned());
-                all_lines.extend(udiff.pause_changes.iter().cloned());
-                all_lines.extend(udiff.strategy_changes.iter().cloned());
-                d.child(
-                    div()
-                        .p(px(10.))
-                        .rounded(px(8.))
-                        .bg(c(p.warn_soft))
-                        .border_1()
-                        .border_color(c(p.warn_border))
-                        .v_flex()
-                        .gap(px(5.))
-                        .child(
-                            div()
-                                .h_flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(8.))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_bold()
-                                        .text_color(c(p.warn))
-                                        .child(icon_label(
-                                            "file-diff",
-                                            13.0,
-                                            p.warn,
-                                            format!("当前未保存改动：{}", udiff.one_liner),
-                                            5.0,
-                                        )),
-                                )
-                                .child(
-                                    Button::new("cp-save-dirty-now")
-                                        .xsmall()
-                                        .primary()
-                                        .label("立即保存*")
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.save_current_preset(cx);
-                                        })),
-                                ),
-                        )
-                        .children(all_lines.into_iter().take(6).map(|line| {
-                            div()
-                                .text_xs()
-                                .text_color(c(p.ink_secondary))
-                                .child(format!("• {line}"))
-                        })),
-                )
-            })
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_xs().font_semibold().child("切换当前卡带场景预设（自带人类可读 Diff 对照）"))
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(c(p.ink_muted))
-                            .child("切预设前一眼看清改了哪些插槽、旁路与停顿口"),
-                    ),
-            )
-            .child(div().v_flex().gap(px(6.)).children(
-                self.presets.iter().enumerate().map(|(i, pr)| {
-                    let pid = pr["id"].as_str().unwrap_or("").to_owned();
-                    let name = pr["name"].as_str().unwrap_or(&pid).to_owned();
-                    let is_def = pr["is_default"].as_bool().unwrap_or(false);
-                    let act = pid == self.selected_preset_id;
-                    let diff_vs_cur = if !act {
-                        Some(compute_preset_human_diff(&working_snapshot, pr, self.xray_json.as_ref()))
-                    } else {
-                        None
-                    };
-                    let is_diff_expanded = self.preset_diff_inspect_id.as_deref() == Some(pid.as_str());
-                    let pid_s = pid.clone();
-                    let pid_d = pid.clone();
-                    let pid_diff = pid.clone();
-                    let pr_def = pr.clone();
-                    div()
-                        .p(px(9.))
-                        .rounded(px(8.))
-                        .bg(c(if act { p.accent_soft } else { p.rail }))
-                        .border_1()
-                        .border_color(c(if act { p.accent_border } else { p.border }))
-                        .v_flex()
-                        .gap(px(5.))
-                        .child(
-                            div()
-                                .h_flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .id(SharedString::from(format!("cp-pr-{i}")))
-                                        .flex_1()
-                                        .min_w_0()
-                                        .cursor_pointer()
-                                        .v_flex()
-                                        .gap(px(2.))
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.selected_preset_id = pid_s.clone();
-                                            this.apply_selected_preset_inputs(window, cx);
-                                            this.rebuild_metro_topology();
-                                            this.dirty_preset = false;
-                                            this.preset_diff_inspect_id = None;
-                                            this.active_modal = AuthorModal::None;
-                                            cx.notify();
-                                        }))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .font_semibold()
-                                                .text_color(c(if act { p.accent } else { p.ink }))
-                                                .child(format!(
-                                                    "{name} ({pid}){}{}",
-                                                    if is_def { " ★默认" } else { "" },
-                                                    if act { " · 当前使用中" } else { "" }
-                                                )),
-                                        )
-                                        .when_some(diff_vs_cur.as_ref(), |d, df| {
-                                            d.child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(c(p.ink_muted))
-                                                    .child(format!("相比当前：{}", df.one_liner)),
-                                            )
-                                        }),
-                                )
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .h_flex()
-                                        .gap(px(4.))
-                                        .when(!act, |x| {
-                                            x.child(
-                                                Button::new(SharedString::from(format!("cp-pr-diff-{i}")))
-                                                    .xsmall()
-                                                    .ghost()
-                                                    .label(if is_diff_expanded { "收起差异" } else { "对照明细" })
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        if this.preset_diff_inspect_id.as_deref()
-                                                            == Some(pid_diff.as_str())
-                                                        {
-                                                            this.preset_diff_inspect_id = None;
-                                                        } else {
-                                                            this.preset_diff_inspect_id =
-                                                                Some(pid_diff.clone());
-                                                        }
-                                                        cx.notify();
-                                                    })),
-                                            )
-                                        })
-                                        .when(!is_def, |x| {
-                                            x.child(
-                                                Button::new(SharedString::from(format!("cp-pr-def-{i}")))
-                                                    .xsmall()
-                                                    .ghost()
-                                                    .label("设为默认")
-                                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                                        this.set_default_preset(pr_def.clone(), window, cx);
-                                                    })),
-                                            )
-                                        })
-                                        .child(
-                                            Button::new(SharedString::from(format!("cp-pr-del-{i}")))
-                                                .xsmall()
-                                                .ghost()
-                                                .label("删除")
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    this.delete_preset_by_id(pid_d.clone(), window, cx);
-                                                })),
-                                        ),
-                                ),
-                        )
-                        .when(is_diff_expanded, |d| {
-                            if let Some(df) = diff_vs_cur {
-                                let mut details: Vec<(&'static str, &str, Vec<String>)> = Vec::new();
-                                if !df.input_changes.is_empty() {
-                                    details.push(("plug", "插槽变更", df.input_changes));
-                                }
-                                if !df.bypass_changes.is_empty() {
-                                    details.push(("skip-forward", "旁路 / 启停", df.bypass_changes));
-                                }
-                                if !df.pause_changes.is_empty() {
-                                    details.push(("hand", "停顿口变化", df.pause_changes));
-                                }
-                                if !df.strategy_changes.is_empty() {
-                                    details.push(("flag", "策略 / 终点", df.strategy_changes));
-                                }
-                                d.child(
-                                    div()
-                                        .p(px(8.))
-                                        .rounded(px(6.))
-                                        .bg(c(p.surface))
-                                        .border_1()
-                                        .border_color(c(p.border))
-                                        .v_flex()
-                                        .gap(px(4.))
-                                        .when(details.is_empty(), |box_d| {
-                                            box_d.child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(c(p.ink_muted))
-                                                    .child("该预设与当前生效配置完全一致。"),
-                                            )
-                                        })
-                                        .children(details.into_iter().map(|(ic, heading, items)| {
-                                            div()
-                                                .v_flex()
-                                                .gap(px(2.))
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_semibold()
-                                                        .text_color(c(p.ink))
-                                                        .child(icon_label(ic, 11.5, p.accent, heading, 4.0)),
-                                                )
-                                                .children(items.into_iter().map(|it| {
-                                                    div()
-                                                        .text_xs()
-                                                        .text_color(c(p.ink_secondary))
-                                                        .child(format!("  • {it}"))
-                                                }))
-                                        })),
-                                )
-                            } else {
-                                d
-                            }
-                        })
-                }),
-            ))
-            .child(
-                div()
-                    .h_flex()
-                    .gap(px(6.))
-                    .child(div().flex_1().child(Input::new(&self.new_preset_name_input).small()))
-                    .child(
-                        Button::new("cp-compile-preset")
-                            .small()
-                            .ghost()
-                            .label("编译预览")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.compile_preview_current_preset(cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("cp-new-preset")
-                            .small()
-                            .primary()
-                            .label("克隆当前策略为新预设")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.clone_current_as_new_preset(window, cx);
-                            })),
-                    ),
-            );
-
-        self.a_modal_shell("卡带项目与场景预设管理", 760.0, body, div(), cx)
-    }
-
-    fn render_delete_card_confirm_modal(&self, card_id: String, title: String, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let cid_go = card_id.clone();
-        let body = div()
-            .v_flex()
-            .gap(px(10.))
-            .child(div().text_sm().font_bold().text_color(c(p.err)).child(format!("确认永久删除卡带「{title}」？")))
-            .child(div().text_xs().text_color(c(p.ink_secondary)).child(format!("将调用 author_card_delete 清理 `{card_id}` 的工作区目录与关联代理会话，此操作不可撤销。")));
-        let footer = div()
-            .h_flex()
-            .gap(px(8.))
-            .child(
-                Button::new("del-card-cancel")
-                    .small()
-                    .ghost()
-                    .label("取消")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.active_modal = AuthorModal::CardPresetMenu;
-                        cx.notify();
-                    })),
-            )
-            .child(
-                Button::new("del-card-ok")
-                    .small()
-                    .danger()
-                    .label("确认永久删除卡带")
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.delete_card_confirmed(cid_go.clone(), window, cx);
-                    })),
-            );
-        self.a_modal_shell("删除卡带二次确认", 520.0, body, footer, cx)
-    }
-
-    fn render_deploy_modal(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let valid_ok = self
-            .validate_report
-            .as_ref()
-            .and_then(|v| v["valid"].as_bool())
-            .unwrap_or(false);
-        let val_badge = if valid_ok {
-            let dg = self
-                .validate_report
-                .as_ref()
-                .and_then(|v| v["digest"].as_str())
-                .unwrap_or("");
-            let short_dg: String = dg.chars().take(24).collect();
-            micro_badge(format!("✓ 校验通过 · {short_dg}"), p.ok, p.ok_soft, p.ok_border)
-        } else {
-            let em = self
-                .validate_report
-                .as_ref()
-                .and_then(|v| v["error"]["message"].as_str().or_else(|| v["error"].as_str()))
-                .unwrap_or("待校验");
-            micro_badge(format!("⚠ {em}"), p.err, p.err_soft, p.err_border)
-        };
-        let val_pretty = self
-            .validate_report
-            .as_ref()
-            .and_then(|v| serde_json::to_string_pretty(v).ok())
-            .unwrap_or_else(|| "校验就绪".into());
-        let dep_pretty = self
-            .deploy_report
-            .as_ref()
-            .and_then(|v| serde_json::to_string_pretty(v).ok());
-
-        let body = div()
-            .v_flex()
-            .gap(px(12.))
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_xs().font_semibold().child("草稿契约校验结果"))
-                    .child(val_badge),
-            )
-            .child(
-                div()
-                    .p(px(10.))
-                    .rounded(px(8.))
-                    .bg(c(p.rail))
-                    .child(selectable_code_block("dep-val-json", "json", &val_pretty)),
-            )
-            .when_some(dep_pretty, |d, dp| {
-                d.child(div().text_xs().font_semibold().text_color(c(p.ok)).child("部署 / 导出回执"))
-                    .child(
-                        div()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(p.ok_soft))
-                            .child(selectable_code_block("dep-res-json", "json", &dp)),
-                    )
-            });
-
-        let footer = div()
-            .h_flex()
-            .gap(px(8.))
-            .child(
-                Button::new("dep-enterprise-audit")
-                    .small()
-                    .ghost()
-                    .label("🛡 部署前整链企业体检")
-                    .on_click(cx.listener(|this, _, _, cx| this.open_card_enterprise_audit(cx))),
-            )
-            .child(
-                Button::new("dep-export")
-                    .small()
-                    .ghost()
-                    .label("导出便携分享包")
-                    .on_click(cx.listener(|this, _, _, cx| this.execute_export_package(cx))),
-            )
-            .child(
-                Button::new("dep-push")
-                    .small()
-                    .primary()
-                    .label("一键部署到客户运行台")
-                    .on_click(cx.listener(|this, _, _, cx| this.execute_deploy_to_runtime(cx))),
-            );
-
-        self.a_modal_shell("校验、部署与分享", 700.0, body, footer, cx)
-    }
-
-    fn render_card_enterprise_audit_modal(
-        &self,
-        loading: bool,
-        report: Option<CardEnterpriseAuditReport>,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let p = self.p();
-        let Some(rep) = report else {
-            let body = div()
-                .p(px(28.))
-                .v_flex()
-                .items_center()
-                .gap(px(8.))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_semibold()
-                        .text_color(c(p.ink))
-                        .child(if loading {
-                            "🛡 正在扫描全链各步真实源码并生成企业规范体检单…"
-                        } else {
-                            "暂无体检报告"
-                        }),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(c(p.ink_muted))
-                        .child("扫描内容：硬编码密钥红线、显式外部副作用、本机路径/跨机越界、确定性锁死占比与输出契约覆盖。"),
-                );
-            return self.a_modal_shell("卡带整链企业规范体检单", 960.0, body, div(), cx);
-        };
-
-        let (g_fg, g_bg, g_bd) = match rep.grade_level.as_str() {
-            "err" => (p.err, p.err_soft, p.err_border),
-            "warn" => (p.warn, p.warn_soft, p.warn_border),
-            _ => (p.ok, p.ok_soft, p.ok_border),
-        };
-        let lock_pct = if rep.total_steps > 0 {
-            (rep.locked_count * 100) / rep.total_steps
-        } else {
-            0
-        };
-        let md_report = format_card_audit_markdown(&rep);
-        let md_copy = md_report.clone();
-        let has_issues = rep.secret_risk_steps > 0 || rep.boundary_warn_steps > 0;
-        let ai_prompt = format!(
-            "请根据以下卡带整链企业规范体检单，逐项整改所有密钥红线、跨机路径越界与待补齐的输出契约，保持 FBP 房间边界与确定性锁死原则：\n\n{md_report}"
-        );
-
-        let body = div()
-            .v_flex()
-            .gap(px(12.))
-            // 1. 综合结论横幅
-            .child(
-                div()
-                    .p(px(12.))
-                    .rounded(px(9.))
-                    .bg(c(g_bg))
-                    .border_1()
-                    .border_color(c(g_bd))
-                    .v_flex()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .text_sm()
-                            .font_bold()
-                            .text_color(c(g_fg))
-                            .child(icon_label(
-                                if rep.grade_level == "err" || rep.grade_level == "warn" {
-                                    "shield-alert"
-                                } else {
-                                    "shield-check"
-                                },
-                                15.0,
-                                g_fg,
-                                rep.overall_grade.clone(),
-                                6.0,
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(6.))
-                            .children(rep.unique_side_effects.iter().map(|ef| {
-                                micro_badge(ef.clone(), p.ink_secondary, p.surface, p.border)
-                            })),
-                    ),
-            )
-            // 2. 四项核心治理指标卡
-            .child(
-                div()
-                    .h_flex()
-                    .gap(px(8.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .v_flex()
-                            .gap(px(3.))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("确定性锁死占比"))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_bold()
-                                    .text_color(c(p.ok))
-                                    .child(format!(
-                                        "{}/{} 步 ({lock_pct}%)",
-                                        rep.locked_count, rep.total_steps
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(format!("插槽 {} · 策略 {}", rep.slot_count, rep.vibe_count)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(if rep.secret_risk_steps > 0 { p.err_soft } else { p.surface_soft }))
-                            .border_1()
-                            .border_color(c(if rep.secret_risk_steps > 0 { p.err_border } else { p.border }))
-                            .v_flex()
-                            .gap(px(3.))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("密钥零硬编码红线"))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_bold()
-                                    .text_color(c(if rep.secret_risk_steps > 0 { p.err } else { p.ok }))
-                                    .child(if rep.secret_risk_steps == 0 {
-                                        "✓ 0 处风险".into()
-                                    } else {
-                                        format!("⛔ {} 步告警", rep.secret_risk_steps)
-                                    }),
-                            )
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("环境变量读取自动放行")),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(if rep.boundary_warn_steps > 0 { p.warn_soft } else { p.surface_soft }))
-                            .border_1()
-                            .border_color(c(if rep.boundary_warn_steps > 0 { p.warn_border } else { p.border }))
-                            .v_flex()
-                            .gap(px(3.))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("跨机路径与 FBP 边界"))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_bold()
-                                    .text_color(c(if rep.boundary_warn_steps > 0 { p.warn } else { p.ok }))
-                                    .child(if rep.boundary_warn_steps == 0 {
-                                        "✓ 0 处越界".into()
-                                    } else {
-                                        format!("⚠ {} 步提示", rep.boundary_warn_steps)
-                                    }),
-                            )
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("防止硬编码本机路径")),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .v_flex()
-                            .gap(px(3.))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("输出契约覆盖"))
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .font_bold()
-                                    .text_color(c(p.accent))
-                                    .child(format!(
-                                        "{}/{} 步",
-                                        rep.contract_covered_steps, rep.total_steps
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(format!("已扫源码 {}/{} 步", rep.scanned_steps, rep.total_steps)),
-                            ),
-                    ),
-            )
-            // 3. 逐步骤治理清单（每行可直达该步源码审阅器）
-            .child(
-                div()
-                    .v_flex()
-                    .gap(px(6.))
-                    .children(rep.rows.into_iter().map(|r| {
-                        let sidx = r.step_idx;
-                        let (f_lbl, f_fg, f_bg, f_bd) = match r.freedom.as_str() {
-                            "slot" => ("有界插槽", p.accent, p.accent_soft, p.accent_border),
-                            "vibe" => ("精炼策略", p.warn, p.warn_soft, p.warn_border),
-                            _ => ("确定性锁死", p.ok, p.ok_soft, p.ok_border),
-                        };
-                        let (st_txt, st_fg, st_bg, st_bd, effs, hits, bnotes) =
-                            if let Some(a) = r.audit {
-                                let (fg, bg, bd) = if a.has_secret_risk {
-                                    (p.err, p.err_soft, p.err_border)
-                                } else if !a.boundary_ok {
-                                    (p.warn, p.warn_soft, p.warn_border)
-                                } else {
-                                    (p.ok, p.ok_soft, p.ok_border)
-                                };
-                                (
-                                    a.compliance_label,
-                                    fg,
-                                    bg,
-                                    bd,
-                                    a.side_effects,
-                                    a.secret_hits,
-                                    a.boundary_notes,
-                                )
-                            } else {
-                                (
-                                    r.read_error.unwrap_or_else(|| "未读取源码".into()),
-                                    p.warn,
-                                    p.warn_soft,
-                                    p.warn_border,
-                                    Vec::new(),
-                                    Vec::new(),
-                                    Vec::new(),
-                                )
-                            };
-                        div()
-                            .p(px(9.))
-                            .rounded(px(8.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .v_flex()
-                            .gap(px(5.))
+                            .child(div().text_size(px(12.5)).font_semibold().text_color(c(p.ink)).child("草稿校验"))
                             .child(
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .justify_between()
-                                    .gap(px(8.))
-                                    .child(
+                                    .gap(px(5.))
+                                    .text_size(px(11.5))
+                                    .text_color(c(if val_ok { p.ok } else { p.err }))
+                                    .child(lucide_icon(if val_ok { "check" } else { "triangle-alert" }, 12.5, if val_ok { p.ok } else { p.err }))
+                                    .child(if val_ok {
+                                        "校验通过".into()
+                                    } else if !val_err.is_empty() {
+                                        val_err.clone()
+                                    } else {
+                                        "校验未通过".into()
+                                    }),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .overflow_hidden()
+                            .v_flex()
+                            .children(checks.chunks(2).enumerate().map(|(ri, row)| {
+                                div()
+                                    .when(ri > 0, |d| d.border_t_1().border_color(c(p.border)))
+                                    .h_flex()
+                                    .children(row.iter().enumerate().map(|(ci, (k, v, ok))| {
                                         div()
                                             .flex_1()
                                             .min_w_0()
+                                            .when(ci > 0, |d| d.border_l_1().border_color(c(p.border)))
+                                            .px(px(14.))
+                                            .py(px(10.))
                                             .h_flex()
                                             .items_center()
-                                            .gap(px(6.))
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .font_bold()
-                                                    .text_color(c(p.ink))
-                                                    .child(format!("{:02} {}", sidx + 1, r.label)),
-                                            )
-                                            .child(micro_badge(f_lbl, f_fg, f_bg, f_bd))
-                                            .child(micro_badge(st_txt, st_fg, st_bg, st_bd))
-                                            .child(micro_icon_badge(
-                                                if r.has_output_contract { "circle-check" } else { "triangle-alert" },
-                                                if r.has_output_contract { "契约已声明" } else { "缺输出契约" },
-                                                if r.has_output_contract { p.ok } else { p.ink_muted },
-                                                p.surface,
-                                                p.border,
-                                            )),
-                                    )
-                                    .child(
-                                        Button::new(SharedString::from(format!("audit-open-code-{sidx}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label("审阅源码 ↗")
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.selected_step_idx = sidx;
-                                                this.open_selected_step_code(cx);
-                                            })),
-                                    ),
-                            )
+                                            .gap(px(8.))
+                                            .child(lucide_icon(
+                                                if *ok { "check" } else { "triangle-alert" },
+                                                12.0,
+                                                if *ok { p.ok } else { p.err },
+                                            ))
+                                            .child(div().text_size(px(12.5)).text_color(c(p.ink)).child(*k))
+                                            .child(div().truncate().text_size(px(12.)).text_color(c(p.ink_muted)).child(v.clone()))
+                                    }))
+                            })),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_stretch()
+                    .gap(px(12.))
+                    // 左卡：零停机热部署（绿条）
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .pl(px(18.))
+                            .pr(px(16.))
+                            .py(px(16.))
+                            .v_flex()
+                            .gap(px(10.))
+                            .child(left_bar(16.0, 0.0, 3.0, p.ok))
                             .child(
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .justify_between()
                                     .gap(px(8.))
+                                    .child(lucide_icon("zap", 15.0, p.ink_secondary))
+                                    .child(div().text_size(px(13.5)).font_semibold().text_color(c(p.ink)).child("零停机热部署到运行台")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_muted))
+                                    .child("将当前卡带草稿同步发布到运行台版本槽，不中断正在值班的房间。"),
+                            )
+                            .when(deploy_done, |d| {
+                                d.child(
+                                    div()
+                                        .px(px(10.))
+                                        .py(px(6.))
+                                        .rounded(px(6.))
+                                        .bg(c(p.ok_soft))
+                                        .truncate()
+                                        .text_size(px(12.))
+                                        .text_color(c(p.ok))
+                                        .child(format!("✓ {deploy_msg}")),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id("deploy-runtime-exec")
+                                    .mt_auto()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.execute_deploy_to_runtime(cx);
+                                    }))
+                                    .child(btn_mono(Some("zap"), "热部署到运行台", p).w_full().h(px(32.))),
+                            ),
+                    )
+                    // 右卡：导出 .cfcard（紫条）
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .rounded(px(12.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .pl(px(18.))
+                            .pr(px(16.))
+                            .py(px(16.))
+                            .v_flex()
+                            .gap(px(10.))
+                            .child(left_bar(16.0, 0.0, 3.0, p.violet))
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(lucide_icon("upload", 15.0, p.ink_secondary))
+                                    .child(div().text_size(px(13.5)).font_semibold().text_color(c(p.ink)).child("导出 .cfcard 单文件分享包")),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_muted))
+                                    .child("单文件打包全部步骤源码、插槽与预设，密钥自动脱敏，可直接导入任意运行台。"),
+                            )
+                            .child(
+                                div()
+                                    .w_full()
+                                    .overflow_hidden()
+                                    .px(px(10.))
+                                    .py(px(7.))
+                                    .rounded(px(6.))
+                                    .bg(c(p.recess))
                                     .child(
                                         div()
-                                            .text_xs()
-                                            .text_color(c(p.ink_muted))
-                                            .child(format!("{} · {} 个插槽", r.code_path, r.slot_count)),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_wrap()
-                                            .gap(px(4.))
-                                            .children(effs.into_iter().map(|ef| {
-                                                micro_badge(ef, p.ink_secondary, p.surface, p.border)
-                                            })),
+                                            .truncate()
+                                            .font_family(MONO_FONT)
+                                            .text_size(px(11.5))
+                                            .text_color(c(p.ink_secondary))
+                                            .child(format!("{}@{preset_name}.cfcard", self.selected_card_id)),
                                     ),
                             )
-                            .children(hits.into_iter().map(|h| {
-                                div().text_xs().font_semibold().text_color(c(p.err)).child(format!("⛔ {h}"))
-                            }))
-                            .children(bnotes.into_iter().map(|b| {
-                                div().text_xs().text_color(c(p.warn)).child(format!("⚠ {b}"))
-                            }))
-                    })),
-            );
+                            .child(
+                                div()
+                                    .id("deploy-export-pkg")
+                                    .mt_auto()
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.execute_export_package(cx);
+                                    }))
+                                    .child(btn_outline(Some("upload"), "导出 .cfcard", p).w_full().h(px(32.))),
+                            ),
+                    ),
+            )
+            .overflow_y_scrollbar()
+            .into_any_element();
 
         let footer = div()
+            .w_full()
             .h_flex()
             .items_center()
-            .gap(px(8.))
+            .justify_between()
             .child(
-                Button::new("audit-rescan")
-                    .small()
-                    .ghost()
-                    .label("🔄 重新扫描")
-                    .on_click(cx.listener(|this, _, _, cx| this.open_card_enterprise_audit(cx))),
+                div()
+                    .id("deploy-enterprise-audit")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_card_enterprise_audit(cx);
+                    }))
+                    .child(btn_outline(Some("shield-check"), "部署前整链企业体检", p).h(px(28.)).text_size(px(12.))),
             )
             .child(
-                Button::new("audit-copy-md")
-                    .small()
-                    .ghost()
-                    .label("📋 复制 Markdown 体检单")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.copy_text(md_copy.clone(), "整链企业规范体检单", cx);
-                    })),
-            )
-            .child(
-                Button::new("audit-ask-ai")
-                    .small()
-                    .primary()
-                    .label(if has_issues {
-                        "🎯 让 AI 批量整改告警项"
-                    } else {
-                        "🎯 让 AI 做深度企业规范复核"
-                    })
-                    .on_click(cx.listener(move |this, _, window, cx| {
+                div()
+                    .id("deploy-close-btn")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
                         this.active_modal = AuthorModal::None;
-                        this.prefs.author_agent_open = true;
-                        this.save_prefs();
-                        this.send_agent_prompt(Some(ai_prompt.clone()), window, cx);
-                    })),
+                        cx.notify();
+                    }))
+                    .child(btn_outline(None, "关闭", p).h(px(28.))),
             );
 
-        self.a_modal_shell(
-            format!("整链企业规范体检单 · {}", rep.card_title),
-            980.0,
+        self.modal_shell(
+            780.0,
+            "部署 / 分享",
+            Some(format!("{card_title} · {preset_name}")),
             body,
-            footer,
+            Some(footer),
             cx,
         )
     }
 
-    fn render_new_card_modal(&self, cx: &mut Context<Self>) -> Div {
+    /// 1:1 还原 `Modals.tsx` `SwitcherModal`（左 280px 卡带列 + 右预设单选与人类可读 Diff）。
+    fn render_switcher_modal(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.p();
-        let body = div()
-            .v_flex()
-            .gap(px(10.))
-            .child(div().text_xs().text_color(c(p.ink_muted)).child("新卡带名称"))
-            .child(Input::new(&self.new_card_title_input).small())
-            .child(div().text_xs().text_color(c(p.ink_muted)).child("一句话目标说明（建完自动打开 AI 协助生成真实业务步骤）"))
-            .child(Input::new(&self.new_card_goal_input).small());
-        let footer = div().child(
-            Button::new("nc-create")
-                .small()
-                .primary()
-                .label("生成卡带脚手架")
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.scaffold_new_card(window, cx);
-                })),
-        );
-        self.a_modal_shell("新建卡带脚手架", 560.0, body, footer, cx)
-    }
-
-    fn render_docs_vault_modal(&self, vault_id: String, title: String, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let active_rel = self
-            .docs_vault_content
-            .as_ref()
-            .map(|(r, _)| r.as_str())
-            .unwrap_or("");
-        let doc_q = self.docs_search_input.read(cx).value().trim().to_lowercase();
-        let filtered: Vec<Value> = self
-            .docs_vault_files
+        let cur_preset = self.current_working_preset_snapshot();
+        let inspect_pid = self
+            .preset_diff_inspect_id
+            .as_deref()
+            .unwrap_or(&self.selected_preset_id);
+        let inspect_preset = self
+            .presets
             .iter()
-            .filter(|f| {
-                if doc_q.is_empty() {
-                    return true;
-                }
-                let rel = f["rel_path"].as_str().or_else(|| f["path"].as_str()).unwrap_or("");
-                let ft = f["title"].as_str().unwrap_or("");
-                rel.to_lowercase().contains(&doc_q) || ft.to_lowercase().contains(&doc_q)
-            })
-            .cloned()
-            .collect();
+            .find(|pr| pr["id"].as_str() == Some(inspect_pid))
+            .cloned();
+        let diff_rep = inspect_preset.as_ref().map(|target| {
+            compute_preset_human_diff(&cur_preset, target, self.xray_json.as_ref())
+        });
+        let tone_bars = [p.ok, p.violet, p.info, p.warn];
 
-        let (preview_el, copy_body, rel_for_ai): (AnyElement, String, String) =
-            if let Some((ref rel, ref content)) = self.docs_vault_content {
-                let is_json = rel.to_ascii_lowercase().ends_with(".json");
-                let el = if self.docs_raw_mode {
-                    selectable_code_block("dv-raw", if is_json { "json" } else { "text" }, content)
-                } else if is_json {
-                    let pretty = serde_json::from_str::<Value>(content)
-                        .ok()
-                        .and_then(|v| serde_json::to_string_pretty(&v).ok())
-                        .unwrap_or_else(|| content.clone());
-                    selectable_code_block("dv-json", "json", &pretty)
-                } else {
-                    selectable_markdown("dv-md", content.clone())
-                };
-                (el, content.clone(), rel.clone())
-            } else {
-                (
-                    div().text_xs().text_color(c(p.ink_muted)).child("点击左侧文档预览全文").into_any_element(),
-                    String::new(),
-                    String::new(),
-                )
-            };
-
-        let body = div()
-            .h_flex()
-            .gap(px(12.))
-            .h(px(540.))
+        let left_col = div()
+            .w(px(280.))
+            .flex_shrink_0()
+            .h_full()
+            .overflow_hidden()
+            .border_r_1()
+            .border_color(c(p.border))
+            .p(px(12.))
+            .v_flex()
+            .gap(px(8.))
             .child(
                 div()
-                    .w(px(260.))
-                    .h_full()
-                    .v_flex()
-                    .gap(px(6.))
-                    .child(Input::new(&self.docs_search_input).small())
-                    .when(filtered.is_empty(), |d| {
-                        d.child(div().text_xs().text_color(c(p.ink_muted)).child("仓内暂无匹配文档"))
-                    })
-                    .children(filtered.into_iter().enumerate().map(|(i, f)| {
-                        let rel = f["rel_path"].as_str().or_else(|| f["path"].as_str()).unwrap_or("").to_owned();
-                        let ftitle = f["title"].as_str().filter(|s| !s.is_empty()).unwrap_or(&rel).to_owned();
-                        let act = rel == active_rel;
-                        let rel_c = rel.clone();
-                        let vid_c = vault_id.clone();
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_hidden()
+                    .child(
                         div()
-                            .id(SharedString::from(format!("dv-f-{i}")))
-                            .cursor_pointer()
-                            .p(px(8.))
-                            .rounded(px(7.))
-                            .bg(c(if act { p.accent_soft } else { p.rail }))
-                            .border_1()
-                            .border_color(c(if act { p.accent_border } else { p.border }))
+                            .size_full()
                             .v_flex()
-                            .gap(px(2.))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.read_docs_vault_file(vid_c.clone(), rel_c.clone(), cx);
+                            .gap(px(3.))
+                            .children(self.catalog_cards.iter().enumerate().map(|(ci, card)| {
+                                let cid = card["id"].as_str().unwrap_or("").to_owned();
+                                let title = card["title"].as_str().unwrap_or(&cid).to_owned();
+                                let act = cid == self.selected_card_id;
+                                let bar = tone_bars[ci % tone_bars.len()];
+                                let cid_c = cid.clone();
+                                div()
+                                    .id(SharedString::from(format!("sw-card-{ci}")))
+                                    .relative()
+                                    .cursor_pointer()
+                                    .rounded(px(8.))
+                                    .py(px(9.))
+                                    .pl(px(14.))
+                                    .pr(px(10.))
+                                    .bg(c(if act { p.surface_soft } else { p.rail }))
+                                    .on_click(cx.listener(move |this, _, window, cx| {
+                                        if this.selected_card_id != cid_c {
+                                            this.load_card(&cid_c, window, cx);
+                                        }
+                                        cx.notify();
+                                    }))
+                                    .child(left_bar(9.0, 5.0, 3.0, bar))
+                                    .child(
+                                        div()
+                                            .h_flex()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap(px(6.))
+                                            .child(
+                                                div()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .truncate()
+                                                    .text_size(px(12.5))
+                                                    .font_semibold()
+                                                    .text_color(c(p.ink))
+                                                    .child(title),
+                                            )
+                                            .when(act, |d| {
+                                                d.child(div().flex_shrink_0().text_size(px(10.5)).text_color(c(p.ink_muted)).child("编辑中"))
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(2.))
+                                            .truncate()
+                                            .font_family(MONO_FONT)
+                                            .text_size(px(11.))
+                                            .text_color(c(p.ink_muted))
+                                            .child(cid),
+                                    )
                             }))
-                            .child(div().text_xs().font_semibold().text_color(c(if act { p.accent } else { p.ink })).child(ftitle))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child(rel))
+                            .overflow_y_scrollbar(),
+                    ),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .id("sw-new-card")
+                            .flex_1()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_modal = AuthorModal::NewCard;
+                                cx.notify();
+                            }))
+                            .child(btn_outline(Some("plus"), "新建卡带", p).w_full().h(px(30.)).text_size(px(12.))),
+                    )
+                    .child(
+                        div()
+                            .id("sw-del-card")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let cid = this.selected_card_id.clone();
+                                let title = this.card_json["title"].as_str().unwrap_or(&cid).to_owned();
+                                this.active_modal = AuthorModal::ConfirmDeleteCard { card_id: cid, title };
+                                cx.notify();
+                            }))
+                            .child(btn_outline(None, "删除", p).h(px(30.)).text_size(px(12.))),
+                    ),
+            );
+
+        let right_col_inner = div()
+            .size_full()
+            .p(px(16.))
+            .v_flex()
+            .gap(px(12.))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_medium()
+                            .text_color(c(p.ink_muted))
+                            .child(format!("预设 · {}", self.presets.len())),
+                    )
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .id("sw-compile-preview")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.compile_preview_current_preset(cx);
+                                    }))
+                                    .child(btn_outline(Some("code"), "编译预览", p).h(px(24.)).text_size(px(11.))),
+                            ),
+                    ),
+            )
+            // AI 一键新方案入口（零手动命名/填表负担）
+            .child(
+                div()
+                    .rounded(px(9.))
+                    .bg(c(p.accent_soft))
+                    .border_1()
+                    .border_color(c(p.accent_border))
+                    .px(px(12.))
+                    .py(px(9.))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_size(px(12.))
+                            .text_color(c(p.ink))
+                            .child("想针对新题材再配一套专属方案？直接让 AI 帮你生成"),
+                    )
+                    .child(
+                        div()
+                            .id("sw-ai-new-preset")
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.ask_ai_with_context(
+                                    "新建方案预设".into(),
+                                    json!({"kind": "new_preset", "card_id": this.selected_card_id}),
+                                    "请帮我基于当前流程再配一套新的方案预设，我想专门用来做：".into(),
+                                    false,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .child(btn_mono(Some("bot"), "让 AI 配一套新方案", p).h(px(26.)).px(px(10.)).text_size(px(11.5))),
+                    ),
+            )
+            // 预设单选列表
+            .child(
+                div()
+                    .v_flex()
+                    .gap(px(5.))
+                    .children(self.presets.iter().enumerate().map(|(pi, pr)| {
+                        let pid = pr["id"].as_str().unwrap_or("").to_owned();
+                        let pname = pr["name"].as_str().unwrap_or(&pid).to_owned();
+                        let note = pr["purpose"].as_str().unwrap_or("").to_owned();
+                        let is_cur = pid == self.selected_preset_id;
+                        let is_insp = pid == inspect_pid;
+                        let pid_sel = pid.clone();
+                        let pr_def = pr.clone();
+                        let pid_del = pid.clone();
+                        div()
+                            .id(SharedString::from(format!("sw-preset-{pi}")))
+                            .cursor_pointer()
+                            .rounded(px(8.))
+                            .px(px(12.))
+                            .py(px(9.))
+                            .bg(c(if is_insp { p.surface_soft } else { p.surface }))
+                            .border_1()
+                            .border_color(c(if is_insp { p.ink } else { p.border }))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.preset_diff_inspect_id = Some(pid_sel.clone());
+                                if this.selected_preset_id != pid_sel {
+                                    this.selected_preset_id = pid_sel.clone();
+                                    this.apply_selected_preset_inputs(window, cx);
+                                    this.rebuild_metro_topology();
+                                }
+                                cx.notify();
+                            }))
+                            .child(
+                                div()
+                                    .w(px(14.))
+                                    .h(px(14.))
+                                    .rounded_full()
+                                    .border_1()
+                                    .border_color(c(if is_cur { p.ink } else { p.ink_muted }))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .when(is_cur, |d| d.child(div().w(px(6.)).h(px(6.)).rounded_full().bg(c(p.ink)))),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .v_flex()
+                                    .gap(px(2.))
+                                    .child(div().truncate().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child(pname))
+                                    .when(!note.is_empty(), |x| {
+                                        x.child(div().truncate().text_size(px(11.)).text_color(c(p.ink_muted)).child(note))
+                                    }),
+                            )
+                            .when(is_cur, |d| {
+                                d.child(div().flex_shrink_0().text_size(px(11.)).text_color(c(p.ok)).child("使用中"))
+                            })
+                            .when(!is_cur, |d| {
+                                d.child(
+                                    div()
+                                        .flex_shrink_0()
+                                        .h_flex()
+                                        .gap(px(8.))
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!("sw-def-{pi}")))
+                                                .cursor_pointer()
+                                                .text_size(px(11.))
+                                                .text_color(c(p.ink_muted))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    cx.stop_propagation();
+                                                    this.set_default_preset(pr_def.clone(), window, cx);
+                                                }))
+                                                .child("设为默认"),
+                                        )
+                                        .child(
+                                            div()
+                                                .id(SharedString::from(format!("sw-del-{pi}")))
+                                                .cursor_pointer()
+                                                .text_size(px(11.))
+                                                .text_color(c(p.err))
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    cx.stop_propagation();
+                                                    this.delete_preset_by_id(pid_del.clone(), window, cx);
+                                                }))
+                                                .child("删除"),
+                                        ),
+                                )
+                            })
+                    })),
+            )
+            // 差异预览区
+            .when_some(diff_rep, |d, rep| {
+                let mut changes = Vec::new();
+                changes.extend(rep.input_changes);
+                changes.extend(rep.bypass_changes);
+                changes.extend(rep.pause_changes);
+                changes.extend(rep.strategy_changes);
+                d.child(
+                    div()
+                        .v_flex()
+                        .gap(px(6.))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(c(p.ink_muted))
+                                .child(format!("差异 · {} → {}", rep.base_name, rep.target_name)),
+                        )
+                        .child(
+                            div()
+                                .rounded(px(8.))
+                                .bg(c(p.recess))
+                                .p(px(10.))
+                                .v_flex()
+                                .gap(px(4.))
+                                .when(changes.is_empty(), |x| {
+                                    x.child(div().text_size(px(12.)).text_color(c(p.ink_muted)).child(rep.one_liner))
+                                })
+                                .children(changes.into_iter().take(6).map(|line| {
+                                    div().text_size(px(12.)).text_color(c(p.ink_secondary)).child(line)
+                                })),
+                        ),
+                )
+            })
+            .overflow_y_scrollbar();
+
+        let right_col = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_hidden()
+            .child(right_col_inner);
+
+        let body = div()
+            .h(px(460.))
+            .overflow_hidden()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(left_col)
+            .child(right_col)
+            .into_any_element();
+
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .child(div().text_size(px(12.)).text_color(c(p.ink_muted)).child("预设只覆盖插槽取值，不改动步骤源码"))
+            .child(
+                div()
+                    .id("sw-done-btn")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.active_modal = AuthorModal::None;
+                        cx.notify();
                     }))
+                    .child(btn_mono(None, "完成", p).h(px(28.))),
+            );
+
+        self.modal_shell(
+            860.0,
+            "卡带与预设",
+            Some("切换正在编辑的卡带，或管理当前卡带的插槽预设".into()),
+            body,
+            Some(footer),
+            cx,
+        )
+    }
+
+    /// 深度白话「步骤详解」弹窗：一眼看懂 ①拿到什么原料 ②内部做哪几件事 ③交出什么成品，外加白话参与开关与 AI 改写入口。
+    fn render_inspector_modal(&self, step_idx: usize, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let Some(node) = self.metro_nodes.get(step_idx).cloned() else {
+            return div().into_any_element();
+        };
+        let steps_xray = self.xray_json.as_ref().and_then(|x| {
+            x.get("steps")
+                .filter(|v| v.is_object())
+                .or_else(|| x["slots"].get("steps"))
+        });
+        let meta = steps_xray.and_then(|m| m.get(&node.id));
+        let summary = meta
+            .and_then(|m| m["summary"].as_str())
+            .unwrap_or("按流程契约自动执行这一步，并将结果稳定交给下一步。")
+            .to_owned();
+        let vibe_guidance = meta
+            .and_then(|m| m["vibe_guidance"].as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let internal_flow = meta
+            .and_then(|m| m["internal_flow"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        let modes = meta
+            .and_then(|m| m["modes"].as_array())
+            .cloned()
+            .unwrap_or_default();
+        let cur_mode = self
+            .current_preset_value()
+            .and_then(|pr| pr["steps"][&node.id]["mode"].as_str())
+            .unwrap_or("")
+            .to_owned();
+        let input_meta = self
+            .xray_json
+            .as_ref()
+            .and_then(|x| x["input_meta"].as_object());
+
+        // 解析挂载到本步的外挂资料仓（可直接点击打开！）
+        let step_vaults: Vec<(String, String, String, String)> = self
+            .xray_json
+            .as_ref()
+            .and_then(|x| {
+                x["attached_vaults"]
+                    .as_array()
+                    .or_else(|| x["vaults"].as_array())
+            })
+            .map(|arr| {
+                arr.iter()
+                    .filter(|v| {
+                        v["attached_to_step"]
+                            .as_str()
+                            .or_else(|| v["step_id"].as_str())
+                            == Some(node.id.as_str())
+                    })
+                    .map(|v| {
+                        let vid = v["id"].as_str().unwrap_or("").to_owned();
+                        let vtitle = v["title"].as_str().unwrap_or(&vid).to_owned();
+                        let vdesc = v["description"].as_str().unwrap_or("").to_owned();
+                        let raw_k = v["kind"].as_str().unwrap_or("docs").to_ascii_lowercase();
+                        let vkind = if raw_k.contains("data") || raw_k.contains("sqlite") {
+                            "datastore".into()
+                        } else if raw_k.contains("media") {
+                            "media".into()
+                        } else {
+                            "docs".into()
+                        };
+                        (vid, vtitle, vdesc, vkind)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        // 解析本步使用的配置文件说明（slots.json["slots"]）
+        let slot_doc_notes: Vec<(String, String)> = meta
+            .and_then(|m| m["slot_ids"].as_array())
+            .map(|ids| {
+                let all_slots = self
+                    .xray_json
+                    .as_ref()
+                    .and_then(|x| x["slots"].as_array())
+                    .cloned()
+                    .unwrap_or_default();
+                ids.iter()
+                    .filter_map(Value::as_str)
+                    .filter_map(|sid| {
+                        let found = all_slots.iter().find(|s| s["id"].as_str() == Some(sid))?;
+                        let t = found["title"]
+                            .as_str()
+                            .map(|x| x.split('（').next().unwrap_or(x).trim().to_owned())
+                            .unwrap_or_else(|| sid.to_owned());
+                        let d = found["description"].as_str().unwrap_or("").to_owned();
+                        Some((t, d))
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+
+        // 若没有显式 internal_flow，则智能从 summary / vibe_guidance / slot_doc_notes 拆出清晰的动作清单
+        let action_points: Vec<(String, String)> = if !internal_flow.is_empty() {
+            internal_flow
+                .iter()
+                .take(6)
+                .map(|sub| {
+                    let st = sub["label"]
+                        .as_str()
+                        .or_else(|| sub["title"].as_str())
+                        .or_else(|| sub["id"].as_str())
+                        .unwrap_or("执行子环节")
+                        .to_owned();
+                    let sd = sub["description"]
+                        .as_str()
+                        .or_else(|| sub["summary"].as_str())
+                        .unwrap_or("")
+                        .to_owned();
+                    (st, sd)
+                })
+                .collect()
+        } else {
+            let mut pts = Vec::new();
+            // 优先拆分带 ①②③④ 的细项
+            let split_markers = ['①', '②', '③', '④', '⑤'];
+            if split_markers.iter().any(|m| summary.contains(*m)) {
+                let mut cur = String::new();
+                for ch in summary.chars() {
+                    if split_markers.contains(&ch) {
+                        if !cur.trim().is_empty() {
+                            let clean = cur.trim().trim_end_matches(['；', ';', '。', '：', ':']).to_owned();
+                            if !clean.is_empty() && !clean.ends_with("拆解") {
+                                pts.push((clean, String::new()));
+                            }
+                        }
+                        cur.clear();
+                    } else {
+                        cur.push(ch);
+                    }
+                }
+                let tail = cur.trim().trim_end_matches(['；', ';', '。']).to_owned();
+                if !tail.is_empty() {
+                    pts.push((tail, String::new()));
+                }
+            }
+            if pts.is_empty() {
+                pts.push(("核心任务".into(), summary.clone()));
+            }
+            for (st, sd) in &slot_doc_notes {
+                pts.push((format!("参考规则 · {st}"), sd.clone()));
+            }
+            if let Some(ref vg) = vibe_guidance {
+                pts.push(("质量底线".into(), vg.clone()));
+            }
+            pts
+        };
+
+        let prev = step_idx
+            .checked_sub(1)
+            .and_then(|i| self.metro_nodes.get(i))
+            .map(|n| format!("第 {:02} 步「{}」的交接结果", step_idx, n.label))
+            .unwrap_or_else(|| "整个流程的第一步（直接从外部或素材仓起步）".into());
+        let next = self
+            .metro_nodes
+            .get(step_idx + 1)
+            .map(|n| format!("交给第 {:02} 步「{}」继续处理", step_idx + 2, n.label))
+            .unwrap_or_else(|| "这是最后一步，直接交付最终成品".into());
+
+        // 查找这一步最近一次试跑的真实白话结论
+        let latest_step_trial = self
+            .selected_trial
+            .as_ref()
+            .filter(|t| t["step_id"].as_str() == Some(node.id.as_str()))
+            .or_else(|| {
+                self.recent_trials
+                    .iter()
+                    .find(|t| t["step_id"].as_str() == Some(node.id.as_str()))
+            });
+        let latest_human = latest_step_trial
+            .map(|tr| extract_human_trial_result(tr, extract_trial_visuals(tr).0.len(), input_meta));
+
+        let has_gate = self.pause_steps.contains(&node.id);
+        let active_preset = self.current_preset_value();
+        let is_bypassed = active_preset
+            .and_then(|pr| pr["steps"][&node.id]["enabled"].as_bool())
+            == Some(false);
+        let is_stop_after = active_preset
+            .and_then(|pr| pr["stop_after"].as_str())
+            == Some(node.id.as_str());
+
+        let (role_title, role_hint, role_col) = match node.freedom.as_str() {
+            "locked" => (
+                "稳定自动步骤",
+                "这一步已经封装稳定，默认全自动跑完；如果你有新想法，依然可以随时让 AI 改做法。",
+                p.ink_secondary,
+            ),
+            "vibe" => (
+                "AI 深度创作步骤",
+                "这一步由大模型按核心原则生成结果，非常适合你直接对 AI 提风格、角度和结构意见。",
+                p.violet,
+            ),
+            _ => (
+                "可按需调整步骤",
+                "这一步有清晰的选项与规则仓，你可以直接点选切换方向，或直接让 AI 帮你微调。",
+                p.accent,
+            ),
+        };
+
+        let sid_gate = node.id.clone();
+        let sid_byp = node.id.clone();
+        let sid_stop = node.id.clone();
+        let step_lbl_ai1 = node.label.clone();
+        let step_lbl_ai2 = node.label.clone();
+        let sid_ai1 = node.id.clone();
+        let sid_ai2 = node.id.clone();
+
+        // ① 拿到什么原料
+        let mut stage1 = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .pl(px(16.))
+            .pr(px(14.))
+            .py(px(14.))
+            .v_flex()
+            .gap(px(10.))
+            .child(left_bar(12.0, 0.0, 3.5, p.info))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded(px(4.))
+                            .bg(c(p.info_soft))
+                            .text_size(px(11.))
+                            .font_bold()
+                            .text_color(c(p.info))
+                            .child("① 原料与依据"),
+                    )
+                    .child(div().text_size(px(12.5)).font_semibold().text_color(c(p.ink)).child("这一步开始前拿到什么")),
+            )
+            .child(
+                div()
+                    .v_flex()
+                    .gap(px(3.))
+                    .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child("上游来源"))
+                    .child(div().text_size(px(12.5)).line_height(px(18.5)).text_color(c(p.ink)).child(prev)),
+            );
+
+        if !node.bound_input_keys.is_empty() {
+            let mut cfg_box = div()
+                .v_flex()
+                .gap(px(5.))
+                .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child("当前生效的设置"));
+            for k in &node.bound_input_keys {
+                let lbl = input_meta
+                    .and_then(|m| m.get(k))
+                    .and_then(|im| im["label"].as_str())
+                    .map(|s| s.split('（').next().unwrap_or(s).trim().to_owned())
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or_else(|| human_key_label(k));
+                let raw = self.effective_inputs.get(k).and_then(Value::as_str).unwrap_or("");
+                let nice = human_scalar_value(k, raw, input_meta);
+                cfg_box = cfg_box.child(
+                    div()
+                        .px(px(9.))
+                        .py(px(6.))
+                        .rounded(px(6.))
+                        .bg(c(p.recess))
+                        .v_flex()
+                        .gap(px(2.))
+                        .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child(lbl))
+                        .child(div().text_size(px(12.)).font_medium().text_color(c(p.ink)).child(nice)),
+                );
+            }
+            stage1 = stage1.child(cfg_box);
+        }
+
+        if !step_vaults.is_empty() {
+            let mut v_box = div()
+                .v_flex()
+                .gap(px(5.))
+                .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child("关联的规则与资料仓（点击可打开）"));
+            for (vi, (vid, vtitle, _, vkind)) in step_vaults.iter().enumerate() {
+                let vid_c = vid.clone();
+                let vt_c = vtitle.clone();
+                let vk_c = vkind.clone();
+                v_box = v_box.child(
+                    div()
+                        .id(SharedString::from(format!("insp-open-vault-{vi}")))
+                        .cursor_pointer()
+                        .px(px(9.))
+                        .py(px(6.))
+                        .rounded(px(6.))
+                        .bg(c(p.slot_bg))
+                        .border_1()
+                        .border_color(c(p.border))
+                        .h_flex()
+                        .items_center()
+                        .justify_between()
+                        .gap(px(6.))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.open_vault_modal(vid_c.clone(), vt_c.clone(), &vk_c, cx);
+                        }))
+                        .child(div().flex_1().min_w_0().text_size(px(12.)).font_medium().text_color(c(p.ink)).child(vtitle.clone()))
+                        .child(lucide_icon("arrow-up-right", 12.5, p.accent)),
+                );
+            }
+            stage1 = stage1.child(v_box);
+        }
+
+        // ② 内部具体做哪几件事
+        let stage2 = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .pl(px(16.))
+            .pr(px(14.))
+            .py(px(14.))
+            .v_flex()
+            .gap(px(9.))
+            .child(left_bar(12.0, 0.0, 3.5, p.accent))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded(px(4.))
+                            .bg(c(p.accent_soft))
+                            .text_size(px(11.))
+                            .font_bold()
+                            .text_color(c(p.accent))
+                            .child("② 执行做法"),
+                    )
+                    .child(div().text_size(px(12.5)).font_semibold().text_color(c(p.ink)).child("内部具体做这几件事")),
+            )
+            .children(action_points.into_iter().enumerate().map(|(ai, (title, desc))| {
+                div()
+                    .px(px(10.))
+                    .py(px(7.))
+                    .rounded(px(7.))
+                    .bg(c(p.recess))
+                    .v_flex()
+                    .gap(px(3.))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_start()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .flex_shrink_0()
+                                    .text_size(px(11.5))
+                                    .font_bold()
+                                    .text_color(c(p.accent))
+                                    .child(format!("{}.", ai + 1)),
+                            )
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(12.))
+                                    .line_height(px(18.))
+                                    .font_medium()
+                                    .text_color(c(p.ink))
+                                    .child(title),
+                            ),
+                    )
+                    .when(!desc.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .pl(px(16.))
+                                .text_size(px(11.5))
+                                .line_height(px(17.5))
+                                .text_color(c(p.ink_secondary))
+                                .child(desc),
+                        )
+                    })
+            }));
+
+        // ③ 交出什么成品
+        let stage3 = div()
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .rounded(px(10.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .pl(px(16.))
+            .pr(px(14.))
+            .py(px(14.))
+            .v_flex()
+            .gap(px(10.))
+            .child(left_bar(12.0, 0.0, 3.5, p.violet))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .px(px(6.))
+                            .py(px(1.))
+                            .rounded(px(4.))
+                            .bg(c(p.recess))
+                            .text_size(px(11.))
+                            .font_bold()
+                            .text_color(c(p.violet))
+                            .child("③ 交付成品"),
+                    )
+                    .child(div().text_size(px(12.5)).font_semibold().text_color(c(p.ink)).child("跑完后会产出什么")),
+            )
+            .child(
+                div()
+                    .v_flex()
+                    .gap(px(3.))
+                    .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child("下游去向"))
+                    .child(div().text_size(px(12.5)).line_height(px(18.5)).text_color(c(p.ink)).child(next)),
+            )
+            .child(
+                div()
+                    .v_flex()
+                    .gap(px(3.))
+                    .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child("交接方式"))
+                    .child(
+                        div()
+                            .text_size(px(12.))
+                            .font_medium()
+                            .text_color(c(if has_gate { p.warn } else { p.ok }))
+                            .child(if has_gate {
+                                "跑完先停下来，等你看过结果点放行"
+                            } else {
+                                "跑完后自动流转到下一步"
+                            }),
+                    ),
+            )
+            .child(
+                div()
+                    .p(px(10.))
+                    .rounded(px(7.))
+                    .bg(c(p.recess))
+                    .v_flex()
+                    .gap(px(5.))
+                    .child(
+                        div()
+                            .text_size(px(11.))
+                            .font_semibold()
+                            .text_color(c(p.ink_muted))
+                            .child("最近一次试跑结果"),
+                    )
+                    .when_some(latest_human, |d, hr| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .line_height(px(18.))
+                                .text_color(c(p.ink))
+                                .child(hr.headline),
+                        )
+                        .when(!hr.items.is_empty(), |x| {
+                            x.child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(c(p.accent))
+                                    .child(format!("已产出 {} 条可直接检阅的明细条目", hr.items.len())),
+                            )
+                        })
+                    })
+                    .when(latest_step_trial.is_none(), |d| {
+                        d.child(
+                            div()
+                                .text_size(px(12.))
+                                .text_color(c(p.ink_muted))
+                                .child("这一步还没有试跑记录，可以现在试跑一次看看真实效果。"),
+                        )
+                        .child(
+                            div()
+                                .id("insp-run-now")
+                                .mt(px(4.))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.selected_step_idx = step_idx;
+                                    this.active_modal = AuthorModal::None;
+                                    this.dock_tab = AuthorDockTab::Trial;
+                                    this.prefs.author_logs_collapsed = false;
+                                    this.run_step_trial(false, cx);
+                                }))
+                                .child(btn_outline(Some("play"), "现在试跑看看结果", p).h(px(26.)).text_size(px(11.5))),
+                        )
+                    }),
+            );
+
+        let body = div()
+            .h(px(590.))
+            .overflow_hidden()
+            .child(
+                div()
+                    .size_full()
+                    .p(px(20.))
+                    .v_flex()
+                    .gap(px(14.))
+                    // 顶部角色定性卡
+                    .child(
+                        div()
+                            .rounded(px(10.))
+                            .bg(c(p.surface))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .px(px(16.))
+                            .py(px(12.))
+                            .v_flex()
+                            .gap(px(6.))
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .items_center()
+                                    .gap(px(8.))
+                                    .child(
+                                        div()
+                                            .px(px(7.))
+                                            .py(px(2.))
+                                            .rounded(px(5.))
+                                            .bg(c(p.accent_soft))
+                                            .text_size(px(11.))
+                                            .font_semibold()
+                                            .text_color(c(role_col))
+                                            .child(role_title),
+                                    )
+                                    .child(div().text_size(px(12.)).text_color(c(p.ink_muted)).child(role_hint)),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(13.))
+                                    .line_height(px(20.))
+                                    .text_color(c(p.ink))
+                                    .child(summary),
+                            ),
+                    )
+                    // 三阶段全景流（①原料 → ②做法 → ③成品）
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_stretch()
+                            .gap(px(12.))
+                            .child(stage1)
+                            .child(stage2)
+                            .child(stage3),
+                    )
+                    // 执行模式切换（若卡带定义了多种模式）
+                    .when(!modes.is_empty(), |d| {
+                        let sid_m = node.id.clone();
+                        d.child(
+                            div()
+                                .rounded(px(9.))
+                                .border_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.surface))
+                                .px(px(14.))
+                                .py(px(10.))
+                                .h_flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.))
+                                .child(div().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child("切换这一步的做法模式"))
+                                .child(div().h_flex().flex_wrap().gap(px(6.)).children(
+                                    modes.into_iter().enumerate().map(|(mi, m)| {
+                                        let mid = m["id"].as_str().or_else(|| m.as_str()).unwrap_or("").to_owned();
+                                        let mlbl = m["label"].as_str().unwrap_or(&mid).to_owned();
+                                        let act = mid == cur_mode;
+                                        let sid_c = sid_m.clone();
+                                        div()
+                                            .id(SharedString::from(format!("insp-mode-{mi}")))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.set_step_mode_in_preset(sid_c.clone(), mid.clone(), cx);
+                                            }))
+                                            .child(if act {
+                                                btn_mono(Some("check"), mlbl, p).h(px(26.)).px(px(10.)).text_size(px(11.5))
+                                            } else {
+                                                btn_outline(None, mlbl, p).h(px(26.)).px(px(10.)).text_size(px(11.5))
+                                            })
+                                    }),
+                                )),
+                        )
+                    })
+                    // 白话参与控制条（停顿验收 / 暂时跳过 / 到此交稿）
+                    .child(
+                        div()
+                            .rounded(px(9.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .px(px(14.))
+                            .py(px(11.))
+                            .h_flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(10.))
+                            .child(
+                                div()
+                                    .v_flex()
+                                    .gap(px(2.))
+                                    .child(div().text_size(px(12.5)).font_semibold().text_color(c(p.ink)).child("控制这一步的参与节奏"))
+                                    .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child("只影响当前方案，随时可一键恢复")),
+                            )
+                            .child(
+                                div()
+                                    .h_flex()
+                                    .gap(px(8.))
+                                    .child(
+                                        div()
+                                            .id("insp-tog-gate")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_step_pause_gate(sid_gate.clone(), cx);
+                                            }))
+                                            .child(if has_gate {
+                                                btn_mono(Some("hand"), "已开启：跑完先等我验收", p).h(px(28.)).text_size(px(11.5))
+                                            } else {
+                                                btn_outline(Some("hand"), "跑完先停一下等我验收", p).h(px(28.)).text_size(px(11.5))
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("insp-tog-bypass")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_step_bypass_in_preset(sid_byp.clone(), cx);
+                                            }))
+                                            .child(if is_bypassed {
+                                                btn_mono(Some("skip-forward"), "已跳过（点此恢复）", p).h(px(28.)).text_size(px(11.5))
+                                            } else {
+                                                btn_outline(Some("skip-forward"), "本套方案先跳过这步", p).h(px(28.)).text_size(px(11.5))
+                                            }),
+                                    )
+                                    .child(
+                                        div()
+                                            .id("insp-tog-stop")
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_step_stop_after_in_preset(sid_stop.clone(), cx);
+                                            }))
+                                            .child(if is_stop_after {
+                                                btn_mono(Some("flag"), "已设为交稿终点", p).h(px(28.)).text_size(px(11.5))
+                                            } else {
+                                                btn_outline(Some("flag"), "跑到这步就先交稿", p).h(px(28.)).text_size(px(11.5))
+                                            }),
+                                    ),
+                            ),
+                    )
                     .overflow_y_scrollbar(),
+            )
+            .into_any_element();
+
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .child(
+                div()
+                    .id("insp-open-src")
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.selected_step_idx = step_idx;
+                        this.open_selected_step_code(cx);
+                    }))
+                    .child(btn_outline(Some("code"), "查看底层源码", p).h(px(28.)).text_size(px(11.5))),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .id("insp-ai-explain")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let prompt = format!(
+                                    "请用完全听得懂的大白话，给我详细讲讲第 {:02} 步「{step_lbl_ai1}」到底在干什么、为什么需要这一步、我平时可以怎么调它。",
+                                    step_idx + 1
+                                );
+                                this.ask_ai_with_context(
+                                    format!("白话讲解 · {step_lbl_ai1}"),
+                                    json!({"kind": "step", "step_id": sid_ai1}),
+                                    prompt,
+                                    true,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .child(btn_outline(Some("sparkles"), "让 AI 用白话讲解这步", p).h(px(28.)).text_size(px(12.))),
+                    )
+                    .child(
+                        div()
+                            .id("insp-ai-edit")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                let prompt = format!(
+                                    "我想调整第 {:02} 步「{step_lbl_ai2}」的做法，我希望它变成：",
+                                    step_idx + 1
+                                );
+                                this.ask_ai_with_context(
+                                    format!("改动 · {step_lbl_ai2}"),
+                                    json!({"kind": "step", "step_id": sid_ai2}),
+                                    prompt,
+                                    false,
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .child(btn_mono(Some("bot"), "让 AI 按我的想法改这步", p).h(px(28.)).text_size(px(12.))),
+                    ),
+            );
+
+        self.modal_shell(
+            960.0,
+            format!("第 {:02} 步详解 · {}", step_idx + 1, node.label),
+            Some("一眼看懂这步拿到什么、做了什么、交出什么，不需要懂代码".into()),
+            body,
+            Some(footer),
+            cx,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn render_code_viewer_modal(
+        &self,
+        title: String,
+        path: String,
+        content: String,
+        step_id: Option<String>,
+        symbol: Option<String>,
+        start_line: Option<usize>,
+        end_line: Option<usize>,
+        focus_entry_only: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.p();
+        let freedom = step_id
+            .as_deref()
+            .and_then(|sid| self.xray_json.as_ref().and_then(|x| x["steps"][sid]["freedom"].as_str()))
+            .unwrap_or("locked")
+            .to_owned();
+        let audit = analyze_step_code_compliance(&path, &content, &freedom);
+        let audit_ok = !audit.has_secret_risk && audit.boundary_ok;
+        let has_entry = start_line.is_some();
+        let display = if focus_entry_only && has_entry {
+            extract_numbered_code_window(&content, start_line, end_line)
+        } else {
+            format_numbered_code(&content)
+        };
+        let lang = if path.ends_with(".py") {
+            "python"
+        } else if path.ends_with(".json") {
+            "json"
+        } else if path.ends_with(".rs") {
+            "rust"
+        } else if path.ends_with(".md") {
+            "markdown"
+        } else {
+            "text"
+        };
+        let copy_src = content.clone();
+        let path_ai = path.clone();
+        let t_tog = title.clone();
+        let p_tog = path.clone();
+        let c_tog = content.clone();
+        let sid_tog = step_id.clone();
+        let sym_tog = symbol.clone();
+
+        let body = div()
+            .h(px(540.))
+            .p(px(16.))
+            .v_flex()
+            .gap(px(10.))
+            .child(
+                div()
+                    .flex_shrink_0()
+                    .px(px(12.))
+                    .py(px(8.))
+                    .rounded(px(8.))
+                    .bg(c(p.surface))
+                    .border_1()
+                    .border_color(c(if audit_ok { p.border } else { p.warn_border }))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(dot(if audit_ok { p.ok } else { p.warn }))
+                            .child(div().text_size(px(12.)).font_medium().text_color(c(if audit_ok { p.ok } else { p.warn })).child(audit.compliance_label))
+                            .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(format!("{} 行 · {}", audit.total_lines, audit.side_effects.join(" / ")))),
+                    )
+                    .when(has_entry, |d| {
+                        d.child(
+                            div()
+                                .id("code-toggle-focus")
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.active_modal = AuthorModal::CodeViewer {
+                                        title: t_tog.clone(),
+                                        path: p_tog.clone(),
+                                        content: c_tog.clone(),
+                                        step_id: sid_tog.clone(),
+                                        symbol: sym_tog.clone(),
+                                        start_line,
+                                        end_line,
+                                        focus_entry_only: !focus_entry_only,
+                                    };
+                                    cx.notify();
+                                }))
+                                .child(btn_outline(
+                                    None,
+                                    if focus_entry_only { "展开完整文件" } else { "仅看本步入口" },
+                                    p,
+                                ).h(px(24.)).text_size(px(11.))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.recess))
+                    .child(
+                        div()
+                            .size_full()
+                            .p(px(12.))
+                            .child(selectable_code_block("author-code-view", lang, &display))
+                            .overflow_y_scrollbar(),
+                    ),
+            )
+            .into_any_element();
+
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .child(div().truncate().font_family(MONO_FONT).text_size(px(11.5)).text_color(c(p.ink_muted)).child(path))
+            .child(
+                div()
+                    .h_flex()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .id("code-ask-ai")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.active_modal = AuthorModal::None;
+                                this.pick_target_for_ai(
+                                    format!("源码 · {path_ai}"),
+                                    json!({"kind": "code_file", "file": path_ai}),
+                                    cx,
+                                );
+                            }))
+                            .child(btn_outline(Some("bot"), "让 AI 审查 / 修改", p).h(px(28.))),
+                    )
+                    .child(
+                        div()
+                            .id("code-copy-btn")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.copy_text(copy_src.clone(), "源码", cx);
+                            }))
+                            .child(btn_outline(Some("copy"), "复制源码", p).h(px(28.))),
+                    )
+                    .child(
+                        div()
+                            .id("code-close-btn")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_modal = AuthorModal::None;
+                                cx.notify();
+                            }))
+                            .child(btn_outline(None, "关闭", p).h(px(28.))),
+                    ),
+            );
+
+        self.modal_shell(920.0, title, symbol.map(|s| format!("入口函数 · {s}()")), body, Some(footer), cx)
+    }
+
+    /// 零原始 JSON 的人类可读文档仓（自动把所有 .json 规则/词库/收件箱渲染为清晰的中文卡片与芯片）。
+    fn render_vault_docs_modal(
+        &self,
+        vault_id: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.p();
+        let all_slots = self
+            .xray_json
+            .as_ref()
+            .and_then(|x| x["slots"].as_array())
+            .cloned()
+            .unwrap_or_default();
+
+        // 根据 slots.json 为每个仓内文件映射友好的中文名称与说明
+        let human_file_meta = |rel: &str, fallback_title: &str| -> (String, String) {
+            let fname = rel.rsplit(['/', '\\']).next().unwrap_or(rel);
+            if let Some(found) = all_slots.iter().find(|s| {
+                s["file"]
+                    .as_str()
+                    .is_some_and(|fp| fp.ends_with(fname) || fp == rel)
+            }) {
+                let t = found["title"]
+                    .as_str()
+                    .map(|x| x.split('（').next().unwrap_or(x).trim().to_owned())
+                    .filter(|x| !x.is_empty())
+                    .unwrap_or_else(|| fallback_title.to_owned());
+                let d = found["description"].as_str().unwrap_or("").to_owned();
+                return (t, d);
+            }
+            let nice_name = match fname {
+                "vip_inbox.json" => "指定作品拆解收件箱",
+                "viral_sources.json" => "高流量作品猎场词库",
+                "redline_rules.json" => "红线拦截与淘汰规则",
+                "ranking_ladder.json" => "作品价值打分与排榜规则",
+                _ => {
+                    if !fallback_title.is_empty() && fallback_title != rel {
+                        fallback_title
+                    } else {
+                        fname
+                    }
+                }
+            };
+            (nice_name.to_owned(), String::new())
+        };
+
+        let copy_body = self
+            .docs_vault_content
+            .as_ref()
+            .map(|(_, c)| c.clone())
+            .unwrap_or_default();
+        let rel_for_ai = self
+            .docs_vault_content
+            .as_ref()
+            .map(|(r, _)| r.clone())
+            .unwrap_or_default();
+        let active_human_title = self
+            .docs_vault_content
+            .as_ref()
+            .map(|(r, _)| human_file_meta(r, r).0)
+            .unwrap_or_else(|| title.clone());
+        let vid_ai = vault_id.clone();
+
+        let body = div()
+            .h(px(540.))
+            .overflow_hidden()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(
+                div()
+                    .w(px(276.))
+                    .flex_shrink_0()
+                    .h_full()
+                    .overflow_hidden()
+                    .border_r_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.rail))
+                    .p(px(12.))
+                    .v_flex()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .px(px(4.))
+                            .text_size(px(11.5))
+                            .font_semibold()
+                            .text_color(c(p.ink_muted))
+                            .child(format!("仓内档案（共 {} 份）", self.docs_vault_files.len())),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_h_0()
+                            .overflow_hidden()
+                            .child(
+                                div()
+                                    .size_full()
+                                    .v_flex()
+                                    .gap(px(5.))
+                                    .when(self.docs_vault_files.is_empty(), |d| {
+                                        d.child(div().py(px(16.)).text_size(px(12.)).text_color(c(p.ink_muted)).child("仓内暂无档案"))
+                                    })
+                                    .children(self.docs_vault_files.iter().enumerate().map(|(fi, f)| {
+                                        let rel = f["rel_path"].as_str().or_else(|| f["path"].as_str()).unwrap_or("").to_owned();
+                                        let raw_t = f["title"].as_str().unwrap_or("");
+                                        let (ftitle, fdesc) = human_file_meta(&rel, raw_t);
+                                        let act = self.docs_vault_content.as_ref().is_some_and(|(r, _)| r == &rel);
+                                        let vid_c = vault_id.clone();
+                                        let rel_c = rel.clone();
+                                        div()
+                                            .id(SharedString::from(format!("vdoc-{fi}")))
+                                            .relative()
+                                            .cursor_pointer()
+                                            .pl(px(14.))
+                                            .pr(px(10.))
+                                            .py(px(9.))
+                                            .rounded(px(8.))
+                                            .bg(c(if act { p.surface } else { p.rail }))
+                                            .border_1()
+                                            .border_color(c(if act { p.accent_border } else { p.rail }))
+                                            .v_flex()
+                                            .gap(px(3.))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.read_docs_vault_file(vid_c.clone(), rel_c.clone(), cx);
+                                            }))
+                                            .when(act, |d| d.child(left_bar(8.0, 0.0, 3.0, p.accent)))
+                                            .child(
+                                                div()
+                                                    .text_size(px(12.5))
+                                                    .font_semibold()
+                                                    .text_color(c(if act { p.ink } else { p.ink_secondary }))
+                                                    .child(ftitle),
+                                            )
+                                            .when(!fdesc.is_empty(), |d| {
+                                                d.child(
+                                                    div()
+                                                        .text_size(px(11.))
+                                                        .line_height(px(15.5))
+                                                        .text_color(c(p.ink_muted))
+                                                        .child(fdesc),
+                                                )
+                                            })
+                                    }))
+                                    .overflow_y_scrollbar(),
+                            ),
+                    ),
             )
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .h_full()
-                    .p(px(14.))
-                    .rounded(px(8.))
-                    .bg(c(p.rail))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .child(preview_el)
-                    .overflow_y_scrollbar(),
-            );
-
-        let vid_ai = vault_id.clone();
-        let footer = div()
-            .h_flex()
-            .gap(px(8.))
-            .child(
-                Button::new("dv-raw-toggle")
-                    .small()
-                    .ghost()
-                    .label(if self.docs_raw_mode { "Markdown 富文本" } else { "原始文本" })
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.docs_raw_mode = !this.docs_raw_mode;
-                        cx.notify();
-                    })),
+                    .bg(c(p.page))
+                    .overflow_hidden()
+                    .child(
+                        div()
+                            .size_full()
+                            .p(px(18.))
+                            .child(if let Some((rel, content)) = self.docs_vault_content.as_ref() {
+                                let (ftitle, fdesc) = human_file_meta(rel, rel);
+                                let is_json = rel.to_ascii_lowercase().ends_with(".json");
+                                let mut reader = div().v_flex().gap(px(12.)).child(
+                                    div()
+                                        .v_flex()
+                                        .gap(px(3.))
+                                        .child(div().text_size(px(15.)).font_bold().text_color(c(p.ink)).child(ftitle))
+                                        .when(!fdesc.is_empty(), |d| {
+                                            d.child(div().text_size(px(12.)).text_color(c(p.ink_secondary)).child(fdesc))
+                                        }),
+                                );
+                                if is_json {
+                                    if let Ok(parsed) = serde_json::from_str::<Value>(content) {
+                                        reader = reader.child(render_human_json_cards(
+                                            "vdoc-human",
+                                            &parsed,
+                                            p,
+                                            None,
+                                        ));
+                                    } else {
+                                        reader = reader.child(selectable_markdown("vdoc-fb", content.clone()));
+                                    }
+                                } else {
+                                    reader = reader.child(selectable_markdown("vdoc-md", content.clone()));
+                                }
+                                reader
+                            } else {
+                                div()
+                                    .py(px(36.))
+                                    .text_center()
+                                    .text_size(px(12.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child("点击左侧任意档案即可阅读清晰中文内容。")
+                            })
+                            .overflow_y_scrollbar(),
+                    ),
             )
-            .when(!copy_body.is_empty(), |d| {
-                d.child(
-                    Button::new("dv-copy-btn")
-                        .small()
-                        .ghost()
-                        .label("复制全文")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.copy_text(copy_body.clone(), "文档仓内容", cx);
-                        })),
-                )
-            })
-            .when(!rel_for_ai.is_empty(), |d| {
-                d.child(
-                    Button::new("dv-ask-ai")
-                        .small()
-                        .primary()
-                        .label("🎯 让 AI 改这份文档")
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.active_modal = AuthorModal::None;
-                            this.pick_target_for_ai(
-                                format!("文档仓 · {rel_for_ai}"),
-                                json!({"kind": "docs_vault_file", "vault_id": vid_ai, "rel_path": rel_for_ai}),
-                                cx,
-                            );
-                        })),
-                )
-            });
+            .into_any_element();
 
-        self.a_modal_shell(format!("文档仓 · {title}"), 920.0, body, footer, cx)
-    }
-
-    /// 升级版 SQLite 数据仓弹窗：支持检索、立即抓新料并自动刷新、置顶/正常/忽略策展（`author_datastore_mutate` `set_flag`）与多行 JSON 语法高亮 `sources.json` 编排保存（切仓彻底清空防串值）！
-    fn render_datastore_modal(&mut self, vault_id: String, title: String, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let vid_q = vault_id.clone();
-        let vid_f = vault_id.clone();
-        let vid_s = vault_id.clone();
-        if self.ds_sources_dirty_sync {
-            let sync_text = self.ds_sources_cache.clone();
-            self.ds_sources_editor.update(cx, |s, cx| {
-                s.set_value(sync_text, window, cx);
-            });
-            self.ds_sources_dirty_sync = false;
-        }
-        let mut body = div()
-            .v_flex()
-            .gap(px(10.))
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .items_center()
+            .justify_between()
             .child(
                 div()
                     .h_flex()
                     .items_center()
-                    .justify_between()
+                    .gap(px(8.))
                     .child(
-                        div().h_flex().gap(px(4.)).children(
-                            [(false, "数据库记录与策展"), (true, "信源配置 (sources.json)")].into_iter().map(|(is_src, lbl)| {
-                                let act = self.ds_sources_tab == is_src;
-                                div()
-                                    .id(SharedString::from(format!("ds-tab-{is_src}")))
-                                    .cursor_pointer()
-                                    .px(px(10.))
-                                    .py(px(4.))
-                                    .rounded(px(6.))
-                                    .bg(c(if act { p.accent_soft } else { p.recess }))
-                                    .border_1()
-                                    .border_color(c(if act { p.accent_border } else { p.border }))
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(if act { p.accent } else { p.ink_secondary }))
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.ds_sources_tab = is_src;
-                                        if is_src {
-                                            let cached = this.ds_sources_cache.clone();
-                                            this.ds_sources_editor.update(cx, |s, cx| {
-                                                if s.value().trim().is_empty() {
-                                                    s.set_value(cached, window, cx);
-                                                }
-                                            });
-                                        }
-                                        cx.notify();
-                                    }))
-                                    .child(lbl)
-                            }),
-                        ),
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(c(p.ink_muted))
+                            .child("这里的内容无需手改代码，直接对 AI 说想加什么词、加什么链接或改哪条规则"),
                     )
-                    .child(
-                        Button::new("ds-fetch-now")
-                            .xsmall()
-                            .primary()
-                            .label("⚡ 立即抓新料")
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.fetch_datastore_now(vid_f.clone(), cx);
-                            })),
-                    ),
+                    .when(!copy_body.is_empty(), |d| {
+                        d.child(
+                            div()
+                                .id("vdoc-copy-btn")
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text(copy_body.clone(), "档案内容", cx);
+                                }))
+                                .child(btn_outline(Some("copy"), "复制", p).h(px(26.)).px(px(8.)).text_size(px(11.5))),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .gap(px(6.))
+                    .when(!rel_for_ai.is_empty(), |d| {
+                        let ht_ai = active_human_title.clone();
+                        d.child(
+                            div()
+                                .id("vdoc-ask-ai")
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    let prefill = format!("请帮我修改「{ht_ai}」这份档案，我想：");
+                                    this.ask_ai_with_context(
+                                        format!("档案 · {ht_ai}"),
+                                        json!({
+                                            "kind": "docs_vault_file",
+                                            "vault_id": vid_ai,
+                                            "rel_path": rel_for_ai
+                                        }),
+                                        prefill,
+                                        false,
+                                        window,
+                                        cx,
+                                    );
+                                }))
+                                .child(btn_mono(Some("bot"), "让 AI 帮我修改这份档案", p).h(px(30.)).text_size(px(12.))),
+                        )
+                    }),
             );
 
-        if self.ds_sources_tab {
-            body = body
-                .child(div().text_xs().text_color(c(p.ink_muted)).child(format!("正在编辑数据仓 `{vault_id}` 的多行 sources.json（JSON 语法高亮与行号），保存后原子写回：")))
-                .child(Editor::new(&self.ds_sources_editor).h(px(300.)).bordered(true))
-                .child(
-                    div()
-                        .h_flex()
-                        .justify_between()
-                        .child(
-                            Button::new("ds-reset-src")
-                                .small()
-                                .ghost()
-                                .label("重置为当前仓已保存配置")
-                                .on_click(cx.listener(|this, _, window, cx| {
-                                    let cached = this.ds_sources_cache.clone();
-                                    this.ds_sources_editor.update(cx, |s, cx| {
-                                        s.set_value(cached, window, cx);
-                                    });
-                                    cx.notify();
-                                })),
-                        )
-                        .child(
-                            Button::new("ds-save-src")
-                                .small()
-                                .primary()
-                                .label("保存信源配置")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.save_datastore_sources(vid_s.clone(), cx);
-                                })),
-                        ),
-                );
+        self.modal_shell(
+            960.0,
+            title,
+            Some("规则与词库档案 · 人类可读视图（如需调整直接吩咐 AI）".into()),
+            body,
+            Some(footer),
+            cx,
+        )
+    }
+
+    /// 作品资料库（SQLite）主从双栏人类阅读器 + 人类可读「采集信源概览」（彻底移除原始 JSON 代码编辑器！）。
+    fn render_vault_datastore_modal(
+        &mut self,
+        vault_id: String,
+        title: String,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.p();
+        let vid_q = vault_id.clone();
+        let vid_f = vault_id.clone();
+        let vid_ai = vault_id.clone();
+        let title_ai = title.clone();
+
+        let extract_row_title = |row: &Value| -> String {
+            row["zh_title"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| row["seed_title"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["title"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["raw_title"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["headline"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["name"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["kernel_id"].as_str().filter(|s| !s.trim().is_empty()))
+                .unwrap_or("作品母版记录")
+                .to_owned()
+        };
+        let extract_row_sub = |row: &Value| -> String {
+            row["opening_hook"]
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .or_else(|| row["hook_formula"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["summary"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["key_takeaway"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["track_name"].as_str().filter(|s| !s.trim().is_empty()))
+                .or_else(|| row["source_name"].as_str().filter(|s| !s.trim().is_empty()))
+                .unwrap_or("")
+                .to_owned()
+        };
+
+        let sel_idx = if self.datastore_rows.is_empty() {
+            0
         } else {
-            body = body
+            self.selected_datastore_row.min(self.datastore_rows.len() - 1)
+        };
+        let selected_row = self.datastore_rows.get(sel_idx).cloned();
+
+        let top_bar = div()
+            .flex_shrink_0()
+            .px(px(16.))
+            .py(px(10.))
+            .border_b_1()
+            .border_color(c(p.border))
+            .bg(c(p.rail))
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .gap(px(8.))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        div()
+                            .id("ds-refresh-btn")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.query_datastore_rows(vid_q.clone(), cx);
+                            }))
+                            .child(btn_outline(Some("refresh-cw"), "刷新列表", p).h(px(28.)).text_size(px(12.))),
+                    )
+                    .child(
+                        div()
+                            .id("ds-fetch-btn")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.fetch_datastore_now(vid_f.clone(), cx);
+                            }))
+                            .child(btn_outline(Some("zap"), "立即采集新素材", p).h(px(28.)).text_size(px(12.))),
+                    )
+                    .child(
+                        div()
+                            .id("ds-src-tab")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.ds_sources_tab = !this.ds_sources_tab;
+                                cx.notify();
+                            }))
+                            .child(btn_outline(
+                                Some("book-open"),
+                                if self.ds_sources_tab { "返回作品资料库" } else { "查看采集信源" },
+                                p,
+                            ).h(px(28.)).text_size(px(12.))),
+                    ),
+            )
+            .child(
+                div()
+                    .id("ds-ask-ai-global")
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        let prefill = format!("关于资料库「{title_ai}」，请帮我整理或筛选：");
+                        this.ask_ai_with_context(
+                            format!("资料库 · {title_ai}"),
+                            json!({"kind": "datastore", "vault_id": vid_ai}),
+                            prefill,
+                            false,
+                            window,
+                            cx,
+                        );
+                    }))
+                    .child(btn_mono(Some("bot"), "让 AI 帮我筛选 / 增删信源", p).h(px(28.)).text_size(px(12.))),
+            );
+
+        let main_content: AnyElement = if self.ds_sources_tab {
+            let parsed_src: Option<Value> = serde_json::from_str(&self.ds_sources_cache).ok();
+            div()
+                .flex_1()
+                .min_h_0()
+                .bg(c(p.page))
+                .overflow_hidden()
                 .child(
                     div()
-                        .h_flex()
-                        .gap(px(6.))
-                        .child(div().flex_1().child(Input::new(&self.ds_search_input).small()))
-                        .child(
-                            Button::new("ds-search-btn")
-                                .small()
-                                .primary()
-                                .label("检索")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.query_datastore_rows(vid_q.clone(), cx);
-                                })),
-                        ),
+                        .size_full()
+                        .p(px(18.))
+                        .child(if let Some(ref val) = parsed_src {
+                            render_human_json_cards(
+                                "ds-src-human",
+                                val,
+                                p,
+                                Some("当前还没有配置外部采集信源，对右侧 AI 助手说出你想监控的平台或词库即可自动配置。"),
+                            )
+                        } else {
+                            div()
+                                .py(px(36.))
+                                .text_center()
+                                .text_size(px(12.5))
+                                .text_color(c(p.ink_muted))
+                                .child("当前资料库未单独配置采集信源，由上游步骤的猎场规则统一供料。")
+                        })
+                        .overflow_y_scrollbar(),
                 )
-                .when(self.datastore_rows.is_empty(), |d| {
-                    d.child(div().text_xs().text_color(c(p.ink_muted)).child("当前数据仓暂无匹配记录"))
-                })
-                .children(self.datastore_rows.iter().take(50).enumerate().map(|(ri, r)| {
-                    let item_id = r["id"].clone();
-                    let cluster_id = r["cluster_id"].as_str().unwrap_or("").to_owned();
-                    let flag = r["editorial_flag"].as_str().unwrap_or("normal").to_owned();
-                    let t = r["zh_title"]
+                .into_any_element()
+        } else {
+            let left_list = div()
+                .w(px(360.))
+                .flex_shrink_0()
+                .h_full()
+                .border_r_1()
+                .border_color(c(p.border))
+                .bg(c(p.rail))
+                .overflow_hidden()
+                .child(
+                    div()
+                        .size_full()
+                        .p(px(10.))
+                        .v_flex()
+                        .gap(px(6.))
+                        .when(self.datastore_rows.is_empty(), |x| {
+                            x.child(
+                                div()
+                                    .py(px(36.))
+                                    .px(px(14.))
+                                    .text_center()
+                                    .text_size(px(12.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child("当前资料库暂无记录，点击上方「立即采集新素材」开始积累。"),
+                            )
+                        })
+                        .children(self.datastore_rows.iter().take(60).enumerate().map(|(ri, row)| {
+                            let ttl = extract_row_title(row);
+                            let sub: String = extract_row_sub(row).chars().take(72).collect();
+                            let flag = row["editorial_flag"].as_str().unwrap_or("normal").to_owned();
+                            let act = ri == sel_idx;
+                            div()
+                                .id(SharedString::from(format!("ds-row-sel-{ri}")))
+                                .relative()
+                                .cursor_pointer()
+                                .pl(px(14.))
+                                .pr(px(10.))
+                                .py(px(9.))
+                                .rounded(px(8.))
+                                .bg(c(if act { p.surface } else { p.rail }))
+                                .border_1()
+                                .border_color(c(if act { p.accent } else if flag == "pinned" { p.ok_border } else { p.border }))
+                                .v_flex()
+                                .gap(px(4.))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.selected_datastore_row = ri;
+                                    cx.notify();
+                                }))
+                                .when(act, |d| d.child(left_bar(8.0, 0.0, 3.0, p.accent)))
+                                .child(
+                                    div()
+                                        .h_flex()
+                                        .items_start()
+                                        .justify_between()
+                                        .gap(px(6.))
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .min_w_0()
+                                                .text_size(px(12.5))
+                                                .line_height(px(17.5))
+                                                .font_semibold()
+                                                .text_color(c(p.ink))
+                                                .child(ttl),
+                                        )
+                                        .when(flag != "normal", |x| {
+                                            x.child(
+                                                div()
+                                                    .flex_shrink_0()
+                                                    .px(px(6.))
+                                                    .py(px(1.))
+                                                    .rounded(px(4.))
+                                                    .bg(c(if flag == "pinned" { p.ok_soft } else { p.recess }))
+                                                    .text_size(px(10.5))
+                                                    .font_medium()
+                                                    .text_color(c(if flag == "pinned" { p.ok } else { p.ink_muted }))
+                                                    .child(if flag == "pinned" { "必讲" } else { "已忽略" }),
+                                            )
+                                        }),
+                                )
+                                .when(!sub.is_empty(), |x| {
+                                    x.child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .line_height(px(16.))
+                                            .text_color(c(p.ink_muted))
+                                            .child(sub),
+                                    )
+                                })
+                        }))
+                        .overflow_y_scrollbar(),
+                );
+
+            let right_detail = div()
+                .flex_1()
+                .min_w_0()
+                .h_full()
+                .bg(c(p.page))
+                .overflow_hidden()
+                .child(if let Some(row) = selected_row {
+                    let ttl = extract_row_title(&row);
+                    let id_val = row["id"].clone();
+                    let cluster_id = row["cluster_id"].as_str().unwrap_or("").to_owned();
+                    let flag = row["editorial_flag"].as_str().unwrap_or("normal").to_owned();
+                    let origin_url = row["origin_url"]
                         .as_str()
-                        .or_else(|| r["title"].as_str())
-                        .or_else(|| r["headline"].as_str())
-                        .or_else(|| r["name"].as_str())
-                        .or_else(|| r["kernel_id"].as_str())
-                        .unwrap_or("数据记录")
-                        .to_owned();
-                    let sub = r["summary"]
-                        .as_str()
-                        .or_else(|| r["key_takeaway"].as_str())
-                        .or_else(|| r["source"].as_str())
+                        .or_else(|| row["url"].as_str())
+                        .or_else(|| row["canon_url"].as_str())
                         .unwrap_or("")
-                        .chars()
-                        .take(150)
-                        .collect::<String>();
+                        .to_owned();
+
+                    // 提取所有人类有价值的详细拆解字段（绝不展示哈希/raw JSON）
+                    let mut sections: Vec<(String, String)> = Vec::new();
+                    let priority_fields = [
+                        "opening_hook",
+                        "hook_formula",
+                        "core_mechanism",
+                        "twist_payoff",
+                        "recommended_pipeline",
+                        "slot_chain",
+                        "top_comment_insight",
+                        "ready_input_prompt",
+                        "summary",
+                        "key_takeaway",
+                        "snippet",
+                        "track_name",
+                        "source_name",
+                    ];
+                    for fk in priority_fields {
+                        if let Some(s) = row.get(fk).and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()) {
+                            sections.push((human_key_label(fk), s.to_owned()));
+                        }
+                    }
+
+                    let mut metric_chips: Vec<String> = Vec::new();
+                    if let Some(v) = row["views"].as_u64().filter(|&x| x > 0) {
+                        metric_chips.push(format!("播放 {}", format_cn_count(v)));
+                    }
+                    if let Some(v) = row["likes"].as_u64().filter(|&x| x > 0) {
+                        metric_chips.push(format!("点赞 {}", format_cn_count(v)));
+                    }
+                    if let Some(v) = row["kernel_score"].as_f64().or_else(|| row["score"].as_f64()) {
+                        metric_chips.push(format!("复刻价值 {v:.1} 分"));
+                    }
+
                     let vid_p = vault_id.clone();
                     let vid_n = vault_id.clone();
                     let vid_i = vault_id.clone();
-                    let id_p = item_id.clone();
-                    let id_n = item_id.clone();
-                    let id_i = item_id;
-                    let cl_p = cluster_id.clone();
-                    let cl_n = cluster_id.clone();
-                    let cl_i = cluster_id;
+                    let id_p = id_val.clone();
+                    let cid_p = cluster_id.clone();
+                    let id_n = id_val.clone();
+                    let cid_n = cluster_id.clone();
+                    let id_i = id_val;
+                    let cid_i = cluster_id;
+                    let ttl_ai = ttl.clone();
+                    let url_open = origin_url.clone();
+                    let url_ai = origin_url;
+                    let vid_item_ai = vault_id.clone();
+
                     div()
-                        .p(px(9.))
-                        .rounded(px(7.))
-                        .bg(c(p.rail))
-                        .border_1()
-                        .border_color(c(p.border))
+                        .size_full()
                         .v_flex()
-                        .gap(px(4.))
                         .child(
                             div()
+                                .flex_1()
+                                .min_h_0()
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .size_full()
+                                        .p(px(18.))
+                                        .v_flex()
+                                        .gap(px(12.))
+                                        .child(
+                                            div()
+                                                .v_flex()
+                                                .gap(px(6.))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(15.5))
+                                                        .line_height(px(22.))
+                                                        .font_bold()
+                                                        .text_color(c(p.ink))
+                                                        .child(ttl),
+                                                )
+                                                .when(!metric_chips.is_empty() || !url_open.is_empty(), |d| {
+                                                    d.child(
+                                                        div()
+                                                            .flex()
+                                                            .flex_wrap()
+                                                            .items_center()
+                                                            .gap(px(6.))
+                                                            .children(metric_chips.into_iter().map(|m| {
+                                                                div()
+                                                                    .px(px(8.))
+                                                                    .py(px(2.5))
+                                                                    .rounded(px(5.))
+                                                                    .bg(c(p.surface))
+                                                                    .border_1()
+                                                                    .border_color(c(p.border))
+                                                                    .text_size(px(11.5))
+                                                                    .font_medium()
+                                                                    .text_color(c(p.ink_secondary))
+                                                                    .child(m)
+                                                            }))
+                                                            .when(!url_open.is_empty(), |x| {
+                                                                x.child(
+                                                                    div()
+                                                                        .id("ds-det-open-url")
+                                                                        .cursor_pointer()
+                                                                        .on_click(move |_, _, _| open_file_in_os(&url_open))
+                                                                        .child(btn_outline(Some("arrow-up-right"), "打开原作品", p).h(px(24.)).px(px(8.)).text_size(px(11.))),
+                                                                )
+                                                            }),
+                                                    )
+                                                }),
+                                        )
+                                        .when(sections.is_empty(), |d| {
+                                            d.child(
+                                                div()
+                                                    .p(px(14.))
+                                                    .rounded(px(9.))
+                                                    .bg(c(p.surface))
+                                                    .border_1()
+                                                    .border_color(c(p.border))
+                                                    .text_size(px(12.5))
+                                                    .text_color(c(p.ink_muted))
+                                                    .child("这条记录目前只含基础标题与状态信息。"),
+                                            )
+                                        })
+                                        .children(sections.into_iter().map(|(sec_lbl, sec_val)| {
+                                            div()
+                                                .rounded(px(9.))
+                                                .bg(c(p.surface))
+                                                .border_1()
+                                                .border_color(c(p.border))
+                                                .px(px(14.))
+                                                .py(px(11.))
+                                                .v_flex()
+                                                .gap(px(5.))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.5))
+                                                        .font_semibold()
+                                                        .text_color(c(p.accent))
+                                                        .child(sec_lbl),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(12.5))
+                                                        .line_height(px(20.))
+                                                        .text_color(c(p.ink))
+                                                        .child(sec_val),
+                                                )
+                                        }))
+                                        .overflow_y_scrollbar(),
+                                ),
+                        )
+                        // 详情底部操作条
+                        .child(
+                            div()
+                                .flex_shrink_0()
+                                .px(px(18.))
+                                .py(px(10.))
+                                .border_t_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.rail))
                                 .h_flex()
                                 .items_center()
                                 .justify_between()
                                 .gap(px(8.))
-                                .child(div().flex_1().min_w_0().text_xs().font_semibold().text_color(c(p.ink)).child(t))
-                                .child(micro_badge(flag, p.ink_secondary, p.surface, p.border)),
-                        )
-                        .when(!sub.is_empty(), |x| {
-                            x.child(div().text_xs().text_color(c(p.ink_muted)).child(sub))
-                        })
-                        .child(
-                            div()
-                                .h_flex()
-                                .gap(px(4.))
                                 .child(
-                                    Button::new(SharedString::from(format!("ds-pin-{ri}")))
-                                        .xsmall()
-                                        .ghost()
-                                        .label("📌 置顶必讲")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.mutate_datastore_flag(vid_p.clone(), id_p.clone(), cl_p.clone(), "pinned", cx);
-                                        })),
+                                    div()
+                                        .h_flex()
+                                        .gap(px(6.))
+                                        .child(
+                                            div()
+                                                .id("ds-det-pin")
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.mutate_datastore_flag(vid_p.clone(), id_p.clone(), cid_p.clone(), "pinned", cx);
+                                                }))
+                                                .child(if flag == "pinned" {
+                                                    btn_mono(Some("check"), "已标必讲", p).h(px(28.)).text_size(px(11.5))
+                                                } else {
+                                                    btn_outline(None, "标为必讲", p).h(px(28.)).text_size(px(11.5))
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("ds-det-nrm")
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.mutate_datastore_flag(vid_n.clone(), id_n.clone(), cid_n.clone(), "normal", cx);
+                                                }))
+                                                .child(btn_outline(None, "恢复正常", p).h(px(28.)).text_size(px(11.5))),
+                                        )
+                                        .child(
+                                            div()
+                                                .id("ds-det-ign")
+                                                .cursor_pointer()
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.mutate_datastore_flag(vid_i.clone(), id_i.clone(), cid_i.clone(), "ignored", cx);
+                                                }))
+                                                .child(btn_outline(None, "忽略这条", p).h(px(28.)).text_size(px(11.5))),
+                                        ),
                                 )
                                 .child(
-                                    Button::new(SharedString::from(format!("ds-nrm-{ri}")))
-                                        .xsmall()
-                                        .ghost()
-                                        .label("正常")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.mutate_datastore_flag(vid_n.clone(), id_n.clone(), cl_n.clone(), "normal", cx);
-                                        })),
-                                )
-                                .child(
-                                    Button::new(SharedString::from(format!("ds-ign-{ri}")))
-                                        .xsmall()
-                                        .ghost()
-                                        .label("忽略")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.mutate_datastore_flag(vid_i.clone(), id_i.clone(), cl_i.clone(), "ignored", cx);
-                                        })),
+                                    div()
+                                        .id("ds-det-ask-ai")
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, window, cx| {
+                                            let prefill = format!("请基于资料库里这条母版《{ttl_ai}》，帮我仿写或调整：");
+                                            this.ask_ai_with_context(
+                                                format!("母版 · {ttl_ai}"),
+                                                json!({
+                                                    "kind": "datastore_row",
+                                                    "vault_id": vid_item_ai,
+                                                    "title": ttl_ai,
+                                                    "url": url_ai
+                                                }),
+                                                prefill,
+                                                false,
+                                                window,
+                                                cx,
+                                            );
+                                        }))
+                                        .child(btn_mono(Some("bot"), "让 AI 基于这条母版创作/优化", p).h(px(28.)).text_size(px(11.5))),
                                 ),
                         )
-                }));
-        }
-        self.a_modal_shell(format!("数据仓 · {title}（共 {} 条）", self.datastore_rows.len()), 880.0, body, div(), cx)
+                } else {
+                    div()
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(12.5))
+                        .text_color(c(p.ink_muted))
+                        .child("点击左侧任意作品记录，在此查看完整拆解详情")
+                });
+
+            div()
+                .flex_1()
+                .min_h_0()
+                .overflow_hidden()
+                .flex()
+                .flex_row()
+                .items_stretch()
+                .child(left_list)
+                .child(right_detail)
+                .into_any_element()
+        };
+
+        let body = div()
+            .h(px(560.))
+            .overflow_hidden()
+            .v_flex()
+            .child(top_bar)
+            .child(main_content)
+            .into_any_element();
+
+        self.modal_shell(
+            1040.0,
+            title,
+            Some(format!("作品资料库 · 共沉淀 {} 条记录（点左侧条目直读完整拆解）", self.datastore_rows.len())),
+            body,
+            None,
+            cx,
+        )
     }
 
-    /// 升级版共享媒体资产仓弹窗：真实图片缩略图、分类/仅看已锁定筛选、原生上传（`author_media_vault_save`）、锁定切换与删除（`author_media_vault_mutate`）！
-    fn render_media_vault_modal(&self, vault_id: String, title: String, cx: &mut Context<Self>) -> Div {
+    fn render_vault_media_modal(
+        &self,
+        vault_id: String,
+        title: String,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let p = self.p();
         let vid_up = vault_id.clone();
         let filtered: Vec<Value> = self
@@ -3090,29 +3974,34 @@ impl AuthorDeskApp {
             .collect();
 
         let body = div()
+            .h(px(520.))
+            .p(px(16.))
             .v_flex()
-            .gap(px(10.))
+            .gap(px(12.))
             .child(
                 div()
+                    .flex_shrink_0()
                     .h_flex()
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
                     .child(
-                        div().h_flex().gap(px(5.)).children(
+                        div().h_flex().gap(px(4.)).children(
                             [("all", "全部"), ("character", "角色"), ("scene", "场景"), ("prop", "道具")].into_iter().map(|(cat, lbl)| {
                                 let act = self.media_cat_filter == cat;
                                 div()
                                     .id(SharedString::from(format!("mv-cat-{cat}")))
                                     .cursor_pointer()
-                                    .px(px(8.))
-                                    .py(px(3.))
+                                    .h(px(26.))
+                                    .px(px(10.))
                                     .rounded(px(6.))
-                                    .bg(c(if act { p.accent_soft } else { p.recess }))
+                                    .bg(c(if act { p.surface_soft } else { p.rail }))
                                     .border_1()
-                                    .border_color(c(if act { p.accent_border } else { p.border }))
-                                    .text_xs()
-                                    .text_color(c(if act { p.accent } else { p.ink_secondary }))
+                                    .border_color(c(if act { p.border_strong } else { p.border }))
+                                    .h_flex()
+                                    .items_center()
+                                    .text_size(px(11.5))
+                                    .text_color(c(if act { p.ink } else { p.ink_muted }))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.media_cat_filter = cat.into();
                                         cx.notify();
@@ -3124,669 +4013,348 @@ impl AuthorDeskApp {
                     .child(
                         div()
                             .h_flex()
-                            .gap(px(6.))
+                            .items_center()
+                            .gap(px(8.))
                             .child(
-                                Button::new("mv-lock-only")
-                                    .xsmall()
-                                    .ghost()
-                                    .label(if self.media_locked_only { "☑ 仅看已锁定" } else { "☐ 仅看已锁定" })
+                                div()
+                                    .id("mv-lock-only")
+                                    .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
                                         this.media_locked_only = !this.media_locked_only;
                                         cx.notify();
-                                    })),
+                                    }))
+                                    .child(btn_outline(
+                                        Some("lock"),
+                                        if self.media_locked_only { "仅看已锁定 ✓" } else { "仅看已锁定" },
+                                        p,
+                                    ).h(px(28.)).text_size(px(11.5))),
                             )
                             .child(
-                                Button::new("mv-upload-btn")
-                                    .small()
-                                    .primary()
-                                    .label("+ 上传本地素材")
+                                div()
+                                    .id("mv-upload-btn")
+                                    .cursor_pointer()
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.upload_media_vault_from_disk(vid_up.clone(), cx);
-                                    })),
+                                    }))
+                                    .child(btn_mono(Some("upload"), "上传本地素材", p).h(px(28.)).text_size(px(12.))),
                             ),
                     ),
             )
-            .when(filtered.is_empty(), |d| {
-                d.child(div().text_xs().text_color(c(p.ink_muted)).child("共享媒体仓暂无匹配素材，点击右上角『+ 上传本地素材』即可入库复用。"))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .child(
+                        div()
+                            .size_full()
+                            .when(filtered.is_empty(), |d| {
+                                d.child(div().py(px(32.)).text_center().text_size(px(12.)).text_color(c(p.ink_muted)).child("共享媒体仓暂无匹配素材，点击右上角「上传本地素材」入库复用。"))
+                            })
+                            .when(!filtered.is_empty(), |d| {
+                                d.child(
+                                    div().flex().flex_wrap().gap(px(10.)).children(
+                                        filtered.into_iter().take(40).enumerate().map(|(mi, item)| {
+                                            let aid = item["id"].as_str().unwrap_or("").to_owned();
+                                            let label = item["name"].as_str().or_else(|| item["label"].as_str()).unwrap_or(&aid).to_owned();
+                                            let cat = item["category"].as_str().unwrap_or("asset").to_owned();
+                                            let abs_p = item["abs_path"].as_str().unwrap_or("").to_owned();
+                                            let locked = item["locked_for_reuse"].as_bool().unwrap_or(false);
+                                            let is_img = item["media_kind"].as_str() == Some("image")
+                                                && std::path::Path::new(&abs_p).is_file();
+                                            let vid_l = vault_id.clone();
+                                            let vid_d = vault_id.clone();
+                                            let aid_l = aid.clone();
+                                            let aid_d = aid.clone();
+                                            let abs_open = abs_p.clone();
+                                            div()
+                                                .w(px(244.))
+                                                .rounded(px(9.))
+                                                .bg(c(p.surface))
+                                                .border_1()
+                                                .border_color(c(if locked { p.ok_border } else { p.border }))
+                                                .overflow_hidden()
+                                                .v_flex()
+                                                .when(is_img, |x| {
+                                                    x.child(
+                                                        div()
+                                                            .w_full()
+                                                            .h(px(120.))
+                                                            .bg(c(p.gallery_frame))
+                                                            .child(
+                                                                img(PathBuf::from(&abs_p))
+                                                                    .w_full()
+                                                                    .h_full()
+                                                                    .object_fit(ObjectFit::Cover),
+                                                            ),
+                                                    )
+                                                })
+                                                .child(
+                                                    div()
+                                                        .p(px(10.))
+                                                        .v_flex()
+                                                        .gap(px(6.))
+                                                        .child(
+                                                            div()
+                                                                .h_flex()
+                                                                .items_center()
+                                                                .justify_between()
+                                                                .gap(px(6.))
+                                                                .child(div().truncate().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child(label))
+                                                                .child(div().flex_shrink_0().text_size(px(10.5)).text_color(c(p.ink_muted)).child(cat)),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .h_flex()
+                                                                .gap(px(5.))
+                                                                .child(
+                                                                    div()
+                                                                        .id(SharedString::from(format!("mv-lock-{mi}")))
+                                                                        .cursor_pointer()
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.mutate_media_vault_asset(vid_l.clone(), aid_l.clone(), "toggle_lock", cx);
+                                                                        }))
+                                                                        .child(btn_outline(Some("lock"), if locked { "已锁复用" } else { "锁定" }, p).h(px(24.)).px(px(7.)).text_size(px(11.))),
+                                                                )
+                                                                .when(!abs_open.is_empty(), |x| {
+                                                                    x.child(
+                                                                        div()
+                                                                            .id(SharedString::from(format!("mv-rev-{mi}")))
+                                                                            .cursor_pointer()
+                                                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                                                this.open_local_file_via_backend(abs_open.clone(), true, cx);
+                                                                            }))
+                                                                            .child(btn_outline(None, "定位", p).h(px(24.)).px(px(7.)).text_size(px(11.))),
+                                                                    )
+                                                                })
+                                                                .child(
+                                                                    div()
+                                                                        .id(SharedString::from(format!("mv-del-{mi}")))
+                                                                        .cursor_pointer()
+                                                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                                                            this.mutate_media_vault_asset(vid_d.clone(), aid_d.clone(), "delete", cx);
+                                                                        }))
+                                                                        .child(btn_outline(None, "删除", p).h(px(24.)).px(px(7.)).text_size(px(11.))),
+                                                                ),
+                                                        ),
+                                                )
+                                        }),
+                                    ),
+                                )
+                            })
+                            .overflow_y_scrollbar(),
+                    ),
+            )
+            .into_any_element();
+
+        self.modal_shell(840.0, title, Some(format!("共享媒体资产仓 · {vault_id} · {} 项", self.media_vault_items.len())), body, None, cx)
+    }
+
+    fn render_audit_modal(
+        &self,
+        loading: bool,
+        report: Option<CardEnterpriseAuditReport>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.p();
+        let body = div()
+            .h(px(480.))
+            .p(px(18.))
+            .v_flex()
+            .gap(px(12.))
+            .when(loading, |d| {
+                d.child(div().py(px(40.)).text_center().text_color(c(p.ink_muted)).child("正在执行整链企业规范静态体检…"))
             })
-            .child(div().flex().flex_wrap().gap(px(10.)).children(
-                filtered.into_iter().enumerate().map(|(mi, m)| {
-                    let aid = m["id"].as_str().unwrap_or("").to_owned();
-                    let name = m["name"].as_str().unwrap_or(&aid).to_owned();
-                    let cat = m["category"].as_str().unwrap_or("asset").to_owned();
-                    let abs_p = m["abs_path"].as_str().unwrap_or("").to_owned();
-                    let locked = m["locked_for_reuse"].as_bool().unwrap_or(false);
-                    let is_img = m["media_kind"].as_str() == Some("image") && std::path::Path::new(&abs_p).is_file();
-                    let vid_l = vault_id.clone();
-                    let vid_d = vault_id.clone();
-                    let aid_l = aid.clone();
-                    let aid_d = aid.clone();
-                    let abs_open = abs_p.clone();
+            .when_some(report, |d, rep| {
+                let md = format_card_audit_markdown(&rep);
+                d.child(
                     div()
-                        .w(px(236.))
-                        .rounded(px(9.))
-                        .bg(c(p.rail))
+                        .rounded(px(8.))
                         .border_1()
-                        .border_color(c(if locked { p.ok_border } else { p.border }))
-                        .overflow_hidden()
-                        .v_flex()
-                        .when(is_img, |x| {
-                            x.child(
-                                div()
-                                    .w_full()
-                                    .h(px(126.))
-                                    .bg(c(p.gallery_frame))
-                                    .child(img(PathBuf::from(&abs_p)).w_full().h_full().object_fit(ObjectFit::Cover)),
-                            )
-                        })
+                        .border_color(c(p.border))
+                        .bg(c(p.surface))
+                        .px(px(14.))
+                        .py(px(10.))
+                        .h_flex()
+                        .items_center()
+                        .justify_between()
+                        .child(div().text_size(px(13.)).font_semibold().text_color(c(p.ink)).child(rep.overall_grade))
                         .child(
                             div()
-                                .p(px(9.))
-                                .v_flex()
-                                .gap(px(5.))
+                                .id("audit-copy-md")
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.copy_text(md.clone(), "体检报告", cx);
+                                }))
+                                .child(btn_outline(Some("copy"), "复制报告", p).h(px(26.)).text_size(px(11.5))),
+                        ),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_h_0()
+                        .v_flex()
+                        .gap(px(6.))
+                        .children(rep.rows.into_iter().map(|r| {
+                            let ok = r.audit.as_ref().is_some_and(|a| !a.has_secret_risk && a.boundary_ok);
+                            div()
+                                .px(px(12.))
+                                .py(px(9.))
+                                .rounded(px(8.))
+                                .bg(c(p.surface))
+                                .border_1()
+                                .border_color(c(p.border))
+                                .h_flex()
+                                .items_center()
+                                .justify_between()
                                 .child(
                                     div()
                                         .h_flex()
-                                        .justify_between()
-                                        .child(div().text_xs().font_semibold().child(name))
-                                        .child(micro_badge(cat, p.ink_secondary, p.surface, p.border)),
+                                        .items_center()
+                                        .gap(px(8.))
+                                        .child(lucide_icon(if ok { "check" } else { "triangle-alert" }, 13.0, if ok { p.ok } else { p.warn }))
+                                        .child(div().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child(format!("{:02} {}", r.step_idx + 1, r.label)))
+                                        .child(div().text_size(px(11.)).text_color(c(p.ink_muted)).child(r.code_path)),
                                 )
                                 .child(
                                     div()
-                                        .h_flex()
-                                        .gap(px(4.))
-                                        .child(
-                                            Button::new(SharedString::from(format!("mv-lock-{mi}")))
-                                                .xsmall()
-                                                .ghost()
-                                                .label(if locked { "🔒 已锁复用" } else { "锁定复用" })
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.mutate_media_vault_asset(vid_l.clone(), aid_l.clone(), "toggle_lock", cx);
-                                                })),
-                                        )
-                                        .when(!abs_open.is_empty(), |x| {
-                                            x.child(
-                                                Button::new(SharedString::from(format!("mv-rev-{mi}")))
-                                                    .xsmall()
-                                                    .ghost()
-                                                    .label("定位")
-                                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                                        this.open_local_file_via_backend(abs_open.clone(), true, cx);
-                                                    })),
-                                            )
-                                        })
-                                        .child(
-                                            Button::new(SharedString::from(format!("mv-del-{mi}")))
-                                                .xsmall()
-                                                .ghost()
-                                                .label("删除")
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.mutate_media_vault_asset(vid_d.clone(), aid_d.clone(), "delete", cx);
-                                                })),
-                                        ),
-                                ),
-                        )
-                }),
-            ));
-        self.a_modal_shell(format!("共享媒体资产仓 · {title}"), 820.0, body, div(), cx)
+                                        .text_size(px(11.5))
+                                        .text_color(c(if ok { p.ok } else { p.warn }))
+                                        .child(r.audit.map(|a| a.compliance_label).unwrap_or_else(|| "待查".into())),
+                                )
+                        }))
+                        .overflow_y_scrollbar(),
+                )
+            })
+            .into_any_element();
+
+        self.modal_shell(780.0, "整链体检", Some("拓扑、密钥红线与房间边界静态审查".into()), body, None, cx)
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn render_code_viewer_modal(
-        &self,
-        title: String,
-        path: String,
-        content: String,
-        step_id: Option<String>,
-        symbol: Option<String>,
-        start_line: Option<usize>,
-        end_line: Option<usize>,
-        focus_entry_only: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn render_runtime_mirror_modal(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.p();
-        let step_meta = step_id
-            .as_deref()
-            .and_then(|sid| self.xray_json.as_ref().and_then(|x| x["steps"].get(sid)));
-        let ce = step_meta.and_then(|m| m.get("code_entry"));
-        let freedom = step_meta
-            .and_then(|m| m["freedom"].as_str())
-            .unwrap_or("locked")
-            .to_owned();
-        let freedom_cn = match freedom.as_str() {
-            "slot" => "有界插槽（允许换参/换配置，逻辑受控）",
-            "vibe" => "精炼策略（AI 生成口，需严格核验输出契约）",
-            _ => "确定性锁死（企业级稳定算法，严禁随意篡改）",
-        };
-        let tool_name = ce
-            .and_then(|c| c["tool_binding"]["name"].as_str())
-            .or_else(|| step_meta.and_then(|m| m["tool_name"].as_str()))
-            .unwrap_or("")
-            .to_owned();
-        let tool_role = ce
-            .and_then(|c| c["tool_binding"]["role"].as_str())
-            .unwrap_or("")
-            .to_owned();
-
-        // 提取输入契约（step_args）：明确标出每个输入是来自插槽还是上游步骤
-        let mut arg_lines: Vec<String> = Vec::new();
-        if let Some(args_obj) = ce.and_then(|c| c["step_args"].as_object()) {
-            for (k, v) in args_obj.iter().take(8) {
-                let src = if let Some(inp) = v.get("input").and_then(Value::as_str) {
-                    format!("← 入参插槽 `{inp}`")
-                } else if let Some(st) = v.get("step").and_then(Value::as_str) {
-                    let ptr = v.get("pointer").and_then(Value::as_str).unwrap_or("");
-                    format!("← 上游步骤 `{st}` {ptr}")
-                } else if let Some(s) = v.as_str() {
-                    format!("= \"{s}\"")
-                } else {
-                    format!("= {v}")
-                };
-                arg_lines.push(format!("{k} {src}"));
-            }
-        }
-
-        // 提取输出契约与企业接口规范（output_contract / interface_spec）
-        let mut contract_lines: Vec<String> = Vec::new();
-        if let Some(oc) = step_meta.and_then(|m| m.get("output_contract")).filter(|v| !v.is_null()) {
-            if let Some(obj) = oc.as_object() {
-                for (k, v) in obj.iter().take(6) {
-                    let vs = v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string());
-                    contract_lines.push(format!("{k}: {vs}"));
-                }
-            } else if let Some(s) = oc.as_str() {
-                contract_lines.push(s.to_owned());
-            }
-        }
-        if let Some(spec) = ce.and_then(|c| c.get("interface_spec")).filter(|v| !v.is_null()) {
-            if let Some(obj) = spec.as_object() {
-                for (k, v) in obj.iter().take(4) {
-                    let vs = v.as_str().map(str::to_owned).unwrap_or_else(|| v.to_string());
-                    contract_lines.push(format!("[接口规范] {k}: {vs}"));
-                }
-            } else if let Some(s) = spec.as_str() {
-                contract_lines.push(format!("[接口规范] {s}"));
-            }
-        }
-
-        // 提取锚点跳转与关联配置文件（slots.json）
-        let anchors: Vec<(String, String, Option<String>, Option<usize>, Option<usize>)> = ce
-            .and_then(|c| c["anchors"].as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|a| {
-                        let lbl = a["label"].as_str()?.to_owned();
-                        let file = a["file"].as_str().unwrap_or(&path).to_owned();
-                        let sym = a["symbol"].as_str().filter(|s| !s.is_empty()).map(str::to_owned);
-                        let sl = a["start_line"].as_u64().map(|n| n as usize);
-                        let el = a["end_line"].as_u64().map(|n| n as usize);
-                        Some((lbl, file, sym, sl, el))
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        let related_slot_files: Vec<(String, String)> = self
-            .xray_json
-            .as_ref()
-            .and_then(|x| x["slots"].as_array())
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|sl| {
-                        let f = sl["file"].as_str().filter(|s| !s.is_empty())?;
-                        let t = sl["title"].as_str().or_else(|| sl["id"].as_str()).unwrap_or(f);
-                        Some((t.split('（').next().unwrap_or(t).trim().to_owned(), f.to_owned()))
-                    })
-                    .take(6)
-                    .collect()
-            })
-            .unwrap_or_default();
-
-        // 即时静态企业规范体检（<1ms）
-        let audit = analyze_step_code_compliance(&path, &content, &freedom);
-        let audit_ok = !audit.has_secret_risk && audit.boundary_ok;
-        let has_entry_window = start_line.is_some();
-        let display_code = if focus_entry_only && has_entry_window {
-            extract_numbered_code_window(&content, start_line, end_line)
-        } else {
-            format_numbered_code(&content)
-        };
-
-        let lang = if path.ends_with(".py") {
-            "python"
-        } else if path.ends_with(".json") {
-            "json"
-        } else if path.ends_with(".rs") {
-            "rust"
-        } else if path.ends_with(".md") {
-            "markdown"
-        } else {
-            "text"
-        };
-
-        let cp = content.clone();
-        let path_ai = path.clone();
-        let audit_summary = format!(
-            "文件: {path}\n入口: {} ({})\n规范体检: {}\n副作用: {}\n入参绑定:\n{}\n输出契约:\n{}",
-            symbol.as_deref().unwrap_or("整文件"),
-            match (start_line, end_line) {
-                (Some(s), Some(e)) => format!("L{s}-L{e}"),
-                (Some(s), None) => format!("L{s}+"),
-                _ => format!("共 {} 行", audit.total_lines),
-            },
-            audit.compliance_label,
-            audit.side_effects.join(" / "),
-            if arg_lines.is_empty() { "（无显式 step_args）".into() } else { arg_lines.join("\n") },
-            if contract_lines.is_empty() { "（按卡带工具默认返回契约）".into() } else { contract_lines.join("\n") },
-        );
-        let cp_summary = audit_summary.clone();
-
-        // 用于切换「聚焦入口函数 / 完整文件」的克隆
-        let t_tog = title.clone();
-        let p_tog = path.clone();
-        let c_tog = content.clone();
-        let sid_tog = step_id.clone();
-        let sym_tog = symbol.clone();
-        let sl_tog = start_line;
-        let el_tog = end_line;
-
         let body = div()
+            .h(px(420.))
+            .p(px(18.))
             .v_flex()
-            .gap(px(10.))
-            // 1. 企业规范与房间定位顶条
+            .gap(px(12.))
             .child(
                 div()
-                    .p(px(10.))
-                    .rounded(px(9.))
-                    .bg(c(if audit_ok { p.ok_soft } else { p.warn_soft }))
-                    .border_1()
-                    .border_color(c(if audit_ok { p.ok_border } else { p.warn_border }))
-                    .v_flex()
-                    .gap(px(6.))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .child(div().text_size(px(12.5)).text_color(c(p.ink_muted)).child(format!("运行台已登记 {} 个实例房间", self.runtime_mirror_instances.len())))
                     .child(
                         div()
+                            .id("rm-create-btn")
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.create_runtime_mirror_instance(cx);
+                            }))
+                            .child(btn_mono(Some("plus"), "按当前卡带新建测试房间", p).h(px(28.)).text_size(px(12.))),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .v_flex()
+                    .gap(px(6.))
+                    .children(self.runtime_mirror_instances.iter().enumerate().map(|(ii, inst)| {
+                        let iid = inst["id"].as_str().unwrap_or("").to_owned();
+                        let name = inst["name"].as_str().unwrap_or(&iid).to_owned();
+                        let paused = inst["status"].as_str() == Some("paused");
+                        let iid_t = iid.clone();
+                        let iid_w = iid.clone();
+                        div()
+                            .px(px(12.))
+                            .py(px(10.))
+                            .rounded(px(8.))
+                            .bg(c(p.surface))
+                            .border_1()
+                            .border_color(c(p.border))
                             .h_flex()
                             .items_center()
                             .justify_between()
-                            .gap(px(8.))
                             .child(
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .flex_wrap()
-                                    .gap(px(6.))
-                                    .child(micro_badge(
-                                        audit.compliance_label.clone(),
-                                        if audit_ok { p.ok } else { p.err },
-                                        p.surface,
-                                        if audit_ok { p.ok_border } else { p.err_border },
-                                    ))
-                                    .child(div().text_xs().font_semibold().text_color(c(p.ink)).child(freedom_cn))
-                                    .when(!tool_name.is_empty(), |d| {
-                                        let lbl = if tool_role.is_empty() {
-                                            format!("工具: {tool_name}")
-                                        } else {
-                                            format!("工具: {tool_name} ({tool_role})")
-                                        };
-                                        d.child(micro_badge(lbl, p.accent, p.accent_soft, p.accent_border))
-                                    }),
+                                    .gap(px(8.))
+                                    .child(dot(if paused { p.ink_muted } else { p.ok }))
+                                    .child(div().text_size(px(13.)).font_medium().text_color(c(p.ink)).child(name)),
                             )
                             .child(
                                 div()
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(format!(
-                                        "{path} · {} 行{}",
-                                        audit.total_lines,
-                                        match (&symbol, start_line, end_line) {
-                                            (Some(sym), Some(s), Some(e)) => format!(" · 入口 {sym}() L{s}–L{e}"),
-                                            (Some(sym), _, _) => format!(" · 入口 {sym}()"),
-                                            _ => String::new(),
-                                        }
-                                    )),
-                            ),
-                    )
-                    // 副作用显式标签 + 风险详情
-                    .child(
-                        div()
-                            .h_flex()
-                            .flex_wrap()
-                            .gap(px(5.))
-                            .children(audit.side_effects.iter().map(|se| {
-                                micro_badge(se.clone(), p.ink_secondary, p.surface, p.border)
-                            })),
-                    )
-                    .when(audit.has_secret_risk || !audit.boundary_ok, |d| {
-                        d.child(
-                            div()
-                                .p(px(7.))
-                                .rounded(px(6.))
-                                .bg(c(p.err_soft))
-                                .border_1()
-                                .border_color(c(p.err_border))
-                                .v_flex()
-                                .gap(px(2.))
-                                .children(audit.secret_hits.iter().chain(audit.boundary_notes.iter()).map(|msg| {
-                                    div().text_xs().text_color(c(p.err)).child(format!("• {msg}"))
-                                })),
-                        )
-                    }),
-            )
-            // 2. 双栏输入/输出契约速览（无需翻 500 行代码即可看懂这间房的进出边界）
-            .when(!arg_lines.is_empty() || !contract_lines.is_empty(), |d| {
-                d.child(
-                    div()
-                        .h_flex()
-                        .items_start()
-                        .gap(px(8.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .p(px(9.))
-                                .rounded(px(8.))
-                                .bg(c(p.surface_soft))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(3.))
-                                .child(div().text_xs().font_semibold().text_color(c(p.ink)).child("📥 输入契约（读取哪些插槽/上游）"))
-                                .when(arg_lines.is_empty(), |x| {
-                                    x.child(div().text_xs().text_color(c(p.ink_muted)).child("无显式入参绑定"))
-                                })
-                                .children(arg_lines.iter().map(|l| {
-                                    div().text_xs().text_color(c(p.ink_secondary)).child(l.clone())
-                                })),
-                        )
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .p(px(9.))
-                                .rounded(px(8.))
-                                .bg(c(p.surface_soft))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(3.))
-                                .child(div().text_xs().font_semibold().text_color(c(p.ink)).child("📤 输出契约与企业接口规范"))
-                                .when(contract_lines.is_empty(), |x| {
-                                    x.child(div().text_xs().text_color(c(p.ink_muted)).child("遵循卡带工具默认 JSON 输出结构"))
-                                })
-                                .children(contract_lines.iter().map(|l| {
-                                    div().text_xs().text_color(c(p.ink_secondary)).child(l.clone())
-                                })),
-                        ),
-                )
-            })
-            // 3. 视图聚焦开关 + 锚点跳转 + 关联配置文件快切
-            .child(
-                div()
-                    .h_flex()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .h_flex()
-                            .flex_wrap()
-                            .gap(px(5.))
-                            .when(has_entry_window, |d| {
-                                let label = if focus_entry_only {
-                                    format!(
-                                        "🎯 仅看本步入口 (L{}–L{}) · 点此展开全文件",
-                                        start_line.unwrap_or(1),
-                                        end_line.unwrap_or(audit.total_lines)
+                                    .h_flex()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("rm-tog-{ii}")))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.toggle_runtime_mirror_instance(iid_t.clone(), paused, cx);
+                                            }))
+                                            .child(btn_outline(None, if paused { "恢复" } else { "暂停" }, p).h(px(26.)).text_size(px(11.5))),
                                     )
-                                } else {
-                                    format!("📄 当前：完整文件 ({} 行) · 点此聚焦入口函数", audit.total_lines)
-                                };
-                                d.child(
-                                    Button::new("cv-toggle-focus")
-                                        .xsmall()
-                                        .primary()
-                                        .label(label)
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.active_modal = AuthorModal::CodeViewer {
-                                                title: t_tog.clone(),
-                                                path: p_tog.clone(),
-                                                content: c_tog.clone(),
-                                                step_id: sid_tog.clone(),
-                                                symbol: sym_tog.clone(),
-                                                start_line: sl_tog,
-                                                end_line: el_tog,
-                                                focus_entry_only: !focus_entry_only,
-                                            };
-                                            cx.notify();
-                                        })),
-                                )
-                            })
-                            .children(anchors.into_iter().enumerate().map(|(ai, (albl, afile, asym, asl, ael))| {
-                                let sid_a = step_id.clone();
-                                Button::new(SharedString::from(format!("cv-anc-{ai}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label(format!("⚓ {albl}"))
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.open_card_code_file(
-                                            afile.clone(),
-                                            format!("锚点代码 · {albl}"),
-                                            sid_a.clone(),
-                                            asym.clone(),
-                                            asl,
-                                            ael,
-                                            cx,
-                                        );
-                                    }))
-                            })),
-                    )
-                    .when(!related_slot_files.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .h_flex()
-                                .flex_wrap()
-                                .items_center()
-                                .gap(px(4.))
-                                .child(div().text_xs().text_color(c(p.ink_muted)).child("关联配置:"))
-                                .children(related_slot_files.into_iter().enumerate().map(|(fi, (flbl, fpath))| {
-                                    let is_cur = fpath == path;
-                                    let sid_f = step_id.clone();
-                                    Button::new(SharedString::from(format!("cv-slotf-{fi}")))
-                                        .xsmall()
-                                        .ghost()
-                                        .label(if is_cur { format!("✓ {flbl}") } else { flbl.clone() })
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.open_card_code_file(
-                                                fpath.clone(),
-                                                format!("可替换配置槽 · {flbl}"),
-                                                sid_f.clone(),
-                                                None,
-                                                None,
-                                                None,
-                                                cx,
-                                            );
-                                        }))
-                                })),
-                        )
-                    }),
-            )
-            // 4. 带真实原始行号的高亮可选中源码
-            .child(
-                div()
-                    .p(px(12.))
-                    .rounded(px(8.))
-                    .bg(c(p.rail))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .child(selectable_code_block("cv-numbered-code", lang, &display_code)),
-            );
-
-        let footer = div()
-            .h_flex()
-            .gap(px(8.))
-            .child(
-                Button::new("cv-copy-spec")
-                    .small()
-                    .ghost()
-                    .label("📋 复制契约与体检报告")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.copy_text(cp_summary.clone(), "源码契约与企业体检报告", cx);
-                    })),
-            )
-            .child(
-                Button::new("cv-copy")
-                    .small()
-                    .ghost()
-                    .label("复制全部源码")
-                    .on_click(cx.listener(move |this, _, _, cx| this.copy_text(cp.clone(), "节点源码", cx))),
-            )
-            .child(
-                Button::new("cv-ask-ai")
-                    .small()
-                    .primary()
-                    .label("🎯 让 AI 按企业规范审查 / 修改此步")
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.active_modal = AuthorModal::None;
-                        this.pick_target_for_ai(
-                            format!("企业代码审阅 · {path_ai}"),
-                            json!({"kind": "code_file", "file": path_ai, "audit_summary": audit_summary}),
-                            cx,
-                        );
-                    })),
-            );
-        self.a_modal_shell(title, 980.0, body, footer, cx)
-    }
-
-    /// 完整可达的运行态实例镜像弹窗（接入 `instance_list` / `instance_create` / `instance_toggle` / `instance_wake`）
-    fn render_runtime_mirror_modal(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let card_title = self.card_json["title"]
-            .as_str()
-            .unwrap_or(&self.selected_card_id)
-            .to_owned();
-        let body = div()
-            .v_flex()
-            .gap(px(10.))
-            .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_xs().text_color(c(p.ink_muted)).child("实时同步本机运行台房间状态，支持直接建房、启停或唤醒一轮："))
-                    .child(
-                        div()
-                            .h_flex()
-                            .gap(px(6.))
-                            .child(
-                                Button::new("rm-refresh")
-                                    .xsmall()
-                                    .ghost()
-                                    .label("刷新")
-                                    .on_click(cx.listener(|this, _, _, cx| this.open_runtime_mirror_modal(cx))),
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("rm-wake-{ii}")))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.wake_runtime_mirror_instance(iid_w.clone(), cx);
+                                            }))
+                                            .child(btn_outline(Some("play"), "立即运行", p).h(px(26.)).text_size(px(11.5))),
+                                    ),
                             )
-                            .child(
-                                Button::new("rm-quick-create")
-                                    .xsmall()
-                                    .primary()
-                                    .label(format!("+ 以「{card_title}」建新房"))
-                                    .on_click(cx.listener(|this, _, _, cx| this.create_runtime_mirror_instance(cx))),
-                            ),
-                    ),
-            )
-            .when(self.runtime_mirror_instances.is_empty(), |d| {
-                d.child(div().text_xs().text_color(c(p.ink_muted)).child("当前运行台尚无房间实例，可点击右上角快速创建。"))
-            })
-            .children(self.runtime_mirror_instances.iter().enumerate().map(|(i, inst)| {
-                let id = inst["id"].as_str().unwrap_or("").to_owned();
-                let name = inst["name"].as_str().unwrap_or(&id).to_owned();
-                let st = inst["status"].as_str().unwrap_or("paused").to_owned();
-                let is_paused = st == "paused";
-                let id_w = id.clone();
-                let id_t = id.clone();
-                div()
-                    .p(px(10.))
-                    .rounded(px(8.))
-                    .bg(c(p.rail))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(7.))
-                            .child(status_dot(if st == "active" { p.ok } else { p.ink_muted }))
-                            .child(div().text_xs().font_semibold().child(format!("{name} ({st})"))),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .gap(px(5.))
-                            .child(
-                                Button::new(SharedString::from(format!("rm-tog-{i}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label(if is_paused { "恢复值班" } else { "暂停" })
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.toggle_runtime_mirror_instance(id_t.clone(), is_paused, cx);
-                                    })),
-                            )
-                            .child(
-                                Button::new(SharedString::from(format!("rm-wake-{i}")))
-                                    .xsmall()
-                                    .primary()
-                                    .label("▶ 唤醒一轮")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.wake_runtime_mirror_instance(id_w.clone(), cx);
-                                    })),
-                            ),
-                    )
-            }));
-        self.a_modal_shell("运行态实例镜像与快速建房", 700.0, body, div(), cx)
-    }
-
-    /// 升级版设计台 3 分页设置弹窗（外观主题 / 外部驱动探测+新增+删除 / MCP 桥接配置）
-    fn render_author_settings_modal(&self, cx: &mut Context<Self>) -> Div {
-        let p = self.p();
-        let tab_bar = div().h_flex().gap(px(6.)).children(
-            [
-                (AuthorSettingsTab::Theme, "外观主题"),
-                (AuthorSettingsTab::Drivers, "外部 Agent 驱动"),
-                (AuthorSettingsTab::McpHub, "MCP 桥接中心"),
-            ]
-            .into_iter()
-            .map(|(t, lbl)| {
-                let act = self.settings_tab == t;
-                div()
-                    .id(SharedString::from(format!("aset-tab-{t:?}")))
-                    .cursor_pointer()
-                    .px(px(10.))
-                    .py(px(5.))
-                    .rounded(px(7.))
-                    .bg(c(if act { p.accent_soft } else { p.recess }))
-                    .border_1()
-                    .border_color(c(if act { p.accent_border } else { p.border }))
-                    .text_xs()
-                    .font_semibold()
-                    .text_color(c(if act { p.accent } else { p.ink_secondary }))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.settings_tab = t;
-                        cx.notify();
                     }))
-                    .child(lbl)
-            }),
-        );
+                    .overflow_y_scrollbar(),
+            )
+            .into_any_element();
+
+        self.modal_shell(700.0, "运行态镜像", Some("查看与遥控本机运行台产线房间".into()), body, None, cx)
+    }
+
+    fn render_author_settings_modal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let tab_bar = div()
+            .px(px(18.))
+            .pt(px(12.))
+            .h_flex()
+            .gap(px(6.))
+            .children(
+                [
+                    (AuthorSettingsTab::Theme, "外观主题"),
+                    (AuthorSettingsTab::Drivers, "AI 驱动"),
+                    (AuthorSettingsTab::McpHub, "宿主状态"),
+                ]
+                .into_iter()
+                .map(|(t, lbl)| {
+                    let act = self.settings_tab == t;
+                    div()
+                        .id(SharedString::from(format!("aset-{lbl}")))
+                        .cursor_pointer()
+                        .px(px(10.))
+                        .py(px(5.))
+                        .rounded(px(6.))
+                        .bg(c(if act { p.surface_soft } else { p.rail }))
+                        .text_size(px(12.))
+                        .font_medium()
+                        .text_color(c(if act { p.ink } else { p.ink_muted }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.settings_tab = t;
+                            cx.notify();
+                        }))
+                        .child(lbl)
+                }),
+            );
 
         let content: Div = match self.settings_tab {
             AuthorSettingsTab::Theme => div()
                 .v_flex()
                 .gap(px(12.))
-                .child(div().text_xs().font_semibold().child("界面浅色 / 夜间主题"))
+                .child(field_label("主题配色", p))
                 .child(div().h_flex().gap(px(8.)).children(
-                    [CfThemeVariant::Warm, CfThemeVariant::Pure, CfThemeVariant::Dark]
+                    [CfThemeVariant::Dark, CfThemeVariant::Pure, CfThemeVariant::Warm]
                         .into_iter()
                         .map(|v| {
                             let act = self.theme == v;
@@ -3794,13 +4362,14 @@ impl AuthorDeskApp {
                                 .id(SharedString::from(format!("ath-{v:?}")))
                                 .flex_1()
                                 .cursor_pointer()
-                                .p(px(10.))
+                                .p(px(12.))
                                 .rounded(px(8.))
-                                .bg(c(if act { p.accent_soft } else { p.rail }))
+                                .bg(c(if act { p.surface_soft } else { p.surface }))
                                 .border_1()
-                                .border_color(c(if act { p.accent } else { p.border }))
-                                .text_xs()
-                                .font_semibold()
+                                .border_color(c(if act { p.ink } else { p.border }))
+                                .text_size(px(12.5))
+                                .font_medium()
+                                .text_color(c(p.ink))
                                 .on_click(cx.listener(move |this, _, _, cx| this.switch_theme(v, cx)))
                                 .child(v.label())
                         }),
@@ -3808,23 +4377,23 @@ impl AuthorDeskApp {
             AuthorSettingsTab::Drivers => div()
                 .v_flex()
                 .gap(px(10.))
-                .child(div().text_xs().font_semibold().child("已探测本机外部 Agent 驱动（支持切换与删除自定义驱动）"))
+                .child(field_label("本机已就绪的 AI 引擎", p))
                 .child(div().v_flex().gap(px(6.)).children(
                     self.agent_drivers.iter().enumerate().map(|(di, drv)| {
                         let did = drv["manifest"]["id"].as_str().unwrap_or("").to_owned();
                         let dname = drv["manifest"]["name"].as_str().unwrap_or(&did).to_owned();
                         let avail = drv["available"].as_bool().unwrap_or(false);
-                        let is_custom = did.starts_with("custom-")
-                            || drv["manifest"]["vendor"].as_str() == Some("custom");
+                        let is_custom = did.starts_with("custom-");
                         let act = did == self.active_driver_id;
                         let did_sw = did.clone();
-                        let did_del = did.clone();
+                        let did_rm = did.clone();
                         div()
-                            .p(px(9.))
+                            .px(px(12.))
+                            .py(px(9.))
                             .rounded(px(8.))
-                            .bg(c(if act { p.accent_soft } else { p.rail }))
+                            .bg(c(p.surface))
                             .border_1()
-                            .border_color(c(if act { p.accent_border } else { p.border }))
+                            .border_color(c(if act { p.accent } else { p.border }))
                             .h_flex()
                             .items_center()
                             .justify_between()
@@ -3832,91 +4401,242 @@ impl AuthorDeskApp {
                                 div()
                                     .h_flex()
                                     .items_center()
-                                    .gap(px(6.))
-                                    .child(div().text_xs().font_semibold().child(dname))
-                                    .child(micro_badge(
-                                        if avail { "可用" } else { "未检测" },
-                                        if avail { p.ok } else { p.ink_muted },
-                                        if avail { p.ok_soft } else { p.recess },
-                                        if avail { p.ok_border } else { p.border },
-                                    )),
+                                    .gap(px(8.))
+                                    .child(dot(if avail { p.ok } else { p.ink_muted }))
+                                    .child(div().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child(dname)),
                             )
                             .child(
                                 div()
                                     .h_flex()
-                                    .gap(px(5.))
+                                    .gap(px(6.))
                                     .child(
-                                        Button::new(SharedString::from(format!("drv-use-{di}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label(if act { "使用中" } else { "切换" })
+                                        div()
+                                            .id(SharedString::from(format!("drv-use-{di}")))
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.switch_agent_driver(did_sw.clone(), cx);
-                                            })),
+                                            }))
+                                            .child(if act {
+                                                btn_mono(Some("check"), "当前使用", p).h(px(24.)).text_size(px(11.))
+                                            } else {
+                                                btn_outline(None, "切换使用", p).h(px(24.)).text_size(px(11.))
+                                            }),
                                     )
-                                    .when(is_custom, |x| {
-                                        x.child(
-                                            Button::new(SharedString::from(format!("drv-del-{di}")))
-                                                .xsmall()
-                                                .danger()
-                                                .label("删除")
+                                    .when(is_custom, |d| {
+                                        d.child(
+                                            div()
+                                                .id(SharedString::from(format!("drv-del-{di}")))
+                                                .cursor_pointer()
                                                 .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.delete_custom_agent_driver(did_del.clone(), cx);
-                                                })),
+                                                    this.delete_custom_agent_driver(did_rm.clone(), cx);
+                                                }))
+                                                .child(btn_outline(None, "删除", p).h(px(24.)).text_size(px(11.))),
                                         )
                                     }),
                             )
                     }),
-                ))
-                .child(div().pt(px(6.)).text_xs().font_semibold().child("添加自定义外部 Agent SDK / CLI 驱动"))
-                .child(
+                )),
+            AuthorSettingsTab::McpHub => div()
+                .v_flex()
+                .gap(px(10.))
+                .child(field_label("AI 助手运行环境与工具连接状态", p))
+                .child(if let Some(ref st) = self.agent_bridge_status {
+                    render_human_json_cards("mcp-human", st, p, Some("AI 助手服务连接正常。"))
+                } else {
                     div()
-                        .h_flex()
-                        .gap(px(6.))
-                        .child(div().flex_1().child(Input::new(&self.custom_drv_cmd_input).small()))
-                        .child(div().flex_1().child(Input::new(&self.custom_drv_args_input).small()))
-                        .child(
-                            Button::new("save-cdrv")
-                                .small()
-                                .primary()
-                                .label("保存驱动")
-                                .on_click(cx.listener(|this, _, _, cx| this.save_custom_agent_driver(cx))),
-                        ),
-                ),
-            AuthorSettingsTab::McpHub => {
-                let mcp_json = self
-                    .agent_bridge_status
-                    .as_ref()
-                    .and_then(|s| s.get("mcp_config").or(Some(s)))
-                    .and_then(|v| serde_json::to_string_pretty(v).ok())
-                    .unwrap_or_else(|| "正在获取 author-mcp 状态…".into());
-                let cp = mcp_json.clone();
-                div()
-                    .v_flex()
-                    .gap(px(10.))
-                    .child(div().text_xs().font_semibold().child("外部 AI（Cursor / Claude / Antigravity）直连 author-mcp 桥接配置"))
-                    .child(
-                        div()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(p.rail))
-                            .child(selectable_code_block("mcp-cfg-json", "json", &mcp_json)),
-                    )
-                    .child(
-                        div().h_flex().justify_end().child(
-                            Button::new("mcp-copy-cfg")
-                                .small()
-                                .primary()
-                                .label("复制 MCP 配置 JSON")
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.copy_text(cp.clone(), "MCP 配置", cx);
-                                })),
-                        ),
-                    )
-            }
+                        .p(px(14.))
+                        .rounded(px(8.))
+                        .bg(c(p.surface))
+                        .border_1()
+                        .border_color(c(p.border))
+                        .text_size(px(12.5))
+                        .text_color(c(p.ink_secondary))
+                        .child("AI 助手运行正常，可直接打开右侧「AI 助手」开始对话。")
+                }),
         };
 
-        let body = div().v_flex().gap(px(14.)).child(tab_bar).child(content);
-        self.a_modal_shell("设计台设置、代理驱动与 MCP 桥接", 680.0, body, div(), cx)
+        let body = div()
+            .v_flex()
+            .child(tab_bar)
+            .child(div().p(px(18.)).child(content))
+            .into_any_element();
+        self.modal_shell(620.0, "设计台设置", None, body, None, cx)
+    }
+
+    fn render_new_card_modal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let body = div()
+            .p(px(20.))
+            .v_flex()
+            .gap(px(12.))
+            .child(field_label("卡带名称", p))
+            .child(Input::new(&self.new_card_title_input))
+            .child(field_label("目标与产出描述", p))
+            .child(Input::new(&self.new_card_goal_input))
+            .into_any_element();
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id("nc-cancel")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.active_modal = AuthorModal::None;
+                        cx.notify();
+                    }))
+                    .child(btn_outline(None, "取消", p).h(px(30.))),
+            )
+            .child(
+                div()
+                    .id("nc-submit")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.scaffold_new_card(window, cx);
+                    }))
+                    .child(btn_mono(Some("plus"), "生成卡带骨架", p).h(px(30.))),
+            );
+        self.modal_shell(520.0, "新建卡带", Some("从标准房间骨架快速创建新卡带".into()), body, Some(footer), cx)
+    }
+
+    fn render_delete_card_modal(&self, card_id: String, title: String, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let cid_c = card_id.clone();
+        let body = div()
+            .p(px(20.))
+            .text_size(px(13.))
+            .text_color(c(p.ink_secondary))
+            .child(format!("确定永久删除卡带「{title}」({card_id}) 吗？此操作不可撤销。"))
+            .into_any_element();
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .justify_end()
+            .gap(px(8.))
+            .child(
+                div()
+                    .id("dc-cancel")
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.active_modal = AuthorModal::None;
+                        cx.notify();
+                    }))
+                    .child(btn_outline(None, "取消", p).h(px(30.))),
+            )
+            .child(
+                div()
+                    .id("dc-confirm")
+                    .cursor_pointer()
+                    .h(px(30.))
+                    .px(px(12.))
+                    .rounded(px(6.))
+                    .bg(c(p.err_soft))
+                    .border_1()
+                    .border_color(c(p.err_border))
+                    .h_flex()
+                    .items_center()
+                    .text_size(px(12.5))
+                    .font_semibold()
+                    .text_color(c(p.err))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.delete_card_confirmed(cid_c.clone(), window, cx);
+                    }))
+                    .child("确认删除"),
+            );
+        self.modal_shell(480.0, "删除卡带", None, body, Some(footer), cx)
+    }
+
+    fn render_command_palette_modal(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let q = self.cmd_search_input.read(cx).value().to_string().to_lowercase();
+        let body = div()
+            .p(px(14.))
+            .v_flex()
+            .gap(px(8.))
+            .child(Input::new(&self.cmd_search_input))
+            .child(
+                div()
+                    .max_h(px(340.))
+                    .v_flex()
+                    .gap(px(2.))
+                    .children(self.metro_nodes.iter().enumerate().filter(|(_, n)| {
+                        q.is_empty()
+                            || n.label.to_lowercase().contains(&q)
+                            || n.id.to_lowercase().contains(&q)
+                    }).map(|(idx, n)| {
+                        div()
+                            .id(SharedString::from(format!("cmd-step-{idx}")))
+                            .cursor_pointer()
+                            .h(px(34.))
+                            .px(px(10.))
+                            .rounded(px(6.))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.selected_step_idx = idx;
+                                this.active_modal = AuthorModal::None;
+                                this.focus_canvas_on_step(idx);
+                                this.load_selected_step_trial(cx);
+                                cx.notify();
+                            }))
+                            .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(format!("{:02}", idx + 1)))
+                            .child(div().text_size(px(13.)).font_medium().text_color(c(p.ink)).child(n.label.clone()))
+                            .child(div().ml_auto().text_size(px(11.)).text_color(c(p.ink_muted)).child(n.id.clone()))
+                    }))
+                    .overflow_y_scrollbar(),
+            )
+            .into_any_element();
+        self.modal_shell(520.0, "快速跳转步骤", None, body, None, cx)
+    }
+
+    fn render_image_fullscreen_modal(&self, title: String, path: String, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let p_open = path.clone();
+        let body = div()
+            .h(px(600.))
+            .p(px(14.))
+            .bg(c(p.recess))
+            .child(img(PathBuf::from(&path)).w_full().h_full().object_fit(ObjectFit::Contain))
+            .into_any_element();
+        let footer = div()
+            .w_full()
+            .h_flex()
+            .justify_between()
+            .child(div().truncate().text_size(px(11.5)).text_color(c(p.ink_muted)).child(path))
+            .child(
+                div()
+                    .id("img-open-os")
+                    .cursor_pointer()
+                    .on_click(cx.listener(move |_, _, _, _| {
+                        let _ = open_file_in_os(&p_open);
+                    }))
+                    .child(btn_outline(Some("folder-open"), "在系统中打开", p).h(px(28.))),
+            );
+        self.modal_shell(1040.0, title, None, body, Some(footer), cx)
+    }
+
+    fn render_compile_preview_modal(&self, title: String, content: String, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.p();
+        let body = div()
+            .h(px(480.))
+            .bg(c(p.page))
+            .overflow_hidden()
+            .child(
+                div()
+                    .size_full()
+                    .p(px(18.))
+                    .child(if let Ok(val) = serde_json::from_str::<Value>(&content) {
+                        render_human_json_cards("preset-compile-human", &val, p, None)
+                            .into_any_element()
+                    } else {
+                        selectable_markdown("preset-compile-md", content)
+                    })
+                    .overflow_y_scrollbar(),
+            )
+            .into_any_element();
+        self.modal_shell(820.0, title, Some("当前生效方案的人类可读总览".into()), body, None, cx)
     }
 }

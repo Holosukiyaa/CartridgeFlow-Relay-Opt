@@ -1,22 +1,24 @@
 //! 页面 1：1:1 还原 GitHub origin/main desktop/ui/runtime.html + common.css 运行台首页（完整供应链余粮、倒计时/定量、下游联动、提案告警、双图成品直达与全功能总控 AI）。
 
 use crate::runtime_app::RuntimeDeskApp;
+use crate::runtime_app::ops_panel::{alert_level_meta, format_tokens_compact};
 use crate::runtime_app::state::*;
 use crate::theme::c;
-use crate::widgets::{
-    icon_label, lucide_icon, micro_badge, selectable_markdown, status_dot, unwrap_steward_message,
+use crate::ui_kit::{
+    btn_mono, btn_outline, kpi_block, lav_pill, mini_activity_strip, progress_segment, section_head,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use crate::widgets::{
+    lucide_icon, selectable_markdown, status_dot, unwrap_steward_message,
+};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Sizable as _, StyledExt};
+use gpui_kit::component::StyledExt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    Context, Div, InteractiveElement, ObjectFit, ParentElement, SharedString,
+    Context, Div, InteractiveElement, IntoElement, ObjectFit, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img, px,
 };
 use serde_json::Value;
-use std::path::PathBuf;
 
 /// 从 `outputs_summary` / `last_outputs` 数组中提取可展示的图片路径、视频标记与标题/副标题。
 fn extract_deliverable_info(
@@ -97,17 +99,513 @@ fn extract_deliverable_info(
 }
 
 impl RuntimeDeskApp {
+    /// 1:1 对齐 Figma Make `Rail.tsx`：216px（可折叠至 56px）左侧导航栏。
+    pub fn render_runtime_sidebar(&self, cx: &mut Context<Self>) -> Div {
+        let p = self.p();
+        let collapsed = self.sidebar_collapsed;
+        let in_room = self.page == RuntimePage::Room;
+        let on_overview = self.page == RuntimePage::Dashboard;
+
+        let briefing_cnt = self
+            .instances
+            .iter()
+            .filter(|i| i["has_active_briefing"].as_bool() == Some(true))
+            .count();
+        let pending_fleet_proposals = self.fleet_overview["fleet_state"]["pending_proposals"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter(|pr| pr["status"].as_str() == Some("pending"))
+                    .count()
+            })
+            .unwrap_or_else(|| {
+                self.fleet_overview["summary"]["pending_proposals"]
+                    .as_u64()
+                    .unwrap_or(0) as usize
+            });
+        let ai_alert = if in_room {
+            self.current_detail
+                .as_ref()
+                .map(|d| {
+                    let st = &d["steward_state"];
+                    let pp = st["pending_proposals"]
+                        .as_array()
+                        .map(|a| a.iter().filter(|pr| pr["status"].as_str() == Some("pending")).count())
+                        .unwrap_or(0);
+                    let hb = d["latest_briefing"]
+                        .as_object()
+                        .or_else(|| st["latest_briefing"].as_object())
+                        .is_some_and(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
+                    pp > 0 || hb
+                })
+                .unwrap_or(false)
+        } else {
+            pending_fleet_proposals + briefing_cnt > 0
+        };
+        let ai_open = if in_room {
+            self.prefs.runtime_steward_open
+        } else {
+            self.prefs.runtime_fleet_open
+        };
+
+        let env_ok = self
+            .env_health
+            .as_ref()
+            .and_then(|v| v["all_core_ready"].as_bool())
+            .unwrap_or(true);
+        let u = &self.usage_overview;
+        let today_cost = u["today"]["est_cost_usd"].as_f64().unwrap_or(0.0);
+        let alert_lvl = u["fleet_alert_level"].as_str().unwrap_or("ok");
+        let pending_rel = self
+            .card_releases
+            .iter()
+            .filter(|r| r.get("pending_release").is_some_and(|v| v.is_object()))
+            .count();
+        let rolled_rel = self
+            .card_releases
+            .iter()
+            .filter(|r| r["canary_status"].as_str() == Some("rolled_back"))
+            .count();
+        let ops_dot = if alert_lvl == "critical" || rolled_rel > 0 {
+            p.err
+        } else if alert_lvl == "warn" || pending_rel > 0 {
+            p.warn
+        } else {
+            p.ok
+        };
+
+        let logo_mark = div()
+            .w(px(20.))
+            .h(px(20.))
+            .flex_shrink_0()
+            .rounded(px(5.))
+            .bg(c(p.ink))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(lucide_icon("play", 9.5, p.rail));
+
+        let header = if collapsed {
+            div()
+                .py(px(12.))
+                .v_flex()
+                .items_center()
+                .gap(px(8.))
+                .child(logo_mark)
+                .child(
+                    div()
+                        .id("rt-sb-expand")
+                        .cursor_pointer()
+                        .w(px(28.))
+                        .h(px(28.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.sidebar_collapsed = false;
+                            cx.notify();
+                        }))
+                        .child(lucide_icon("panel-left-open", 15.0, p.ink_muted)),
+                )
+        } else {
+            div()
+                .h(px(48.))
+                .pl(px(16.))
+                .pr(px(8.))
+                .h_flex()
+                .items_center()
+                .gap(px(8.))
+                .child(logo_mark)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .v_flex()
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_semibold()
+                                .text_color(c(p.ink))
+                                .child("CartridgeFlow"),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(11.))
+                                .text_color(c(p.ink_muted))
+                                .child("运行台"),
+                        ),
+                )
+                .child(
+                    div()
+                        .id("rt-theme-quick")
+                        .cursor_pointer()
+                        .w(px(28.))
+                        .h(px(28.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let next = this.theme.toggled();
+                            this.switch_theme(next, cx);
+                        }))
+                        .child(lucide_icon(
+                            if self.theme.is_dark() { "sun" } else { "moon" },
+                            14.5,
+                            p.ink_muted,
+                        )),
+                )
+                .child(
+                    div()
+                        .id("rt-sb-collapse")
+                        .cursor_pointer()
+                        .w(px(28.))
+                        .h(px(28.))
+                        .rounded(px(6.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.sidebar_collapsed = true;
+                            cx.notify();
+                        }))
+                        .child(lucide_icon("panel-left-close", 14.5, p.ink_muted)),
+                )
+        };
+
+        let nav_scroll = div()
+            .flex_1()
+            .min_h_0()
+            .pt(px(8.))
+            .px(px(if collapsed { 8. } else { 12. }))
+            .v_flex()
+            .gap(px(2.))
+            .child(
+                div()
+                    .id("nav-rt-overview")
+                    .cursor_pointer()
+                    .relative()
+                    .h(px(36.))
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .rounded(px(6.))
+                    .bg(c(if on_overview { p.surface } else { p.rail }))
+                    .h_flex()
+                    .items_center()
+                    .when(collapsed, |d| d.justify_center())
+                    .gap(px(10.))
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(c(if on_overview { p.ink } else { p.ink_secondary }))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.page = RuntimePage::Dashboard;
+                        this.instance_switcher_open = false;
+                        this.room_preset_popover_open = false;
+                        this.refresh_dashboard(cx);
+                    }))
+                    .when(on_overview && !collapsed, |d| {
+                        d.child(div().absolute().left(px(0.)).top(px(10.)).child(lav_pill(16.0, p.lav)))
+                    })
+                    .child(lucide_icon(
+                        "layout-dashboard",
+                        15.0,
+                        if on_overview { p.ink } else { p.ink_secondary },
+                    ))
+                    .when(!collapsed, |d| d.child("运行总览")),
+            )
+            .child(
+                div()
+                    .mt(px(22.))
+                    .mb(px(4.))
+                    .h(px(24.))
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .when(collapsed, |d| d.justify_center())
+                    .when(!collapsed, |d| {
+                        d.child(
+                            div()
+                                .text_size(px(11.))
+                                .font_medium()
+                                .text_color(c(p.ink_muted))
+                                .child("产线房间"),
+                        )
+                    })
+                    .child(
+                        div()
+                            .id("sb-create-quick")
+                            .cursor_pointer()
+                            .w(px(22.))
+                            .h(px(22.))
+                            .rounded(px(5.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.active_modal = RuntimeModal::CreateInstance;
+                                this.rebuild_create_dynamic_inputs(window, cx);
+                                cx.notify();
+                            }))
+                            .child(lucide_icon("plus", 13.5, p.ink_muted)),
+                    ),
+            )
+            .children(self.instances.iter().enumerate().map(|(idx, inst)| {
+                let id = inst["id"].as_str().unwrap_or("").to_owned();
+                let name = inst["name"].as_str().unwrap_or("未命名房间").to_owned();
+                let status = inst["status"].as_str().unwrap_or("paused");
+                let is_sel = in_room && self.selected_instance_id.as_deref() == Some(id.as_str());
+                let is_running = self.live_running_instance.as_deref() == Some(id.as_str());
+                let dot_col = if is_running {
+                    p.lav
+                } else if status == "active" {
+                    p.ok
+                } else if status == "needs_attention" {
+                    p.warn
+                } else {
+                    p.ink_muted
+                };
+                let id_click = id.clone();
+
+                div()
+                    .id(SharedString::from(format!("sb-room-{idx}")))
+                    .cursor_pointer()
+                    .relative()
+                    .h(px(36.))
+                    .overflow_hidden()
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .rounded(px(6.))
+                    .bg(c(if is_sel { p.surface } else { p.rail }))
+                    .h_flex()
+                    .items_center()
+                    .when(collapsed, |d| d.justify_center())
+                    .gap(px(10.))
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(c(if is_sel { p.ink } else { p.ink_secondary }))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.open_instance_room(id_click.clone(), window, cx);
+                    }))
+                    .when(is_sel && !collapsed, |d| {
+                        d.child(div().absolute().left(px(0.)).top(px(10.)).child(lav_pill(16.0, p.lav)))
+                    })
+                    .child(
+                        div()
+                            .w(px(16.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .flex_shrink_0()
+                            .child(status_dot(dot_col)),
+                    )
+                    .when(!collapsed, |d| {
+                        d.child(div().min_w_0().flex_1().truncate().child(name))
+                    })
+            }))
+            .overflow_y_scrollbar();
+
+        let footer = div()
+            .border_t_1()
+            .border_color(c(p.border))
+            .pt(px(12.))
+            .pb(px(8.))
+            .px(px(if collapsed { 8. } else { 12. }))
+            .v_flex()
+            .gap(px(2.))
+            .when(!collapsed, |d| {
+                d.child(
+                    div()
+                        .id("dash-create-open")
+                        .cursor_pointer()
+                        .mb(px(6.))
+                        .h(px(32.))
+                        .rounded(px(6.))
+                        .border_1()
+                        .border_color(c(p.border))
+                        .h_flex()
+                        .items_center()
+                        .justify_center()
+                        .gap(px(6.))
+                        .text_size(px(12.5))
+                        .font_medium()
+                        .text_color(c(p.ink_secondary))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.active_modal = RuntimeModal::CreateInstance;
+                            this.rebuild_create_dynamic_inputs(window, cx);
+                            cx.notify();
+                        }))
+                        .child(lucide_icon("plus", 13.5, p.ink_secondary))
+                        .child("新建房间"),
+                )
+            })
+            .child(
+                div()
+                    .id("sb-ops-open")
+                    .cursor_pointer()
+                    .h(px(34.))
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .rounded(px(6.))
+                    .h_flex()
+                    .items_center()
+                    .when(collapsed, |d| d.justify_center())
+                    .justify_between()
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(c(p.ink_secondary))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_ops_control_modal(window, cx);
+                    }))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(lucide_icon("activity", 15.0, p.ink_secondary))
+                            .when(!collapsed, |d| d.child("运维与燃料")),
+                    )
+                    .when(!collapsed, |d| {
+                        d.child(
+                            div()
+                                .h_flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .text_size(px(11.))
+                                .text_color(c(p.ink_muted))
+                                .child(format!("${today_cost:.2}"))
+                                .child(status_dot(ops_dot)),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .id("sb-ai-toggle")
+                    .cursor_pointer()
+                    .h(px(34.))
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .rounded(px(6.))
+                    .bg(c(if ai_open { p.surface } else { p.rail }))
+                    .h_flex()
+                    .items_center()
+                    .when(collapsed, |d| d.justify_center())
+                    .justify_between()
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(c(if ai_open { p.ink } else { p.ink_secondary }))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        if this.page == RuntimePage::Room {
+                            this.prefs.runtime_steward_open = !this.prefs.runtime_steward_open;
+                            this.save_prefs();
+                            if this.prefs.runtime_steward_open {
+                                this.refresh_current_room(window, cx);
+                            }
+                        } else {
+                            this.prefs.runtime_fleet_open = !this.prefs.runtime_fleet_open;
+                            this.save_prefs();
+                            if this.prefs.runtime_fleet_open {
+                                this.refresh_fleet_state(cx);
+                            }
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(lucide_icon("sparkles", 15.0, if ai_open { p.lav } else { p.ink_secondary }))
+                            .when(!collapsed, |d| d.child(if in_room { "本房管家" } else { "总控 AI" })),
+                    )
+                    .when(!collapsed && !ai_open && ai_alert, |d| d.child(status_dot(p.warn))),
+            )
+            .child(
+                div()
+                    .id("dash-import-pkg")
+                    .cursor_pointer()
+                    .h(px(34.))
+                    .px(px(if collapsed { 0. } else { 10. }))
+                    .rounded(px(6.))
+                    .h_flex()
+                    .items_center()
+                    .when(collapsed, |d| d.justify_center())
+                    .gap(px(10.))
+                    .text_size(px(13.))
+                    .font_medium()
+                    .text_color(c(p.ink_secondary))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.open_import_package_modal(cx);
+                    }))
+                    .child(lucide_icon("upload", 15.0, p.ink_secondary))
+                    .when(!collapsed, |d| d.child("导入卡带")),
+            )
+            .child(
+                div()
+                    .mt(px(6.))
+                    .pt(px(8.))
+                    .border_t_1()
+                    .border_color(c(p.border))
+                    .when(collapsed, |d| d.v_flex().items_center().gap(px(6.)))
+                    .when(!collapsed, |d| d.h_flex().items_center().justify_between())
+                    .child(
+                        div()
+                            .id("dash-env-pill")
+                            .cursor_pointer()
+                            .h(px(28.))
+                            .px(px(if collapsed { 4. } else { 10. }))
+                            .rounded(px(6.))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(7.))
+                            .text_size(px(11.5))
+                            .text_color(c(if env_ok { p.ink_secondary } else { p.warn }))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_env_health_modal(window, cx);
+                            }))
+                            .child(status_dot(if env_ok { p.ok } else { p.warn }))
+                            .when(!collapsed, |d| d.child(if env_ok { "环境就绪" } else { "待配密钥" })),
+                    )
+                    .child(
+                        div()
+                            .id("dash-theme")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.active_modal = RuntimeModal::ThemeSettings;
+                                cx.notify();
+                            }))
+                            .child(lucide_icon("settings", 15.0, p.ink_muted)),
+                    ),
+            );
+
+        div()
+            .w(px(if collapsed { 56. } else { 216. }))
+            .flex_shrink_0()
+            .h_full()
+            .bg(c(p.rail))
+            .v_flex()
+            .justify_between()
+            .child(header)
+            .child(nav_scroll)
+            .child(footer)
+    }
+
+    /// 1:1 对齐 Figma Make `Overview.tsx`：运行总览（28px H1 + 三段细线 Hero 卡 + KPI 走势图 + 线性房间表 + 最近成品 + 可折叠卡带库）。
     pub fn render_dashboard(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = self.p();
+        let total_rooms = self.instances.len();
         let active_cnt = self
             .instances
             .iter()
             .filter(|i| i["status"].as_str() == Some("active"))
             .count();
-        let briefing_cnt = self
+        let paused_cnt = self
             .instances
             .iter()
-            .filter(|i| i["has_active_briefing"].as_bool() == Some(true))
+            .filter(|i| i["status"].as_str() == Some("paused"))
             .count();
         let attn_cnt = self
             .instances
@@ -124,162 +622,57 @@ impl RuntimeDeskApp {
             .iter()
             .filter_map(|i| i["total_rounds"].as_u64())
             .sum();
-
-        let pending_fleet_proposals = self.fleet_overview["fleet_state"]["pending_proposals"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter(|pr| pr["status"].as_str() == Some("pending"))
-                    .count()
-            })
-            .unwrap_or_else(|| {
-                self.fleet_overview["summary"]["pending_proposals"]
-                    .as_u64()
-                    .unwrap_or(0) as usize
-            });
-        let fleet_alert_cnt = pending_fleet_proposals + briefing_cnt;
-
         let env_ok = self
             .env_health
             .as_ref()
             .and_then(|v| v["all_core_ready"].as_bool())
             .unwrap_or(true);
 
-        // ===== 1. 原版 48px 单层清爽顶栏（无 macOS 三点） =====
-        let topbar = div()
-            .h(px(48.))
-            .px(px(14.))
-            .bg(c(p.surface))
-            .border_b_1()
-            .border_color(c(p.border))
+        let u = &self.usage_overview;
+        let today_tok = u["today"]["total_tokens"].as_u64().unwrap_or(0);
+        let today_cost = u["today"]["est_cost_usd"].as_f64().unwrap_or(0.0);
+        let d7_tok = u["last_7d"]["total_tokens"].as_u64().unwrap_or(0);
+        let d7_cost = u["last_7d"]["est_cost_usd"].as_f64().unwrap_or(0.0);
+        let alert_lvl = u["fleet_alert_level"].as_str().unwrap_or("ok");
+        let (lvl_lbl, _) = alert_level_meta(alert_lvl);
+        let pct_used = (u["fleet_pct_used"].as_f64().unwrap_or(0.0) / 100.0) as f32;
+
+        // 真实成功率均值
+        let rates: Vec<u64> = self
+            .instances
+            .iter()
+            .filter_map(|i| i["recent_success_rate_pct"].as_u64())
+            .collect();
+        let avg_rate_str = if rates.is_empty() {
+            "暂无历史轮次".to_owned()
+        } else {
+            let avg = rates.iter().sum::<u64>() / rates.len() as u64;
+            format!("近轮成功率 {avg}%")
+        };
+
+        // 1. 页头
+        let page_head = div()
             .h_flex()
-            .items_center()
+            .items_end()
             .justify_between()
-            .gap(px(10.))
+            .gap(px(16.))
             .child(
                 div()
-                    .h_flex()
-                    .items_center()
-                    .gap(px(8.))
+                    .v_flex()
                     .child(
                         div()
-                            .id("dash-fleet-toggle")
-                            .cursor_pointer()
-                            .px(px(8.))
-                            .py(px(5.))
-                            .rounded(px(6.))
-                            .bg(c(if self.prefs.runtime_fleet_open { p.accent_soft } else { p.surface }))
-                            .h_flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(if self.prefs.runtime_fleet_open { p.accent } else { p.ink_secondary }))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.prefs.runtime_fleet_open = !this.prefs.runtime_fleet_open;
-                                this.save_prefs();
-                                if this.prefs.runtime_fleet_open {
-                                    this.refresh_fleet_state(cx);
-                                }
-                                cx.notify();
-                            }))
-                            .child(icon_label(
-                                if self.prefs.runtime_fleet_open {
-                                    "panel-left-close"
-                                } else {
-                                    "panel-left-open"
-                                },
-                                13.0,
-                                if self.prefs.runtime_fleet_open { p.accent } else { p.ink_secondary },
-                                if self.prefs.runtime_fleet_open { "收起总控 AI" } else { "总控 AI" },
-                                5.0,
-                            ))
-                            .when(!self.prefs.runtime_fleet_open && fleet_alert_cnt > 0, |d| {
-                                d.child(micro_badge(
-                                    format!("{fleet_alert_cnt}"),
-                                    p.err,
-                                    p.err_soft,
-                                    p.err_border,
-                                ))
-                            }),
+                            .text_size(px(28.))
+                            .line_height(px(34.))
+                            .font_bold()
+                            .text_color(c(p.ink))
+                            .child("运行总览"),
                     )
                     .child(
                         div()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(7.))
-                            .child(
-                                div()
-                                    .w(px(23.))
-                                    .h(px(23.))
-                                    .rounded(px(6.))
-                                    .bg(c(0x0F172A))
-                                    .border_1()
-                                    .border_color(c(p.ok_border))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .child(lucide_icon("play", 11.5, 0x34D399)),
-                            )
-                            .child(div().font_bold().text_sm().text_color(c(p.ink)).child("CartridgeFlow"))
-                            .child(div().text_xs().font_semibold().text_color(c(p.ink_muted)).child("运行台")),
-                    )
-                    .child(
-                        div()
-                            .ml(px(6.))
-                            .h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .px(px(8.))
-                                    .py(px(2.))
-                                    .rounded(px(99.))
-                                    .bg(c(p.recess))
-                                    .h_flex()
-                                    .items_center()
-                                    .gap(px(5.))
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(status_dot(if active_cnt > 0 { p.ok } else { p.ink_muted }))
-                                    .child(format!("在岗 {active_cnt} 房")),
-                            )
-                            .child(
-                                div()
-                                    .px(px(8.))
-                                    .py(px(2.))
-                                    .rounded(px(99.))
-                                    .bg(c(p.recess))
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(format!("累计 {total_rounds} 轮")),
-                            )
-                            .when(briefing_cnt > 0, |d| {
-                                d.child(
-                                    div()
-                                        .px(px(8.))
-                                        .py(px(2.))
-                                        .rounded(px(99.))
-                                        .bg(c(p.accent_soft))
-                                        .text_xs()
-                                        .font_semibold()
-                                        .text_color(c(p.accent))
-                                        .child(format!("简报 {briefing_cnt}")),
-                                )
-                            })
-                            .when(attn_cnt > 0, |d| {
-                                d.child(
-                                    div()
-                                        .px(px(8.))
-                                        .py(px(2.))
-                                        .rounded(px(99.))
-                                        .bg(c(p.err_soft))
-                                        .text_xs()
-                                        .font_semibold()
-                                        .text_color(c(p.err))
-                                        .child(format!("需关注 {attn_cnt}")),
-                                )
-                            }),
+                            .mt(px(6.))
+                            .text_size(px(13.))
+                            .text_color(c(p.ink_muted))
+                            .child("24 小时自动巡航产线、资源消耗与最新成品。"),
                     ),
             )
             .child(
@@ -289,100 +682,233 @@ impl RuntimeDeskApp {
                     .gap(px(8.))
                     .child(
                         div()
-                            .id("dash-env-pill")
-                            .cursor_pointer()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded(px(6.))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_env_health_modal(window, cx);
-                            }))
-                            .child(status_dot(if env_ok { p.ok } else { p.warn }))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(p.ink_secondary))
-                                    .child(if env_ok { "环境就绪" } else { "检查密钥" }),
-                            ),
-                    )
-                    .child(
-                        div()
                             .id("dash-refresh")
                             .cursor_pointer()
-                            .w(px(28.))
-                            .h(px(28.))
-                            .rounded(px(7.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
+                            .w(px(32.))
+                            .h(px(32.))
+                            .rounded(px(6.))
                             .flex()
                             .items_center()
                             .justify_center()
                             .on_click(cx.listener(|this, _, _, cx| this.refresh_dashboard(cx)))
-                            .child(lucide_icon("refresh-cw", 13.5, p.ink_secondary)),
+                            .child(lucide_icon("refresh-cw", 15.0, p.ink_muted)),
                     )
                     .child(
                         div()
-                            .id("dash-theme")
+                            .id("ov-create-btn")
                             .cursor_pointer()
-                            .w(px(28.))
-                            .h(px(28.))
-                            .rounded(px(7.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = RuntimeModal::ThemeSettings;
-                                cx.notify();
-                            }))
-                            .child(lucide_icon("settings", 14.0, p.ink_secondary)),
-                    )
-                    .child(
-                        div()
-                            .id("dash-import-pkg")
-                            .cursor_pointer()
-                            .px(px(9.))
-                            .py(px(5.))
-                            .rounded(px(7.))
-                            .bg(c(p.surface_soft))
-                            .border_1()
-                            .border_color(c(p.border_strong))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(p.ink))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.open_import_package_modal(cx);
-                            }))
-                            .child(icon_label("upload", 12.5, p.accent, "导入卡带", 4.5)),
-                    )
-                    .child(
-                        div()
-                            .id("dash-create-open")
-                            .cursor_pointer()
-                            .px(px(10.))
-                            .py(px(5.))
-                            .rounded(px(7.))
-                            .bg(c(p.accent))
-                            .text_xs()
-                            .font_semibold()
-                            .text_color(c(0xFFFFFF))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.active_modal = RuntimeModal::CreateInstance;
                                 this.rebuild_create_dynamic_inputs(window, cx);
                                 cx.notify();
                             }))
-                            .child(icon_label("plus", 13.0, 0xFFFFFF, "新建房间", 4.0)),
+                            .child(btn_mono(None, "新建房间", p)),
                     ),
             );
 
-        // ===== 2. 区块 1：产线房间 =====
+        // 2. Hero 状态主卡
+        let active_frac = if total_rooms == 0 {
+            0.0
+        } else {
+            active_cnt as f32 / total_rooms as f32
+        };
+        let fuel_bar_col = if alert_lvl == "critical" {
+            p.err
+        } else if alert_lvl == "warn" {
+            p.warn
+        } else {
+            p.accent
+        };
+        let fuel_frac = if pct_used > 0.01 {
+            pct_used.clamp(0.04, 1.0)
+        } else if today_tok > 0 || today_cost > 0.0 {
+            0.12
+        } else {
+            0.04
+        };
+        let hero_title = if total_rooms == 0 {
+            "还没有值班产线".to_owned()
+        } else if attn_cnt > 0 {
+            format!("{active_cnt} 条产线值班中 · {attn_cnt} 项需关注")
+        } else if active_cnt > 0 {
+            format!("{active_cnt} 条产线值班中")
+        } else {
+            "所有产线已暂停".to_owned()
+        };
+        let d7_str = if d7_cost >= 0.0001 {
+            format!("${d7_cost:.2}")
+        } else if d7_tok > 0 {
+            format_tokens_compact(d7_tok)
+        } else {
+            "$0.00".to_owned()
+        };
+
+        let hero_card = div()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .overflow_hidden()
+            .v_flex()
+            .child(
+                div()
+                    .px(px(28.))
+                    .pt(px(24.))
+                    .pb(px(24.))
+                    .v_flex()
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_start()
+                            .justify_between()
+                            .gap(px(16.))
+                            .child(
+                                div()
+                                    .v_flex()
+                                    .child(
+                                        div()
+                                            .h_flex()
+                                            .items_center()
+                                            .gap(px(10.))
+                                            .child(status_dot(if attn_cnt > 0 {
+                                                p.warn
+                                            } else if active_cnt > 0 {
+                                                p.accent
+                                            } else {
+                                                p.ink_muted
+                                            }))
+                                            .child(
+                                                div()
+                                                    .text_size(px(18.))
+                                                    .font_semibold()
+                                                    .text_color(c(p.ink))
+                                                    .child(hero_title),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .mt(px(6.))
+                                            .text_size(px(13.))
+                                            .text_color(c(p.ink_muted))
+                                            .child("定时任务在后台静默运行，关闭窗口自动收进托盘。"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .id("hero-ops-btn")
+                                    .cursor_pointer()
+                                    .on_click(cx.listener(|this, _, window, cx| {
+                                        this.open_ops_control_modal(window, cx);
+                                    }))
+                                    .child(
+                                        btn_outline(None, "运维中心", p)
+                                            .child(lucide_icon("arrow-up-right", 13.0, p.ink_muted)),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .mt(px(24.))
+                            .h_flex()
+                            .gap(px(20.))
+                            .child(progress_segment(
+                                if env_ok { 1.0 } else { 0.35 },
+                                "运行环境",
+                                if env_ok { "密钥就绪".into() } else { "待配密钥".into() },
+                                if env_ok { p.accent } else { p.warn },
+                                p,
+                            ))
+                            .child(progress_segment(
+                                active_frac,
+                                "在岗产线",
+                                format!("{active_cnt} / {total_rooms} 房"),
+                                if active_cnt > 0 { p.accent } else { p.border_strong },
+                                p,
+                            ))
+                            .child(progress_segment(
+                                fuel_frac,
+                                "今日燃料",
+                                if today_cost >= 0.0001 {
+                                    format!("${today_cost:.2}（{lvl_lbl}）")
+                                } else {
+                                    format!("$0.00（{lvl_lbl}）")
+                                },
+                                fuel_bar_col,
+                                p,
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .border_t_1()
+                    .border_color(c(p.border))
+                    .px(px(28.))
+                    .py(px(20.))
+                    .h_flex()
+                    .gap(px(24.))
+                    .child(kpi_block(
+                        "累计产出",
+                        total_rounds.to_string(),
+                        Some("轮"),
+                        avg_rate_str,
+                        None,
+                        None,
+                        p,
+                    ))
+                    .child(div().w(px(1.)).h(px(56.)).bg(c(p.border)))
+                    .child(
+                        div()
+                            .id("hero-kpi-fuel")
+                            .flex_1()
+                            .min_w_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_ops_control_modal(window, cx);
+                            }))
+                            .child(kpi_block(
+                                "近 7 日消耗",
+                                d7_str,
+                                None,
+                                if d7_tok > 0 {
+                                    format!("{} tok · {lvl_lbl}", format_tokens_compact(d7_tok))
+                                } else {
+                                    format!("预算：{lvl_lbl}")
+                                },
+                                None,
+                                if alert_lvl == "critical" {
+                                    Some(p.err)
+                                } else if alert_lvl == "warn" {
+                                    Some(p.warn)
+                                } else {
+                                    None
+                                },
+                                p,
+                            )),
+                    )
+                    .child(div().w(px(1.)).h(px(56.)).bg(c(p.border)))
+                    .child(
+                        div()
+                            .id("hero-kpi-cards")
+                            .flex_1()
+                            .min_w_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.catalog_expanded = !this.catalog_expanded;
+                                cx.notify();
+                            }))
+                            .child(kpi_block(
+                                "卡带库存",
+                                self.catalog_cards.len().to_string(),
+                                Some("张"),
+                                "支持零停机热切换".into(),
+                                None,
+                                None,
+                                p,
+                            )),
+                    ),
+            );
+
+        // 3. Linear 风格单表产线房间列表
         let filtered: Vec<_> = self
             .instances
             .iter()
@@ -404,464 +930,255 @@ impl RuntimeDeskApp {
             .collect();
 
         let rooms_head = div()
+            .mb(px(12.))
             .h_flex()
             .items_center()
             .justify_between()
-            .gap(px(12.))
+            .child(section_head("产线房间", Some(total_rooms.to_string()), p))
             .child(
-                div()
-                    .h_flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .child(div().text_sm().font_bold().text_color(c(p.ink)).child("产线房间"))
-                    .child(
-                        div()
-                            .px(px(7.))
-                            .py(px(1.))
-                            .rounded(px(99.))
-                            .bg(c(p.recess))
-                            .text_xs()
-                            .font_bold()
-                            .text_color(c(p.ink_muted))
-                            .child(format!("{}", self.instances.len())),
-                    ),
-            )
-            .child(
-                div()
-                    .h_flex()
-                    .gap(px(2.))
-                    .p(px(2.))
-                    .rounded(px(7.))
-                    .bg(c(p.recess))
-                    .children([
-                        (DashFilter::All, "全部"),
-                        (DashFilter::Active, "运行中"),
-                        (DashFilter::Attention, "需关注"),
-                        (DashFilter::Paused, "已暂停"),
+                div().h_flex().items_center().gap(px(16.)).children(
+                    [
+                        (DashFilter::All, "全部", total_rooms),
+                        (DashFilter::Active, "运行中", active_cnt),
+                        (DashFilter::Attention, "需关注", attn_cnt),
+                        (DashFilter::Paused, "已暂停", paused_cnt),
                     ]
                     .into_iter()
-                    .map(|(f, lbl)| {
+                    .map(|(f, lbl, cnt)| {
                         let active = self.dash_filter == f;
                         div()
                             .id(SharedString::from(format!("dfilter-{lbl}")))
                             .cursor_pointer()
-                            .px(px(9.))
-                            .py(px(3.))
-                            .rounded(px(5.))
-                            .bg(c(if active { p.surface } else { p.recess }))
-                            .text_xs()
-                            .font_semibold()
+                            .h_flex()
+                            .items_baseline()
+                            .gap(px(4.))
+                            .text_size(px(12.5))
+                            .font_medium()
                             .text_color(c(if active { p.ink } else { p.ink_muted }))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.dash_filter = f;
                                 cx.notify();
                             }))
                             .child(lbl)
-                    })),
+                            .child(
+                                div()
+                                    .text_size(px(11.))
+                                    .text_color(c(p.ink_muted))
+                                    .child(cnt.to_string()),
+                            )
+                    }),
+                ),
             );
 
-        let room_cards = if filtered.is_empty() {
-            div()
-                .p(px(24.))
-                .rounded(px(11.))
-                .bg(c(p.surface))
-                .border_1()
-                .border_color(c(p.border))
-                .h_flex()
-                .items_center()
-                .justify_between()
-                .child(div().text_xs().text_color(c(p.ink_muted)).child(
-                    if self.instances.is_empty() {
-                        "还没有产线房间，选一张卡带即可一键开启全自动巡航。"
+        let mut rooms_table = div()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .overflow_hidden()
+            .v_flex()
+            .child(
+                div()
+                    .h(px(36.))
+                    .px(px(20.))
+                    .border_b_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.rail))
+                    .h_flex()
+                    .items_center()
+                    .gap(px(16.))
+                    .text_size(px(11.))
+                    .font_medium()
+                    .text_color(c(p.ink_muted))
+                    .child(div().flex_1().pl(px(22.)).child("房间"))
+                    .child(div().w(px(112.)).child("近况"))
+                    .child(div().w(px(76.)).flex().justify_end().child("轮次"))
+                    .child(div().w(px(76.)).child(""))
+                    .child(div().w(px(16.))),
+            );
+
+        if filtered.is_empty() {
+            rooms_table = rooms_table.child(
+                div()
+                    .h(px(72.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_size(px(12.5))
+                    .text_color(c(p.ink_muted))
+                    .child(if total_rooms == 0 {
+                        "还没有产线房间，点击右上角「新建房间」开始。"
                     } else {
-                        "当前筛选条件下暂无匹配房间，可切回『全部』或新建产线房间。"
-                    },
-                ))
-                .child(
-                    Button::new("empty-create-room")
-                        .small()
-                        .primary()
-                        .label("+ 新建产线房间")
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.active_modal = RuntimeModal::CreateInstance;
-                            this.rebuild_create_dynamic_inputs(window, cx);
-                            cx.notify();
-                        })),
-                )
+                        "没有符合条件的房间"
+                    }),
+            );
         } else {
-            div().flex().flex_wrap().gap(px(14.)).children(
-                filtered.into_iter().enumerate().map(|(idx, inst)| {
-                    let id = inst["id"].as_str().unwrap_or("").to_owned();
-                    let name = inst["name"].as_str().unwrap_or("未命名房间").to_owned();
-                    let card_id = inst["card_id"].as_str().unwrap_or("").to_owned();
-                    let card_title = self
-                        .catalog_cards
-                        .iter()
-                        .find(|c| c["id"].as_str() == Some(card_id.as_str()))
-                        .and_then(|c| c["title"].as_str())
-                        .unwrap_or(&card_id)
-                        .to_owned();
-                    let status = inst["status"].as_str().unwrap_or("paused").to_owned();
-                    let pending_props = inst["pending_proposal_count"].as_u64().unwrap_or(0);
-                    let has_alert = status == "needs_attention"
-                        || inst["has_active_briefing"].as_bool() == Some(true)
-                        || inst["missed_pending_count"].as_u64().unwrap_or(0) > 0
-                        || pending_props > 0;
-                    let rounds = inst["total_rounds"].as_u64().unwrap_or(0);
-                    let rate_pct = inst["recent_success_rate_pct"].as_u64();
-                    let trigger_txt = format_trigger_short(&inst["trigger"]);
-                    let notice = inst["briefing_summary"]
-                        .as_str()
-                        .or_else(|| inst["notice"].as_str())
-                        .unwrap_or("")
-                        .to_owned();
-                    let last_round_st = inst["last_round_status"].as_str().unwrap_or("");
-                    let last_round_failed_or_cancelled = matches!(
-                        last_round_st,
-                        "failed" | "cancelled" | "unknown" | "error"
-                    ) || notice.contains("中止于")
-                        || notice.contains("run.cancelled")
-                        || notice.contains("遇到中断")
-                        || notice.contains("执行失败")
-                        || notice.contains("未知态");
-                    let notice_is_success = !last_round_failed_or_cancelled
-                        && (notice.contains("状态: succeeded")
-                            || notice.contains("状态：succeeded")
-                            || notice.contains("本轮执行成功"));
-                    let is_err_alert = (status == "needs_attention" && !notice_is_success)
-                        || last_round_failed_or_cancelled;
-                    let is_info_notice = !notice.is_empty()
-                        && (has_alert
-                            || status == "needs_attention"
-                            || last_round_failed_or_cancelled
-                            || inst["has_active_briefing"].as_bool() == Some(true));
-                    let rate_has_cancel_mismatch = rate_pct == Some(100) && last_round_failed_or_cancelled;
-                    let last_outs = inst["last_succeeded_round"]["outputs_summary"]
-                        .as_array()
-                        .or_else(|| inst["last_outputs"].as_array())
-                        .cloned()
-                        .unwrap_or_default();
-                    let (thumb_imgs, _has_vid, latest_headline, latest_meta) =
-                        extract_deliverable_info(&last_outs, "");
-                    let thumb_path = thumb_imgs.first().cloned();
+            for (idx, inst) in filtered.into_iter().enumerate() {
+                let id = inst["id"].as_str().unwrap_or("").to_owned();
+                let name = inst["name"].as_str().unwrap_or("未命名房间").to_owned();
+                let card_id = inst["card_id"].as_str().unwrap_or("").to_owned();
+                let card_title = self
+                    .catalog_cards
+                    .iter()
+                    .find(|c| c["id"].as_str() == Some(card_id.as_str()))
+                    .and_then(|c| c["title"].as_str())
+                    .unwrap_or(&card_id)
+                    .to_owned();
+                let status = inst["status"].as_str().unwrap_or("paused").to_owned();
+                let is_running = self.live_running_instance.as_deref() == Some(id.as_str());
+                let pending_props = inst["pending_proposal_count"].as_u64().unwrap_or(0);
+                let missed = inst["missed_pending_count"].as_u64().unwrap_or(0);
+                let has_attn = status == "needs_attention" || pending_props > 0 || missed > 0;
+                let rounds = inst["total_rounds"].as_u64().unwrap_or(0);
+                let trigger_txt = format_trigger_short(&inst["trigger"]);
+                let time_txt = inst["trigger"]["next_due_epoch"]
+                    .as_u64()
+                    .map(|e| format!("下次 {}", format_epoch_short(e)))
+                    .unwrap_or_else(|| if status == "paused" { "已暂停".into() } else { "待触发".into() });
+                let sub = format!("{card_title} · {trigger_txt} · {time_txt}");
 
-                    // 限时倒计时、定量余轮、跨房下游联动、供应链共享余粮
-                    let ttl_badge = inst["watchdog"]["auto_pause_at_epoch"]
-                        .as_u64()
-                        .filter(|&ep| ep > now_epoch_secs())
-                        .map(|ep| format!("⏱ {}", format_countdown(ep)));
-                    let quota_badge = inst["watchdog"]["max_rounds_remaining"]
-                        .as_u64()
-                        .filter(|&n| n > 0)
-                        .map(|n| format!("定量剩 {n} 轮"));
-                    let wake_badge = inst["watchdog"]["on_complete_wake_instance_id"]
-                        .as_str()
-                        .filter(|s| !s.trim().is_empty())
-                        .map(|wid| {
-                            let wname = self.instance_name_by_id(wid).unwrap_or_else(|| wid.to_owned());
-                            format!("⇢ 联动「{wname}」")
-                        });
-                    let supply_badge = supply_chain_for_card(&self.supply_chain, &card_id).map(
-                        |(fresh, unbroad, pinned, eps)| {
-                            if pinned > 0 {
-                                format!("24h新料 {fresh} · 待播 {unbroad} · 必讲 {pinned}（够出 {eps} 期）")
-                            } else {
-                                format!("24h新料 {fresh} · 待播 {unbroad}（够出 {eps} 期）")
-                            }
-                        },
-                    );
+                let dot_col = if is_running {
+                    p.lav
+                } else if status == "active" {
+                    p.ok
+                } else if has_attn {
+                    p.warn
+                } else {
+                    p.ink_muted
+                };
+                // 真实活动条数据（基于总轮数与告警状态）
+                let mut bars = [0i32; 16];
+                let fill_n = (rounds as usize).min(16);
+                for (bi, slot) in bars.iter_mut().enumerate() {
+                    if bi >= 16 - fill_n {
+                        *slot = if bi == 15 && has_attn { -1 } else { ((bi % 3) as i32) + 2 };
+                    }
+                }
+                let id_row = id.clone();
+                let id_run = id.clone();
 
-                    let dot_color = match status.as_str() {
-                        "active" => p.ok,
-                        "needs_attention" => p.err,
-                        _ => p.ink_muted,
-                    };
-                    let time_txt = inst["trigger"]["next_due_epoch"]
-                        .as_u64()
-                        .map(|e| format!("下次 {}", format_epoch_short(e)))
-                        .or_else(|| {
-                            inst["trigger"]["last_run_at_epoch"]
-                                .as_u64()
-                                .map(|e| format!("最近 {}", format_epoch_short(e)))
-                        })
-                        .unwrap_or_else(|| if rounds == 0 { "尚未运行".into() } else { format!("共 {rounds} 轮") });
-                    let foot_meta = match rate_pct {
-                        Some(r) if rounds > 0 && rate_has_cancel_mismatch => {
-                            format!("{rounds} 轮 · 近轮成功 {r}%（不含取消/中断） · {time_txt}")
-                        }
-                        Some(r) if rounds > 0 => format!("{rounds} 轮 · 成功率 {r}% · {time_txt}"),
-                        _ if rounds == 0 => format!("尚未运行 · {time_txt}"),
-                        _ => format!("{rounds} 轮 · {time_txt}"),
-                    };
-
-                    let id_card = id.clone();
-                    let id_open = id.clone();
-                    let id_wake = id.clone();
-
+                rooms_table = rooms_table.child(
                     div()
                         .id(SharedString::from(format!("room-card-{idx}")))
-                        .w(px(408.))
-                        .rounded(px(11.))
-                        .bg(c(p.surface))
-                        .border_1()
-                        .border_color(c(if is_err_alert {
-                            p.err_border
-                        } else if has_alert {
-                            p.warn_border
-                        } else {
-                            p.border
+                        .cursor_pointer()
+                        .h(px(64.))
+                        .px(px(20.))
+                        .when(idx > 0, |d| d.border_t_1().border_color(c(p.border)))
+                        .h_flex()
+                        .items_center()
+                        .gap(px(16.))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_instance_room(id_row.clone(), window, cx);
                         }))
-                        .overflow_hidden()
-                        .v_flex()
                         .child(
                             div()
-                                .id(SharedString::from(format!("room-card-body-{idx}")))
-                                .cursor_pointer()
-                                .p(px(13.))
                                 .flex_1()
-                                .h_flex()
-                                .items_start()
-                                .gap(px(12.))
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_instance_room(id_card.clone(), window, cx);
-                                }))
-                                .when_some(thumb_path, |d, tp| {
-                                    let thumb = self.thumb_or_queue(&tp, 240, cx);
-                                    d.child(
-                                        div()
-                                            .w(px(60.))
-                                            .h(px(80.))
-                                            .flex_shrink_0()
-                                            .rounded(px(7.))
-                                            .bg(c(p.gallery_frame))
-                                            .border_1()
-                                            .border_color(c(p.border))
-                                            .overflow_hidden()
-                                            .when_some(thumb, |box_d, thumb_pb| {
-                                                box_d.child(img(thumb_pb).w_full().h_full().object_fit(ObjectFit::Cover))
-                                            }),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .v_flex()
-                                        .gap(px(5.))
-                                        .child(
-                                            div()
-                                                .h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .gap(px(8.))
-                                                .child(
-                                                    div()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .overflow_hidden()
-                                                        .h_flex()
-                                                        .items_center()
-                                                        .gap(px(6.))
-                                                        .child(div().flex_shrink_0().child(status_dot(dot_color)))
-                                                        .child(
-                                                            div()
-                                                                .flex_1()
-                                                                .min_w_0()
-                                                                .overflow_hidden()
-                                                                .font_bold()
-                                                                .text_sm()
-                                                                .text_color(c(p.ink))
-                                                                .child(name),
-                                                        ),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .flex_shrink_0()
-                                                        .h_flex()
-                                                        .items_center()
-                                                        .gap(px(4.))
-                                                        .when(status == "needs_attention", |x| {
-                                                            x.child(micro_badge(
-                                                                "需关注",
-                                                                if is_err_alert { p.err } else { p.warn },
-                                                                if is_err_alert { p.err_soft } else { p.warn_soft },
-                                                                if is_err_alert { p.err_border } else { p.warn_border },
-                                                            ))
-                                                        })
-                                                        .child(micro_badge(
-                                                            trigger_txt,
-                                                            p.ink_secondary,
-                                                            p.recess,
-                                                            p.border,
-                                                        )),
-                                                ),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(c(p.ink_muted))
-                                                .child(card_title),
-                                        )
-                                        .when(
-                                            ttl_badge.is_some()
-                                                || quota_badge.is_some()
-                                                || wake_badge.is_some()
-                                                || supply_badge.is_some(),
-                                            |d| {
-                                                d.child(
-                                                    div()
-                                                        .flex()
-                                                        .flex_wrap()
-                                                        .gap(px(4.))
-                                                        .when_some(ttl_badge, |x, b| {
-                                                            x.child(micro_badge(b, p.warn, p.warn_soft, p.warn_border))
-                                                        })
-                                                        .when_some(quota_badge, |x, b| {
-                                                            x.child(micro_badge(b, p.accent, p.accent_soft, p.accent_border))
-                                                        })
-                                                        .when_some(wake_badge, |x, b| {
-                                                            x.child(micro_badge(b, p.info, p.info_soft, p.border))
-                                                        })
-                                                        .when_some(supply_badge, |x, b| {
-                                                            x.child(micro_badge(b, p.ok, p.ok_soft, p.ok_border))
-                                                        }),
-                                                )
-                                            },
-                                        )
-                                        .when(!latest_headline.is_empty(), |d| {
-                                            d.child(
-                                                div()
-                                                    .text_xs()
-                                                    .font_semibold()
-                                                    .text_color(c(p.ink))
-                                                    .child(latest_headline),
-                                            )
-                                        })
-                                        .when(!latest_meta.is_empty(), |d| {
-                                            d.child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(c(p.ink_muted))
-                                                    .child(latest_meta),
-                                            )
-                                        })
-                                        .when(pending_props > 0, |d| {
-                                            d.child(
-                                                div()
-                                                    .px(px(8.))
-                                                    .py(px(4.))
-                                                    .rounded(px(6.))
-                                                    .bg(c(p.warn_soft))
-                                                    .border_1()
-                                                    .border_color(c(p.warn_border))
-                                                    .text_xs()
-                                                    .font_semibold()
-                                                    .text_color(c(p.warn))
-                                                    .child(format!("⚡ 管家有 {pending_props} 条待确认提案")),
-                                            )
-                                        })
-                                        .when(is_info_notice, |d| {
-                                            let (nbg, nbd, nfg) = if is_err_alert && !notice_is_success {
-                                                (p.err_soft, p.err_border, p.err)
-                                            } else if notice_is_success {
-                                                (p.ok_soft, p.ok_border, p.ok)
-                                            } else {
-                                                (p.info_soft, p.border, p.info)
-                                            };
-                                            d.child(
-                                                div()
-                                                    .px(px(8.))
-                                                    .py(px(4.))
-                                                    .rounded(px(6.))
-                                                    .bg(c(nbg))
-                                                    .border_1()
-                                                    .border_color(c(nbd))
-                                                    .text_xs()
-                                                    .text_color(c(nfg))
-                                                    .child(notice),
-                                            )
-                                        }),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .px(px(14.))
-                                .py(px(8.))
-                                .bg(c(p.page))
-                                .border_t_1()
-                                .border_color(c(p.border))
+                                .min_w_0()
                                 .h_flex()
                                 .items_center()
-                                .justify_between()
-                                .gap(px(8.))
+                                .gap(px(14.))
+                                .child(status_dot(dot_col))
                                 .child(
                                     div()
                                         .min_w_0()
-                                        .overflow_hidden()
-                                        .text_xs()
-                                        .text_color(c(p.ink_muted))
-                                        .child(foot_meta),
-                                )
-                                .child(
-                                    div()
-                                        .flex_shrink_0()
-                                        .h_flex()
-                                        .items_center()
-                                        .gap(px(6.))
+                                        .flex_1()
+                                        .v_flex()
                                         .child(
                                             div()
-                                                .id(SharedString::from(format!("rc-wake-{idx}")))
-                                                .cursor_pointer()
-                                                .px(px(8.))
-                                                .py(px(3.))
-                                                .rounded(px(6.))
-                                                .bg(c(p.surface))
-                                                .border_1()
-                                                .border_color(c(p.border))
-                                                .text_xs()
+                                                .truncate()
+                                                .text_size(px(14.))
                                                 .font_semibold()
-                                                .text_color(c(p.ink_secondary))
-                                                .on_click(cx.listener(move |this, _, _, cx| {
-                                                    this.trigger_wake_now(id_wake.clone(), cx);
-                                                }))
-                                                .child(icon_label("play", 11.0, p.ink_secondary, "跑一轮", 4.0)),
+                                                .text_color(c(p.ink))
+                                                .child(name),
                                         )
                                         .child(
                                             div()
-                                                .id(SharedString::from(format!("rc-open-{idx}")))
-                                                .cursor_pointer()
-                                                .px(px(9.))
-                                                .py(px(3.))
-                                                .rounded(px(6.))
-                                                .bg(c(p.surface_soft))
-                                                .border_1()
-                                                .border_color(c(p.border))
+                                                .mt(px(3.))
                                                 .h_flex()
                                                 .items_center()
-                                                .gap(px(3.))
-                                                .text_xs()
-                                                .font_semibold()
-                                                .text_color(c(p.ink_secondary))
-                                                .on_click(cx.listener(move |this, _, window, cx| {
-                                                    this.open_instance_room(id_open.clone(), window, cx);
+                                                .gap(px(6.))
+                                                .text_size(px(12.))
+                                                .text_color(c(if is_running { p.lav } else { p.ink_muted }))
+                                                .child(div().truncate().child(if is_running {
+                                                    "正在执行中…".to_owned()
+                                                } else {
+                                                    sub
                                                 }))
-                                                .child("进入")
-                                                .child(lucide_icon("chevron-right", 12.0, p.ink_secondary)),
+                                                .when(!is_running && has_attn, |d| {
+                                                    d.child(
+                                                        div()
+                                                            .flex_shrink_0()
+                                                            .text_color(c(p.warn))
+                                                            .child("· 需关注"),
+                                                    )
+                                                }),
                                         ),
                                 ),
                         )
-                }),
-            )
-        };
+                        .child(
+                            div()
+                                .w(px(112.))
+                                .child(mini_activity_strip(&bars, status == "paused", p)),
+                        )
+                        .child(
+                            div()
+                                .w(px(76.))
+                                .v_flex()
+                                .items_end()
+                                .child(
+                                    div()
+                                        .text_size(px(13.))
+                                        .font_medium()
+                                        .text_color(c(p.ink))
+                                        .child(format!("{rounds} 轮")),
+                                )
+                                .child({
+                                    let (st_lbl, st_col) = if status == "active" {
+                                        ("值班中", p.ok)
+                                    } else if status == "needs_attention" {
+                                        ("需关注", p.warn)
+                                    } else {
+                                        ("已暂停", p.ink_muted)
+                                    };
+                                    div()
+                                        .text_size(px(11.))
+                                        .text_color(c(st_col))
+                                        .child(st_lbl)
+                                }),
+                        )
+                        .child(
+                            div()
+                                .id(SharedString::from(format!("rc-wake-{idx}")))
+                                .w(px(76.))
+                                .h(px(28.))
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.page))
+                                .cursor_pointer()
+                                .h_flex()
+                                .items_center()
+                                .justify_center()
+                                .gap(px(5.))
+                                .text_size(px(12.))
+                                .font_medium()
+                                .text_color(c(if is_running { p.ink_muted } else { p.ink }))
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.trigger_wake_now(id_run.clone(), cx);
+                                }))
+                                .child(lucide_icon("play", 10.5, if is_running { p.ink_muted } else { p.ink }))
+                                .child(if is_running { "运行中" } else { "运行" }),
+                        )
+                        .child(lucide_icon("chevron-right", 16.0, p.ink_muted)),
+                );
+            }
+        }
 
-        let rooms_section = div()
-            .v_flex()
-            .gap(px(12.))
-            .child(rooms_head)
-            .child(room_cards);
+        let rooms_section = div().v_flex().child(rooms_head).child(rooms_table);
 
-        // ===== 3. 区块 2：最新出炉成品（双图并排 + 成片标记 + 精准直达 last_succeeded_round.round_id） =====
-        let mut deliv_rows: Vec<(Value, String, Vec<String>, bool, String, String)> = self
+        // 4. 最近成品（单容器 64px 行）
+        let mut deliv_rows: Vec<(Value, String, Vec<String>, bool, String)> = self
             .instances
             .iter()
             .filter_map(|inst| {
@@ -872,9 +1189,9 @@ impl RuntimeDeskApp {
                     .as_str()
                     .unwrap_or("")
                     .to_owned();
-                let (imgs, has_vid, title, specs) =
+                let (imgs, has_vid, title, _specs) =
                     extract_deliverable_info(outs, if rid.is_empty() { "最新成品" } else { &rid });
-                Some((inst.clone(), rid, imgs, has_vid, title, specs))
+                Some((inst.clone(), rid, imgs, has_vid, title))
             })
             .collect();
         deliv_rows.sort_by(|a, b| {
@@ -882,222 +1199,166 @@ impl RuntimeDeskApp {
             let tb = b.0["last_succeeded_round"]["timestamp_epoch"].as_u64().unwrap_or(0);
             tb.cmp(&ta)
         });
+        deliv_rows.truncate(3);
 
         let recent_section = if deliv_rows.is_empty() {
             None
         } else {
             let cnt = deliv_rows.len();
+            let mut list = div()
+                .rounded(px(12.))
+                .border_1()
+                .border_color(c(p.border))
+                .bg(c(p.surface))
+                .overflow_hidden()
+                .v_flex();
+            for (di, (inst, rid, imgs, has_vid, title)) in deliv_rows.into_iter().enumerate() {
+                let iid = inst["id"].as_str().unwrap_or("").to_owned();
+                let rid_card = if rid.is_empty() { None } else { Some(rid.clone()) };
+                let rname = inst["name"].as_str().unwrap_or("").to_owned();
+                let ts = inst["last_succeeded_round"]["timestamp_epoch"]
+                    .as_u64()
+                    .map(format_epoch_short)
+                    .unwrap_or_default();
+                let dur = inst["last_succeeded_round"]["duration_ms"]
+                    .as_u64()
+                    .map(format_duration_ms)
+                    .unwrap_or_default();
+                let thumb_p = imgs.first().cloned();
+                list = list.child(
+                    div()
+                        .id(SharedString::from(format!("deliv-card-{di}")))
+                        .cursor_pointer()
+                        .h(px(64.))
+                        .px(px(16.))
+                        .when(di > 0, |d| d.border_t_1().border_color(c(p.border)))
+                        .h_flex()
+                        .items_center()
+                        .gap(px(14.))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_instance_room_at_round(iid.clone(), rid_card.clone(), window, cx);
+                        }))
+                        .child(
+                            div()
+                                .w(px(40.))
+                                .h(px(40.))
+                                .flex_shrink_0()
+                                .rounded(px(6.))
+                                .border_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.recess))
+                                .overflow_hidden()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .child(if let Some(tp) = thumb_p {
+                                    if let Some(thumb_pb) = self.thumb_or_queue(&tp, 160, cx) {
+                                        div().size_full().child(img(thumb_pb).w_full().h_full().object_fit(ObjectFit::Cover)).into_any_element()
+                                    } else {
+                                        lucide_icon(if has_vid { "play" } else { "images" }, 14.0, p.ink_muted).into_any_element()
+                                    }
+                                } else {
+                                    lucide_icon(if has_vid { "play" } else { "book-open" }, 14.0, p.ink_muted).into_any_element()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .v_flex()
+                                .child(
+                                    div()
+                                        .truncate()
+                                        .text_size(px(13.5))
+                                        .font_medium()
+                                        .text_color(c(p.ink))
+                                        .child(title),
+                                )
+                                .child(
+                                    div()
+                                        .mt(px(3.))
+                                        .h_flex()
+                                        .gap(px(6.))
+                                        .text_size(px(11.5))
+                                        .text_color(c(p.ink_muted))
+                                        .child(div().text_color(c(p.ink_secondary)).child(rname))
+                                        .when(!ts.is_empty(), |d| d.child(format!("· {ts}")))
+                                        .when(!dur.is_empty(), |d| d.child(format!("· 耗时 {dur}"))),
+                                ),
+                        )
+                        .child(lucide_icon("chevron-right", 16.0, p.ink_muted)),
+                );
+            }
             Some(
                 div()
                     .v_flex()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .child(div().text_sm().font_bold().text_color(c(p.ink)).child("最新出炉成品"))
-                            .child(
-                                div()
-                                    .px(px(7.))
-                                    .py(px(1.))
-                                    .rounded(px(99.))
-                                    .bg(c(p.recess))
-                                    .text_xs()
-                                    .font_bold()
-                                    .text_color(c(p.ink_muted))
-                                    .child(format!("{cnt}")),
-                            ),
-                    )
-                    .child(div().flex().flex_wrap().gap(px(14.)).children(
-                        deliv_rows.into_iter().enumerate().map(|(di, (inst, rid, imgs, has_vid, title, specs))| {
-                            let iid = inst["id"].as_str().unwrap_or("").to_owned();
-                            let iid_btn = iid.clone();
-                            let rid_card = if rid.is_empty() { None } else { Some(rid.clone()) };
-                            let rid_btn = rid_card.clone();
-                            let rname = inst["name"].as_str().unwrap_or("").to_owned();
-                            let ts = inst["last_succeeded_round"]["timestamp_epoch"]
-                                .as_u64()
-                                .map(format_epoch_short)
-                                .unwrap_or_default();
-                            let dur = inst["last_succeeded_round"]["duration_ms"]
-                                .as_u64()
-                                .map(|ms| format!("制作耗时 {}", format_duration_ms(ms)))
-                                .unwrap_or_else(|| "已完成".into());
-
-                            div()
-                                .id(SharedString::from(format!("deliv-card-{di}")))
-                                .cursor_pointer()
-                                .w(px(556.))
-                                .min_h(px(150.))
-                                .rounded(px(11.))
-                                .bg(c(p.surface))
-                                .border_1()
-                                .border_color(c(p.border))
-                                .overflow_hidden()
-                                .h_flex()
-                                .on_click(cx.listener(move |this, _, window, cx| {
-                                    this.open_instance_room_at_round(iid.clone(), rid_card.clone(), window, cx);
-                                }))
-                                .when(!imgs.is_empty(), |d| {
-                                    let is_pair = imgs.len() >= 2;
-                                    let thumbs: Vec<Option<PathBuf>> = imgs
-                                        .into_iter()
-                                        .take(2)
-                                        .map(|ip| self.thumb_or_queue(&ip, 420, cx))
-                                        .collect();
-                                    d.child(
-                                        div()
-                                            .w(px(if is_pair { 206. } else { 172. }))
-                                            .h(px(150.))
-                                            .flex_shrink_0()
-                                            .bg(c(p.gallery_frame))
-                                            .h_flex()
-                                            .gap(px(2.))
-                                            .overflow_hidden()
-                                            .children(thumbs.into_iter().map(|thumb| {
-                                                div()
-                                                    .flex_1()
-                                                    .h_full()
-                                                    .overflow_hidden()
-                                                    .when_some(thumb, |box_d, thumb_pb| {
-                                                        box_d.child(img(thumb_pb).w_full().h_full().object_fit(ObjectFit::Cover))
-                                                    })
-                                            })),
-                                    )
-                                })
-                                .child(
-                                    div()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .p(px(14.))
-                                        .v_flex()
-                                        .justify_between()
-                                        .gap(px(8.))
-                                        .child(
-                                            div()
-                                                .v_flex()
-                                                .gap(px(5.))
-                                                .child(
-                                                    div()
-                                                        .h_flex()
-                                                        .items_center()
-                                                        .justify_between()
-                                                        .gap(px(8.))
-                                                        .text_xs()
-                                                        .text_color(c(p.ink_muted))
-                                                        .child(div().min_w_0().overflow_hidden().child(rname))
-                                                        .child(ts),
-                                                )
-                                                .child(
-                                                    div()
-                                                        .h_flex()
-                                                        .items_center()
-                                                        .gap(px(6.))
-                                                        .child(
-                                                            div()
-                                                                .flex_1()
-                                                                .min_w_0()
-                                                                .text_sm()
-                                                                .font_bold()
-                                                                .text_color(c(p.ink))
-                                                                .child(title),
-                                                        )
-                                                        .when(has_vid, |x| {
-                                                            x.child(micro_badge("▶ 成片", p.accent, p.accent_soft, p.accent_border))
-                                                        }),
-                                                )
-                                                .when(!specs.is_empty(), |d| {
-                                                    d.child(
-                                                        div()
-                                                            .text_xs()
-                                                            .text_color(c(p.ink_secondary))
-                                                            .child(specs),
-                                                    )
-                                                }),
-                                        )
-                                        .child(
-                                            div()
-                                                .h_flex()
-                                                .items_center()
-                                                .justify_between()
-                                                .child(div().text_xs().text_color(c(p.ink_muted)).child(dur))
-                                                .child(
-                                                    Button::new(SharedString::from(format!("deliv-go-{di}")))
-                                                        .xsmall()
-                                                        .primary()
-                                                        .label(if has_vid { "播放成片 →" } else { "查看成品 →" })
-                                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                                            this.open_instance_room_at_round(
-                                                                iid_btn.clone(),
-                                                                rid_btn.clone(),
-                                                                window,
-                                                                cx,
-                                                            );
-                                                        })),
-                                                ),
-                                        ),
-                                )
-                        }),
-                    )),
+                    .child(div().mb(px(12.)).child(section_head("最近成品", Some(format!("共 {cnt} 份")), p)))
+                    .child(list),
             )
         };
 
-        // ===== 4. 区块 3：卡带库（含外挂素材仓计数） =====
-        let templates_section = div()
+        // 5. 可折叠卡带库（单卡）
+        let show_lib = self.catalog_expanded || total_rooms == 0;
+        let mut templates_card = div()
+            .rounded(px(12.))
+            .border_1()
+            .border_color(c(p.border))
+            .bg(c(p.surface))
+            .overflow_hidden()
             .v_flex()
-            .gap(px(12.))
             .child(
                 div()
+                    .id("dash-catalog-toggle")
+                    .cursor_pointer()
+                    .h(px(48.))
+                    .px(px(16.))
                     .h_flex()
                     .items_center()
-                    .gap(px(8.))
-                    .child(div().text_sm().font_bold().text_color(c(p.ink)).child("卡带库"))
+                    .gap(px(12.))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.catalog_expanded = !this.catalog_expanded;
+                        cx.notify();
+                    }))
                     .child(
                         div()
-                            .px(px(7.))
-                            .py(px(1.))
-                            .rounded(px(99.))
-                            .bg(c(p.recess))
-                            .text_xs()
-                            .font_bold()
-                            .text_color(c(p.ink_muted))
-                            .child(format!("{}", self.catalog_cards.len())),
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.page))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(lucide_icon("layers", 14.0, p.ink_secondary)),
                     )
-                    .child(div().text_xs().text_color(c(p.ink_muted)).child("选一张卡带直接建新房间")),
-            )
-            .child(div().flex().flex_wrap().gap(px(10.)).children(
-                self.catalog_cards.iter().enumerate().map(|(cidx, card)| {
-                    let cid = card["id"].as_str().unwrap_or("").to_owned();
-                    let title = card["title"].as_str().unwrap_or(&cid).to_owned();
-                    let summary = card["summary"].as_str().unwrap_or("").to_owned();
-                    let in_cnt = card["inputs"].as_array().map(|a| a.len()).unwrap_or(0);
-                    let out_cnt = card["outputs"].as_array().map(|a| a.len()).unwrap_or(0);
-                    let presets_cnt = card["presets"].as_array().map(|a| a.len()).unwrap_or(0);
-                    let vaults_cnt = card["attached_vaults"].as_array().map(|a| a.len()).unwrap_or(0);
-                    let badge_txt = if presets_cnt > 0 {
-                        format!("{presets_cnt} 预设")
-                    } else {
-                        format!("{in_cnt} 参数")
-                    };
-                    let foot_meta = if vaults_cnt > 0 {
-                        format!("{in_cnt} 入参 · {out_cnt} 产出 · {vaults_cnt} 个素材仓")
-                    } else {
-                        format!("{in_cnt} 入参 · {out_cnt} 产出")
-                    };
-
+                    .child(div().text_size(px(13.)).font_medium().text_color(c(p.ink)).child("卡带库"))
+                    .child(
+                        div()
+                            .flex_1()
+                            .text_size(px(12.))
+                            .text_color(c(p.ink_muted))
+                            .child(format!("{} 张已装载 · 点击任意卡带新建房间", self.catalog_cards.len())),
+                    )
+                    .child(lucide_icon(if show_lib { "chevron-up" } else { "chevron-down" }, 15.0, p.ink_muted)),
+            );
+        if show_lib {
+            for (cidx, card) in self.catalog_cards.iter().enumerate() {
+                let cid = card["id"].as_str().unwrap_or("").to_owned();
+                let title = card["title"].as_str().unwrap_or(&cid).to_owned();
+                let summary = card["summary"].as_str().unwrap_or("").to_owned();
+                templates_card = templates_card.child(
                     div()
                         .id(SharedString::from(format!("tpl-new-{cidx}")))
                         .cursor_pointer()
-                        .w(px(292.))
-                        .p(px(13.))
-                        .rounded(px(10.))
-                        .bg(c(p.surface))
-                        .border_1()
+                        .h(px(56.))
+                        .pl(px(56.))
+                        .pr(px(16.))
+                        .border_t_1()
                         .border_color(c(p.border))
-                        .v_flex()
-                        .justify_between()
-                        .gap(px(8.))
+                        .h_flex()
+                        .items_center()
+                        .gap(px(14.))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.create_card_idx = cidx;
                             this.active_modal = RuntimeModal::CreateInstance;
@@ -1106,74 +1367,48 @@ impl RuntimeDeskApp {
                         }))
                         .child(
                             div()
+                                .flex_1()
+                                .min_w_0()
                                 .v_flex()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .h_flex()
-                                        .items_start()
-                                        .justify_between()
-                                        .gap(px(8.))
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .min_w_0()
-                                                .font_bold()
-                                                .text_xs()
-                                                .text_color(c(p.ink))
-                                                .child(title),
-                                        )
-                                        .child(micro_badge(badge_txt, p.ink_secondary, p.recess, p.border)),
-                                )
+                                .child(div().text_size(px(13.)).font_medium().text_color(c(p.ink)).child(title))
                                 .when(!summary.is_empty(), |d| {
-                                    let short_sum: String = summary.chars().take(54).collect();
-                                    d.child(div().text_xs().text_color(c(p.ink_muted)).child(short_sum))
+                                    let short: String = summary.chars().take(52).collect();
+                                    d.child(div().mt(px(2.)).truncate().text_size(px(11.5)).text_color(c(p.ink_muted)).child(short))
                                 }),
                         )
-                        .child(
-                            div()
-                                .h_flex()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .child(div().text_color(c(p.ink_muted)).child(foot_meta))
-                                .child(div().font_semibold().text_color(c(p.accent)).child("建房间 →")),
-                        )
-                }),
-            ));
-
-        let ops_strip = self.render_ops_fuel_and_release_strip(cx);
-
-        let main_scroll = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .bg(c(p.page))
-            .px(px(26.))
-            .py(px(20.))
-            .v_flex()
-            .gap(px(22.))
-            .child(ops_strip)
-            .child(rooms_section)
-            .when_some(recent_section, |d, sec| d.child(sec))
-            .child(templates_section)
-            .overflow_y_scrollbar();
-
-        let mut content_row = div().flex_1().min_h_0().h_flex();
-        if self.prefs.runtime_fleet_open {
-            content_row = content_row.child(self.render_fleet_drawer(cx));
+                        .child(div().text_size(px(11.5)).text_color(c(p.accent)).child("+ 建房")),
+                );
+            }
         }
-        content_row = content_row.child(main_scroll);
 
-        div()
-            .size_full()
-            .bg(c(p.page))
-            .v_flex()
-            .child(topbar)
-            .child(content_row)
+        let ops_alert = self.render_ops_alert_banner_if_needed(cx);
+
+        div().size_full().bg(c(p.page)).child(
+            div()
+                .size_full()
+                .child(
+                    div()
+                        .w_full()
+                        .max_w(px(880.))
+                        .mx_auto()
+                        .px(px(36.))
+                        .pt(px(36.))
+                        .pb(px(56.))
+                        .v_flex()
+                        .gap(px(32.))
+                        .child(page_head)
+                        .when_some(ops_alert, |d, a| d.child(a))
+                        .child(hero_card)
+                        .child(rooms_section)
+                        .when_some(recent_section, |d, s| d.child(s))
+                        .child(templates_card),
+                )
+                .overflow_y_scrollbar(),
+        )
     }
 
-    fn render_fleet_drawer(&self, cx: &mut Context<Self>) -> Div {
+    /// 1:1 渲染 `运行台.zip/src/components/AIDrawer.tsx` 全局总控 AI 浮岛抽屉。
+    pub fn render_fleet_drawer(&self, cx: &mut Context<Self>) -> Div {
         let p = self.p();
         let fleet_state = &self.fleet_overview["fleet_state"];
         let msgs = fleet_state["messages"]
@@ -1187,167 +1422,81 @@ impl RuntimeDeskApp {
             .into_iter()
             .filter(|pr| pr["status"].as_str() == Some("pending"))
             .collect();
-        let eng_lbl = self.steward_engine_label();
-        let total_rooms = self.instances.len();
-        let active_rooms = self
-            .instances
-            .iter()
-            .filter(|i| i["status"].as_str() == Some("active"))
-            .count();
-        let is_confirm_all = self.confirm_policy == "confirm_all";
-        let drawer_w = self.prefs.runtime_fleet_width.clamp(300.0, 560.0);
-
-        // 动态快捷提示芯片（基于真实卡带和房间状态）
-        let mut quick_chips: Vec<String> = vec!["巡检全部房间".into(), "查最近异常".into(), "汇报各房最新产出".into()];
-        if let Some(first_card) = self.catalog_cards.first().and_then(|c| c["title"].as_str()) {
-            let short: String = first_card.chars().take(10).collect();
-            quick_chips.push(format!("建「{short}」定时房"));
-        }
+        let chips = ["今日简报", "燃料去哪了", "哪个房间最值"];
 
         div()
-            .w(px(drawer_w))
+            .w(px(340.))
             .h_full()
-            .overflow_hidden()
             .bg(c(p.rail))
-            .border_r_1()
-            .border_color(c(p.border))
             .v_flex()
+            // 56px 顶栏（Sparkles lav + 总控 AI + 副标 + 引擎 + ×）
             .child(
                 div()
+                    .h(px(56.))
                     .flex_shrink_0()
-                    .px(px(12.))
-                    .py(px(8.))
-                    .bg(c(p.surface))
+                    .px(px(16.))
                     .border_b_1()
                     .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(6.))
+                    .h_flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(lucide_icon("sparkles", 15.0, p.lav))
                     .child(
                         div()
-                            .h_flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(
-                                        div()
-                                            .w(px(24.))
-                                            .h(px(24.))
-                                            .rounded(px(7.))
-                                            .bg(c(p.accent))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(lucide_icon("bot", 14.0, 0xFFFFFF)),
-                                    )
-                                    .child(
-                                        div()
-                                            .v_flex()
-                                            .child(div().font_bold().text_xs().text_color(c(p.ink)).child("全局总控 AI"))
-                                            .child(div().text_xs().text_color(c(p.ink_muted)).child(eng_lbl)),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(3.))
-                                    .child(
-                                        Button::new("fleet-narrow")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("‹")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_fleet_width = (this.prefs.runtime_fleet_width - 36.0).max(300.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("fleet-wide")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("›")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_fleet_width = (this.prefs.runtime_fleet_width + 36.0).min(560.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("fleet-eng-btn")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("引擎")
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_steward_engine_modal(window, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("fleet-close-btn")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("收起")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_fleet_open = false;
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    ),
-                            ),
+                            .flex_1()
+                            .min_w_0()
+                            .v_flex()
+                            .child(div().text_size(px(13.)).font_semibold().text_color(c(p.ink)).child("总控 AI"))
+                            .child(div().truncate().text_size(px(11.)).text_color(c(p.ink_muted)).child("统管所有产线房间")),
                     )
                     .child(
                         div()
-                            .h_flex()
+                            .id("fleet-eng-btn")
+                            .cursor_pointer()
+                            .px(px(7.))
+                            .py(px(3.))
+                            .rounded(px(5.))
+                            .text_size(px(11.))
+                            .text_color(c(p.ink_muted))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_steward_engine_modal(window, cx);
+                            }))
+                            .child("引擎"),
+                    )
+                    .child(
+                        div()
+                            .id("fleet-close-btn")
+                            .cursor_pointer()
+                            .w(px(26.))
+                            .h(px(26.))
+                            .rounded(px(6.))
+                            .flex()
                             .items_center()
-                            .justify_between()
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("执行确认策略"))
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(4.))
-                                    .child(
-                                        div()
-                                            .id("fl-pol-hr")
-                                            .cursor_pointer()
-                                            .px(px(7.))
-                                            .py(px(2.))
-                                            .rounded(px(5.))
-                                            .bg(c(if !is_confirm_all { p.accent_soft } else { p.recess }))
-                                            .border_1()
-                                            .border_color(c(if !is_confirm_all { p.accent_border } else { p.border }))
-                                            .text_xs()
-                                            .text_color(c(if !is_confirm_all { p.accent } else { p.ink_muted }))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.set_confirm_policy("confirm_high_risk", cx);
-                                            }))
-                                            .child("高危确认"),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("fl-pol-all")
-                                            .cursor_pointer()
-                                            .px(px(7.))
-                                            .py(px(2.))
-                                            .rounded(px(5.))
-                                            .bg(c(if is_confirm_all { p.warn_soft } else { p.recess }))
-                                            .border_1()
-                                            .border_color(c(if is_confirm_all { p.warn_border } else { p.border }))
-                                            .text_xs()
-                                            .text_color(c(if is_confirm_all { p.warn } else { p.ink_muted }))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.set_confirm_policy("confirm_all", cx);
-                                            }))
-                                            .child("全量确认"),
-                                    ),
-                            ),
+                            .justify_center()
+                            .text_size(px(15.))
+                            .text_color(c(p.ink_muted))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.prefs.runtime_fleet_open = false;
+                                this.save_prefs();
+                                cx.notify();
+                            }))
+                            .child("×"),
                     ),
             )
-            .when(!proposals.is_empty(), |d| {
-                d.child(div().p(px(10.)).v_flex().gap(px(6.)).children(
-                    proposals.into_iter().enumerate().map(|(i, pr)| {
+            // 对话流 + 待批准提案
+            .child(
+                div()
+                    .id("fleet-chat-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(16.))
+                    .py(px(16.))
+                    .v_flex()
+                    .gap(px(14.))
+                    .track_scroll(&self.fleet_scroll)
+                    .vertical_scrollbar(&self.fleet_scroll)
+                    .children(proposals.into_iter().enumerate().map(|(i, pr)| {
                         let pid = pr["proposal_id"]
                             .as_str()
                             .or_else(|| pr["id"].as_str())
@@ -1358,257 +1507,166 @@ impl RuntimeDeskApp {
                         let title = pr["title"]
                             .as_str()
                             .or_else(|| pr["summary"].as_str())
-                            .unwrap_or("总控 AI 提案")
+                            .unwrap_or("待批准提案")
                             .to_owned();
                         let detail_txt = pr["summary"]
                             .as_str()
                             .or_else(|| pr["risk_note"].as_str())
-                            .unwrap_or("")
+                            .unwrap_or("批准后将在下一轮生效")
                             .to_owned();
-                        let risk = pr["risk_level"].as_str().unwrap_or("").to_owned();
-                        let diff_lines: Vec<String> = pr["diff_lines"]
-                            .as_array()
-                            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                            .unwrap_or_default();
                         div()
-                            .p(px(10.))
-                            .rounded(px(9.))
-                            .bg(c(p.warn_soft))
+                            .rounded(px(12.))
                             .border_1()
-                            .border_color(c(p.warn_border))
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .p(px(14.))
                             .v_flex()
                             .gap(px(6.))
+                            .child(div().text_size(px(11.)).font_medium().text_color(c(p.ink_muted)).child("待批准提案"))
+                            .child(div().text_size(px(13.)).font_semibold().text_color(c(p.ink)).child(title))
+                            .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(detail_txt))
                             .child(
                                 div()
+                                    .mt(px(6.))
                                     .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap(px(6.))
-                                    .child(div().text_xs().font_semibold().text_color(c(p.warn)).child(title))
-                                    .when(!risk.is_empty(), |x| {
-                                        x.child(micro_badge(risk, p.err, p.err_soft, p.err_border))
-                                    }),
-                            )
-                            .when(!detail_txt.is_empty(), |x| {
-                                x.child(div().text_xs().text_color(c(p.ink_secondary)).child(detail_txt))
-                            })
-                            .when(!diff_lines.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .p(px(6.))
-                                        .rounded(px(6.))
-                                        .bg(c(p.surface))
-                                        .v_flex()
-                                        .gap(px(2.))
-                                        .children(diff_lines.into_iter().map(|dl| {
-                                            div().text_xs().text_color(c(p.ink_secondary)).child(format!("• {dl}"))
-                                        })),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(6.))
+                                    .gap(px(8.))
                                     .child(
-                                        Button::new(SharedString::from(format!("fp-ok-{i}")))
-                                            .xsmall()
-                                            .primary()
-                                            .label("确认执行")
+                                        div()
+                                            .id(SharedString::from(format!("fp-ok-{i}")))
+                                            .flex_1()
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.decide_proposal("fleet", pid_a.clone(), "confirm", cx);
-                                            })),
+                                            }))
+                                            .child(btn_mono(None, "批准", p).w_full().h(px(28.)).text_size(px(12.))),
                                     )
                                     .child(
-                                        Button::new(SharedString::from(format!("fp-no-{i}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label("拒绝")
+                                        div()
+                                            .id(SharedString::from(format!("fp-no-{i}")))
+                                            .flex_1()
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.decide_proposal("fleet", pid_r.clone(), "reject", cx);
-                                            })),
+                                            }))
+                                            .child(btn_outline(None, "驳回", p).w_full().h(px(28.)).text_size(px(12.))),
                                     ),
                             )
-                    }),
-                ))
-            })
-            .child(
-                div()
-                    .id("fleet-chat-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(12.))
-                    .v_flex()
-                    .gap(px(8.))
-                    .track_scroll(&self.fleet_scroll)
-                    .vertical_scrollbar(&self.fleet_scroll)
+                    }))
                     .when(msgs.is_empty(), |d| {
                         d.child(
                             div()
-                                .p(px(12.))
-                                .rounded(px(10.))
-                                .bg(c(p.surface))
+                                .rounded(px(12.))
                                 .border_1()
                                 .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(6.))
-                                .child(
-                                    div()
-                                        .h_flex()
-                                        .items_center()
-                                        .justify_between()
-                                        .child(div().text_xs().font_bold().text_color(c(p.ink)).child("全局总控已就绪"))
-                                        .child(micro_badge(
-                                            format!("{active_rooms}/{total_rooms} 房在岗"),
-                                            p.ok,
-                                            p.ok_soft,
-                                            p.ok_border,
-                                        )),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(c(p.ink_secondary))
-                                        .child("已实时接入全部产线房间状态、共享余粮与排程策略。支持鼠标划选任意回复文字复制。"),
-                                ),
+                                .bg(c(p.surface))
+                                .px(px(14.))
+                                .py(px(12.))
+                                .text_size(px(12.5))
+                                .text_color(c(p.ink_secondary))
+                                .child("我是总控 AI，已接入所有产线房间状态、资源消耗与排程。点下方快捷提示或直接提问。"),
                         )
                     })
                     .children(msgs.into_iter().enumerate().map(|(mi, m)| {
-                        let role = m["role"].as_str().unwrap_or("assistant");
-                        let raw_text = m["text"]
-                            .as_str()
-                            .or_else(|| m["content"].as_str())
-                            .unwrap_or("");
-                        let text = unwrap_steward_message(raw_text);
-                        let ts = m["timestamp_epoch"]
-                            .as_u64()
-                            .map(format_epoch_short)
-                            .unwrap_or_default();
-                        let act = m["executed_action"].as_str().unwrap_or("").to_owned();
-                        let kind = m["kind"].as_str().unwrap_or("");
-                        let diag = m["diagnosis"].as_str().unwrap_or("").to_owned();
-                        let denied = m["boundary_denied"].as_bool().unwrap_or(false);
-                        let is_user = role == "user";
-                        let sender_lbl = if is_user {
-                            "你"
-                        } else if kind == "briefing" {
-                            "看门狗简报"
-                        } else if kind == "reflection" {
-                            "周期复盘"
-                        } else {
-                            "总控 AI"
-                        };
+                        let is_user = m["role"].as_str() == Some("user");
+                        let text = unwrap_steward_message(
+                            m["text"].as_str().or_else(|| m["content"].as_str()).unwrap_or(""),
+                        );
                         div()
-                            .p(px(10.))
-                            .rounded(px(10.))
-                            .bg(c(if is_user {
-                                p.accent_soft
-                            } else if denied {
-                                p.err_soft
-                            } else {
-                                p.surface
-                            }))
-                            .border_1()
-                            .border_color(c(if is_user {
-                                p.accent_border
-                            } else if denied {
-                                p.err_border
-                            } else {
-                                p.border
-                            }))
                             .v_flex()
-                            .gap(px(5.))
-                            .child(
+                            .when(is_user, |d| d.items_end())
+                            .when(!is_user, |d| d.items_start())
+                            .child(if is_user {
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(c(if is_user { p.accent } else if denied { p.err } else { p.ink_secondary }))
-                                            .child(sender_lbl),
-                                    )
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(ts)),
-                            )
-                            .child(selectable_markdown(SharedString::from(format!("fl-md-{mi}")), text))
-                            .when(!diag.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .p(px(7.))
-                                        .rounded(px(6.))
-                                        .bg(c(p.info_soft))
-                                        .text_xs()
-                                        .text_color(c(p.info))
-                                        .child(format!("诊断结论：{diag}")),
-                                )
-                            })
-                            .when(!is_user && !act.is_empty(), |x| {
-                                x.child(div().text_xs().text_color(c(p.ink_muted)).child(format!("动作：{act}")))
+                                    .max_w(px(270.))
+                                    .rounded(px(12.))
+                                    .bg(c(p.cta_bg))
+                                    .px(px(14.))
+                                    .py(px(10.))
+                                    .text_size(px(13.))
+                                    .text_color(c(p.cta_fg))
+                                    .child(text)
+                            } else {
+                                div()
+                                    .max_w(px(285.))
+                                    .rounded(px(12.))
+                                    .border_1()
+                                    .border_color(c(p.border))
+                                    .bg(c(p.surface))
+                                    .px(px(14.))
+                                    .py(px(10.))
+                                    .child(selectable_markdown(SharedString::from(format!("fl-md-{mi}")), text))
                             })
                     }))
                     .when_some(self.busy_label.clone(), |d, lbl| {
                         d.child(
                             div()
-                                .p(px(9.))
-                                .rounded(px(8.))
-                                .bg(c(p.accent_soft))
-                                .border_1()
-                                .border_color(c(p.accent_border))
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(c(p.accent))
-                                .child(format!("⏳ {lbl}")),
+                                .h_flex()
+                                .items_center()
+                                .gap(px(6.))
+                                .text_size(px(12.))
+                                .text_color(c(p.ink_muted))
+                                .child(lucide_icon("loader-circle", 13.0, p.lav))
+                                .child(lbl),
                         )
                     }),
             )
+            // 底部快捷芯片 + 极简输入药丸
             .child(
                 div()
                     .flex_shrink_0()
-                    .p(px(10.))
                     .border_t_1()
                     .border_color(c(p.border))
+                    .p(px(12.))
                     .v_flex()
-                    .gap(px(7.))
+                    .gap(px(10.))
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(5.))
-                            .children(quick_chips.into_iter().enumerate().map(|(ci, chip)| {
-                                let chip_send = chip.clone();
+                        div().flex().flex_wrap().gap(px(6.)).children(
+                            chips.into_iter().enumerate().map(|(ci, chip)| {
                                 div()
                                     .id(SharedString::from(format!("fchip-{ci}")))
                                     .cursor_pointer()
-                                    .px(px(9.))
-                                    .py(px(3.))
-                                    .rounded(px(99.))
-                                    .bg(c(p.surface))
+                                    .h(px(28.))
+                                    .px(px(10.))
+                                    .rounded(px(6.))
                                     .border_1()
                                     .border_color(c(p.border))
-                                    .text_xs()
-                                    .font_semibold()
+                                    .h_flex()
+                                    .items_center()
+                                    .text_size(px(12.))
                                     .text_color(c(p.ink_secondary))
                                     .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.send_fleet_message(Some(chip_send.clone()), window, cx);
+                                        this.send_fleet_message(Some(chip.to_owned()), window, cx);
                                     }))
                                     .child(chip)
-                            })),
+                            }),
+                        ),
                     )
                     .child(
                         div()
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.recess))
+                            .p(px(4.))
                             .h_flex()
+                            .items_center()
                             .gap(px(6.))
-                            .child(div().flex_1().child(Input::new(&self.fleet_chat_input).small()))
+                            .child(div().flex_1().min_w_0().child(Input::new(&self.fleet_chat_input)))
                             .child(
-                                Button::new("fleet-send")
-                                    .small()
-                                    .primary()
-                                    .label("发送")
+                                div()
+                                    .id("fleet-send")
+                                    .cursor_pointer()
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .rounded(px(6.))
+                                    .bg(c(p.cta_bg))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.send_fleet_message(None, window, cx);
-                                    })),
+                                    }))
+                                    .child(lucide_icon("arrow-up", 14.0, p.cta_fg)),
                             ),
                     ),
             )

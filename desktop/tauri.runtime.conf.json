@@ -1,0 +1,28 @@
+{
+  "productName": "CartridgeFlow Runtime",
+  "identifier": "io.cartridgeflow.relay.runtime",
+  "build": {
+    "frontendDist": "web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "runtime",
+        "title": "CartridgeFlow · 客户运行台",
+        "url": "runtime.html",
+        "width": 1380,
+        "height": 880,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "backgroundColor": "#0E0E0D",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cfmedia: http://cfmedia.localhost https://cfmedia.localhost http://127.0.0.1:*; media-src 'self' blob: cfmedia: http://cfmedia.localhost https://cfmedia.localhost http://127.0.0.1:*; font-src 'self' data:; connect-src ipc: http://ipc.localhost cfmedia: http://cfmedia.localhost http://127.0.0.1:*; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'",
+      "capabilities": [
+        "runtime"
+      ]
+    }
+  }
+}

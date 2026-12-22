@@ -113,8 +113,12 @@ pub async fn connect_role_core(
     let mut child = command
         .spawn()
         .map_err(|e| PreflightError::new("run.start", "$.tools", format!("启动角色 `{role_name}` 子进程失败：{e}")))?;
-    let stdout = child.stdout.take().unwrap();
-    let stdin = child.stdin.take().unwrap();
+    let stdout = child.stdout.take().ok_or_else(|| {
+        PreflightError::new("run.start", "$.tools", format!("无法接管角色 `{role_name}` 子进程 stdout"))
+    })?;
+    let stdin = child.stdin.take().ok_or_else(|| {
+        PreflightError::new("run.start", "$.tools", format!("无法接管角色 `{role_name}` 子进程 stdin"))
+    })?;
     let index = connections.len();
     // 在任何握手等待前立刻登记原生子进程句柄，确保取消时有界清理必能回收该进程。
     connections.push(Connection { child, service: None });
@@ -179,7 +183,9 @@ pub async fn preflight_core(
     for role in needed_roles {
         let spec = &roles_map[&role];
         let index = connect_role_core(&role, spec, cwd, cancel, connections).await?;
-        let service = connections[index].service.as_ref().unwrap();
+        let service = connections[index].service.as_ref().ok_or_else(|| {
+            PreflightError::new("run.start", "$.tools", format!("角色 `{role}` 服务句柄缺失"))
+        })?;
         let listing = service.list_tools(None).await.map_err(|e| {
             let (code, path, detail) = map_service_error(e);
             PreflightError::new(code, path, detail)
@@ -208,9 +214,15 @@ pub async fn preflight_core(
     let mut schema_bytes = 0usize;
     let mut capabilities = BTreeMap::new();
     for (alias, tool) in declared {
-        let role = tool["role"].as_str().unwrap();
-        let name = tool["name"].as_str().unwrap();
-        let (index, tools) = &discovered[role];
+        let role = tool["role"]
+            .as_str()
+            .ok_or_else(|| PreflightError::new("run.card", "$.tools", format!("工具 `{alias}` 缺少 role 字段")))?;
+        let name = tool["name"]
+            .as_str()
+            .ok_or_else(|| PreflightError::new("run.card", "$.tools", format!("工具 `{alias}` 缺少 name 字段")))?;
+        let (index, tools) = discovered.get(role).ok_or_else(|| {
+            PreflightError::new("run.discovery", "$.tools", format!("角色 `{role}` 尚未完成工具发现"))
+        })?;
         let actual = tools.get(name).ok_or_else(|| {
             PreflightError::new(
                 "run.discovery",
@@ -251,9 +263,16 @@ pub async fn preflight_core(
     }
 
     // 4. 对所有不依赖前序步骤的静态参数做 Schema 预检，并检查静态输出。
-    for step in card["steps"].as_array().unwrap() {
-        let alias = step["tool"].as_str().unwrap();
-        let capability = &capabilities[alias];
+    let steps = card["steps"]
+        .as_array()
+        .ok_or_else(|| PreflightError::new("run.card", "$.steps", "卡带 steps 字段必须是数组"))?;
+    for step in steps {
+        let alias = step["tool"]
+            .as_str()
+            .ok_or_else(|| PreflightError::new("run.card", "$.steps", "步骤缺少 tool 字段"))?;
+        let capability = capabilities
+            .get(alias)
+            .ok_or_else(|| PreflightError::new("run.tool", "$.tools", format!("步骤引用的工具 `{alias}` 未发现")))?;
         if let Some(args) = static_args_fn(step, inputs)
             .map_err(|code| PreflightError::new(code, "$.steps", "静态步骤参数解析失败"))?
         {

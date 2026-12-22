@@ -915,7 +915,7 @@ dependencies = [
 
 [[package]]
 name = "cartridgeflow-relay"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "cap-std",
  "futures",
@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "cf-native-desktop"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "anyhow",
  "cartridgeflow-relay",

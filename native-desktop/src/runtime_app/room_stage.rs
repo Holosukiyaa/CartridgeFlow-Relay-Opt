@@ -1,232 +1,312 @@
-//! 页面 2：专属实例房间（完整对齐 WebView：内联场景预设快切、共享余粮遥测、实时步进器、失败轮一键问管家、多文档/SRT/JSON/标量全量可划选渲染、全功能本房管家）。
+//! 1:1 严格对齐 `运行台.zip/src/views/Room.tsx` + `RoomTabs.tsx (OutputsTab)` + `AIDrawer.tsx (本房管家)`。
+//! 全部数据严格绑定真实后端契约：`detail["memory"]["rounds"]`、`detail["steward_state"]`、`detail["latest_briefing"]`、
+//! 以及从 `self.catalog_cards` 精确检索的 `card["presets"]` / `card["steps"]`。
 
 use crate::runtime_app::RuntimeDeskApp;
 use crate::runtime_app::state::*;
 use crate::theme::c;
+use crate::ui_kit::{btn_mono, btn_outline, btn_run, dot, lav_pill};
 use crate::widgets::{
-    icon_label, lucide_icon, metric_cluster, micro_badge, parse_srt_cues, selectable_code_block,
-    selectable_markdown, status_dot, unwrap_steward_message, v_hairline,
+    lucide_icon, parse_srt_cues, selectable_markdown, unwrap_steward_message,
 };
-use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::input::Input;
 use gpui_kit::component::scroll::ScrollableElement as _;
-use gpui_kit::component::{Sizable as _, StyledExt};
+use gpui_kit::component::StyledExt;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    AnyElement, Context, Div, InteractiveElement, IntoElement, MouseButton, ObjectFit,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledImage as _, Window, div,
-    img, px,
+    AnyElement, Context, Div, InteractiveElement, IntoElement, ObjectFit, ParentElement,
+    SharedString, StatefulInteractiveElement, Styled, StyledImage as _, Window, div, img, px,
 };
 use serde_json::Value;
-use std::path::PathBuf;
 
 impl RuntimeDeskApp {
+    /// 1:1 渲染 `运行台.zip/src/views/Room.tsx`。
     pub fn render_room(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let p = self.p();
-        let detail = self.current_detail.clone().unwrap_or(Value::Null);
+        let Some(detail) = self.current_detail.clone() else {
+            return div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_size(px(13.))
+                .text_color(c(p.ink_muted))
+                .child("正在载入房间数据…");
+        };
+
         let inst = &detail["instance"];
-        let inst_id = inst["id"].as_str().unwrap_or("").to_owned();
+        let iid = inst["id"].as_str().unwrap_or("").to_owned();
+        let name = inst["name"].as_str().unwrap_or("未命名房间").to_owned();
         let card_id = inst["card_id"].as_str().unwrap_or("").to_owned();
-        let inst_name = inst["name"].as_str().unwrap_or("加载中…").to_owned();
-        let status = inst["status"].as_str().unwrap_or("paused");
-        let is_paused = status == "paused";
-        let is_running = self.live_running_instance.as_deref() == Some(inst_id.as_str());
-        let has_pending_inputs = inst["pending_inputs"].is_object();
-        let missed = inst["missed_pending_count"].as_u64().unwrap_or(0);
-        let rounds_arr = detail["memory"]["rounds"]
+        let status = inst["status"].as_str().unwrap_or("paused").to_owned();
+        let paused = status == "paused";
+        let is_running = self.live_running_instance.as_deref() == Some(iid.as_str());
+        let trigger_txt = format_trigger_short(&inst["trigger"]);
+        let next_txt = inst["trigger"]["next_due_epoch"]
+            .as_u64()
+            .map(|e| format!("下次 {}", format_epoch_short(e)))
+            .unwrap_or_else(|| {
+                if paused {
+                    "不会自动运行".into()
+                } else {
+                    "待触发".into()
+                }
+            });
+
+        // 真实后端路径：rounds 在 detail["memory"]["rounds"]，presets & steps 在 self.catalog_cards
+        let rounds = detail["memory"]["rounds"]
             .as_array()
             .cloned()
             .unwrap_or_default();
-        let logs_arr = detail["logs"].as_array().cloned().unwrap_or_default();
-        let total_rounds = inst["total_rounds"]
-            .as_u64()
-            .unwrap_or(rounds_arr.len() as u64);
-
-        let card_presets: Vec<Value> = self
+        let card_val = self
             .catalog_cards
             .iter()
             .find(|c| c["id"].as_str() == Some(card_id.as_str()))
-            .and_then(|c| c["presets"].as_array())
+            .cloned()
+            .unwrap_or(Value::Null);
+        let card_presets = card_val["presets"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default();
+        let card_steps = card_val["steps"]
+            .as_array()
             .cloned()
             .unwrap_or_default();
 
-        let env_ok = self
-            .env_health
-            .as_ref()
-            .and_then(|v| v["all_core_ready"].as_bool())
-            .unwrap_or(true);
-
-        let steward_state = &detail["steward_state"];
-        let pending_proposals = steward_state["pending_proposals"]
-            .as_array()
-            .map(|a| {
-                a.iter()
-                    .filter(|pr| pr["status"].as_str() == Some("pending"))
-                    .count()
-            })
-            .unwrap_or(0);
-        let has_briefing = detail["latest_briefing"]
-            .as_object()
-            .or_else(|| steward_state["latest_briefing"].as_object())
-            .is_some_and(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
-        let steward_alert = pending_proposals > 0 || has_briefing;
-
-        // ===== 轨道 1：46px 清爽顶栏（含房间切换器 + 内联预设快切 + 带 LED 点的环境按钮 + 素材仓计数） =====
-        let (st_lbl, st_dot) = match status {
-            "active" => ("值班中", p.ok),
-            "needs_attention" => ("需关注", p.warn),
-            _ => ("已暂停", p.ink_muted),
-        };
-        let inst_id_toggle = inst_id.clone();
-        let inst_id_wake = inst_id.clone();
-
-        let running_elapsed = self
-            .live_started_at
-            .map(|t| self.live_tick_epoch.max(now_epoch_secs()).saturating_sub(t))
-            .unwrap_or(0);
-        let run_btn_lbl: SharedString = if is_running {
-            format!("执行中 ({running_elapsed}s)…").into()
+        let total_rounds = inst["total_rounds"]
+            .as_u64()
+            .unwrap_or(rounds.len() as u64);
+        let today_cost = detail["usage_summary"]["today_cost_usd"]
+            .as_f64()
+            .unwrap_or(0.0);
+        let rev = detail["release"]["current_rev"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("r01")
+            .to_owned();
+        let rounds_cnt = rounds.len();
+        let ok_cnt = rounds
+            .iter()
+            .filter(|r| r["status"].as_str() == Some("succeeded"))
+            .count();
+        let ok_pct = if rounds_cnt > 0 {
+            ((ok_cnt * 100) / rounds_cnt).min(100)
         } else {
-            "▶ 立即运行".into()
+            100
+        };
+        let avg_ms = {
+            let mut sum = 0u64;
+            let mut cnt = 0u64;
+            for r in &rounds {
+                if let Some(d) = r["duration_ms"].as_u64().filter(|&d| d > 0) {
+                    sum += d;
+                    cnt += 1;
+                }
+            }
+            if cnt > 0 {
+                format_duration_ms(sum / cnt)
+            } else {
+                "—".into()
+            }
         };
 
-        let mat_tab_lbl = if self.vault_summaries.is_empty() {
-            "素材仓".to_owned()
+        let status_dot_col = if is_running {
+            p.lav
+        } else if paused {
+            p.ink_muted
+        } else if status == "needs_attention" {
+            p.warn
         } else {
-            format!("素材仓 {}", self.vault_summaries.len())
+            p.ok
+        };
+        let status_lbl = if is_running {
+            "执行中"
+        } else if paused {
+            "已暂停"
+        } else if status == "needs_attention" {
+            "需关注"
+        } else {
+            "值班中"
+        };
+        let status_txt_col = if is_running {
+            p.lav
+        } else if paused {
+            p.ink_secondary
+        } else if status == "needs_attention" {
+            p.warn
+        } else {
+            p.accent
         };
 
-        let rail_1 = div()
-            .h(px(46.))
-            .px(px(14.))
-            .bg(c(p.surface))
-            .border_b_1()
-            .border_color(c(p.border))
+        let iid_pause = iid.clone();
+        let iid_wake = iid.clone();
+        let has_presets = !card_presets.is_empty();
+
+        // ===== 1. 房间顶栏（24px 标题 + 单行元数据 + 右侧按钮组） =====
+        let header_top = div()
+            .px(px(32.))
             .h_flex()
-            .items_center()
+            .items_start()
             .justify_between()
+            .gap(px(24.))
             .child(
                 div()
+                    .min_w_0()
+                    .flex_1()
+                    .v_flex()
+                    .child(
+                        div()
+                            .truncate()
+                            .text_size(px(24.))
+                            .line_height(px(30.))
+                            .font_bold()
+                            .text_color(c(p.ink))
+                            .child(name),
+                    )
+                    .child(
+                        div()
+                            .mt(px(8.))
+                            .h_flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(12.))
+                            .text_color(c(p.ink_muted))
+                            .child(dot(status_dot_col))
+                            .child(div().text_color(c(status_txt_col)).child(status_lbl))
+                            .child("·")
+                            .child(trigger_txt)
+                            .child("·")
+                            .child(next_txt)
+                            .child("·")
+                            .child(format!("共 {total_rounds} 轮"))
+                            .child("·")
+                            .child(format!("今日 ${today_cost:.2}"))
+                            .child("·")
+                            .child(format!("版本 {rev}")),
+                    ),
+            )
+            .child(
+                div()
+                    .flex_shrink_0()
                     .h_flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(
-                        Button::new("room-steward-toggle")
-                            .small()
-                            .ghost()
-                            .label(if self.prefs.runtime_steward_open {
-                                "收起管家"
-                            } else if steward_alert {
-                                "管家 ●"
-                            } else {
-                                "管家"
-                            })
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.prefs.runtime_steward_open = !this.prefs.runtime_steward_open;
-                                this.save_prefs();
-                                if this.prefs.runtime_steward_open {
-                                    this.refresh_current_room(window, cx);
-                                }
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("room-back-home")
-                            .small()
-                            .ghost()
-                            .label("← 首页")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.page = RuntimePage::Dashboard;
-                                this.instance_switcher_open = false;
-                                this.room_preset_popover_open = false;
-                                this.refresh_dashboard(cx);
-                            })),
-                    )
-                    .child(
-                        div()
-                            .id("room-inst-switcher")
-                            .cursor_pointer()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(8.))
-                            .px(px(10.))
-                            .py(px(5.))
-                            .rounded(px(7.))
-                            .bg(c(p.rail))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.instance_switcher_open = !this.instance_switcher_open;
-                                this.room_preset_popover_open = false;
-                                cx.notify();
-                            }))
-                            .child(div().font_semibold().text_xs().child(inst_name))
-                            .child(lucide_icon("chevron-down", 12.0, p.ink_muted)),
-                    )
-                    .child(
-                        div()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .px(px(6.))
-                            .py(px(3.))
-                            .child(status_dot(st_dot))
-                            .child(div().text_xs().text_color(c(st_dot)).child(st_lbl)),
-                    )
-                    .when(!card_presets.is_empty(), |d| {
+                    .when(has_presets, |d| {
                         d.child(
                             div()
                                 .id("room-preset-trigger")
                                 .cursor_pointer()
-                                .h_flex()
-                                .items_center()
-                                .gap(px(5.))
-                                .px(px(9.))
-                                .py(px(4.))
-                                .rounded(px(6.))
-                                .bg(c(p.accent_soft))
-                                .border_1()
-                                .border_color(c(p.accent_border))
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(c(p.accent))
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.room_preset_popover_open = !this.room_preset_popover_open;
-                                    this.instance_switcher_open = false;
                                     cx.notify();
                                 }))
-                                .child(icon_label("sliders-horizontal", 11.5, p.accent, "切换预设", 4.0))
-                                .child(lucide_icon("chevron-down", 11.5, p.accent)),
+                                .child(
+                                    btn_outline(None, "预设", p)
+                                        .child(lucide_icon("chevron-down", 13.0, p.ink_muted)),
+                                ),
                         )
-                    }),
-            )
-            .child(
-                div().h_flex().items_center().gap(px(6.)).children([
-                    (RoomTab::Outputs, "images", format!("产出 {total_rounds}")),
-                    (RoomTab::Materials, "folder-open", mat_tab_lbl),
-                    (
-                        RoomTab::Settings,
-                        "settings",
-                        if has_pending_inputs { "设置 ●".into() } else { "设置".into() },
+                    })
+                    .child(
+                        div()
+                            .id("room-toggle-pause")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.trigger_toggle_pause(iid_pause.clone(), paused, cx);
+                            }))
+                            .child(btn_outline(
+                                Some(if paused { "play" } else { "hand" }),
+                                if paused { "恢复" } else { "暂停" },
+                                p,
+                            )),
+                    )
+                    .child(
+                        div()
+                            .id("room-wake-now")
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                if !is_running {
+                                    this.trigger_wake_now(iid_wake.clone(), cx);
+                                }
+                            }))
+                            .child(btn_run(
+                                Some(if is_running { "loader-circle" } else { "play" }),
+                                if is_running { "运行中" } else { "立即运行" },
+                                p,
+                            )),
+                    )
+                    .child(div().mx(px(4.)).w(px(1.)).h(px(20.)).bg(c(p.border)))
+                    .child(
+                        div()
+                            .id("room-reflect-btn")
+                            .cursor_pointer()
+                            .h(px(32.))
+                            .px(px(10.))
+                            .rounded(px(6.))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .text_size(px(12.5))
+                            .font_medium()
+                            .text_color(c(p.ink_secondary))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.prefs.runtime_steward_open = true;
+                                this.save_prefs();
+                                this.trigger_reflection(cx);
+                            }))
+                            .child(lucide_icon("sparkles", 14.0, p.ink_secondary))
+                            .child("复盘"),
+                    )
+                    .child(
+                        div()
+                            .id("room-refresh-btn")
+                            .cursor_pointer()
+                            .w(px(32.))
+                            .h(px(32.))
+                            .rounded(px(6.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.refresh_current_room(window, cx);
+                            }))
+                            .child(lucide_icon("refresh-cw", 14.5, p.ink_secondary)),
                     ),
-                    (RoomTab::Logs, "terminal", format!("日志 {}", logs_arr.len())),
+            );
+
+        // ===== 2. 1.5px 下划线 Tab 条 + 右侧统计 =====
+        let tabs_bar = div()
+            .mt(px(20.))
+            .px(px(32.))
+            .border_b_1()
+            .border_color(c(p.border))
+            .h_flex()
+            .items_center()
+            .gap(px(24.))
+            .children(
+                [
+                    (RoomTab::Outputs, "产出", Some(rounds_cnt)),
+                    (RoomTab::Materials, "素材仓", None),
+                    (RoomTab::Settings, "策略与排程", None),
+                    (RoomTab::Logs, "运行记录", None),
                 ]
                 .into_iter()
-                .map(|(tab, icon_name, lbl)| {
-                    let active = self.room_tab == tab;
-                    let col = if active { p.ink } else { p.ink_muted };
+                .map(|(tab, lbl, cnt)| {
+                    let act = self.room_tab == tab;
                     div()
-                        .id(SharedString::from(format!("rtab-{tab:?}")))
+                        .id(SharedString::from(format!("rtab-{lbl}")))
+                        .relative()
                         .cursor_pointer()
-                        .px(px(10.))
-                        .py(px(10.))
-                        .border_b_2()
-                        .border_color(c(if active { p.accent } else { p.surface }))
-                        .text_xs()
-                        .font_semibold()
-                        .text_color(c(col))
+                        .h(px(40.))
+                        .h_flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .text_size(px(13.))
+                        .font_medium()
+                        .text_color(c(if act { p.ink } else { p.ink_muted }))
                         .on_click(cx.listener(move |this, _, window, cx| {
                             this.room_tab = tab;
+                            this.room_preset_popover_open = false;
                             if tab == RoomTab::Materials {
                                 this.load_room_materials(cx);
                             } else if tab == RoomTab::Settings {
@@ -234,472 +314,377 @@ impl RuntimeDeskApp {
                             }
                             cx.notify();
                         }))
-                        .child(icon_label(icon_name, 12.5, if active { p.accent } else { p.ink_muted }, lbl, 4.5))
-                })),
+                        .child(lbl)
+                        .when_some(cnt, |d, n| {
+                            d.child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child(n.to_string()),
+                            )
+                        })
+                        .when(act, |d| {
+                            d.child(
+                                div()
+                                    .absolute()
+                                    .left(px(0.))
+                                    .right(px(0.))
+                                    .bottom(px(0.))
+                                    .h(px(1.5))
+                                    .rounded_full()
+                                    .bg(c(p.ink)),
+                            )
+                        })
+                }),
             )
             .child(
                 div()
+                    .ml_auto()
                     .h_flex()
                     .items_center()
-                    .gap(px(6.))
-                    .child(
-                        div()
-                            .id("room-env-pill")
-                            .cursor_pointer()
-                            .h_flex()
-                            .items_center()
-                            .gap(px(5.))
-                            .px(px(8.))
-                            .py(px(4.))
-                            .rounded(px(6.))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.open_env_health_modal(window, cx);
-                            }))
-                            .child(status_dot(if env_ok { p.ok } else { p.warn }))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .text_color(c(p.ink_secondary))
-                                    .child(if env_ok { "环境就绪" } else { "待配密钥" }),
-                            ),
-                    )
-                    .child(
-                        Button::new("room-toggle-btn")
-                            .small()
-                            .ghost()
-                            .label(if is_paused { "恢复" } else { "暂停" })
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.trigger_toggle_pause(inst_id_toggle.clone(), is_paused, cx);
-                            })),
-                    )
-                    .child(
-                        Button::new("room-theme-btn")
-                            .small()
-                            .ghost()
-                            .label("外观")
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                this.active_modal = RuntimeModal::ThemeSettings;
-                                cx.notify();
-                            })),
-                    )
-                    .child(
-                        Button::new("room-wake-btn")
-                            .small()
-                            .primary()
-                            .label(run_btn_lbl)
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.trigger_wake_now(inst_id_wake.clone(), cx);
-                            })),
-                    ),
+                    .gap(px(8.))
+                    .text_size(px(11.5))
+                    .text_color(c(p.ink_muted))
+                    .child(format!("成功率 {ok_pct}%"))
+                    .child("·")
+                    .child(format!("平均耗时 {avg_ms}")),
             );
 
-        // ===== 轨道 2：36px 精密机械遥测仪表轨（含共享余粮、联动下游与最新复盘摘要） =====
-        let trig_str = format_trigger_short(&inst["trigger"]);
-        let next_due = inst["trigger"]["next_due_epoch"]
-            .as_u64()
-            .map(format_epoch_short)
-            .unwrap_or_else(|| "—".into());
-        let ttl_str = inst["watchdog"]["auto_pause_at_epoch"]
-            .as_u64()
-            .map(format_countdown)
-            .unwrap_or_else(|| "常驻".into());
-        let rem_rounds = inst["watchdog"]["max_rounds_remaining"]
-            .as_u64()
-            .map(|n| format!("剩 {n} 轮"))
-            .unwrap_or_else(|| "不限轮".into());
-
-        let succ_cnt = rounds_arr
-            .iter()
-            .filter(|r| r["status"].as_str() == Some("succeeded"))
-            .count();
-        let succ_pct = if rounds_arr.is_empty() {
-            100
+        // ===== 3. 实时分段进度条（仅在执行中显示，空闲 0px） =====
+        let live_bar = if is_running {
+            Some(self.render_live_run_bar(&card_steps))
         } else {
-            (succ_cnt * 100) / rounds_arr.len()
+            None
         };
-        let durs: Vec<u64> = rounds_arr
-            .iter()
-            .filter_map(|r| r["duration_ms"].as_u64())
-            .filter(|&d| d > 0)
-            .collect();
-        let avg_dur = if durs.is_empty() {
-            "—".into()
-        } else {
-            format_duration_ms(durs.iter().sum::<u64>() / durs.len() as u64)
-        };
-        let wd_on = inst["watchdog"]["enabled"].as_bool().unwrap_or(true);
-        let wd_refl = inst["watchdog"]["reflect_every_n_rounds"].as_u64().unwrap_or(10);
-        let wd_txt = if wd_on {
-            format!("每{wd_refl}轮复盘")
-        } else {
-            "关闭".into()
-        };
-        let supply_str = supply_chain_for_card(&self.supply_chain, &card_id)
-            .map(|(fresh, _unb, _pin, eps)| format!("24h新料 {fresh} 条 · 够出 {eps} 期"));
-        let wake_str = inst["watchdog"]["on_complete_wake_instance_id"]
-            .as_str()
-            .filter(|s| !s.trim().is_empty())
-            .map(|wid| self.instance_name_by_id(wid).unwrap_or_else(|| wid.to_owned()));
-        let refl_summary = inst["last_reflection_summary"]
-            .as_str()
-            .or_else(|| detail["memory"]["last_reflection_summary"].as_str())
-            .filter(|s| !s.trim().is_empty())
-            .map(|s| s.chars().take(68).collect::<String>());
 
-        let mut rail_2_left = div()
-            .h_flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(12.))
-            .child(metric_cluster("节拍", format!("{trig_str} · 下次 {next_due}"), p))
-            .child(v_hairline(p))
-            .child(metric_cluster("配额", format!("{ttl_str} · {rem_rounds}"), p))
-            .child(v_hairline(p))
-            .child(metric_cluster("战绩", format!("{total_rounds}轮 · {succ_pct}% · 均{avg_dur}"), p));
-
-        if let Some(sc_txt) = supply_str {
-            rail_2_left = rail_2_left
-                .child(v_hairline(p))
-                .child(metric_cluster("共享余粮", sc_txt, p));
-        }
-        if let Some(wk_txt) = wake_str {
-            rail_2_left = rail_2_left
-                .child(v_hairline(p))
-                .child(metric_cluster("联动下游", wk_txt, p));
-        }
-        rail_2_left = rail_2_left
-            .child(v_hairline(p))
-            .child(metric_cluster("看门狗", wd_txt, p));
-
-        let rail_2 = div()
-            .min_h(px(36.))
-            .px(px(16.))
-            .py(px(5.))
-            .bg(c(p.rail))
-            .border_b_1()
-            .border_color(c(p.border))
-            .h_flex()
-            .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .child(rail_2_left)
-            .child(
+        // ===== 4. 补跑缺席提示条 =====
+        let missed_cnt = inst["missed_pending_count"].as_u64().unwrap_or(0);
+        let missed_bar = if missed_cnt > 0 {
+            Some(
                 div()
                     .flex_shrink_0()
-                    .h_flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(
-                        Button::new("room-reflect-btn")
-                            .xsmall()
-                            .ghost()
-                            .label("复盘")
-                            .on_click(cx.listener(|this, _, _, cx| this.trigger_reflection(cx))),
-                    )
-                    .child(
-                        Button::new("room-refresh-btn")
-                            .xsmall()
-                            .ghost()
-                            .label("刷新")
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.refresh_current_room(window, cx);
-                            })),
-                    ),
-            );
-
-        // ===== 轨道 3：精密水平步进器 =====
-        let rail_3 = self.render_mechanical_stepper(&rounds_arr, is_running, p);
-
-        let mut header_stack = div().v_flex().child(rail_1).child(rail_2).child(rail_3);
-        if let Some(rs) = refl_summary {
-            header_stack = header_stack.child(
-                div()
-                    .px(px(16.))
-                    .py(px(4.))
-                    .bg(c(p.surface_soft))
-                    .border_b_1()
-                    .border_color(c(p.border))
-                    .text_xs()
-                    .text_color(c(p.ink_muted))
-                    .child(format!("最近复盘洞察：{rs}")),
-            );
-        }
-        if missed > 0 || status == "needs_attention" {
-            let notice = inst["notice"]
-                .as_str()
-                .unwrap_or("检测到离线漏跑或需关注状态，请确认后续动作。")
-                .to_owned();
-            header_stack = header_stack.child(
-                div()
-                    .px(px(16.))
-                    .py(px(7.))
+                    .px(px(32.))
+                    .py(px(10.))
                     .bg(c(p.warn_soft))
                     .border_b_1()
                     .border_color(c(p.warn_border))
                     .h_flex()
                     .items_center()
                     .justify_between()
-                    .child(div().text_xs().text_color(c(p.warn)).child(notice))
                     .child(
                         div()
                             .h_flex()
-                            .gap(px(6.))
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(12.5))
+                            .text_color(c(p.ink))
+                            .child(lucide_icon("triangle-alert", 14.0, p.warn))
+                            .child(format!("检测到 {missed_cnt} 轮关机期间错过的定时任务")),
+                    )
+                    .child(
+                        div()
+                            .h_flex()
+                            .gap(px(8.))
                             .child(
-                                Button::new("missed-catchup")
-                                    .xsmall()
-                                    .primary()
-                                    .label("补跑一轮")
+                                div()
+                                    .id("missed-run-now")
+                                    .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.trigger_resolve_missed("catch_up_once", cx);
-                                    })),
+                                        this.trigger_resolve_missed("run_once", cx);
+                                    }))
+                                    .child(btn_mono(None, "立即补跑 1 轮", p).h(px(26.)).text_size(px(12.))),
                             )
                             .child(
-                                Button::new("missed-skip")
-                                    .xsmall()
-                                    .ghost()
-                                    .label("跳过")
+                                div()
+                                    .id("missed-skip")
+                                    .cursor_pointer()
                                     .on_click(cx.listener(|this, _, _, cx| {
-                                        this.trigger_resolve_missed("skip_to_next", cx);
-                                    })),
+                                        this.trigger_resolve_missed("skip", cx);
+                                    }))
+                                    .child(btn_outline(None, "跳过", p).h(px(26.)).text_size(px(12.))),
                             ),
                     ),
-            );
-        }
+            )
+        } else {
+            None
+        };
 
-        // ===== 主体分栏（左侧默认收起管家 + 右侧当前 Tab 舞台） =====
+        // ===== 5. 分页主体 =====
         let tab_body = match self.room_tab {
-            RoomTab::Outputs => self.render_outputs_split_stage(&rounds_arr, cx),
+            RoomTab::Outputs => self.render_outputs_tab(&detail, &rounds, &card_steps, cx),
             RoomTab::Materials => self.render_materials_tab(cx),
             RoomTab::Settings => self.render_settings_tab(&detail, window, cx),
             RoomTab::Logs => self.render_logs_tab(&detail, cx),
         };
 
-        let mut workspace_row = div().flex_1().min_h_0().h_flex();
-        if self.prefs.runtime_steward_open {
-            workspace_row = workspace_row.child(self.render_room_steward_drawer(&detail, cx));
-        }
-        workspace_row = workspace_row.child(div().flex_1().min_w_0().h_full().child(tab_body));
+        // ===== 6. 预设切换弹出菜单（绑定真实 card_presets） =====
+        let preset_popover = if self.room_preset_popover_open && !card_presets.is_empty() {
+            Some(self.render_room_preset_popover(&card_presets, cx))
+        } else {
+            None
+        };
 
-        let mut root = div()
-            .size_full()
+        div()
             .relative()
+            .size_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
             .v_flex()
-            .child(header_stack)
-            .child(workspace_row);
-
-        // 下拉实例切换浮层 / 预设快切浮层（带点击外部关闭护盾）
-        if self.instance_switcher_open || self.room_preset_popover_open {
-            root = root.child(
+            .child(
                 div()
-                    .id("room-popover-dismiss")
-                    .absolute()
-                    .inset_0()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.instance_switcher_open = false;
-                        this.room_preset_popover_open = false;
-                        cx.notify();
-                    })),
-            );
-        }
-        if self.instance_switcher_open {
-            root = root.child(self.render_instance_switcher_popover(cx));
-        }
-        if self.room_preset_popover_open && !card_presets.is_empty() {
-            root = root.child(self.render_room_preset_popover(&card_presets, cx));
-        }
-        root
+                    .flex_shrink_0()
+                    .pt(px(24.))
+                    .v_flex()
+                    .child(header_top)
+                    .child(tabs_bar),
+            )
+            .when_some(live_bar, |d, b| d.child(b))
+            .when_some(missed_bar, |d, b| d.child(b))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .overflow_hidden()
+                    .v_flex()
+                    .child(tab_body),
+            )
+            .when_some(preset_popover, |d, pop| d.child(pop))
     }
 
-    fn render_mechanical_stepper(
-        &self,
-        rounds: &[Value],
-        is_running: bool,
-        p: crate::theme::CfPalette,
-    ) -> Div {
-        let sample_round = rounds
-            .iter()
-            .rev()
-            .nth(self.selected_round_idx)
-            .or_else(|| rounds.last());
-        let mut steps: Vec<(String, String)> = sample_round
-            .and_then(|r| r["steps"].as_array())
-            .map(|arr| {
-                arr.iter()
-                    .enumerate()
-                    .map(|(i, s)| {
-                        let id = s["step_id"]
-                            .as_str()
-                            .or_else(|| s["id"].as_str())
-                            .unwrap_or("step")
-                            .to_owned();
-                        let st = if is_running {
-                            self.live_step_states
-                                .get(&id)
-                                .cloned()
-                                .unwrap_or_else(|| "pending".into())
-                        } else {
-                            s["status"].as_str().unwrap_or("succeeded").to_owned()
-                        };
-                        (format!("{:02} {}", i + 1, id), st)
-                    })
-                    .collect()
+    fn render_live_run_bar(&self, card_steps: &[Value]) -> Div {
+        let p = self.p();
+        let total_steps = self.live_step_order.len().max(card_steps.len()).max(1);
+        let done_steps = self
+            .live_step_states
+            .values()
+            .filter(|st| st.as_str() == "succeeded" || st.as_str() == "done")
+            .count();
+        let cur_idx = done_steps.min(total_steps.saturating_sub(1));
+        let cur_name = self
+            .live_step_order
+            .get(cur_idx)
+            .cloned()
+            .or_else(|| {
+                card_steps
+                    .get(cur_idx)
+                    .and_then(|s| s["title"].as_str().or_else(|| s["id"].as_str()))
+                    .map(str::to_owned)
             })
-            .unwrap_or_default();
+            .unwrap_or_else(|| format!("步骤 {}", cur_idx + 1));
+        let elapsed = self
+            .live_started_at
+            .map(|st| self.live_tick_epoch.saturating_sub(st))
+            .unwrap_or(0);
 
-        // 首轮运行（尚无历史 rounds）按真实执行顺序 live_step_order 渲染，避免 HashMap 乱序
-        if steps.is_empty() && !self.live_step_order.is_empty() {
-            for (i, sid) in self.live_step_order.iter().enumerate() {
-                let st = self
-                    .live_step_states
-                    .get(sid)
-                    .cloned()
-                    .unwrap_or_else(|| "running".into());
-                steps.push((format!("{:02} {}", i + 1, sid), st));
-            }
-        }
-
-        let mut bar = div()
-            .px(px(16.))
-            .py(px(6.))
-            .bg(c(p.surface))
+        div()
+            .flex_shrink_0()
+            .px(px(32.))
+            .py(px(10.))
+            .bg(c(p.rail))
             .border_b_1()
             .border_color(c(p.border))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(5.));
-
-        if steps.is_empty() {
-            return bar.child(
+            .v_flex()
+            .gap(px(8.))
+            .child(
+                div().h_flex().gap(px(4.)).children((0..total_steps).map(|i| {
+                    let filled = i <= cur_idx;
+                    div()
+                        .flex_1()
+                        .h(px(3.))
+                        .rounded_full()
+                        .bg(c(if filled { p.lav } else { p.track }))
+                })),
+            )
+            .child(
                 div()
-                    .text_xs()
-                    .text_color(c(p.ink_muted))
-                    .child("管线就绪 · 触发运行后在此实时显示逐步骤步进轨迹"),
-            );
-        }
-
-        for (lbl, st) in steps {
-            let active = st == "running" || st == "in_progress";
-            let ok = st == "succeeded" || st == "ok" || st == "done";
-            let err = st == "failed" || st == "error" || st == "unknown";
-            let (st_zh, fg, bg, bd) = if active {
-                ("执行中", p.accent, p.accent_soft, p.accent_border)
-            } else if ok {
-                ("已完成", p.ok, p.ok_soft, p.ok_border)
-            } else if err {
-                ("异常", p.err, p.err_soft, p.err_border)
-            } else {
-                ("待执行", p.ink_muted, p.recess, p.border)
-            };
-
-            bar = bar.child(
-                div()
-                    .px(px(8.))
-                    .py(px(2.))
-                    .rounded(px(5.))
-                    .bg(c(bg))
-                    .border_1()
-                    .border_color(c(bd))
-                    .text_xs()
-                    .font_semibold()
-                    .text_color(c(fg))
-                    .child(format!("{lbl} · {st_zh}")),
-            );
-        }
-        bar
+                    .h_flex()
+                    .items_center()
+                    .justify_between()
+                    .text_size(px(11.5))
+                    .child(
+                        div()
+                            .text_color(c(p.ink_secondary))
+                            .child(format!(
+                                "正在执行 {:02}/{:02} · {} · {}s",
+                                cur_idx + 1,
+                                total_steps,
+                                cur_name,
+                                elapsed
+                            )),
+                    )
+                    .child(
+                        div()
+                            .text_color(c(p.ink_muted))
+                            .child("完成后将自动归档到产出"),
+                    ),
+            )
     }
 
-    fn render_outputs_split_stage(&mut self, rounds_all: &[Value], cx: &mut Context<Self>) -> Div {
+    fn render_room_preset_popover(&self, presets: &[Value], cx: &mut Context<Self>) -> AnyElement {
         let p = self.p();
-        let search_q = self.round_search_input.read(cx).value().trim().to_lowercase();
+        div()
+            .id("room-preset-backdrop")
+            .absolute()
+            .inset_0()
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.room_preset_popover_open = false;
+                cx.notify();
+            }))
+            .child(
+                div()
+                    .id("room-preset-popover")
+                    .absolute()
+                    .top(px(62.))
+                    .right(px(284.))
+                    .w(px(280.))
+                    .rounded(px(10.))
+                    .bg(c(p.surface))
+                    .border_1()
+                    .border_color(c(p.border_strong))
+                    .p(px(6.))
+                    .v_flex()
+                    .gap(px(2.))
+                    .on_click(|_, _, cx| cx.stop_propagation())
+                    .children(presets.iter().enumerate().map(|(pi, pr)| {
+                        let pname = pr["name"]
+                            .as_str()
+                            .or_else(|| pr["id"].as_str())
+                            .unwrap_or("预设")
+                            .to_owned();
+                        let desc = pr["purpose"]
+                            .as_str()
+                            .or_else(|| pr["description"].as_str())
+                            .unwrap_or("下一轮起自动应用此套场景预设")
+                            .to_owned();
+                        let pr_c = pr.clone();
+                        div()
+                            .id(SharedString::from(format!("rpop-pre-{pi}")))
+                            .cursor_pointer()
+                            .px(px(10.))
+                            .py(px(8.))
+                            .rounded(px(6.))
+                            .v_flex()
+                            .gap(px(2.))
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.room_preset_popover_open = false;
+                                this.apply_preset_to_room(&pr_c, true, window, cx);
+                            }))
+                            .child(div().text_size(px(13.)).font_medium().text_color(c(p.ink)).child(pname))
+                            .child(div().truncate().text_size(px(11.5)).text_color(c(p.ink_muted)).child(desc))
+                    })),
+            )
+            .into_any_element()
+    }
 
-        let filtered: Vec<(usize, Value)> = rounds_all
-            .iter()
-            .enumerate()
-            .rev()
+    /// 1:1 渲染 `RoomTabs.tsx` `OutputsTab`（280px ListPane + max-w-[840px] 社论级产出详情）。
+    fn render_outputs_tab(
+        &mut self,
+        detail: &Value,
+        rounds: &[Value],
+        card_steps: &[Value],
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let p = self.p();
+        if rounds.is_empty() {
+            return div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .items_center()
+                .justify_center()
+                .gap(px(6.))
+                .child(div().text_size(px(15.)).font_semibold().text_color(c(p.ink)).child("还没有产出"))
+                .child(
+                    div()
+                        .text_size(px(12.5))
+                        .text_color(c(p.ink_muted))
+                        .child("点击右上角「立即运行」，第一轮成品会出现在这里。"),
+                );
+        }
+
+        let q = self.round_search_input.read(cx).value().to_string().to_lowercase();
+        // 按最新轮次优先倒序展示（对齐旧版及用户习惯）
+        let mut indexed: Vec<(usize, &Value)> = rounds.iter().enumerate().collect();
+        indexed.reverse();
+
+        let filtered: Vec<(usize, Value)> = indexed
+            .into_iter()
             .filter(|(_, r)| {
                 let st = r["status"].as_str().unwrap_or("");
-                let pass_f = match self.round_filter {
+                let ok_filter = match self.round_filter {
                     RoundFilter::All => true,
                     RoundFilter::Succeeded => st == "succeeded",
                     RoundFilter::Failed => st != "succeeded",
                 };
-                if !pass_f {
+                if !ok_filter {
                     return false;
                 }
-                if search_q.is_empty() {
+                if q.is_empty() {
                     return true;
                 }
                 let head = extract_round_headline(r).to_lowercase();
                 let rid = r["round_id"].as_str().unwrap_or("").to_lowercase();
-                let err_c = r["error_code"].as_str().unwrap_or("").to_lowercase();
-                let note = r["note"].as_str().unwrap_or("").to_lowercase();
-                let outs_hit = r["outputs_summary"]
-                    .as_array()
-                    .is_some_and(|arr| {
-                        arr.iter().any(|x| {
-                            x["value"]
-                                .as_str()
-                                .is_some_and(|v| v.to_lowercase().contains(&search_q))
-                        })
-                    });
-                head.contains(&search_q)
-                    || rid.contains(&search_q)
-                    || err_c.contains(&search_q)
-                    || note.contains(&search_q)
-                    || outs_hit
+                head.contains(&q) || rid.contains(&q)
             })
-            .map(|(orig_i, r)| (orig_i, r.clone()))
+            .map(|(i, r)| (i, r.clone()))
             .collect();
 
-        if self.selected_round_idx >= filtered.len() && !filtered.is_empty() {
-            self.selected_round_idx = 0;
-        }
-        let selected_round = filtered.get(self.selected_round_idx).map(|(_, r)| r.clone());
+        let default_sel = rounds.len().saturating_sub(1);
+        let sel_idx = if self.selected_round_idx < rounds.len() {
+            self.selected_round_idx
+        } else {
+            default_sel
+        };
+        let cur_round = rounds[sel_idx].clone();
+        let view = self.cached_round_view(&cur_round);
 
-        let list_w = self.prefs.runtime_rounds_width.clamp(240.0, 440.0);
-        let left_rail = div()
+        // ===== 左 280px ListPane =====
+        let list_w = self.prefs.runtime_rounds_width.clamp(264.0, 340.0);
+        let left_pane = div()
             .w(px(list_w))
+            .flex_shrink_0()
             .h_full()
-            .bg(c(p.rail))
+            .overflow_hidden()
             .border_r_1()
             .border_color(c(p.border))
+            .bg(c(p.rail))
             .v_flex()
             .child(
                 div()
-                    .p(px(10.))
-                    .v_flex()
-                    .gap(px(8.))
+                    .flex_shrink_0()
+                    .px(px(16.))
+                    .pt(px(14.))
+                    .pb(px(12.))
                     .border_b_1()
                     .border_color(c(p.border))
+                    .v_flex()
+                    .gap(px(10.))
+                    .child(Input::new(&self.round_search_input))
                     .child(
                         div()
                             .h_flex()
                             .items_center()
                             .justify_between()
                             .child(
-                                div().h_flex().gap(px(3.)).p(px(2.)).rounded(px(7.)).bg(c(p.recess)).children(
+                                div().h_flex().gap(px(14.)).children(
                                     [
                                         (RoundFilter::All, "全部"),
                                         (RoundFilter::Succeeded, "成功"),
                                         (RoundFilter::Failed, "异常"),
                                     ]
                                     .into_iter()
-                                    .map(|(rf, lbl)| {
-                                        let act = self.round_filter == rf;
+                                    .map(|(f, lbl)| {
+                                        let act = self.round_filter == f;
                                         div()
                                             .id(SharedString::from(format!("rf-{lbl}")))
                                             .cursor_pointer()
-                                            .px(px(8.))
-                                            .py(px(3.))
-                                            .rounded(px(5.))
-                                            .bg(c(if act { p.surface } else { p.recess }))
-                                            .text_xs()
+                                            .text_size(px(12.))
+                                            .font_medium()
                                             .text_color(c(if act { p.ink } else { p.ink_muted }))
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.round_filter = rf;
-                                                this.selected_round_idx = 0;
+                                                this.round_filter = f;
                                                 cx.notify();
                                             }))
                                             .child(lbl)
@@ -708,613 +693,633 @@ impl RuntimeDeskApp {
                             )
                             .child(
                                 div()
-                                    .h_flex()
-                                    .gap(px(2.))
-                                    .child(
-                                        Button::new("rail-narrow")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("‹")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_rounds_width =
-                                                    (this.prefs.runtime_rounds_width - 28.0).max(240.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("rail-wide")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("›")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_rounds_width =
-                                                    (this.prefs.runtime_rounds_width + 28.0).min(440.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    ),
+                                    .text_size(px(11.))
+                                    .text_color(c(p.ink_muted))
+                                    .child(format!("{} 份", filtered.len())),
                             ),
-                    )
-                    .child(Input::new(&self.round_search_input).small()),
+                    ),
             )
             .child(
                 div()
                     .flex_1()
                     .min_h_0()
-                    .p(px(8.))
-                    .v_flex()
-                    .gap(px(6.))
-                    .children(filtered.iter().enumerate().map(|(vis_idx, (orig_i, r))| {
-                        let sel = vis_idx == self.selected_round_idx;
-                        let st = r["status"].as_str().unwrap_or("");
-                        let dot_hex = if st == "succeeded" { p.ok } else if st == "unknown" { p.warn } else { p.err };
-                        let dur = r["duration_ms"].as_u64().map(format_duration_ms).unwrap_or_default();
-                        let ts = r["timestamp_epoch"].as_u64().map(format_epoch_short).unwrap_or_default();
-                        let headline = extract_round_headline(r);
-                        let score_tag = extract_round_score_tag(r);
-                        let round_num = orig_i + 1;
-                        let outs_clone = r["outputs_summary"].clone();
-
+                    .overflow_hidden()
+                    .child(
                         div()
-                            .id(SharedString::from(format!("round-item-{vis_idx}")))
-                            .cursor_pointer()
-                            .p(px(11.))
-                            .rounded(px(8.))
-                            .bg(c(if sel { p.accent_soft } else { p.surface }))
-                            .border_1()
-                            .border_color(c(if sel { p.accent_border } else { p.border }))
-                            .when(sel, |d| d.border_l_4().border_color(c(p.accent)))
+                            .size_full()
+                            .p(px(10.))
                             .v_flex()
-                            .gap(px(5.))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.selected_round_idx = vis_idx;
-                                this.resolve_round_media_tokens(outs_clone.clone(), cx);
-                                cx.notify();
-                            }))
-                            .child(
+                            .gap(px(3.))
+                            .when(filtered.is_empty(), |d| {
+                                d.child(
+                                    div()
+                                        .px(px(10.))
+                                        .py(px(18.))
+                                        .text_size(px(12.))
+                                        .text_color(c(p.ink_muted))
+                                        .child("没有匹配的产出"),
+                                )
+                            })
+                            .children(filtered.into_iter().take(120).map(|(orig_i, r)| {
+                                let act = orig_i == sel_idx;
+                                let st = r["status"].as_str().unwrap_or("");
+                                let is_err = st != "succeeded";
+                                let title = extract_round_headline(&r);
+                                let when = r["timestamp_epoch"]
+                                    .as_u64()
+                                    .map(format_epoch_short)
+                                    .unwrap_or_else(|| "—".into());
+                                let dur = r["duration_ms"]
+                                    .as_u64()
+                                    .map(format_duration_ms)
+                                    .unwrap_or_else(|| "—".into());
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .justify_between()
+                                    .id(SharedString::from(format!("round-item-{orig_i}")))
+                                    .relative()
+                                    .cursor_pointer()
+                                    .rounded(px(6.))
+                                    .px(px(12.))
+                                    .py(px(10.))
+                                    .bg(c(if act { p.surface } else { p.rail }))
+                                    .when(act, |d| d.border_1().border_color(c(p.border)))
+                                    .v_flex()
+                                    .gap(px(4.))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.selected_round_idx = orig_i;
+                                        cx.notify();
+                                    }))
+                                    .when(act, |d| {
+                                        d.child(div().absolute().left(px(0.)).top(px(12.)).child(lav_pill(16.0, p.lav)))
+                                    })
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_size(px(13.))
+                                            .font_medium()
+                                            .text_color(c(if act { p.ink } else { p.ink_secondary }))
+                                            .child(title),
+                                    )
                                     .child(
                                         div()
                                             .h_flex()
                                             .items_center()
-                                            .gap(px(6.))
-                                            .child(div().text_xs().font_semibold().text_color(c(p.ink_secondary)).child(format!("#{round_num}")))
-                                            .child(status_dot(dot_hex)),
+                                            .gap(px(5.))
+                                            .text_size(px(11.))
+                                            .text_color(c(p.ink_muted))
+                                            .when(is_err, |d| d.child(dot(p.warn)))
+                                            .child(format!("{when} · {dur}")),
                                     )
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(dur)),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_semibold()
-                                    .line_height(px(18.))
-                                    .text_color(c(p.ink))
-                                    .child(headline),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(c(p.ink_muted))
-                                    .child(if score_tag.is_empty() {
-                                        ts
-                                    } else {
-                                        format!("{ts} · {score_tag}")
-                                    }),
-                            )
-                    }))
-                    .overflow_y_scrollbar(),
+                            }))
+                            .overflow_y_scrollbar(),
+                    ),
             );
 
-        let right_stage = if let Some(round) = selected_round {
-            self.render_selected_round_detail(&round, cx)
-        } else {
-            div()
-                .flex_1()
-                .h_full()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(c(p.ink_muted))
-                .child("暂无匹配轮次产出，点击右上角『▶ 立即运行』即可开启首轮实拍与沉淀。")
-                .into_any_element()
-        };
-
-        div().size_full().h_flex().child(left_rail).child(right_stage)
-    }
-
-    fn render_selected_round_detail(&self, round: &Value, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.p();
-        let parsed = self.cached_round_view(round);
-        let round_id = round["round_id"].as_str().unwrap_or("round").to_owned();
-        let dur = round["duration_ms"].as_u64().map(format_duration_ms).unwrap_or_default();
-        let ts = round["timestamp_epoch"].as_u64().map(format_epoch_short).unwrap_or_default();
-        let usage_badge = round.get("usage").and_then(Value::as_object).and_then(|u| {
-            let tok = u.get("total_tokens").and_then(Value::as_u64).unwrap_or(0);
-            let cost = u.get("est_cost_usd").and_then(Value::as_f64).unwrap_or(0.0);
-            if tok == 0 && cost <= 0.0 {
-                None
-            } else {
-                Some(format!(
-                    "⚡ {} tok · ${:.4}",
-                    crate::runtime_app::ops_panel::format_tokens_compact(tok),
-                    cost
-                ))
-            }
-        });
-        let rel_badge = round["release_rev"]
+        // ===== 右侧 max-w-[840px] 社论级产出详情 =====
+        let st = cur_round["status"].as_str().unwrap_or("succeeded");
+        let is_ok = st == "succeeded";
+        let rid = cur_round["round_id"].as_str().unwrap_or("round").to_owned();
+        let dur_s = cur_round["duration_ms"]
+            .as_u64()
+            .map(format_duration_ms)
+            .unwrap_or_else(|| "—".into());
+        let date_s = cur_round["timestamp_epoch"]
+            .as_u64()
+            .map(format_epoch_short)
+            .unwrap_or_else(|| "—".into());
+        let err_code = cur_round["error_code"].as_str().unwrap_or("").to_owned();
+        let err_msg = cur_round["error_message"]
             .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
-        let st = round["status"].as_str().unwrap_or("");
-        let is_failed_or_unknown = st != "succeeded";
-        let (st_lbl, st_fg, st_bg, st_bd) = if st == "succeeded" {
-            ("已完成", p.ok, p.ok_soft, p.ok_border)
-        } else if st == "unknown" {
-            ("状态未知", p.warn, p.warn_soft, p.warn_border)
-        } else {
-            ("执行异常", p.err, p.err_soft, p.err_border)
-        };
-
-        let reveal_target = parsed
+            .unwrap_or("")
+            .to_owned();
+        let first_path = view
             .docs
             .first()
             .map(|d| d.path.clone())
-            .or_else(|| parsed.images.first().map(|i| i.path.clone()))
-            .or_else(|| parsed.videos_audio.first().map(|v| v.path.clone()));
+            .or_else(|| view.images.first().map(|m| m.path.clone()))
+            .or_else(|| view.videos_audio.first().map(|m| m.path.clone()));
 
-        let mut stage = div()
-            .flex_1()
-            .min_w_0()
-            .h_full()
-            .p(px(20.))
+        let mut strip_items: Vec<(String, String)> = view
+            .scalars
+            .iter()
+            .take(4)
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        if strip_items.len() < 4 {
+            strip_items.push(("视觉取证".into(), format!("{} 张", view.images.len())));
+        }
+        if strip_items.len() < 4 {
+            strip_items.push(("生成文档".into(), format!("{} 份", view.docs.len())));
+        }
+        if strip_items.len() < 4 {
+            strip_items.push(("执行耗时".into(), dur_s.clone()));
+        }
+        if strip_items.len() < 4 {
+            strip_items.push(("轮次编号".into(), rid.clone()));
+        }
+        strip_items.truncate(4);
+
+        let card_id_meta = detail["instance"]["card_id"].as_str().unwrap_or("-").to_owned();
+        let rid_diag = rid.clone();
+        let ec_diag = err_code.clone();
+        let err_diag = err_msg.clone();
+
+        let mut article = div()
+            .w_full()
+            .max_w(px(840.))
+            .mx_auto()
+            .px(px(40.))
+            .pt(px(28.))
+            .pb(px(56.))
             .v_flex()
-            .gap(px(16.))
-            // 1. 产出主标题区
+            .gap(px(20.))
             .child(
                 div()
+                    .v_flex()
+                    .gap(px(10.))
+                    .child(
+                        div()
+                            .h_flex()
+                            .items_start()
+                            .justify_between()
+                            .gap(px(20.))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(22.))
+                                    .line_height(px(30.))
+                                    .font_bold()
+                                    .text_color(c(p.ink))
+                                    .child(view.headline.clone()),
+                            )
+                            .when_some(first_path, |d, path_open| {
+                                d.child(
+                                    div()
+                                        .id("out-open-dir")
+                                        .flex_shrink_0()
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(move |this, _, _, cx| {
+                                            this.reveal_round_media(path_open.clone(), cx);
+                                        }))
+                                        .child(btn_outline(Some("folder-open"), "打开目录", p).h(px(30.))),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .h_flex()
+                            .flex_wrap()
+                            .items_center()
+                            .gap(px(8.))
+                            .text_size(px(12.))
+                            .text_color(c(p.ink_muted))
+                            .child(dot(if is_ok { p.ok } else { p.warn }))
+                            .child(
+                                div()
+                                    .text_color(c(if is_ok { p.ink_secondary } else { p.warn }))
+                                    .child(if is_ok { "已完成" } else { "执行异常" }),
+                            )
+                            .child("·")
+                            .child(format!("耗时 {dur_s}"))
+                            .child("·")
+                            .child(date_s)
+                            .when(!view.submeta.is_empty(), |d| d.child("·").child(view.submeta.clone())),
+                    ),
+            );
+
+        if !is_ok {
+            article = article.child(
+                div()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(c(p.warn_border))
+                    .bg(c(p.warn_soft))
+                    .px(px(16.))
+                    .py(px(12.))
                     .h_flex()
-                    .items_start()
+                    .items_center()
                     .justify_between()
                     .gap(px(12.))
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
-                            .overflow_hidden()
-                            .v_flex()
-                            .gap(px(6.))
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(div().text_lg().font_semibold().text_color(c(p.ink)).child(parsed.headline.clone()))
-                                    .child(micro_badge(st_lbl, st_fg, st_bg, st_bd))
-                                    .child(micro_badge(dur, p.ink_secondary, p.recess, p.border))
-                                    .when_some(usage_badge, |d, ub| {
-                                        d.child(micro_badge(ub, p.accent, p.accent_soft, p.accent_border))
-                                    })
-                                    .when_some(rel_badge, |d, rb| {
-                                        d.child(micro_badge(rb, p.ink_secondary, p.recess, p.border))
-                                    })
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(ts)),
-                            )
-                            .when(!parsed.submeta.is_empty(), |d| {
-                                d.child(selectable_markdown(
-                                    SharedString::from(format!("rd-submeta-{round_id}")),
-                                    parsed.submeta.clone(),
-                                ))
-                            }),
-                    )
-                    .when_some(reveal_target, |d, path_to_open| {
-                        d.child(
-                            div().flex_shrink_0().child(
-                                Button::new("open-round-dir")
-                                    .small()
-                                    .ghost()
-                                    .label("打开所在目录")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.reveal_round_media(path_to_open.clone(), cx);
-                                    })),
-                            ),
-                        )
-                    }),
-            );
-
-        // 1.5 异常/未知轮次专属诊断卡片 + 一键「让管家诊断」（对齐 WebView .as-error-panel）
-        if is_failed_or_unknown {
-            let err_code = round["error_code"].as_str().unwrap_or(st).to_owned();
-            let err_msg = round["error_message"]
-                .as_str()
-                .or_else(|| round["note"].as_str())
-                .unwrap_or("本轮在执行期间中断或失败，请检查下方步骤轨迹或交给本房管家一键诊断。")
-                .to_owned();
-            let rid_diag = round_id.clone();
-            let ec_diag = err_code.clone();
-            let em_diag = err_msg.clone();
-            let step_pills = round["steps"].as_array().cloned().unwrap_or_default();
-
-            stage = stage.child(
-                div()
-                    .p(px(14.))
-                    .rounded(px(10.))
-                    .bg(c(p.err_soft))
-                    .border_1()
-                    .border_color(c(p.err_border))
-                    .v_flex()
-                    .gap(px(8.))
-                    .child(
-                        div()
                             .h_flex()
                             .items_center()
-                            .justify_between()
-                            .gap(px(8.))
+                            .gap(px(10.))
+                            .child(lucide_icon("triangle-alert", 15.0, p.warn))
                             .child(
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .gap(px(8.))
-                                    .child(div().text_xs().font_bold().text_color(c(p.err)).child("本轮异常诊断面板"))
-                                    .child(micro_badge(err_code, p.err, p.surface, p.err_border)),
-                            )
-                            .child(
-                                Button::new("ask-steward-diag-btn")
-                                    .xsmall()
-                                    .primary()
-                                    .label("🩺 让管家诊断")
-                                    .on_click(cx.listener(move |this, _, window, cx| {
-                                        this.ask_steward_diagnose_round(
-                                            rid_diag.clone(),
-                                            ec_diag.clone(),
-                                            em_diag.clone(),
-                                            window,
-                                            cx,
-                                        );
-                                    })),
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(px(12.5))
+                                    .text_color(c(p.ink))
+                                    .child(if err_msg.is_empty() {
+                                        "本轮未能完整落盘，可在「日志」页查看具体报错。".to_owned()
+                                    } else {
+                                        err_msg
+                                    }),
                             ),
                     )
-                    .child(selectable_markdown(
-                        SharedString::from(format!("rd-err-{round_id}")),
-                        err_msg,
-                    ))
-                    .when(!step_pills.is_empty(), |d| {
-                        d.child(div().flex().flex_wrap().gap(px(5.)).children(
-                            step_pills.into_iter().map(|s| {
-                                let sid = s["step_id"].as_str().or_else(|| s["id"].as_str()).unwrap_or("step");
-                                let sst = s["status"].as_str().unwrap_or("unknown");
-                                let ok = sst == "succeeded" || sst == "ok";
-                                micro_badge(
-                                    format!("{sid} · {sst}"),
-                                    if ok { p.ok } else { p.err },
-                                    if ok { p.ok_soft } else { p.surface },
-                                    if ok { p.ok_border } else { p.err_border },
-                                )
-                            }),
-                        ))
-                    }),
+                    .child(
+                        div()
+                            .id("out-diag-steward")
+                            .flex_shrink_0()
+                            .cursor_pointer()
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.ask_steward_diagnose_round(
+                                    rid_diag.clone(),
+                                    ec_diag.clone(),
+                                    err_diag.clone(),
+                                    window,
+                                    cx,
+                                );
+                            }))
+                            .child(btn_outline(Some("sparkles"), "交给管家诊断", p).h(px(28.)).text_size(px(12.))),
+                    ),
             );
         }
 
-        // 2. 实拍取证图 / 档案卡并排画廊（铺满宽屏清晰预览，点击开大图灯箱）
-        if !parsed.images.is_empty() {
-            let stage_thumbs: Vec<Option<PathBuf>> = parsed
-                .images
-                .iter()
-                .map(|im| self.thumb_or_queue(&im.path, 960, cx))
-                .collect();
-            stage = stage.child(
-                div().h_flex().gap(px(14.)).children(
-                    parsed.images.iter().zip(stage_thumbs).enumerate().map(|(i, (im, thumb))| {
-                        let lb_title = im.label.clone();
-                        let lb_path = im.path.clone();
+        // 4 列核心指标条
+        article = article.child(
+            div()
+                .rounded(px(12.))
+                .border_1()
+                .border_color(c(p.border))
+                .bg(c(p.surface))
+                .overflow_hidden()
+                .h_flex()
+                .children(strip_items.into_iter().enumerate().map(|(si, (k, v))| {
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .when(si > 0, |d| d.border_l_1().border_color(c(p.border)))
+                        .px(px(18.))
+                        .py(px(14.))
+                        .v_flex()
+                        .gap(px(4.))
+                        .child(div().text_size(px(11.)).font_medium().text_color(c(p.ink_muted)).child(k))
+                        .child(div().truncate().text_size(px(16.)).font_semibold().text_color(c(p.ink)).child(v))
+                })),
+        );
+
+        // 双列实拍证据图
+        if !view.images.is_empty() {
+            let mut img_rows = div().v_flex().gap(px(14.));
+            for (ri, pair) in view.images.chunks(2).enumerate() {
+                let mut row_el = div().h_flex().gap(px(14.));
+                for (ci, media) in pair.iter().enumerate() {
+                    let ttl = media.label.clone();
+                    let orig_path = media.path.clone();
+                    let thumb_opt = self.thumb_or_queue(&orig_path, 480, cx);
+                    let ttl_open = ttl.clone();
+                    let path_open = orig_path.clone();
+                    row_el = row_el.child(
                         div()
-                            .id(SharedString::from(format!("round-img-card-{i}")))
+                            .id(SharedString::from(format!("out-img-{ri}-{ci}")))
                             .flex_1()
                             .min_w_0()
                             .cursor_pointer()
-                            .rounded(px(10.))
-                            .bg(c(p.surface))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .overflow_hidden()
                             .v_flex()
+                            .gap(px(8.))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.active_modal = RuntimeModal::ImageLightbox {
-                                    title: lb_title.clone(),
-                                    path: lb_path.clone(),
+                                    title: ttl_open.clone(),
+                                    path: path_open.clone(),
                                 };
                                 cx.notify();
                             }))
                             .child(
                                 div()
-                                    .w_full()
-                                    .h(px(276.))
-                                    .bg(c(p.surface_soft))
+                                    .h(px(210.))
+                                    .rounded(px(10.))
+                                    .border_1()
+                                    .border_color(c(p.border))
+                                    .bg(c(p.recess))
                                     .overflow_hidden()
-                                    .when_some(thumb, |box_d, thumb_pb| {
-                                        box_d.child(img(thumb_pb).w_full().h_full().object_fit(ObjectFit::Contain))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .child(if let Some(pb) = thumb_opt {
+                                        img(pb).w_full().h_full().object_fit(ObjectFit::Cover).into_any_element()
+                                    } else {
+                                        lucide_icon("images", 20.0, p.ink_muted).into_any_element()
                                     }),
                             )
                             .child(
                                 div()
-                                    .px(px(12.))
-                                    .py(px(8.))
-                                    .border_t_1()
-                                    .border_color(c(p.border))
-                                    .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(div().text_xs().font_semibold().text_color(c(p.ink)).child(im.label.clone()))
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(im.size_label.clone())),
-                            )
-                    }),
-                ),
-            );
-        }
-
-        // 3. 视频/音频成品快捷卡
-        if !parsed.videos_audio.is_empty() {
-            stage = stage.child(
-                div().h_flex().flex_wrap().gap(px(10.)).children(
-                    parsed.videos_audio.iter().enumerate().map(|(i, m)| {
-                        let p_open = m.path.clone();
-                        let p_dir = m.path.clone();
-                        div()
-                            .p(px(12.))
-                            .rounded(px(10.))
-                            .bg(c(p.surface))
-                            .border_1()
-                            .border_color(c(p.border))
-                            .h_flex()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(micro_badge(m.kind.to_uppercase(), p.accent, p.accent_soft, p.accent_border))
-                            .child(div().text_xs().font_semibold().child(format!("{} ({})", m.label, m.size_label)))
-                            .child(
-                                Button::new(SharedString::from(format!("va-play-{i}")))
-                                    .xsmall()
-                                    .primary()
-                                    .label("▶ 播放")
-                                    .on_click(move |_, _, _| open_file_in_os(&p_open)),
-                            )
-                            .child(
-                                Button::new(SharedString::from(format!("va-dir-{i}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label("目录")
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.reveal_round_media(p_dir.clone(), cx);
-                                    })),
-                            )
-                    }),
-                ),
-            );
-        }
-
-        // 4. 全量多文档渲染（Markdown / SRT 字幕时间轴 / JSON / 文本，零 260 行截断、原生可鼠标划选复制）
-        for (di, doc) in parsed.docs.iter().enumerate() {
-            let doc_copy = doc.body.clone();
-            let doc_open = doc.path.clone();
-            let doc_body_el: AnyElement = if doc.kind == "srt" {
-                let cues = parse_srt_cues(&doc.body);
-                if cues.is_empty() {
-                    selectable_code_block(SharedString::from(format!("rd-srt-{round_id}-{di}")), "text", &doc.body)
-                } else {
-                    div()
-                        .v_flex()
-                        .gap(px(5.))
-                        .children(cues.into_iter().map(|(idx, tc, txt)| {
-                            div()
-                                .p(px(7.))
-                                .rounded(px(6.))
-                                .bg(c(p.rail))
-                                .h_flex()
-                                .gap(px(10.))
-                                .text_xs()
-                                .child(div().w(px(28.)).text_color(c(p.ink_muted)).child(format!("#{idx}")))
-                                .child(div().w(px(176.)).font_medium().text_color(c(p.accent)).child(tc))
-                                .child(div().flex_1().min_w_0().text_color(c(p.ink)).child(txt))
-                        }))
-                        .into_any_element()
+                                    .truncate()
+                                    .text_size(px(11.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child(format!("{} · {}", ttl, media.size_label)),
+                            ),
+                    );
                 }
-            } else if doc.kind == "json" {
-                selectable_code_block(SharedString::from(format!("rd-json-{round_id}-{di}")), "json", &doc.body)
-            } else {
-                selectable_markdown(SharedString::from(format!("rd-md-{round_id}-{di}")), doc.body.clone())
-            };
+                if pair.len() == 1 {
+                    row_el = row_el.child(div().flex_1());
+                }
+                img_rows = img_rows.child(row_el);
+            }
+            article = article.child(img_rows);
+        }
 
-            stage = stage.child(
+        // 视频/音频成品直达条
+        if !view.videos_audio.is_empty() {
+            article = article.child(
                 div()
-                    .p(px(18.))
-                    .rounded(px(10.))
-                    .bg(c(p.surface))
+                    .rounded(px(12.))
                     .border_1()
                     .border_color(c(p.border))
+                    .bg(c(p.surface))
+                    .overflow_hidden()
                     .v_flex()
-                    .gap(px(12.))
-                    .child(
+                    .children(view.videos_audio.iter().enumerate().map(|(vi, m)| {
+                        let mp = m.path.clone();
+                        let mp_rev = m.path.clone();
                         div()
-                            .pb(px(10.))
-                            .border_b_1()
-                            .border_color(c(p.border))
+                            .h(px(48.))
+                            .px(px(18.))
+                            .when(vi > 0, |d| d.border_t_1().border_color(c(p.border)))
                             .h_flex()
                             .items_center()
                             .justify_between()
+                            .gap(px(12.))
                             .child(
                                 div()
+                                    .min_w_0()
+                                    .flex_1()
                                     .h_flex()
                                     .items_center()
-                                    .gap(px(8.))
-                                    .child(div().font_semibold().text_sm().child(doc.label.clone()))
-                                    .when(!doc.size_label.is_empty(), |x| {
-                                        x.child(micro_badge(doc.size_label.clone(), p.ink_muted, p.recess, p.border))
-                                    }),
+                                    .gap(px(10.))
+                                    .child(lucide_icon("play", 13.5, p.accent))
+                                    .child(div().truncate().text_size(px(13.)).font_medium().text_color(c(p.ink)).child(m.label.clone()))
+                                    .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(m.size_label.clone())),
                             )
                             .child(
                                 div()
                                     .h_flex()
                                     .gap(px(6.))
                                     .child(
-                                        Button::new(SharedString::from(format!("doc-copy-{di}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label("复制全文")
+                                        div()
+                                            .id(SharedString::from(format!("va-play-{vi}")))
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.copy_to_clipboard(doc_copy.clone(), "文稿全文", cx);
-                                            })),
+                                                let _ = open_file_in_os(&mp);
+                                                this.set_toast("已调用系统播放器打开", cx);
+                                            }))
+                                            .child(btn_outline(Some("play"), "播放", p).h(px(26.)).text_size(px(11.5))),
                                     )
                                     .child(
-                                        Button::new(SharedString::from(format!("doc-open-{di}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label("打开文件")
-                                            .on_click(move |_, _, _| open_file_in_os(&doc_open)),
+                                        div()
+                                            .id(SharedString::from(format!("va-dir-{vi}")))
+                                            .cursor_pointer()
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.reveal_round_media(mp_rev.clone(), cx);
+                                            }))
+                                            .child(btn_outline(Some("folder-open"), "定位", p).h(px(26.)).text_size(px(11.5))),
                                     ),
-                            ),
-                    )
-                    .child(doc_body_el),
-            );
-        }
-
-        // 4.5 其余标量产出指标（绝不因存在 Markdown 而被吞掉！）
-        if !parsed.scalars.is_empty() {
-            stage = stage.child(
-                div()
-                    .p(px(16.))
-                    .rounded(px(10.))
-                    .bg(c(p.surface))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(8.))
-                    .child(div().text_xs().font_semibold().text_color(c(p.ink_muted)).child("本轮其他结构化产出与指标"))
-                    .children(parsed.scalars.into_iter().enumerate().map(|(si, (k, v))| {
-                        div()
-                            .h_flex()
-                            .items_start()
-                            .gap(px(10.))
-                            .text_xs()
-                            .child(div().w(px(150.)).flex_shrink_0().text_color(c(p.ink_muted)).child(k))
-                            .child(div().flex_1().min_w_0().child(selectable_markdown(
-                                SharedString::from(format!("rd-sc-{round_id}-{si}")),
-                                v,
-                            )))
+                            )
                     })),
             );
         }
 
-        // 5. 可折叠「步骤轨迹 (ok/total) 与本轮参数」（含 record_path 复制按钮）
-        let steps_arr = round["steps"].as_array().cloned().unwrap_or_default();
-        let step_total = steps_arr.len();
-        let step_ok = steps_arr
-            .iter()
-            .filter(|s| matches!(s["status"].as_str(), Some("succeeded" | "ok" | "done")))
-            .count();
-        let rec_path = round["record_path"].as_str().unwrap_or("").to_owned();
-
-        let mut trace_box = div()
-            .rounded(px(10.))
-            .bg(c(p.surface))
-            .border_1()
-            .border_color(c(p.border))
-            .v_flex()
-            .child(
+        // 带边框编辑简报 / 多文档阅读卡
+        for (di, doc) in view.docs.iter().enumerate() {
+            let copy_body = doc.body.clone();
+            let doc_path = doc.path.clone();
+            let char_cnt = doc.body.chars().count();
+            let body_el = if doc.kind == "json" {
+                if let Ok(parsed) = serde_json::from_str::<Value>(&doc.body) {
+                    crate::human_view::render_human_json_cards(
+                        &format!("rt-doc-{di}"),
+                        &parsed,
+                        p,
+                        Some("该产出摘要暂无更多细节。"),
+                    )
+                    .into_any_element()
+                } else {
+                    selectable_markdown(SharedString::from(format!("doc-md-{di}")), doc.body.clone())
+                }
+            } else if doc.kind == "srt" {
+                let cues = parse_srt_cues(&doc.body);
                 div()
-                    .id("toggle-steps-trace")
-                    .cursor_pointer()
-                    .px(px(14.))
-                    .py(px(10.))
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.steps_trace_expanded = !this.steps_trace_expanded;
-                        cx.notify();
-                    }))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_semibold()
-                            .child(format!(
-                                "{} 步骤轨迹 ({step_ok}/{step_total}) 与本轮参数快照",
-                                if self.steps_trace_expanded { "▾" } else { "▸" }
-                            )),
-                    ),
-            );
-
-        if self.steps_trace_expanded {
-            let inputs_pretty = serde_json::to_string_pretty(&round["inputs_used"]).unwrap_or_default();
-            let rec_copy = rec_path.clone();
-            trace_box = trace_box.child(
-                div()
-                    .px(px(14.))
-                    .pb(px(14.))
                     .v_flex()
                     .gap(px(8.))
-                    .border_t_1()
-                    .border_color(c(p.border))
-                    .when(!rec_path.is_empty(), |d| {
-                        d.child(
-                            div()
-                                .pt(px(8.))
-                                .h_flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(8.))
-                                .child(div().text_xs().text_color(c(p.ink_muted)).child(format!("存证记录：{rec_path}")))
-                                .child(
-                                    Button::new("copy-rec-path")
-                                        .xsmall()
-                                        .ghost()
-                                        .label("复制路径")
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.copy_to_clipboard(rec_copy.clone(), "存证记录路径", cx);
-                                        })),
-                                ),
-                        )
-                    })
-                    .children(steps_arr.into_iter().enumerate().map(|(i, s)| {
-                        let sid = s["step_id"].as_str().or_else(|| s["id"].as_str()).unwrap_or("");
-                        let sst = s["status"].as_str().unwrap_or("");
-                        let ok = matches!(sst, "succeeded" | "ok" | "done");
-                        let sdur = s["duration_ms"].as_u64().map(format_duration_ms).unwrap_or_default();
+                    .children(cues.into_iter().map(|(idx_s, ts, line)| {
                         div()
-                            .pt(px(6.))
                             .h_flex()
-                            .justify_between()
-                            .text_xs()
-                            .child(format!("{:02} {sid}", i + 1))
-                            .child(
-                                div()
-                                    .text_color(c(if ok { p.ok } else { p.err }))
-                                    .child(format!("{sst} · {sdur}")),
-                            )
+                            .items_start()
+                            .gap(px(12.))
+                            .text_size(px(12.5))
+                            .child(div().w(px(24.)).text_color(c(p.ink_muted)).child(idx_s))
+                            .child(div().w(px(150.)).flex_shrink_0().text_color(c(p.ink_muted)).child(ts))
+                            .child(div().flex_1().text_color(c(p.ink_secondary)).child(line))
                     }))
+                    .into_any_element()
+            } else {
+                selectable_markdown(SharedString::from(format!("doc-md-{di}")), doc.body.clone())
+            };
+
+            article = article.child(
+                div()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.surface))
+                    .overflow_hidden()
+                    .v_flex()
                     .child(
                         div()
-                            .mt(px(6.))
-                            .p(px(10.))
-                            .rounded(px(6.))
-                            .bg(c(p.rail))
-                            .child(selectable_code_block(
-                                SharedString::from(format!("rd-inputs-{round_id}")),
-                                "json",
-                                &inputs_pretty,
-                            )),
-                    ),
+                            .h(px(44.))
+                            .px(px(20.))
+                            .border_b_1()
+                            .border_color(c(p.border))
+                            .h_flex()
+                            .items_center()
+                            .gap(px(10.))
+                            .child(lucide_icon("book-open", 14.0, p.ink_muted))
+                            .child(div().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child(doc.label.clone()))
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(c(p.ink_muted))
+                                    .child(format!("约 {char_cnt} 字 · {}", doc.size_label)),
+                            )
+                            .child(
+                                div()
+                                    .ml_auto()
+                                    .h_flex()
+                                    .gap(px(6.))
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("doc-cp-{di}")))
+                                            .cursor_pointer()
+                                            .px(px(8.))
+                                            .py(px(4.))
+                                            .rounded(px(5.))
+                                            .h_flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .text_size(px(12.))
+                                            .text_color(c(p.ink_secondary))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.copy_to_clipboard(copy_body.clone(), "文档内容", cx);
+                                            }))
+                                            .child(lucide_icon("copy", 12.5, p.ink_muted))
+                                            .child("复制"),
+                                    )
+                                    .child(
+                                        div()
+                                            .id(SharedString::from(format!("doc-open-{di}")))
+                                            .cursor_pointer()
+                                            .px(px(8.))
+                                            .py(px(4.))
+                                            .rounded(px(5.))
+                                            .h_flex()
+                                            .items_center()
+                                            .gap(px(5.))
+                                            .text_size(px(12.))
+                                            .text_color(c(p.ink_secondary))
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                let _ = open_file_in_os(&doc_path);
+                                                this.set_toast("已调用系统默认程序打开", cx);
+                                            }))
+                                            .child(lucide_icon("arrow-up-right", 12.5, p.ink_muted))
+                                            .child("打开"),
+                                    ),
+                            ),
+                    )
+                    .child(div().px(px(28.)).py(px(22.)).child(body_el)),
             );
         }
 
-        stage.child(trace_box).overflow_y_scrollbar().into_any_element()
+        // 可折叠「步骤轨迹与本轮参数」卡片（绑定真实 card_steps）
+        article = article.child(
+            div()
+                .rounded(px(12.))
+                .border_1()
+                .border_color(c(p.border))
+                .bg(c(p.surface))
+                .overflow_hidden()
+                .v_flex()
+                .child(
+                    div()
+                        .id("out-trace-toggle")
+                        .cursor_pointer()
+                        .h(px(44.))
+                        .px(px(20.))
+                        .h_flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.steps_trace_expanded = !this.steps_trace_expanded;
+                            cx.notify();
+                        }))
+                        .child(div().text_size(px(12.5)).font_medium().text_color(c(p.ink)).child("步骤轨迹与本轮参数"))
+                        .child(
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(c(p.ink_muted))
+                                .child(format!("{} 步 · {rid}", card_steps.len())),
+                        )
+                        .child(
+                            div().ml_auto().child(lucide_icon(
+                                if self.steps_trace_expanded { "chevron-up" } else { "chevron-down" },
+                                14.5,
+                                p.ink_muted,
+                            )),
+                        ),
+                )
+                .when(self.steps_trace_expanded, |d| {
+                    d.child(
+                        div()
+                            .border_t_1()
+                            .border_color(c(p.border))
+                            .h_flex()
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .px(px(20.))
+                                    .py(px(16.))
+                                    .v_flex()
+                                    .gap(px(10.))
+                                    .children(card_steps.iter().enumerate().map(|(si, st_v)| {
+                                        let label = st_v["title"]
+                                            .as_str()
+                                            .or_else(|| st_v["label"].as_str())
+                                            .or_else(|| st_v["id"].as_str())
+                                            .unwrap_or("step");
+                                        div()
+                                            .h_flex()
+                                            .items_center()
+                                            .gap(px(10.))
+                                            .text_size(px(12.5))
+                                            .child(lucide_icon(
+                                                if is_ok { "circle-check" } else { "triangle-alert" },
+                                                13.5,
+                                                if is_ok { p.ok } else { p.warn },
+                                            ))
+                                            .child(div().w(px(22.)).text_color(c(p.ink_muted)).child(format!("{:02}", si + 1)))
+                                            .child(div().flex_1().text_color(c(p.ink_secondary)).child(label.to_owned()))
+                                    })),
+                            )
+                            .child(
+                                div()
+                                    .w(px(240.))
+                                    .border_l_1()
+                                    .border_color(c(p.border))
+                                    .bg(c(p.rail))
+                                    .px(px(18.))
+                                    .py(px(16.))
+                                    .v_flex()
+                                    .gap(px(8.))
+                                    .child(
+                                        div()
+                                            .h_flex()
+                                            .justify_between()
+                                            .text_size(px(12.))
+                                            .child(div().text_color(c(p.ink_muted)).child("卡带"))
+                                            .child(div().text_color(c(p.ink_secondary)).child(card_id_meta)),
+                                    )
+                                    .child(
+                                        div()
+                                            .h_flex()
+                                            .justify_between()
+                                            .text_size(px(12.))
+                                            .child(div().text_color(c(p.ink_muted)).child("耗时"))
+                                            .child(div().text_color(c(p.ink_secondary)).child(dur_s)),
+                                    ),
+                            ),
+                    )
+                }),
+        );
+
+        let right_scroll = div()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .overflow_hidden()
+            .child(div().size_full().child(article).overflow_y_scrollbar());
+
+        div()
+            .size_full()
+            .flex_1()
+            .min_h_0()
+            .overflow_hidden()
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(left_pane)
+            .child(right_scroll)
     }
 
-    fn render_room_steward_drawer(&self, detail: &Value, cx: &mut Context<Self>) -> Div {
+    /// 1:1 渲染 `运行台.zip/src/components/AIDrawer.tsx` 本房管家浮岛抽屉（绑定真实 `detail["steward_state"]` 与 `detail["latest_briefing"]`）。
+    pub fn render_room_steward_drawer(&self, detail: &Value, cx: &mut Context<Self>) -> Div {
         let p = self.p();
+        let room_name = detail["instance"]["name"]
+            .as_str()
+            .unwrap_or("当前房间")
+            .to_owned();
         let steward = &detail["steward_state"];
         let msgs = steward["messages"].as_array().cloned().unwrap_or_default();
         let proposals: Vec<Value> = steward["pending_proposals"]
@@ -1324,227 +1329,114 @@ impl RuntimeDeskApp {
             .into_iter()
             .filter(|pr| pr["status"].as_str() == Some("pending"))
             .collect();
-        let briefing = detail["latest_briefing"]
+        let briefing_text = detail["latest_briefing"]
             .as_object()
             .or_else(|| steward["latest_briefing"].as_object())
-            .filter(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true));
-        let eng_lbl = self.steward_engine_label();
-        let room_name = detail["instance"]["name"].as_str().unwrap_or("当前房间").to_owned();
-        let rounds_cnt = detail["instance"]["total_rounds"].as_u64().unwrap_or(0);
-        let is_confirm_all = self.confirm_policy == "confirm_all";
-        let drawer_w = self.prefs.runtime_steward_width.clamp(300.0, 560.0);
+            .filter(|b| b.get("acknowledged").and_then(Value::as_bool) != Some(true))
+            .and_then(|b| {
+                b.get("summary")
+                    .or_else(|| b.get("headline"))
+                    .or_else(|| b.get("message"))
+                    .and_then(Value::as_str)
+            })
+            .filter(|s| !s.trim().is_empty())
+            .map(str::to_owned);
+        let chips = ["复盘最近一轮", "调优参数", "解释异常"];
 
         div()
-            .w(px(drawer_w))
+            .w(px(340.))
             .h_full()
             .bg(c(p.rail))
-            .border_r_1()
-            .border_color(c(p.border))
             .v_flex()
-            .overflow_hidden()
             .child(
                 div()
+                    .h(px(56.))
                     .flex_shrink_0()
-                    .px(px(12.))
-                    .py(px(8.))
-                    .bg(c(p.surface))
+                    .px(px(16.))
                     .border_b_1()
                     .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(6.))
+                    .h_flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(lucide_icon("sparkles", 15.0, p.lav))
                     .child(
                         div()
-                            .h_flex()
-                            .items_center()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .v_flex()
-                                    .child(div().font_semibold().text_xs().text_color(c(p.ink)).child("本房专属管家"))
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(eng_lbl)),
-                            )
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(3.))
-                                    .child(
-                                        Button::new("rm-st-narrow")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("‹")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_steward_width =
-                                                    (this.prefs.runtime_steward_width - 36.0).max(300.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("rm-st-wide")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("›")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_steward_width =
-                                                    (this.prefs.runtime_steward_width + 36.0).min(560.0);
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("rm-steward-eng")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("引擎")
-                                            .on_click(cx.listener(|this, _, window, cx| {
-                                                this.open_steward_engine_modal(window, cx);
-                                            })),
-                                    )
-                                    .child(
-                                        Button::new("rm-steward-hide")
-                                            .xsmall()
-                                            .ghost()
-                                            .label("收起")
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.prefs.runtime_steward_open = false;
-                                                this.save_prefs();
-                                                cx.notify();
-                                            })),
-                                    ),
-                            ),
+                            .flex_1()
+                            .min_w_0()
+                            .v_flex()
+                            .child(div().text_size(px(13.)).font_semibold().text_color(c(p.ink)).child("本房管家"))
+                            .child(div().truncate().text_size(px(11.)).text_color(c(p.ink_muted)).child(room_name)),
                     )
                     .child(
                         div()
-                            .h_flex()
+                            .id("st-eng-open")
+                            .cursor_pointer()
+                            .px(px(7.))
+                            .py(px(3.))
+                            .rounded(px(5.))
+                            .text_size(px(11.))
+                            .text_color(c(p.ink_muted))
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_steward_engine_modal(window, cx);
+                            }))
+                            .child("引擎"),
+                    )
+                    .child(
+                        div()
+                            .id("st-close-x")
+                            .cursor_pointer()
+                            .w(px(26.))
+                            .h(px(26.))
+                            .rounded(px(6.))
+                            .flex()
                             .items_center()
-                            .justify_between()
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child("确认策略"))
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(4.))
-                                    .child(
-                                        div()
-                                            .id("st-pol-hr")
-                                            .cursor_pointer()
-                                            .px(px(7.))
-                                            .py(px(2.))
-                                            .rounded(px(5.))
-                                            .bg(c(if !is_confirm_all { p.accent_soft } else { p.recess }))
-                                            .border_1()
-                                            .border_color(c(if !is_confirm_all { p.accent_border } else { p.border }))
-                                            .text_xs()
-                                            .text_color(c(if !is_confirm_all { p.accent } else { p.ink_muted }))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.set_confirm_policy("confirm_high_risk", cx);
-                                            }))
-                                            .child("高危确认"),
-                                    )
-                                    .child(
-                                        div()
-                                            .id("st-pol-all")
-                                            .cursor_pointer()
-                                            .px(px(7.))
-                                            .py(px(2.))
-                                            .rounded(px(5.))
-                                            .bg(c(if is_confirm_all { p.warn_soft } else { p.recess }))
-                                            .border_1()
-                                            .border_color(c(if is_confirm_all { p.warn_border } else { p.border }))
-                                            .text_xs()
-                                            .text_color(c(if is_confirm_all { p.warn } else { p.ink_muted }))
-                                            .on_click(cx.listener(|this, _, _, cx| {
-                                                this.set_confirm_policy("confirm_all", cx);
-                                            }))
-                                            .child("全量确认"),
-                                    ),
-                            ),
+                            .justify_center()
+                            .text_size(px(15.))
+                            .text_color(c(p.ink_muted))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.prefs.runtime_steward_open = false;
+                                this.save_prefs();
+                                cx.notify();
+                            }))
+                            .child("×"),
                     ),
             )
-            .when_some(briefing, |d, b| {
-                let summary = b
-                    .get("summary")
-                    .and_then(Value::as_str)
-                    .unwrap_or("有新的值班周期简报")
-                    .to_owned();
-                let rec = b
-                    .get("recommended_action")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_owned();
-                let sev = b.get("severity").and_then(Value::as_str).unwrap_or("").to_owned();
-                let ecode = b.get("error_code").and_then(Value::as_str).unwrap_or("").to_owned();
-                let quick_acts: Vec<(String, String)> = b
-                    .get("suggested_quick_actions")
-                    .and_then(Value::as_array)
-                    .map(|a| {
-                        a.iter()
-                            .filter_map(|x| {
-                                let lbl = x["label"].as_str().or_else(|| x.as_str())?;
-                                let prompt = x["prompt"].as_str().unwrap_or(lbl);
-                                Some((lbl.to_owned(), prompt.to_owned()))
-                            })
-                            .collect()
-                    })
-                    .unwrap_or_default();
-
-                d.child(
-                    div()
-                        .m(px(10.))
-                        .p(px(10.))
-                        .rounded(px(8.))
-                        .bg(c(p.accent_soft))
-                        .border_1()
-                        .border_color(c(p.accent_border))
-                        .v_flex()
-                        .gap(px(6.))
-                        .child(
+            .child(
+                div()
+                    .id("steward-chat-scroll")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(px(16.))
+                    .py(px(16.))
+                    .v_flex()
+                    .gap(px(14.))
+                    .track_scroll(&self.steward_scroll)
+                    .vertical_scrollbar(&self.steward_scroll)
+                    .when_some(briefing_text, |d, br| {
+                        d.child(
                             div()
-                                .h_flex()
-                                .items_center()
-                                .justify_between()
-                                .gap(px(6.))
-                                .child(div().text_xs().font_semibold().text_color(c(p.accent)).child("周期值班简报"))
+                                .rounded(px(12.))
+                                .border_1()
+                                .border_color(c(p.border))
+                                .bg(c(p.surface))
+                                .p(px(14.))
+                                .v_flex()
+                                .gap(px(8.))
+                                .child(div().text_size(px(11.)).font_medium().text_color(c(p.ink_muted)).child("看门狗简报"))
+                                .child(div().text_size(px(12.5)).text_color(c(p.ink_secondary)).child(br))
                                 .child(
                                     div()
-                                        .h_flex()
-                                        .gap(px(4.))
-                                        .when(!sev.is_empty(), |x| {
-                                            x.child(micro_badge(sev, p.warn, p.warn_soft, p.warn_border))
-                                        })
-                                        .when(!ecode.is_empty(), |x| {
-                                            x.child(micro_badge(ecode, p.err, p.err_soft, p.err_border))
-                                        }),
+                                        .id("st-ack-brief")
+                                        .cursor_pointer()
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.ack_briefing(cx);
+                                        }))
+                                        .child(btn_outline(Some("check"), "已阅归档", p).h(px(26.)).text_size(px(11.5))),
                                 ),
                         )
-                        .child(div().text_xs().text_color(c(p.ink)).child(summary))
-                        .when(!rec.is_empty(), |x| {
-                            x.child(div().text_xs().text_color(c(p.ink_secondary)).child(rec))
-                        })
-                        .when(!quick_acts.is_empty(), |x| {
-                            x.child(div().flex().flex_wrap().gap(px(4.)).children(
-                                quick_acts.into_iter().enumerate().map(|(qi, (qlbl, qprompt))| {
-                                    Button::new(SharedString::from(format!("br-qa-{qi}")))
-                                        .xsmall()
-                                        .primary()
-                                        .label(qlbl)
-                                        .on_click(cx.listener(move |this, _, window, cx| {
-                                            this.send_steward_message(Some(qprompt.clone()), window, cx);
-                                        }))
-                                }),
-                            ))
-                        })
-                        .child(
-                            Button::new("ack-briefing")
-                                .xsmall()
-                                .ghost()
-                                .label("确认已读")
-                                .on_click(cx.listener(|this, _, _, cx| this.ack_briefing(cx))),
-                        ),
-                )
-            })
-            .when(!proposals.is_empty(), |d| {
-                d.child(div().px(px(10.)).pt(px(8.)).v_flex().gap(px(6.)).children(
-                    proposals.into_iter().enumerate().map(|(i, pr)| {
+                    })
+                    .children(proposals.into_iter().enumerate().map(|(pi, pr)| {
                         let pid = pr["proposal_id"]
                             .as_str()
                             .or_else(|| pr["id"].as_str())
@@ -1552,336 +1444,158 @@ impl RuntimeDeskApp {
                             .to_owned();
                         let pid_a = pid.clone();
                         let pid_r = pid.clone();
-                        let txt = pr["title"]
+                        let ttl = pr["title"]
                             .as_str()
                             .or_else(|| pr["summary"].as_str())
-                            .unwrap_or("待确认调整提案")
+                            .unwrap_or("待批准提案")
                             .to_owned();
-                        let detail_txt = pr["summary"].as_str().unwrap_or("").to_owned();
-                        let risk = pr["risk_level"].as_str().unwrap_or("").to_owned();
-                        let diff_lines: Vec<String> = pr["diff_lines"]
-                            .as_array()
-                            .map(|a| a.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                            .unwrap_or_default();
+                        let det = pr["summary"]
+                            .as_str()
+                            .or_else(|| pr["risk_note"].as_str())
+                            .unwrap_or("只影响下一轮起的参数，可随时撤回")
+                            .to_owned();
                         div()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(p.warn_soft))
+                            .rounded(px(12.))
                             .border_1()
-                            .border_color(c(p.warn_border))
+                            .border_color(c(p.border))
+                            .bg(c(p.surface))
+                            .p(px(14.))
                             .v_flex()
                             .gap(px(6.))
+                            .child(div().text_size(px(11.)).font_medium().text_color(c(p.ink_muted)).child("待批准提案"))
+                            .child(div().text_size(px(13.)).font_semibold().text_color(c(p.ink)).child(ttl))
+                            .child(div().text_size(px(11.5)).text_color(c(p.ink_muted)).child(det))
                             .child(
                                 div()
+                                    .mt(px(6.))
                                     .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(div().text_xs().font_semibold().text_color(c(p.warn)).child(txt))
-                                    .when(!risk.is_empty(), |x| {
-                                        x.child(micro_badge(risk, p.err, p.err_soft, p.err_border))
-                                    }),
-                            )
-                            .when(!detail_txt.is_empty(), |x| {
-                                x.child(div().text_xs().text_color(c(p.ink_secondary)).child(detail_txt))
-                            })
-                            .when(!diff_lines.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .p(px(6.))
-                                        .rounded(px(6.))
-                                        .bg(c(p.surface))
-                                        .v_flex()
-                                        .gap(px(2.))
-                                        .children(diff_lines.into_iter().map(|dl| {
-                                            div().text_xs().text_color(c(p.ink_secondary)).child(format!("• {dl}"))
-                                        })),
-                                )
-                            })
-                            .child(
-                                div()
-                                    .h_flex()
-                                    .gap(px(6.))
+                                    .gap(px(8.))
                                     .child(
-                                        Button::new(SharedString::from(format!("sp-ok-{i}")))
-                                            .xsmall()
-                                            .primary()
-                                            .label("确认执行")
+                                        div()
+                                            .id(SharedString::from(format!("sp-ok-{pi}")))
+                                            .flex_1()
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.decide_proposal("instance", pid_a.clone(), "confirm", cx);
-                                            })),
+                                                this.decide_proposal("steward", pid_a.clone(), "confirm", cx);
+                                            }))
+                                            .child(btn_mono(None, "批准", p).w_full().h(px(28.)).text_size(px(12.))),
                                     )
                                     .child(
-                                        Button::new(SharedString::from(format!("sp-no-{i}")))
-                                            .xsmall()
-                                            .ghost()
-                                            .label("拒绝")
+                                        div()
+                                            .id(SharedString::from(format!("sp-no-{pi}")))
+                                            .flex_1()
+                                            .cursor_pointer()
                                             .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.decide_proposal("instance", pid_r.clone(), "reject", cx);
-                                            })),
+                                                this.decide_proposal("steward", pid_r.clone(), "reject", cx);
+                                            }))
+                                            .child(btn_outline(None, "驳回", p).w_full().h(px(28.)).text_size(px(12.))),
                                     ),
                             )
-                    }),
-                ))
-            })
-            .child(
-                div()
-                    .id("steward-chat-scroll")
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .p(px(10.))
-                    .v_flex()
-                    .gap(px(8.))
-                    .track_scroll(&self.steward_scroll)
-                    .vertical_scrollbar(&self.steward_scroll)
+                    }))
                     .when(msgs.is_empty(), |d| {
                         d.child(
                             div()
-                                .p(px(12.))
-                                .rounded(px(9.))
-                                .bg(c(p.surface))
+                                .rounded(px(12.))
                                 .border_1()
                                 .border_color(c(p.border))
-                                .v_flex()
-                                .gap(px(5.))
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .font_bold()
-                                        .text_color(c(p.ink))
-                                        .child(format!("已值守「{room_name}」（累计 {rounds_cnt} 轮）")),
-                                )
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(c(p.ink_secondary))
-                                        .child("点下方快捷指令或直接对话，可查失败原因、热更新下轮参数或调整定时排程；回复内容支持鼠标划选复制。"),
-                                ),
+                                .bg(c(p.surface))
+                                .px(px(14.))
+                                .py(px(12.))
+                                .text_size(px(12.5))
+                                .text_color(c(p.ink_secondary))
+                                .child("我是本房管家，可以帮你复盘最近产出、定位超时异常或安全微调下一轮参数。"),
                         )
                     })
                     .children(msgs.into_iter().enumerate().map(|(mi, m)| {
-                        let role = m["role"].as_str().unwrap_or("assistant");
-                        let raw_text = m["text"]
-                            .as_str()
-                            .or_else(|| m["content"].as_str())
-                            .unwrap_or("");
-                        let text = unwrap_steward_message(raw_text);
-                        let ts = m["timestamp_epoch"]
-                            .as_u64()
-                            .map(format_epoch_short)
-                            .unwrap_or_default();
-                        let act = m["executed_action"].as_str().unwrap_or("").to_owned();
-                        let kind = m["kind"].as_str().unwrap_or("");
-                        let diag = m["diagnosis"].as_str().unwrap_or("").to_owned();
-                        let denied = m["boundary_denied"].as_bool().unwrap_or(false);
-                        let is_user = role == "user";
-                        let sender_lbl = if is_user {
-                            "你"
-                        } else if kind == "briefing" {
-                            "看门狗简报"
-                        } else if kind == "reflection" {
-                            "周期复盘"
-                        } else {
-                            "本房管家"
-                        };
+                        let is_user = m["role"].as_str() == Some("user");
+                        let txt = unwrap_steward_message(
+                            m["text"].as_str().or_else(|| m["content"].as_str()).unwrap_or(""),
+                        );
                         div()
-                            .p(px(10.))
-                            .rounded(px(8.))
-                            .bg(c(if is_user {
-                                p.accent_soft
-                            } else if denied {
-                                p.err_soft
-                            } else {
-                                p.surface
-                            }))
-                            .border_1()
-                            .border_color(c(if is_user {
-                                p.accent_border
-                            } else if denied {
-                                p.err_border
-                            } else {
-                                p.border
-                            }))
                             .v_flex()
-                            .gap(px(5.))
-                            .child(
+                            .when(is_user, |d| d.items_end())
+                            .when(!is_user, |d| d.items_start())
+                            .child(if is_user {
                                 div()
-                                    .h_flex()
-                                    .items_center()
-                                    .justify_between()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_semibold()
-                                            .text_color(c(if is_user { p.accent } else if denied { p.err } else { p.ink_secondary }))
-                                            .child(sender_lbl),
-                                    )
-                                    .child(div().text_xs().text_color(c(p.ink_muted)).child(ts)),
-                            )
-                            .child(selectable_markdown(SharedString::from(format!("st-md-{mi}")), text))
-                            .when(!diag.is_empty(), |x| {
-                                x.child(
-                                    div()
-                                        .p(px(7.))
-                                        .rounded(px(6.))
-                                        .bg(c(p.info_soft))
-                                        .text_xs()
-                                        .text_color(c(p.info))
-                                        .child(format!("诊断结论：{diag}")),
-                                )
+                                    .max_w(px(270.))
+                                    .rounded(px(12.))
+                                    .bg(c(p.cta_bg))
+                                    .px(px(14.))
+                                    .py(px(10.))
+                                    .text_size(px(13.))
+                                    .text_color(c(p.cta_fg))
+                                    .child(txt)
+                            } else {
+                                div()
+                                    .max_w(px(285.))
+                                    .rounded(px(12.))
+                                    .border_1()
+                                    .border_color(c(p.border))
+                                    .bg(c(p.surface))
+                                    .px(px(14.))
+                                    .py(px(10.))
+                                    .child(selectable_markdown(SharedString::from(format!("st-md-{mi}")), txt))
                             })
-                            .when(!is_user && !act.is_empty(), |x| {
-                                x.child(div().text_xs().text_color(c(p.ink_muted)).child(format!("动作：{act}")))
-                            })
-                    }))
-                    .when_some(self.busy_label.clone(), |d, lbl| {
-                        d.child(
-                            div()
-                                .p(px(9.))
-                                .rounded(px(8.))
-                                .bg(c(p.accent_soft))
-                                .border_1()
-                                .border_color(c(p.accent_border))
-                                .text_xs()
-                                .font_semibold()
-                                .text_color(c(p.accent))
-                                .child(format!("⏳ {lbl}")),
-                        )
-                    }),
+                    })),
             )
             .child(
                 div()
                     .flex_shrink_0()
-                    .p(px(10.))
                     .border_t_1()
                     .border_color(c(p.border))
+                    .p(px(12.))
                     .v_flex()
-                    .gap(px(8.))
+                    .gap(px(10.))
                     .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap(px(4.))
-                            .children(["巡检状态", "诊断最近异常", "跑一轮", "每1小时跑一次"].into_iter().map(|chip| {
-                                Button::new(SharedString::from(format!("schip-{chip}")))
-                                    .xsmall()
-                                    .ghost()
-                                    .label(chip)
+                        div().flex().flex_wrap().gap(px(6.)).children(
+                            chips.into_iter().enumerate().map(|(ci, chip)| {
+                                div()
+                                    .id(SharedString::from(format!("st-chip-{ci}")))
+                                    .cursor_pointer()
+                                    .h(px(28.))
+                                    .px(px(10.))
+                                    .rounded(px(6.))
+                                    .border_1()
+                                    .border_color(c(p.border))
+                                    .h_flex()
+                                    .items_center()
+                                    .text_size(px(12.))
+                                    .text_color(c(p.ink_secondary))
                                     .on_click(cx.listener(move |this, _, window, cx| {
                                         this.send_steward_message(Some(chip.to_owned()), window, cx);
                                     }))
-                            })),
+                                    .child(chip)
+                            }),
+                        ),
                     )
                     .child(
                         div()
+                            .rounded(px(8.))
+                            .border_1()
+                            .border_color(c(p.border))
+                            .bg(c(p.recess))
+                            .p(px(4.))
                             .h_flex()
+                            .items_center()
                             .gap(px(6.))
-                            .child(div().flex_1().child(Input::new(&self.steward_chat_input).small()))
+                            .child(div().flex_1().min_w_0().child(Input::new(&self.steward_chat_input)))
                             .child(
-                                Button::new("steward-send-btn")
-                                    .small()
-                                    .primary()
-                                    .label("发送")
+                                div()
+                                    .id("st-send-btn")
+                                    .cursor_pointer()
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .rounded(px(6.))
+                                    .bg(c(p.cta_bg))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
                                     .on_click(cx.listener(|this, _, window, cx| {
                                         this.send_steward_message(None, window, cx);
-                                    })),
+                                    }))
+                                    .child(lucide_icon("arrow-up", 14.0, p.cta_fg)),
                             ),
                     ),
             )
-    }
-
-    fn render_instance_switcher_popover(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.p();
-        div()
-            .id("sw-inst-popover")
-            .absolute()
-            .top(px(50.))
-            .left(px(140.))
-            .w(px(380.))
-            .max_h(px(460.))
-            .p(px(6.))
-            .rounded(px(10.))
-            .bg(c(p.surface))
-            .border_1()
-            .border_color(c(p.border_strong))
-            .v_flex()
-            .gap(px(4.))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .children(self.instances.iter().enumerate().map(|(i, inst)| {
-                let id = inst["id"].as_str().unwrap_or("").to_owned();
-                let name = inst["name"].as_str().unwrap_or(&id).to_owned();
-                let trig = format_trigger_short(&inst["trigger"]);
-                let st = inst["status"].as_str().unwrap_or("paused");
-                let sel = self.selected_instance_id.as_deref() == Some(id.as_str());
-                div()
-                    .id(SharedString::from(format!("sw-inst-{i}")))
-                    .cursor_pointer()
-                    .px(px(10.))
-                    .py(px(8.))
-                    .rounded(px(6.))
-                    .bg(c(if sel { p.accent_soft } else { p.surface }))
-                    .h_flex()
-                    .items_center()
-                    .justify_between()
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.open_instance_room(id.clone(), window, cx);
-                    }))
-                    .child(
-                        div()
-                            .v_flex()
-                            .gap(px(2.))
-                            .child(div().text_xs().font_semibold().child(name))
-                            .child(div().text_xs().text_color(c(p.ink_muted)).child(trig)),
-                    )
-                    .child(status_dot(if st == "active" { p.ok } else { p.ink_muted }))
-            }))
-            .into_any_element()
-    }
-
-    fn render_room_preset_popover(&self, presets: &[Value], cx: &mut Context<Self>) -> AnyElement {
-        let p = self.p();
-        div()
-            .id("room-preset-popover")
-            .absolute()
-            .top(px(50.))
-            .left(px(320.))
-            .w(px(360.))
-            .max_h(px(420.))
-            .p(px(8.))
-            .rounded(px(10.))
-            .bg(c(p.surface))
-            .border_1()
-            .border_color(c(p.border_strong))
-            .v_flex()
-            .gap(px(5.))
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-            .child(div().px(px(6.)).text_xs().font_semibold().text_color(c(p.ink_muted)).child("一键切换本房场景预设（下轮自动生效）"))
-            .children(presets.iter().enumerate().map(|(pi, pr)| {
-                let pname = pr["name"]
-                    .as_str()
-                    .or_else(|| pr["id"].as_str())
-                    .unwrap_or("预设")
-                    .to_owned();
-                let purpose = pr["purpose"].as_str().unwrap_or("").to_owned();
-                let pr_clone = pr.clone();
-                div()
-                    .id(SharedString::from(format!("rpre-{pi}")))
-                    .cursor_pointer()
-                    .p(px(8.))
-                    .rounded(px(7.))
-                    .bg(c(p.rail))
-                    .border_1()
-                    .border_color(c(p.border))
-                    .v_flex()
-                    .gap(px(2.))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.apply_preset_to_room(&pr_clone, true, window, cx);
-                    }))
-                    .child(div().text_xs().font_semibold().text_color(c(p.ink)).child(pname))
-                    .when(!purpose.is_empty(), |x| {
-                        x.child(div().text_xs().text_color(c(p.ink_muted)).child(purpose))
-                    })
-            }))
-            .into_any_element()
     }
 }

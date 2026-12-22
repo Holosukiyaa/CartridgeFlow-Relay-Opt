@@ -1,8 +1,10 @@
 pub mod bootstrap;
 pub mod bridge;
 pub mod contract;
+pub mod human_view;
 pub mod pkg_archive;
 pub mod theme;
+pub mod ui_kit;
 pub mod widgets;
 pub mod win_shell;
 pub mod runtime_app;

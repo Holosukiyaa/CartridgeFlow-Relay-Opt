@@ -1,0 +1,228 @@
+@import 'tailwindcss';
+
+/* ============================================================================
+ * CartridgeFlow 专业极简平面视觉令牌（强图底分离 / 清晰视觉层级 / 零渐变）
+ * - 画布底板明显退后（浅色 #E9E9E4 / 深色 #0E0E0D），让纯白/暖炭卡片一眼“浮”起来
+ * - 三层明度秩序：主操作卡 > 自动执行卡 / 资料仓 > 安静底板与连线
+ * - 唯一主色深松绿严格保留给「试跑」主动作与运行态；真实错误/等待用克制砖红/暖褐
+ * ============================================================================ */
+
+:root,
+[data-theme='dark'] {
+  /* 安静后退的深石墨底板，与卡片拉开清晰亮度差 */
+  --cf-canvas: #0e0e0d;
+  --cf-chrome: #161614;
+  --cf-dot: rgba(240, 239, 234, 0.085);
+  --cf-surface: #20201d;
+  --cf-surface-locked: #171715;
+  --cf-hover: #282824;
+  --cf-recess: #141412;
+  --cf-slot: #292925;
+  --cf-slot-hover: #32322d;
+  --cf-vault: #181816;
+
+  /* 清晰可见的结构边线与连接线 */
+  --cf-line: #34342f;
+  --cf-line-slot: #3c3c36;
+  --cf-line-hover: #4b4b44;
+  --cf-line-soft: #2b2b27;
+  --cf-strong: #ecebe5;
+  --cf-edge: #5a5a52;
+
+  /* 清晰层次文字 */
+  --cf-ink: #f4f3ee;
+  --cf-ink-2: #b8b6ad;
+  --cf-ink-3: #8c8a81;
+
+  /* 唯一主动作色：沉稳深松绿 */
+  --cf-cta: #f0efe9;
+  --cf-cta-fg: #141413;
+  --cf-run: #288965;
+  --cf-run-fg: #f8fbf9;
+  --cf-green: #3ea880;
+  --cf-amber: #d4a14d;
+  --cf-sky: #b8b6ad;
+  --cf-violet: #ecebe5;
+  --cf-red: #dc7276;
+
+  --cf-glass: #1b1b18;
+  --cf-scrim: rgba(6, 6, 5, 0.68);
+  --cf-shadow: 0 1px 2px rgba(0, 0, 0, 0.45), 0 6px 18px -6px rgba(0, 0, 0, 0.58);
+  --cf-shadow-active: 0 0 0 1.75px #f0efe9, 0 14px 34px -8px rgba(0, 0, 0, 0.85);
+  --cf-pop-shadow: 0 18px 44px -10px rgba(0, 0, 0, 0.82), 0 0 0 1px #40403a;
+  color-scheme: dark;
+}
+
+[data-theme='light'] {
+  /* 退后一档的哑光暖灰工作台底板，让纯白节点卡像真实卡片一样清晰浮起 */
+  --cf-canvas: #e9e9e4;
+  --cf-chrome: #ffffff;
+  --cf-dot: rgba(24, 24, 22, 0.11);
+  --cf-surface: #ffffff;
+  --cf-surface-locked: #f6f6f3;
+  --cf-hover: #fbfbfa;
+  --cf-recess: #e5e5df;
+  --cf-slot: #f4f4f1;
+  --cf-slot-hover: #ebebea;
+  --cf-vault: #f2f2ee;
+
+  /* 明确利落的边框与可阅读连线 */
+  --cf-line: #d5d5cd;
+  --cf-line-slot: #d9d9d1;
+  --cf-line-hover: #b7b7ae;
+  --cf-line-soft: #e6e6e0;
+  --cf-strong: #1c1c19;
+  --cf-edge: #9b9b91;
+
+  /* 强化标题与辅助文字对比层级 */
+  --cf-ink: #141413;
+  --cf-ink-2: #4e4e48;
+  --cf-ink-3: #707067;
+
+  /* 唯一主动作色：沉稳深松绿（仅试跑主按钮与成功对勾） */
+  --cf-cta: #181816;
+  --cf-cta-fg: #ffffff;
+  --cf-run: #1b6e50;
+  --cf-run-fg: #ffffff;
+  --cf-green: #1b6e50;
+  --cf-amber: #915f14;
+  --cf-sky: #4e4e48;
+  --cf-violet: #1c1c19;
+  --cf-red: #b23a42;
+
+  --cf-glass: #ffffff;
+  --cf-scrim: rgba(20, 20, 18, 0.3);
+  --cf-shadow: 0 1px 2px rgba(20, 20, 18, 0.06), 0 6px 16px -6px rgba(20, 20, 18, 0.1);
+  --cf-shadow-active: 0 0 0 1.75px #181816, 0 14px 32px -10px rgba(20, 20, 18, 0.22);
+  --cf-pop-shadow: 0 14px 36px -8px rgba(20, 20, 18, 0.18), 0 0 0 1px #cfcfc7;
+  color-scheme: light;
+}
+
+@theme inline {
+  --color-chrome: var(--cf-chrome);
+  --color-canvas: var(--cf-canvas);
+  --color-surface: var(--cf-surface);
+  --color-hover: var(--cf-hover);
+  --color-recess: var(--cf-recess);
+  --color-slot: var(--cf-slot);
+  --color-slot-hover: var(--cf-slot-hover);
+  --color-vault: var(--cf-vault);
+  --color-line: var(--cf-line);
+  --color-line-slot: var(--cf-line-slot);
+  --color-line-hover: var(--cf-line-hover);
+  --color-line-soft: var(--cf-line-soft);
+  --color-strong: var(--cf-strong);
+  --color-edge: var(--cf-edge);
+  --color-ink: var(--cf-ink);
+  --color-ink-2: var(--cf-ink-2);
+  --color-ink-3: var(--cf-ink-3);
+  --color-cta: var(--cf-cta);
+  --color-cta-fg: var(--cf-cta-fg);
+  --color-run: var(--cf-run);
+  --color-run-fg: var(--cf-run-fg);
+  --color-acc-green: var(--cf-green);
+  --color-acc-amber: var(--cf-amber);
+  --color-acc-sky: var(--cf-sky);
+  --color-acc-violet: var(--cf-violet);
+  --color-acc-red: var(--cf-red);
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Cascadia Code', ui-monospace, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background: var(--cf-canvas);
+    color: var(--cf-ink);
+    overflow: hidden;
+  }
+
+  svg.lucide {
+    stroke-width: 1.65;
+    flex-shrink: 0;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--cf-ink) 16%, transparent);
+  }
+
+  :where(a, button, input, select, textarea, [role='button'], [role='tab']):focus-visible {
+    outline: 1.5px solid color-mix(in srgb, var(--cf-ink) 68%, transparent);
+    outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--cf-line-hover) transparent;
+  }
+}
+
+.cf-glass {
+  background: var(--cf-glass);
+}
+
+.cf-theme-fade,
+.cf-theme-fade * {
+  transition-property: background-color, border-color, color, fill, stroke;
+  transition-duration: 180ms;
+  transition-timing-function: ease;
+}
+
+@keyframes cf-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+
+@keyframes cf-pop {
+  from {
+    opacity: 0;
+    transform: translateY(3px) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cf-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.cf-edge-flow {
+  stroke-dasharray: 5 5;
+  animation: cf-dash 1.2s linear infinite;
+}
+
+.cf-pop {
+  animation: cf-pop 140ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.cf-fade {
+  animation: cf-fade 140ms ease;
+}

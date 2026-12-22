@@ -140,7 +140,7 @@ fn l1_plan_b_vertical_metro_topology_and_shared_slot_arcs() {
 #[test]
 fn l1_default_ui_preferences_and_roundtrip_persistence() {
     let prefs = UiPreferences::default();
-    assert_eq!(prefs.theme, "warm", "默认必须为浅色暖纸主题");
+    assert_eq!(prefs.theme, "dark", "默认必须为深邃曜黑主题");
     assert!(!prefs.runtime_steward_open, "运行台左侧管家必须默认收起");
     assert!(!prefs.runtime_fleet_open, "运行台首页总控 AI 必须默认收起");
     assert!(!prefs.author_agent_open, "设计台左侧 AI 代理必须默认收起");
@@ -778,6 +778,19 @@ fn l1_lucide_svg_icons_and_windows_ico_resources_are_valid() {
         "refresh-cw",
         "bot",
         "upload",
+        "sun",
+        "moon",
+        "layout-dashboard",
+        "settings-2",
+        "chevron-left",
+        "arrow-up",
+        "arrow-right",
+        "copy",
+        "book-open",
+        "search",
+        "maximize",
+        "loader-circle",
+        "circle-x",
     ];
     for name in expected_icons {
         let path = format!("icons/{name}.svg");

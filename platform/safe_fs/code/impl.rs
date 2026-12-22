@@ -330,3 +330,44 @@ pub fn atomic_publish_dir_no_replace(stage: &Path, dest: &Path) -> Result<(), St
 pub fn atomic_publish_dir_no_replace(_stage: &Path, _dest: &Path) -> Result<(), String> {
     Err("当前平台暂未提供无覆盖目录原子重命名原语".into())
 }
+
+/// 原子替换单个文件（先写同目录临时文件，再在 Windows 用 `MoveFileExW` / 非 Windows 用 `rename` 替换）。
+pub fn atomic_write_bytes_replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
+    }
+    let tmp = path.with_extension(format!(
+        "reltmp.{}.{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    ));
+    std::fs::write(&tmp, bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
+        const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
+        }
+        let src: Vec<u16> = tmp.as_os_str().encode_wide().chain(Some(0)).collect();
+        let dst: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        if unsafe { MoveFileExW(src.as_ptr(), dst.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
+            let err = std::io::Error::last_os_error();
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("原子替换文件失败：{err}"));
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        if let Err(err) = std::fs::rename(&tmp, path) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("原子替换文件失败：{err}"));
+        }
+    }
+    Ok(())
+}

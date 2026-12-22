@@ -17,6 +17,7 @@ use crate::widgets::local_tz_offset_mins;
 use crate::win_shell::{self, RuntimeTrayHandle, TrayCommand};
 use gpui_kit::component::StyledExt;
 use gpui_kit::component::input::{InputEvent, InputState};
+use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
     AppContext, ClipboardItem, Context, Entity, FocusHandle, Focusable, InteractiveElement,
     IntoElement, KeyDownEvent, ParentElement, PathPromptOptions, Render, ScrollHandle,
@@ -46,10 +47,17 @@ pub struct RuntimeDeskApp {
     pub round_filter: RoundFilter,
     pub log_filter: LogFilter,
     pub log_show_all: bool,
+    pub log_follow: bool,
+    pub selected_log_idx: usize,
+    pub config_section: &'static str,
+    pub config_dirty: bool,
     pub policy_expanded: bool,
     pub instance_switcher_open: bool,
     pub room_preset_popover_open: bool,
     pub steps_trace_expanded: bool,
+    pub sidebar_collapsed: bool,
+    pub settings_advanced_open: bool,
+    pub catalog_expanded: bool,
     pub delete_confirm_armed: bool,
 
     // 后端实时数据快照
@@ -219,10 +227,17 @@ impl RuntimeDeskApp {
             round_filter: RoundFilter::All,
             log_filter: LogFilter::All,
             log_show_all: false,
+            log_follow: true,
+            selected_log_idx: 0,
+            config_section: "params",
+            config_dirty: false,
             policy_expanded: false,
             instance_switcher_open: false,
             room_preset_popover_open: false,
             steps_trace_expanded: false,
+            sidebar_collapsed: false,
+            settings_advanced_open: false,
+            catalog_expanded: false,
             delete_confirm_armed: false,
             catalog_cards: Vec::new(),
             instances: Vec::new(),
@@ -1589,6 +1604,61 @@ impl RuntimeDeskApp {
         .detach();
     }
 
+    /// 打开右侧本房 AI 管家并预填精准修改指令（用户只需用嘴/打字补充，绝不手填参数表单）。
+    pub fn open_steward_with_prompt(
+        &mut self,
+        prompt: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.prefs.runtime_steward_open = true;
+        self.save_prefs();
+        self.steward_chat_input
+            .update(cx, |s, cx| s.set_value(prompt, window, cx));
+        self.scroll_steward_to_bottom();
+        self.set_toast("已在右侧本房管家预填指令，确认后回车即可执行", cx);
+        cx.notify();
+    }
+
+    /// 打开全局总控 AI 并预填运维指令。
+    pub fn open_fleet_with_prompt(
+        &mut self,
+        prompt: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.active_modal = RuntimeModal::None;
+        self.page = RuntimePage::Dashboard;
+        self.prefs.runtime_fleet_open = true;
+        self.save_prefs();
+        self.fleet_chat_input
+            .update(cx, |s, cx| s.set_value(prompt, window, cx));
+        self.scroll_fleet_to_bottom();
+        self.set_toast("已在总控 AI 预填运维指令，确认后回车即可执行", cx);
+        cx.notify();
+    }
+
+    /// 零手输一键套用排程档位并立即保存。
+    pub fn apply_quick_schedule(
+        &mut self,
+        kind: &str,
+        interval_secs: Option<u64>,
+        daily_time: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.edit_trigger_kind = kind.to_owned();
+        if let Some(secs) = interval_secs {
+            self.edit_interval_input
+                .update(cx, |s, cx| s.set_value(secs.to_string(), window, cx));
+        }
+        if let Some(dt) = daily_time {
+            self.edit_daily_input
+                .update(cx, |s, cx| s.set_value(dt.to_owned(), window, cx));
+        }
+        self.save_trigger_settings(cx);
+    }
+
     /// 从异常轮次一键唤醒管家进行针对性诊断。
     pub fn ask_steward_diagnose_round(
         &mut self,
@@ -2433,6 +2503,7 @@ impl RuntimeDeskApp {
         self.prefs.theme = variant.as_str().to_owned();
         self.save_prefs();
         apply_cf_theme(variant, cx);
+        win_shell::sync_window_dark_titlebar("CartridgeFlow · 客户运行台", variant.is_dark());
         cx.notify();
     }
 
@@ -2465,55 +2536,195 @@ impl Render for RuntimeDeskApp {
             RuntimePage::Room => self.render_room(window, cx),
         };
 
-        // 全局顶部琥珀色实时运行横幅（对齐 WebView #live-banner，无论停在首页还是其他房间都可见）
-        let live_banner = self.live_running_instance.as_ref().map(|run_iid| {
-            let rname = self
-                .instance_name_by_id(run_iid)
-                .unwrap_or_else(|| run_iid.clone());
-            let elapsed = self
-                .live_started_at
-                .map(|t| self.live_tick_epoch.max(now_epoch_secs()).saturating_sub(t))
-                .unwrap_or(0);
-            let active_step = self
-                .live_step_order
-                .iter()
-                .rev()
-                .find(|sid| {
-                    matches!(
-                        self.live_step_states.get(*sid).map(String::as_str),
-                        Some("running" | "in_progress")
+        // ===== Figma Make Inset Frame Shell：#111114 框架 + 左栏 + 圆角内嵌画布 + 右侧可选浮动 AI 面板 =====
+        let active_cnt = self
+            .instances
+            .iter()
+            .filter(|i| i["status"].as_str() == Some("active"))
+            .count();
+        let cur_room_name = if self.page == RuntimePage::Room {
+            self.current_detail
+                .as_ref()
+                .and_then(|d| d["instance"]["name"].as_str())
+                .map(str::to_owned)
+        } else {
+            None
+        };
+        let ai_open = if self.page == RuntimePage::Room {
+            self.prefs.runtime_steward_open
+        } else {
+            self.prefs.runtime_fleet_open
+        };
+
+        let frame_strip = div()
+            .h(px(44.))
+            .px(px(14.))
+            .bg(c(p.rail))
+            .h_flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .text_size(px(12.5))
+                    .child(
+                        div()
+                            .id("frame-crumb-root")
+                            .cursor_pointer()
+                            .px(px(6.))
+                            .py(px(3.))
+                            .rounded(px(5.))
+                            .font_medium()
+                            .text_color(c(if cur_room_name.is_some() { p.ink_muted } else { p.ink }))
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                this.page = RuntimePage::Dashboard;
+                                this.instance_switcher_open = false;
+                                this.room_preset_popover_open = false;
+                                this.refresh_dashboard(cx);
+                            }))
+                            .child(if cur_room_name.is_some() { "产线房间" } else { "运行总览" }),
                     )
-                })
-                .cloned()
-                .unwrap_or_default();
-            let iid_jump = run_iid.clone();
-            div()
-                .id("global-live-banner")
-                .cursor_pointer()
-                .px(px(16.))
-                .py(px(6.))
-                .bg(c(p.warn_soft))
-                .border_b_1()
-                .border_color(c(p.warn_border))
-                .h_flex()
-                .items_center()
-                .justify_between()
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if this.selected_instance_id.as_deref() != Some(iid_jump.as_str())
-                        || this.page != RuntimePage::Room
-                    {
-                        this.open_instance_room(iid_jump.clone(), window, cx);
-                    }
-                }))
-                .child(div().text_xs().font_semibold().text_color(c(p.warn)).child(
-                    if active_step.is_empty() {
-                        format!("⟳ 「{rname}」执行中（已耗时 {elapsed}s） · 点击直达房间")
-                    } else {
-                        format!("⟳ 「{rname}」执行中（已耗时 {elapsed}s） · {active_step}（执行中）")
-                    },
-                ))
-                .child(div().text_xs().text_color(c(p.warn)).child("实时监控中"))
-        });
+                    .when_some(cur_room_name, |d, rname| {
+                        d.child(crate::widgets::lucide_icon("chevron-right", 13.0, p.ink_muted))
+                            .child(
+                                div()
+                                    .font_medium()
+                                    .text_color(c(p.ink))
+                                    .child(rname),
+                            )
+                    }),
+            )
+            .child(
+                div()
+                    .h_flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .child(
+                        if let Some(run_iid) = self.live_running_instance.clone() {
+                            let rname = self
+                                .instance_name_by_id(&run_iid)
+                                .unwrap_or_else(|| run_iid.clone());
+                            let elapsed = self
+                                .live_started_at
+                                .map(|t| self.live_tick_epoch.max(now_epoch_secs()).saturating_sub(t))
+                                .unwrap_or(0);
+                            let iid_j = run_iid;
+                            div()
+                                .id("global-live-banner")
+                                .cursor_pointer()
+                                .h_flex()
+                                .items_center()
+                                .gap(px(7.))
+                                .text_size(px(11.5))
+                                .text_color(c(p.lav))
+                                .on_click(cx.listener(move |this, _, window, cx| {
+                                    if this.selected_instance_id.as_deref() != Some(iid_j.as_str())
+                                        || this.page != RuntimePage::Room
+                                    {
+                                        this.open_instance_room(iid_j.clone(), window, cx);
+                                    }
+                                }))
+                                .child(crate::widgets::status_dot(p.lav))
+                                .child(format!("{rname} 执行中 · {elapsed}s"))
+                        } else {
+                            div()
+                                .id("frame-idle-stat")
+                                .h_flex()
+                                .items_center()
+                                .gap(px(7.))
+                                .text_size(px(11.5))
+                                .text_color(c(p.ink_muted))
+                                .child(crate::widgets::status_dot(if active_cnt > 0 { p.ok } else { p.ink_muted }))
+                                .child(format!("{active_cnt} 条产线值班中"))
+                        },
+                    )
+                    .child(
+                        div()
+                            .id("frame-ai-toggle")
+                            .cursor_pointer()
+                            .w(px(28.))
+                            .h(px(28.))
+                            .rounded(px(6.))
+                            .bg(c(if ai_open { p.surface_soft } else { p.rail }))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                if this.page == RuntimePage::Room {
+                                    this.prefs.runtime_steward_open = !this.prefs.runtime_steward_open;
+                                    this.save_prefs();
+                                    if this.prefs.runtime_steward_open {
+                                        this.refresh_current_room(window, cx);
+                                    }
+                                } else {
+                                    this.prefs.runtime_fleet_open = !this.prefs.runtime_fleet_open;
+                                    this.save_prefs();
+                                    if this.prefs.runtime_fleet_open {
+                                        this.refresh_fleet_state(cx);
+                                    }
+                                }
+                                cx.notify();
+                            }))
+                            .child(crate::widgets::lucide_icon(
+                                "sparkles",
+                                14.5,
+                                if ai_open { p.lav } else { p.ink_muted },
+                            )),
+                    ),
+            );
+
+        let mut inset_row = div()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .pr(px(8.))
+            .pb(px(8.))
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.page))
+                    .overflow_hidden()
+                    .v_flex()
+                    .child(body),
+            );
+
+        if self.page == RuntimePage::Dashboard && self.prefs.runtime_fleet_open {
+            inset_row = inset_row.child(
+                div()
+                    .ml(px(8.))
+                    .h_full()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.rail))
+                    .overflow_hidden()
+                    .child(self.render_fleet_drawer(cx)),
+            );
+        } else if self.page == RuntimePage::Room && self.prefs.runtime_steward_open {
+            let det = self.current_detail.clone().unwrap_or(Value::Null);
+            inset_row = inset_row.child(
+                div()
+                    .ml(px(8.))
+                    .h_full()
+                    .rounded(px(12.))
+                    .border_1()
+                    .border_color(c(p.border))
+                    .bg(c(p.rail))
+                    .overflow_hidden()
+                    .child(self.render_room_steward_drawer(&det, cx)),
+            );
+        }
 
         let mut root = div()
             .id("runtime-app-root")
@@ -2521,15 +2732,23 @@ impl Render for RuntimeDeskApp {
             .on_key_down(cx.listener(Self::handle_key_down))
             .size_full()
             .relative()
-            .bg(c(p.page))
+            .font_family(crate::theme::SANS_FONT)
+            .bg(c(p.rail))
             .text_color(c(p.ink))
             .text_sm()
-            .v_flex();
-
-        if let Some(banner) = live_banner {
-            root = root.child(banner);
-        }
-        root = root.child(div().flex_1().min_h_0().child(body));
+            .flex()
+            .flex_row()
+            .items_stretch()
+            .child(self.render_runtime_sidebar(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .v_flex()
+                    .child(frame_strip)
+                    .child(inset_row),
+            );
 
         // 单一显式错误提示条（绝不重复渲染，点击关闭）
         if let Some(ref err) = self.action_error {

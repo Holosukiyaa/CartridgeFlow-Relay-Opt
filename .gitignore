@@ -15,6 +15,9 @@ workspace/
 target/
 native-desktop/target/
 native-desktop/dist/
+desktop/target/
+desktop/web/node_modules/
+desktop/web/dist/
 **/__pycache__/
 *.py[cod]
 .pytest_cache/

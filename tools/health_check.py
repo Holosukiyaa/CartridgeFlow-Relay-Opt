@@ -364,6 +364,15 @@ def run_check(root: Path, record_baseline: bool = False) -> int:
                     f"[{rid} {rname}] 声明了调用 [{extra} {id_to_name.get(extra, extra)}]，但 ports/ 未直接引用（若由参数注入可忽略）"
                 )
 
+        # 3.5 ports/entry.rs 体量预警（防门面膨胀退化回巨型黑盒）
+        entry_rs = conn_dir / "entry.rs"
+        if entry_rs.is_file():
+            entry_lines = len(entry_rs.read_text(encoding="utf-8-sig").splitlines())
+            if entry_lines > 1200:
+                warnings.append(
+                    f"[{rid} {rname}] ports/entry.rs 已达 {entry_lines} 行（建议保持薄门面 <= 1200 行，按职责拆分）"
+                )
+
     # 4. 文档防过期基线
     current_snap = build_baseline(rooms)
     baseline_path = root / BASELINE_REL

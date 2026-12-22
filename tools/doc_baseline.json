@@ -21,8 +21,8 @@
   },
   "B4": {
     "name": "安全路径与系统原语",
-    "code_sha256": "aaff54fb53e369c301509acd63b795fbddba598c4d95ada85c7f706c258d2ae3",
-    "docs_sha256": "48d19ab0e6a9646c44bdb82c74ec9ef5c7df680d9cabe2d01c0ec9c08c61da4a"
+    "code_sha256": "80d033945819f2b3b460a6e35a974e68547441e20b00751c7d28273d4264ed95",
+    "docs_sha256": "024fbe7863090dedbbb859d4777743eda2afdd3be357895cebe2ce99243dab23"
   },
   "B3": {
     "name": "严格JSON与摘要",
@@ -36,8 +36,8 @@
   },
   "C3e": {
     "name": "代理驱动与会话宿主",
-    "code_sha256": "c76cbea0fad3a7b16c14c416891dbc257c7d31234247f4de234db555e7a0483e",
-    "docs_sha256": "87f6367a7d2252cce57691bd99005cc93788e24306001ad4c779d098bbe2d9ea"
+    "code_sha256": "523be54fff2f4cc43188183ce6b34d2f4960ae995f57888cc7863a03eca52674",
+    "docs_sha256": "0e8072c107a3246bae436b2ada15dc19020b5eb643a77e64e36237ecb6bbb0a5"
   },
   "C3c": {
     "name": "设计台透视与代理控制",
@@ -116,8 +116,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "6effde4d67694083d9ec4467f6e890697d1dcea60e6f4f66a6da6e4f5eca17a5",
-    "docs_sha256": "107bea890d9f6a7b62d6633689c45ec7b3569f88c683675b91f1d7ce019f2a66"
+    "code_sha256": "1c34714fec98623272fd051308450eb0b2cbb31f13beb26890f3b87ef83ff43c",
+    "docs_sha256": "f245bd8b5f2cdfe1678a23159ae101da800648c7f36ce94c8a72f52be9c8b54c"
   },
   "R4c": {
     "name": "触发与恢复调度",
@@ -156,18 +156,18 @@
   },
   "R2c": {
     "name": "按步执行器",
-    "code_sha256": "2b880ab2a38612f2e4463ebd0df3865ee2e7c624fa70f466871e6a2815d6b7d3",
-    "docs_sha256": "5d12aeb651a23de184c92df990a6e6aed9f4c45afd0e7e839e8006dee01b528a"
+    "code_sha256": "ee1e1c4c30fa986e55e2880036b3a03cef3b75209d9746285fac3f75b78d76ef",
+    "docs_sha256": "3c55ae18dba1bce10808c9f00183554a7cd456b2667ba766c995a8540046bd12"
   },
   "R2": {
     "name": "单轮执行引擎",
-    "code_sha256": "75cb3d46ef0db125a95723bb60bd64cd0c16083c5c3952caa7d001b443bb9108",
-    "docs_sha256": "8cb3f127a9f2aeac44dcf43a194ff0bf4f2a1ce167458fc28976af2d1be5cd46"
+    "code_sha256": "66251f8ad00854eab515e5916a7daa7fd6ba602d396016df246995c0dcba371e",
+    "docs_sha256": "d1451298bc05801ef19381c004ffaf342a3b132f696c8accabf0fbd813d50748"
   },
   "R2b": {
     "name": "预检与进程监管",
-    "code_sha256": "7e45c69b0fd2fe59054c45488eec0a2f675ace79109d1342b90d4a3386452e3d",
-    "docs_sha256": "17f72f3de6e13aaa5f5603febfdbcbb3a67d8f67c32aeb796a541bd501aefc1d"
+    "code_sha256": "cc33b36e1338feb73bb90744f32f7b6e8a717d06f23528ceefd39688f3e8ea7d",
+    "docs_sha256": "5be488543d7205a2d1f831e6ca3559edc5e9a92635fc6d1dce8b8eea473d0d09"
   },
   "R3b": {
     "name": "文件产物库",

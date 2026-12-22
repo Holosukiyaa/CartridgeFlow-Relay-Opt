@@ -69,6 +69,12 @@ fn main() {
             let b = bridge.clone();
             gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(WINDOW_TITLE);
+                let dark_init = initial_theme.is_dark();
+                win_shell::sync_window_dark_titlebar(WINDOW_TITLE, dark_init);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    win_shell::sync_window_dark_titlebar(WINDOW_TITLE, dark_init);
+                });
                 cx.new(|cx| AuthorDeskApp::new(b, window, cx))
             })
             .detach_and_log_err(cx);

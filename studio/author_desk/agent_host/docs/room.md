@@ -17,3 +17,4 @@ GPUI 原生设计台 Agent 协同栏 / 外弹 CLI
 - **原生 `/` 斜杠命令双层路由与实时元数据**：ACP 会话自动采集订阅等级（`_meta.antigravity.tier`）、实时模型/思考深度/执行模式（`models`/`modes`/`configOptions`）、上下文占用（`usage_update`）、动态 Agent 命令（`available_commands_update`）与认证能力（`authMethods`/`auth.logout`）。宿主侧本地拦截 `/usage`、`/sessions`、`/resume`、`/model`、`/mode`、`/login`、`/logout`、`/status`、`/clear`、`/help`（零 LLM Token 消耗，不发给模型瞎回复），并支持实时 `session/set_model` / `session/set_mode` / `session/set_config_option`、`session/list` 接管原生历史会话、以及驱动原生 `/plan`/`/compact`/`/goal` 等透传执行。
 - 会话账本、完整时间点检查点与临时配置统一落在 `<runs_root>-sessions/`，与 `R3a` 正式存证库物理隔离，绝不改写用户全局 CLI 配置文件；源码快照严格拒绝符号链接与目录穿越并跳过 `out/`、`__pycache__/` 等缓存目录。
 - 支持 `card_dev`（卡带开发档，默认）与 `safe_tune`（安全微调档）一键切换；提供 `agent_session_delete` 安全删除对话并级联清理其检查点目录与子分支会话；关窗时有界终止全部托管子进程，绝不留孤儿进程。
+- **门面拆分（`v1.0.0-beta.2`）**：原 3,084 行 `ports/entry.rs` 按职责拆分为 `entry.rs`（370 行核心生命周期与查询）+ `session_ops.rs` / `prompt_ops.rs` / `slash_ops.rs` / `checkpoint_ops.rs`，降低单文件认知负担。

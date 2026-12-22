@@ -1,0 +1,28 @@
+{
+  "productName": "CartridgeFlow Author",
+  "identifier": "io.cartridgeflow.relay.author",
+  "build": {
+    "frontendDist": "web/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "author",
+        "title": "CartridgeFlow · 作者设计台",
+        "url": "author.html",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "backgroundColor": "#131312",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: cfmedia: http://cfmedia.localhost https://cfmedia.localhost http://127.0.0.1:*; media-src 'self' blob: cfmedia: http://cfmedia.localhost https://cfmedia.localhost http://127.0.0.1:*; font-src 'self' data:; frame-src http://127.0.0.1:*; connect-src ipc: http://ipc.localhost cfmedia: http://cfmedia.localhost http://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'",
+      "capabilities": [
+        "author"
+      ]
+    }
+  }
+}

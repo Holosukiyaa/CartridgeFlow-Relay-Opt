@@ -270,6 +270,52 @@ mod imp {
         fn RegCloseKey(hkey: isize) -> i32;
     }
 
+    #[link(name = "dwmapi")]
+    unsafe extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: isize,
+            dw_attribute: u32,
+            pv_attribute: *const u32,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    const DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1: u32 = 19;
+    const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
+    const DWMWA_CAPTION_COLOR: u32 = 35;
+    const DWMWA_COLOR_DEFAULT: u32 = 0xFFFF_FFFF;
+
+    pub fn sync_window_dark_titlebar(window_title: &str, dark: bool) {
+        let wt = to_wide(window_title);
+        unsafe {
+            let hwnd = FindWindowW(null(), wt.as_ptr());
+            if hwnd == 0 {
+                return;
+            }
+            let dark_val: u32 = if dark { 1 } else { 0 };
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE,
+                &dark_val,
+                std::mem::size_of::<u32>() as u32,
+            );
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1,
+                &dark_val,
+                std::mem::size_of::<u32>() as u32,
+            );
+            // Windows 11 标题栏颜色：COLORREF (BGR) 对齐 #111215 纯中性石墨框架色
+            let caption_col: u32 = if dark { 0x0015_1211 } else { DWMWA_COLOR_DEFAULT };
+            let _ = DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_CAPTION_COLOR,
+                &caption_col,
+                std::mem::size_of::<u32>() as u32,
+            );
+        }
+    }
+
     const GWLP_USERDATA: i32 = -21;
 
     fn to_wide(s: &str) -> Vec<u16> {
@@ -704,6 +750,7 @@ mod imp {
     pub fn show_and_focus_window_by_title(_title: &str) -> bool {
         false
     }
+    pub fn sync_window_dark_titlebar(_window_title: &str, _dark: bool) {}
     pub fn is_windows_autostart_enabled(_value_name: &str) -> bool {
         false
     }
@@ -721,5 +768,5 @@ mod imp {
 pub use imp::{
     RuntimeTrayHandle, SingleInstanceGuard, acquire_single_instance, hide_window_by_title,
     is_windows_autostart_enabled, set_windows_autostart, show_and_focus_window_by_title,
-    show_error_dialog, spawn_runtime_tray,
+    show_error_dialog, spawn_runtime_tray, sync_window_dark_titlebar,
 };

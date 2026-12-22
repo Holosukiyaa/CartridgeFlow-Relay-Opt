@@ -68,7 +68,9 @@ flowchart LR
 | [`deploy/windows/`](deploy/windows/README.md) | **Windows 原生桌面版运行台 + 作者开发台**<br/>Pure Rust + GPUI（`native-desktop/`，零 WebView2），双击自举、`.cfcard` 关联与商业安装器 | `cartridgeflow-relay.exe`<br/>`cf-author-native.exe`<br/>`cf-runtime-native.exe` | 已实战跑通（主力生产） |
 | [`deploy/linux/`](deploy/linux/README-holosukiya.md) | **Linux 无头运行台 + Web 守护服务**<br/>Debian 13 + systemd + Cloudflare Tunnel + `ctl` 命令行 | `cartridgeflow-relay`（无头 Web/CLI） | 持续研制中（下一阶段重点） |
 
-> 提示：桌面端已全面升级为 **Pure Rust + GPUI** 原生双端（`native-desktop/`），进程内直连 `AuthorDesk` / `ClientDesk`（旧 Tauri/WebView2 壳与 `C3b` 作者前端已退役）；`R5` 嵌入式网页（`runtime/client_desk/code/ui/`、`R5a`/`R5b`）保留专供 **Linux `B6` 无头 Web 面板**使用。
+> 提示：当前 `v1.0.0-beta.2` 同时提供两套进程内直连 `AuthorDesk` / `ClientDesk` 的 Windows 桌面壳：
+> - **Tauri 2 + React 19 + Tailwind v4 桌面双端（`desktop/`）**：采用 Calm Studio 纯平无渐变强图底分离风格（`cf-author` 双排从左到右自适应画布 / `cf-runtime` 「任务 / 料仓 / 模板」专注分页 + 共享料仓挑料策展）；启动前需先在 `desktop/web` 执行 `npm run build` 生成 `web/dist`。
+> - **Pure Rust + GPUI 原生双端（`native-desktop/`）**：零 WebView2 的原生桌面壳（`cf-author-native` / `cf-runtime-native`）；`R5` 嵌入式网页（`runtime/client_desk/code/ui/`、`R5a`/`R5b`）继续专供 **Linux `B6` 无头 Web 面板**使用。
 
 ---
 
@@ -146,5 +148,5 @@ cargo run --offline --locked -- author-mcp --config <author.json>
 - [x] 核心房间可观测架构、隔离试跑实验室（`C3d`）与 `author-mcp` 联动
 - [x] 上下游内容工厂闭环跑通（`viral-kernel-forge` → `c2v-mechanism-studio` & `life-dungeon-studio`）
 - [x] 分平台运行台目录拆分（`deploy/windows/` 与 `deploy/linux/`）
-- [x] **纯 Rust + GPUI 原生双端桌面升级与旧 Tauri/WebView2 桌面端退役**（`cf-author-native` / `cf-runtime-native` + `.cfcard` 商业安装套件，`R5` 网页专供 `B6` 无头看板）
+- [x] **纯 Rust + GPUI 原生双端桌面（`native-desktop/`）与新版 Tauri 2 + React 19 Calm Studio 双端（`desktop/`）就绪**（`v1.0.0-beta.2`：统一版本、收口 `B4` `atomic_write_bytes_replace`、拆分 `R4` / `C3e` 膨胀门面、清理 `R2` 热路径 `.unwrap()`）
 - [ ] **Linux 无头运行台完整上线**：在 Debian 13 VPS 实机编译部署，打通 7×24 长期实例巡航、外网 Web 面板与卡带跨平台兼容

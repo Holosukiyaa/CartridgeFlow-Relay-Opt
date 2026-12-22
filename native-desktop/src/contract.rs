@@ -1,4 +1,4 @@
-//! L1 契约对账中心：锁定运行台 34 个 op、设计台 58 个 op、14 种实时事件、
+//! L1 契约对账中心：锁定运行台 39 个 op（DesktopHost 30 + ClientDesk 9）、设计台 58 个 op、14 种实时事件、
 //! 方案 B 纵向地铁蓝图 + 跨房共享插槽解析、以及用户偏好本地持久化（零功能丢失硬保障）。
 
 use serde::{Deserialize, Serialize};
@@ -138,13 +138,15 @@ pub const AGENT_PUSH_EVENTS: &[&str] = &[
 fn def_fleet_w() -> f32 { 356.0 }
 fn def_steward_w() -> f32 { 344.0 }
 fn def_agent_w() -> f32 { 372.0 }
-fn def_dock_h() -> f32 { 256.0 }
+fn def_dock_h() -> f32 { 250.0 }
 fn def_true() -> bool { true }
 
-/// 双台 UI 偏好持久化（默认浅色暖纸、管家/AI 代理默认收起 0px、无 macOS 三点、托盘驻留保护默认开启）。
+/// 双台 UI 偏好持久化（默认深邃曜黑 Obsidian、管家/AI 代理默认收起 0px、无 macOS 三点、托盘驻留保护默认开启）。
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct UiPreferences {
     pub theme: String,
+    #[serde(default)]
+    pub ui_schema_version: u32,
     pub runtime_steward_open: bool,
     pub runtime_fleet_open: bool,
     pub runtime_rounds_width: f32,
@@ -170,7 +172,8 @@ pub struct UiPreferences {
 impl Default for UiPreferences {
     fn default() -> Self {
         Self {
-            theme: "warm".into(),
+            theme: "dark".into(),
+            ui_schema_version: 6,
             runtime_steward_open: false,
             runtime_fleet_open: false,
             runtime_rounds_width: 276.0,
@@ -183,7 +186,7 @@ impl Default for UiPreferences {
             author_dock_height: def_dock_h(),
             author_metro_width: 340.0,
             author_logs_height: 156.0,
-            author_logs_collapsed: false,
+            author_logs_collapsed: true,
             author_auto_retrial: true,
         }
     }
@@ -200,10 +203,21 @@ impl UiPreferences {
     }
 
     pub fn load_from(path: &std::path::Path) -> Self {
-        std::fs::read_to_string(path)
+        let mut prefs = std::fs::read_to_string(path)
             .ok()
             .and_then(|s| serde_json::from_str::<Self>(&s).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if prefs.ui_schema_version < 6 {
+            prefs.theme = "dark".into();
+            prefs.runtime_fleet_open = false;
+            prefs.runtime_steward_open = false;
+            prefs.author_agent_open = false;
+            prefs.author_dock_height = def_dock_h();
+            prefs.author_logs_collapsed = true;
+            prefs.ui_schema_version = 6;
+            let _ = prefs.save_to(path);
+        }
+        prefs
     }
 
     pub fn save_to(&self, path: &std::path::Path) -> Result<(), String> {

@@ -98,6 +98,12 @@ fn main() {
 
             gpui_kit::open_window(opts, cx, move |window, cx| {
                 window.set_window_title(WINDOW_TITLE);
+                let dark_init = initial_theme.is_dark();
+                win_shell::sync_window_dark_titlebar(WINDOW_TITLE, dark_init);
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_millis(150));
+                    win_shell::sync_window_dark_titlebar(WINDOW_TITLE, dark_init);
+                });
 
                 // 关闭窗口防误杀拦截：开启托盘守护时隐藏至右下角系统托盘并弹气泡提示
                 let fq_close = fq_win.clone();

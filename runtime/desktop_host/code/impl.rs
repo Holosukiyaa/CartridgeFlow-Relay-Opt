@@ -781,46 +781,6 @@ fn is_safe_release_rel(rel: &str) -> bool {
     true
 }
 
-pub fn atomic_write_bytes_rel(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
-    }
-    let tmp = path.with_extension(format!(
-        "reltmp.{}.{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0)
-    ));
-    std::fs::write(&tmp, bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::OsStrExt;
-        const MOVEFILE_REPLACE_EXISTING: u32 = 0x1;
-        const MOVEFILE_WRITE_THROUGH: u32 = 0x8;
-        #[link(name = "kernel32")]
-        unsafe extern "system" {
-            fn MoveFileExW(existing: *const u16, new: *const u16, flags: u32) -> i32;
-        }
-        let src: Vec<u16> = tmp.as_os_str().encode_wide().chain(Some(0)).collect();
-        let dst: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
-        if unsafe { MoveFileExW(src.as_ptr(), dst.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) } == 0 {
-            let err = std::io::Error::last_os_error();
-            let _ = std::fs::remove_file(&tmp);
-            return Err(format!("原子替换文件失败：{err}"));
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        if let Err(err) = std::fs::rename(&tmp, path) {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(format!("原子替换文件失败：{err}"));
-        }
-    }
-    Ok(())
-}
-
 pub fn releases_dir_for_card(cards_root: &Path, card_id: &str) -> PathBuf {
     cards_root.join("_releases").join(card_id)
 }
@@ -831,10 +791,14 @@ pub fn read_release_pointer(cards_root: &Path, card_id: &str) -> Option<ReleaseP
     serde_json::from_slice::<ReleasePointer>(&raw).ok()
 }
 
-pub fn write_release_pointer(cards_root: &Path, ptr: &ReleasePointer) -> Result<(), String> {
+pub fn write_release_pointer(
+    cards_root: &Path,
+    ptr: &ReleasePointer,
+    write_atomic: &dyn Fn(&Path, &[u8]) -> Result<(), String>,
+) -> Result<(), String> {
     let p = releases_dir_for_card(cards_root, &ptr.card_id).join("active_release.json");
     let bytes = serde_json::to_vec_pretty(ptr).map_err(|e| e.to_string())?;
-    atomic_write_bytes_rel(&p, &bytes)
+    write_atomic(&p, &bytes)
 }
 
 pub fn read_pending_release(cards_root: &Path, card_id: &str) -> Option<PendingReleaseRecord> {
@@ -958,6 +922,7 @@ pub fn activate_release_rev_on_disk(
     rollback_reason: Option<&str>,
     now_epoch: u64,
     validate_card_fn: &dyn Fn(&[u8]) -> Result<String, String>,
+    write_atomic: &dyn Fn(&Path, &[u8]) -> Result<(), String>,
 ) -> Result<ReleasePointer, String> {
     if !is_safe_release_rel(card_id) || card_id.contains('/') || !is_safe_release_rel(target_rev) || target_rev.contains('/') {
         return Err("卡带 ID 或版本号非法".into());
@@ -988,7 +953,7 @@ pub fn activate_release_rev_on_disk(
             collect_non_protected_files_under(&target_card_dir, &target_card_dir, &mut old_files);
             let mut rel_names = Vec::new();
             for (rel, bytes) in old_files {
-                if atomic_write_bytes_rel(&base_dir.join(&rel), &bytes).is_ok() {
+                if write_atomic(&base_dir.join(&rel), &bytes).is_ok() {
                     rel_names.push(rel);
                 }
             }
@@ -1041,7 +1006,7 @@ pub fn activate_release_rev_on_disk(
                 "created_at_epoch": now_epoch,
                 "note": "热更新前自动归档基线",
             });
-            let _ = atomic_write_bytes_rel(
+            let _ = write_atomic(
                 &base_dir.join("release_meta.json"),
                 &serde_json::to_vec_pretty(&base_meta).unwrap_or_default(),
             );
@@ -1075,7 +1040,7 @@ pub fn activate_release_rev_on_disk(
         if !is_safe_release_rel(rel) || is_protected_runtime_rel(rel) {
             continue;
         }
-        atomic_write_bytes_rel(&target_card_dir.join(rel), bytes)?;
+        write_atomic(&target_card_dir.join(rel), bytes)?;
     }
 
     // 读取并原子更新 runtime.json 与 bindings.json
@@ -1109,7 +1074,7 @@ pub fn activate_release_rev_on_disk(
                 dst_roles.insert(k.clone(), v.clone());
             }
         }
-        atomic_write_bytes_rel(
+        write_atomic(
             &dst_b_path,
             &serde_json::to_vec_pretty(&dst_b_doc).map_err(|e| e.to_string())?,
         )?;
@@ -1163,7 +1128,7 @@ pub fn activate_release_rev_on_disk(
             arr.push(new_entry);
         }
     }
-    atomic_write_bytes_rel(
+    write_atomic(
         config_path,
         &serde_json::to_vec_pretty(&rt_doc).map_err(|e| e.to_string())?,
     )?;
@@ -1216,12 +1181,13 @@ pub fn activate_release_rev_on_disk(
         },
         history,
     };
-    write_release_pointer(cards_root, &next_ptr)?;
+    write_release_pointer(cards_root, &next_ptr, write_atomic)?;
     let _ = std::fs::remove_file(releases_card_root.join("pending_release.json"));
     Ok(next_ptr)
 }
 
 /// 远程/脚本推送文件包写入不可变版本槽并登记 `pending_release.json`（供 Linux B6 `POST /api/deploy-release` 调用）。
+#[allow(clippy::too_many_arguments)]
 pub fn stage_remote_bundle_release(
     cards_root: &Path,
     card_id: &str,
@@ -1230,6 +1196,7 @@ pub fn stage_remote_bundle_release(
     note: Option<&str>,
     now_epoch: u64,
     validate_card_fn: &dyn Fn(&[u8]) -> Result<String, String>,
+    write_atomic: &dyn Fn(&Path, &[u8]) -> Result<(), String>,
 ) -> Result<PendingReleaseRecord, String> {
     if !is_safe_release_rel(card_id) || card_id.contains('/') {
         return Err("卡带 ID 非法".into());
@@ -1262,7 +1229,7 @@ pub fn stage_remote_bundle_release(
         if !is_safe_release_rel(&clean_rel) || is_protected_runtime_rel(&clean_rel) {
             continue;
         }
-        atomic_write_bytes_rel(&rev_dir.join(&clean_rel), data)?;
+        write_atomic(&rev_dir.join(&clean_rel), data)?;
         written_files.push(clean_rel);
     }
     let meta = json!({
@@ -1277,7 +1244,7 @@ pub fn stage_remote_bundle_release(
         "created_at_epoch": now_epoch,
         "note": note.unwrap_or("远程热更新推送"),
     });
-    atomic_write_bytes_rel(
+    write_atomic(
         &rev_dir.join("release_meta.json"),
         &serde_json::to_vec_pretty(&meta).map_err(|e| e.to_string())?,
     )?;
@@ -1290,7 +1257,7 @@ pub fn stage_remote_bundle_release(
         requested_at_epoch: now_epoch,
         note: note.unwrap_or("远程热更新推送").to_owned(),
     };
-    atomic_write_bytes_rel(
+    write_atomic(
         &releases_card_root.join("pending_release.json"),
         &serde_json::to_vec_pretty(&pending).map_err(|e| e.to_string())?,
     )?;

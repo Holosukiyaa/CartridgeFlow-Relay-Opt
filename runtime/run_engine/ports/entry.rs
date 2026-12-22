@@ -100,10 +100,15 @@ impl RunManager {
         bindings: Bindings,
         records: Arc<RecordStore>,
     ) -> Self {
-        let mut manager = Self::new(store, bindings);
-        let inner = Arc::get_mut(&mut manager.inner).unwrap();
-        inner.state.get_mut().unwrap_or_else(|e| e.into_inner()).accepted = records.reports();
-        inner.records = Some(records);
+        let manager = Self::new(store, bindings);
+        {
+            let mut book = manager.inner.state.lock().unwrap_or_else(|e| e.into_inner());
+            book.accepted = records.reports();
+        }
+        let mut manager = manager;
+        if let Some(inner) = Arc::get_mut(&mut manager.inner) {
+            inner.records = Some(records);
+        }
         manager
     }
 
@@ -326,7 +331,12 @@ impl RunManager {
     /// 返回 false 意味着进程级清理未被完全确认（绝不静默吞掉未确认子进程）。
     pub async fn shutdown(&self) -> bool {
         self.notify_eof();
-        let deadline = self.inner.eof.borrow().unwrap() + EOF_SHUTDOWN_BUDGET;
+        let deadline = self
+            .inner
+            .eof
+            .borrow()
+            .unwrap_or_else(Instant::now)
+            + EOF_SHUTDOWN_BUDGET;
         let owner = {
             let mut book = self.inner.state.lock().unwrap_or_else(|e| e.into_inner());
             if book.owner_joining {
@@ -360,7 +370,10 @@ impl RunManager {
 
 impl ActiveRun {
     async fn finish_io(&mut self) -> Result<(), Failure> {
-        let result = self.io.as_mut().unwrap().await;
+        let Some(job) = self.io.as_mut() else {
+            return Err(Failure::new("run.storage", "$", "后台持久化任务句柄缺失"));
+        };
+        let result = job.await;
         self.io = None;
         let (report, result) =
             result.map_err(|_| Failure::new("run.storage", "$", "后台持久化任务意外中断"))?;
@@ -413,7 +426,7 @@ impl ActiveRun {
         let outcome = tokio::select! {
             biased;
             _ = stopped.changed() => {
-                let code = stopped.borrow().unwrap().0;
+                let code = stopped.borrow().map(|(c, _)| c).unwrap_or("run.cancelled");
                 Err(Failure::new(code, "$", "运行期间触发取消、EOF 或超时"))
             }
             result = self.execute_pipeline() => result,
@@ -523,9 +536,11 @@ impl ActiveRun {
                             .await
                             .is_err();
                     if unfinished && fence.committed() {
-                        self.report = records.reports()
-                            [self.report["request_id"].as_str().unwrap()]
-                        .clone();
+                        if let Some(id) = self.report["request_id"].as_str()
+                            && let Some(committed) = records.reports().get(id)
+                        {
+                            self.report = committed.clone();
+                        }
                         if let Some(job) = self.io.take() {
                             self.manager.state.lock().unwrap_or_else(|e| e.into_inner()).unfinished_io.push(job);
                         }
@@ -533,7 +548,9 @@ impl ActiveRun {
                         self.settle_io(Instant::now()).await;
                         self.report["cleanup_unconfirmed"] = true.into();
                         stop_report(&mut self.report, "unknown", "run.storage", "$");
-                        self.report.as_object_mut().unwrap().remove("record_path");
+                        if let Some(obj) = self.report.as_object_mut() {
+                            obj.remove("record_path");
+                        }
                     } else if !fence.committed() {
                         let is_cancel = matches!(&saved, Some(Err(f)) if f.code == "run.cancelled");
                         if is_cancel {
@@ -541,7 +558,9 @@ impl ActiveRun {
                         } else if self.report["error"]["code"] != "run.storage" {
                             stop_report(&mut self.report, "failed", "run.storage", "$");
                         }
-                        self.report.as_object_mut().unwrap().remove("record_path");
+                        if let Some(obj) = self.report.as_object_mut() {
+                            obj.remove("record_path");
+                        }
                     }
                 }
             }
@@ -550,8 +569,9 @@ impl ActiveRun {
         watcher.abort();
         {
             let mut book = self.manager.state.lock().unwrap_or_else(|e| e.into_inner());
-            let id = self.report["request_id"].as_str().unwrap();
-            book.accepted.insert(id.into(), self.report.clone());
+            if let Some(id) = self.report["request_id"].as_str() {
+                book.accepted.insert(id.into(), self.report.clone());
+            }
             book.active = None;
         }
         self.report
@@ -592,13 +612,14 @@ impl ActiveRun {
         // 步骤 3：R2c 按步执行器
         let manager = self.manager.clone();
         let mut on_progress = |rep: &Value| {
-            let id = rep["request_id"].as_str().unwrap();
-            manager
-                .state
-                .lock()
-                .unwrap()
-                .accepted
-                .insert(id.into(), rep.clone());
+            if let Some(id) = rep["request_id"].as_str() {
+                manager
+                    .state
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .accepted
+                    .insert(id.into(), rep.clone());
+            }
         };
         run_executor::execute_steps(
             &self.card,

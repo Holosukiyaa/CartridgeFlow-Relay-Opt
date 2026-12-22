@@ -9,7 +9,7 @@
 3. **真理唯一源**：同一条安全/校验/协议规则全工程只写一次，消除双胞胎副本。
 4. **改坏半径与插拔缝隙**：内部改动不误伤无关业务、新增同级能力可接在门外。
 
-当前工程按上述标准组织为 **3 大模块 / 37 间房（外加顶层 `native-desktop` 纯 Rust GPUI 原生双端壳层）**：
+当前工程按上述标准组织为 **3 大模块 / 37 间房（外加顶层 `native-desktop` GPUI 原生双端与 `desktop` Tauri 2 + React 19 Calm Studio 双端壳层）**：
 
 ## 一、接口与底座（B 族 · 7 间房）
 
@@ -39,7 +39,7 @@
 
 ## 四、铁律与结构同步环线（防止退回黑盒）
 
-- **三格铁律**：每间房固定 `ports/ code/ docs/`，`code/impl.rs` 严禁跨房 `use crate::...`，跨房协作一律收口在 `ports/entry.rs`，由 `tools/health_check.py` 自动扫描把关。
+- **三格铁律**：每间房固定 `ports/ code/ docs/`，`code/impl.rs` 严禁跨房 `use crate::...`，跨房协作一律收口在 `ports/entry.rs`（以及同级 `ports/*.rs` 职责子模块），由 `tools/health_check.py` 自动扫描把关（含 `ports/entry.rs` 超过 1,200 行的门面膨胀提示）。
 - **Git Hook + 极简 MCP 同步环线**：通过 `tools/sync_loop.py` 与 `tools/loop_mcp.py` 强制约束每次提交：
   1. 用户运行态（`demo_artifacts/`、`演示产物/`、`local.env`、实例运行数据）与 Git 彻底隔离；
   2. 改动任意房间的 `code/` 或 `ports/` 时，必须同步修改其 `docs/room.md` 或在提交信息中写明 `<房间ID>: 说明未改理由：<具体原因>`（不留 `wip` 口子）；
