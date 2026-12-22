@@ -17,7 +17,9 @@ import {
   formatTriggerLabel,
   humanizeNotice,
   parseOutputsList,
+  splitPipelineDirection,
   statusInfo,
+  stripDbSuffix,
   type CatalogCard,
   type DashFilter,
   type InstanceView,
@@ -64,35 +66,10 @@ export default function Dashboard({
   const multiCardStores = sharedStores.filter((s) => s.card_ids.length >= 2)
   const soloStores = sharedStores.filter((s) => s.card_ids.length === 1)
 
-  const stripDbSuffix = (title: string, dbName: string) => {
-    const escaped = dbName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    return (
-      title
-        .replace(new RegExp(`\\s*[·•]\\s*${escaped}$`, 'i'), '')
-        .replace(/\s*[·•]\s*[a-z0-9_.-]+\.(db|sqlite)$/i, '')
-        .trim() || title
-    )
-  }
-
   const shortCardName = (cid: string) => {
     const full = cardById.get(cid)?.title || cid
     const head = full.split('·')[0].trim()
     return head.replace(/一手溯源与实拍证据/g, '').replace(/\s{2,}/g, ' ').trim() || head
-  }
-
-  const isProducerCard = (cid: string) => {
-    const id = cid.toLowerCase()
-    if (/(brief|studio|drama|broadcast|video)/.test(id)) return false
-    return /(radar|harvest|forge|crawl|pulse)/.test(id)
-  }
-
-  const splitPipelineDirection = (cardIds: string[]) => {
-    const producers = cardIds.filter(isProducerCard)
-    const consumers = cardIds.filter((c) => !isProducerCard(c))
-    if (producers.length > 0 && consumers.length > 0) {
-      return { upstream: producers, downstream: consumers }
-    }
-    return { upstream: cardIds.slice(0, 1), downstream: cardIds.slice(1) }
   }
 
   const jumpToCard = (cid: string) => {
@@ -246,28 +223,37 @@ export default function Dashboard({
             <h1 className="text-[16px] font-semibold text-ink">卡带模板（{cards.length}）</h1>
             <p className="mt-1 text-[12.5px] text-ink-3">挑一个模板创建定时或手动任务</p>
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => onCreateWithCard(c.id)}
-                className="group flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-4 text-left transition-colors hover:border-line-hover"
-                style={{ boxShadow: 'var(--cf-shadow)' }}
-              >
-                <div>
-                  <div className="text-[14px] font-semibold leading-snug text-ink">{c.title}</div>
-                  <div className="mt-1.5 text-[12px] text-ink-3">
-                    {c.inputs.length} 项选项 · {c.outputs.length} 项产出
+          {cards.length === 0 ? (
+            <div
+              className="rounded-2xl border border-line bg-surface px-6 py-16 text-center text-[13px] text-ink-3"
+              style={{ boxShadow: 'var(--cf-shadow)' }}
+            >
+              当前工作区还没有卡带模板。请先在作者设计台导出并部署卡带，或通过 --config 切换到已有工作区。
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {cards.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => onCreateWithCard(c.id)}
+                  className="group flex flex-col justify-between gap-4 rounded-xl border border-line bg-surface p-4 text-left transition-colors hover:border-line-hover"
+                  style={{ boxShadow: 'var(--cf-shadow)' }}
+                >
+                  <div>
+                    <div className="text-[14px] font-semibold leading-snug text-ink">{c.title}</div>
+                    <div className="mt-1.5 text-[12px] text-ink-3">
+                      {c.inputs.length} 项选项 · {c.outputs.length} 项产出
+                    </div>
                   </div>
-                </div>
-                <span className="inline-flex h-7 w-fit items-center gap-1 rounded-md border border-line bg-slot px-2.5 text-[12px] font-medium text-ink-2 transition-colors group-hover:border-line-hover group-hover:text-ink">
-                  <Plus size={12} />
-                  创建任务
-                </span>
-              </button>
-            ))}
-          </div>
+                  <span className="inline-flex h-7 w-fit items-center gap-1 rounded-md border border-line bg-slot px-2.5 text-[12px] font-medium text-ink-2 transition-colors group-hover:border-line-hover group-hover:text-ink">
+                    <Plus size={12} />
+                    创建任务
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     )

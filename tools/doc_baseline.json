@@ -6,8 +6,8 @@
   },
   "B6": {
     "name": "无头运行服务与通知",
-    "code_sha256": "3468a11c7ab8c62c8fbb2a70db11c784136806ba77a645b58aecc1b5bd787e18",
-    "docs_sha256": "0c59a872c0a644199278e931c88c2fc8baecefd3c0c02da3059751137d79f0d9"
+    "code_sha256": "ea9e6b6fa0d6a1a2efaab2a9b8f7f354e64e72c19f93283f391ec70bec2699bb",
+    "docs_sha256": "f174fa09b9cb1a5a2bc73da217c088ac71ebf5ed8877e22103877846b17c3743"
   },
   "B2": {
     "name": "MCP服务端",
@@ -41,8 +41,8 @@
   },
   "C3c": {
     "name": "设计台透视与代理控制",
-    "code_sha256": "af95d03b5f130cdeae0363717978ca7ab1b3582d388bc46977c6538bfbfd1fbd",
-    "docs_sha256": "75ad5bdfc043876bbd7a64826bc20cdb0bd87bb844635821fce7fd7a51437245"
+    "code_sha256": "41ec8212643067d33b32d9137f5d5a857a2883d4a6a893f35e012ec692bc9be2",
+    "docs_sha256": "662cfc033c66a03bf50541af9c817196eb65c3198a2c10cdb4857597b08fd33a"
   },
   "C3a": {
     "name": "卡带编排与导出",
@@ -56,8 +56,8 @@
   },
   "C3": {
     "name": "作者开发台",
-    "code_sha256": "37e40dfc99a6be7f2214467548bc05d3883e6738d594a2d32426ac1c96622e71",
-    "docs_sha256": "e25b9ed3019f587fa206c62c898a32499ec8dfef96d25e5e99264717ae5288e0"
+    "code_sha256": "c5b2688d6275b3713fdf1a4dcd4eadace8c012568839fe5377d68a08ca03bae7",
+    "docs_sha256": "1691d17929c9e84981ddddd81244c87ab90826c26bac83cf62cd9f3fd3651c62"
   },
   "C1": {
     "name": "卡带规则校验",
@@ -116,8 +116,8 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "1c34714fec98623272fd051308450eb0b2cbb31f13beb26890f3b87ef83ff43c",
-    "docs_sha256": "f245bd8b5f2cdfe1678a23159ae101da800648c7f36ce94c8a72f52be9c8b54c"
+    "code_sha256": "626935a92d206fc40ce7226b4aef73fe8cbb12a34b9401e94a98a033748ed2e9",
+    "docs_sha256": "1a868dd640da32556f0c00e2d09fc1047d84065d000758dea5fa0d19f339ea71"
   },
   "R4c": {
     "name": "触发与恢复调度",

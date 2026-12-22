@@ -454,3 +454,31 @@ export function normalizeMemoryList(raw: unknown): MemoryRound[] {
     .filter((x): x is MemoryRound => x !== null)
     .sort((a, b) => (b.timestamp_epoch ?? b.epoch ?? 0) - (a.timestamp_epoch ?? a.epoch ?? 0))
 }
+
+export function stripDbSuffix(title: string, dbName: string): string {
+  const escaped = dbName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return (
+    title
+      .replace(new RegExp(`\\s*[·•]\\s*${escaped}$`, 'i'), '')
+      .replace(/\s*[·•]\s*[a-z0-9_.-]+\.(db|sqlite)$/i, '')
+      .trim() || title
+  )
+}
+
+export function isProducerCard(cid: string): boolean {
+  const id = cid.toLowerCase()
+  if (/(brief|studio|drama|broadcast|video)/.test(id)) return false
+  return /(radar|harvest|forge|crawl|pulse)/.test(id)
+}
+
+export function splitPipelineDirection(cardIds: string[]): {
+  upstream: string[]
+  downstream: string[]
+} {
+  const producers = cardIds.filter(isProducerCard)
+  const consumers = cardIds.filter((c) => !isProducerCard(c))
+  if (producers.length > 0 && consumers.length > 0) {
+    return { upstream: producers, downstream: consumers }
+  }
+  return { upstream: cardIds.slice(0, 1), downstream: cardIds.slice(1) }
+}

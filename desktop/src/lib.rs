@@ -159,7 +159,7 @@ fn handle_cfmedia_request(
             .header("Content-Type", "text/plain; charset=utf-8")
             .header("Access-Control-Allow-Origin", "*")
             .body(msg.as_bytes().to_vec())
-            .unwrap()
+            .unwrap_or_else(|_| tauri::http::Response::new(msg.as_bytes().to_vec()))
     };
 
     let query = req.uri().query().unwrap_or("");
@@ -228,7 +228,7 @@ fn handle_cfmedia_request(
                 .header("Content-Length", len.to_string())
                 .header("Access-Control-Allow-Origin", "*")
                 .body(buf)
-                .unwrap();
+                .unwrap_or_else(|_| bad(500, "response build failed"));
         }
     }
 
@@ -244,7 +244,7 @@ fn handle_cfmedia_request(
         .header("Cache-Control", "public, max-age=60")
         .header("Access-Control-Allow-Origin", "*")
         .body(buf)
-        .unwrap()
+        .unwrap_or_else(|_| bad(500, "response build failed"))
 }
 
 fn load_env_file_if_exists(env_file: &Path) {
@@ -279,15 +279,58 @@ fn load_local_env_beside_exe() {
     }
 }
 
-fn config_path() -> Option<PathBuf> {
+fn default_workspace_dir() -> PathBuf {
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        return local.join("CartridgeFlow").join("workspace").join(format!("{ROLE}-desk"));
+    }
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        return home.join(".cartridgeflow").join("workspace").join(format!("{ROLE}-desk"));
+    }
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.join("workspace").join(format!("{ROLE}-desk"))))
+        .unwrap_or_else(|| PathBuf::from(format!("workspace-{ROLE}")))
+}
+
+fn bootstrap_default_config() -> Result<PathBuf, String> {
+    let base = default_workspace_dir();
+    let cards_root = base.join("cards");
+    let runs_root = base.join("runs");
+    std::fs::create_dir_all(&cards_root)
+        .map_err(|e| format!("无法创建卡带目录（{}）：{e}", cards_root.display()))?;
+    std::fs::create_dir_all(&runs_root)
+        .map_err(|e| format!("无法创建运行记录目录（{}）：{e}", runs_root.display()))?;
+    let cfg_path = base.join(format!("{ROLE}.json"));
+    if !cfg_path.is_file() {
+        let doc = serde_json::json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root.canonicalize().unwrap_or(cards_root).to_string_lossy().trim_start_matches(r"\\?\"),
+            "runs_root": runs_root.canonicalize().unwrap_or(runs_root).to_string_lossy().trim_start_matches(r"\\?\"),
+            "bindings": serde_json::Value::Null,
+            "cards": []
+        });
+        let text = serde_json::to_string_pretty(&doc).map_err(|e| e.to_string())?;
+        std::fs::write(&cfg_path, text)
+            .map_err(|e| format!("无法写入默认配置（{}）：{e}", cfg_path.display()))?;
+    }
+    Ok(cfg_path.canonicalize().unwrap_or(cfg_path))
+}
+
+fn resolve_or_bootstrap_config() -> Result<PathBuf, String> {
     let mut args = std::env::args_os().skip(1);
     while let Some(arg) = args.next() {
         if arg == "--config" {
-            let path = PathBuf::from(args.next()?);
+            let Some(next) = args.next() else {
+                return Err(format!("--config 参数缺少 {ROLE}.json 文件路径。"));
+            };
+            let path = PathBuf::from(next);
             if path.is_file() {
-                return path.canonicalize().ok().or(Some(path));
+                return Ok(path.canonicalize().unwrap_or(path));
             }
-            return None;
+            return Err(format!(
+                "指定的配置文件不存在：{}。\n请确认路径是否正确，或去掉 --config 使用默认工作区。",
+                path.display()
+            ));
         }
     }
     let env_key = if ROLE == "author" {
@@ -297,8 +340,12 @@ fn config_path() -> Option<PathBuf> {
     };
     if let Some(env_p) = std::env::var_os(env_key).map(PathBuf::from) {
         if env_p.is_file() {
-            return env_p.canonicalize().ok().or(Some(env_p));
+            return Ok(env_p.canonicalize().unwrap_or(env_p));
         }
+        return Err(format!(
+            "环境变量 {env_key} 指向的配置文件不存在：{}。",
+            env_p.display()
+        ));
     }
     let filename = format!("{ROLE}.json");
     let mut candidates = Vec::new();
@@ -311,21 +358,32 @@ fn config_path() -> Option<PathBuf> {
     if let Ok(cwd) = std::env::current_dir() {
         candidates.push(cwd.join("target").join(format!("live-{ROLE}")).join(&filename));
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
-        candidates.push(
-            local
-                .join("CartridgeFlow")
-                .join("workspace")
-                .join(format!("{ROLE}-desk"))
-                .join(&filename),
-        );
-    }
+    candidates.push(default_workspace_dir().join(&filename));
     for cand in candidates {
         if cand.is_file() {
-            return cand.canonicalize().ok().or(Some(cand));
+            return Ok(cand.canonicalize().unwrap_or(cand));
         }
     }
-    None
+    // 首次双击启动零配置：自动在用户可写目录创建干净空白工作区
+    bootstrap_default_config()
+}
+
+fn format_startup_error(path: &Path, err: &str) -> String {
+    let lower = err.to_ascii_lowercase();
+    let is_perm = err.contains("拒绝访问")
+        || lower.contains("permission denied")
+        || lower.contains("os error 5")
+        || lower.contains("errno 13");
+    let hint = if is_perm {
+        format!(
+            "\n\n提示：当前目录或文件没有写入权限（常见于共享临时目录或受限目录）。\n\
+             请将工作区放到可写目录，并用 --config <新路径\\{ROLE}.json> 启动。"
+        )
+    } else {
+        String::new()
+    };
+    let display_path = path.to_string_lossy().trim_start_matches(r"\\?\").to_owned();
+    format!("启动后端服务失败：\n\n{err}\n\n配置文件：{display_path}{hint}")
 }
 
 fn close(app: &tauri::AppHandle, phase: &Arc<AtomicU8>) {
@@ -357,21 +415,18 @@ pub fn run() -> u8 {
         None => return 0,
     };
 
-    let Some(path) = config_path() else {
-        win_shell::show_error_dialog(
-            WINDOW_TITLE,
-            &format!("未找到有效的 {ROLE}.json 配置文件，请通过 --config <绝对路径> 启动。"),
-        );
-        return 1;
+    let path = match resolve_or_bootstrap_config() {
+        Ok(p) => p,
+        Err(msg) => {
+            win_shell::show_error_dialog(WINDOW_TITLE, &msg);
+            return 1;
+        }
     };
 
     let desk = match Desk::open(&path) {
         Ok(d) => Arc::new(d),
         Err(err) => {
-            win_shell::show_error_dialog(
-                WINDOW_TITLE,
-                &format!("启动后端服务失败：\n\n{err}\n\n配置文件：{}", path.display()),
-            );
+            win_shell::show_error_dialog(WINDOW_TITLE, &format_startup_error(&path, &err));
             return 1;
         }
     };

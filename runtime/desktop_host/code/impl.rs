@@ -412,8 +412,8 @@ pub fn load_config_core(
     }
     let mut config: DesktopConfig =
         serde_json::from_slice(&raw).map_err(|e| format!("解析 relay.desktop/1 失败：{e}"))?;
-    if config.schema != "relay.desktop/1" || !(1..=32).contains(&config.cards.len()) {
-        return Err("配置 schema 必须为 relay.desktop/1 且包含 1~32 张卡带".into());
+    if config.schema != "relay.desktop/1" || config.cards.len() > 32 {
+        return Err("配置 schema 必须为 relay.desktop/1 且最多包含 32 张卡带".into());
     }
     config.cards_root = (deps.canonical_dir)(&config.cards_root)?;
     config.runs_root = (deps.canonical_dir)(&config.runs_root)?;

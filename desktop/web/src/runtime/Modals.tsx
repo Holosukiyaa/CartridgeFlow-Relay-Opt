@@ -110,6 +110,11 @@ export function CreateInstanceModal({
       }
     >
       <div className="space-y-4 p-5">
+        {cards.length === 0 && (
+          <div className="rounded-lg border border-line bg-slot px-3.5 py-2.5 text-[12.5px] leading-[1.55] text-ink-2">
+            当前工作区还没有可用卡带模板。请先在「作者设计台」导出并部署卡带，或使用 <span className="font-mono">--config</span> 切换到已有工作区。
+          </div>
+        )}
         <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
           <div className="space-y-1.5">
             <label className="block text-[12px] font-medium text-ink-2">选择卡带模板</label>

@@ -1,4 +1,6 @@
-# CartridgeFlow 原生双端桌面应用（Pure Rust · GPUI）
+# CartridgeFlow 原生双端桌面应用（Pure Rust · GPUI，已冻结备份端）
+
+> **版本路线说明**：自 `v1.0.0-beta.2` 起，主发行桌面端已收敛至 [`../desktop/`](../desktop/)（Tauri 2 + React 19 Calm Studio，`cf-author` / `cf-runtime`）。本目录（`native-desktop` GPUI）**冻结保留为实验/备份端**，不再同步新增 UI 功能，仅保留现有代码与 L1 契约测试以防双倍维护。
 
 > 零 WebView2、零 Electron、零 Chromium 内存膨胀：基于 **Rust + GPUI (`gpui-kit 1.0` / `gpui 0.3`)** 硬件加速渲染（Windows DirectX 11 / Linux Wayland & X11），进程内直调 `cartridgeflow-relay` 后端引擎（`ClientDesk` + `AuthorDesk`）。
 

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { desktopRequest, listenRelayEvent, syncWindowTheme } from '../bridge/relayClient'
-import { ToastStack, type ToastItem } from '../design/Primitives'
+import { ToastStack, PrimaryButton, type ToastItem } from '../design/Primitives'
 import AgentDrawer, { type AgentInjectPrompt } from './AgentDrawer'
 import Canvas from './Canvas'
 import Header, { type AuditSummary } from './Header'
@@ -43,6 +43,7 @@ export default function AuthorApp() {
   })
 
   // 卡带核心状态
+  const [catalogLoaded, setCatalogLoaded] = useState(false)
   const [catalog, setCatalog] = useState<CatalogCard[]>([])
   const [cardId, setCardId] = useState<string>('')
   const [cardJson, setCardJson] = useState<CardJson | null>(null)
@@ -284,10 +285,12 @@ export default function AuthorApp() {
       .then((res) => {
         const cards = Array.isArray(res.cards) ? (res.cards as CatalogCard[]) : []
         setCatalog(cards)
+        setCatalogLoaded(true)
         const preferred = cards.find((c) => c.id === 'viral-kernel-forge') ?? cards[0]
         if (preferred) void loadCard(preferred.id, cards)
       })
       .catch((err) => {
+        setCatalogLoaded(true)
         pushLog('system', 'warn', err instanceof Error ? err.message : '未连接到桌面宿主')
       })
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -517,7 +520,25 @@ export default function AuthorApp() {
       {/* 100% 满屏高度画布 + 可折叠右侧 AI 助手（彻底移除拥挤的底部试跑窄条） */}
       <div className="flex min-h-0 flex-1">
         <main className="flex min-w-0 flex-1 flex-col">
-          <Canvas
+          {catalogLoaded && catalog.length === 0 ? (
+            <div className="flex min-h-0 flex-1 items-center justify-center bg-canvas px-6">
+              <div
+                className="w-full max-w-[440px] rounded-2xl border border-line bg-surface px-7 py-8 text-center"
+                style={{ boxShadow: 'var(--cf-shadow)' }}
+              >
+                <div className="text-[16px] font-semibold text-ink">当前工作区还没有卡带</div>
+                <p className="mt-2 text-[13px] leading-[1.6] text-ink-3">
+                  已为你准备好空白工作区。先新建第一张卡带，或使用 <span className="font-mono text-ink-2">--config</span> 切换到已有工作区。
+                </p>
+                <div className="mt-5 flex items-center justify-center gap-2">
+                  <PrimaryButton variant="run" onClick={() => setSwitcherOpen(true)} className="px-4">
+                    新建第一张卡带
+                  </PrimaryButton>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <Canvas
             cardId={cardId}
             presetName={activePreset?.name ?? ''}
             nodes={nodes}
@@ -568,6 +589,7 @@ export default function AuthorApp() {
             onOpenLogs={() => setLogsOpen(true)}
             onClearHighlight={() => setHighlightedSlot(null)}
           />
+          )}
         </main>
 
         <AgentDrawer
