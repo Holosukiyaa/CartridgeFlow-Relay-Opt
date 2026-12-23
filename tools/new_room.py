@@ -122,7 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"已创建房间 [{args.id} {args.title}]：{rel}")
     if args.lang == "rs":
         print(f'提示：请在 src/lib.rs 中挂载：#[path = "../{rel}/ports/entry.rs"] pub mod {segs[-1]};')
-    print("提示：增删房间时请同步更新 ARCHITECTURE.md。")
+    print("提示：请在 arch.policy.json 的 room_layers 中登记所属分层，并同步更新 ARCHITECTURE.md。")
+    print("提示：写完 docs/room.md 后运行 python -B tools/health_check.py --lock --write-map。")
     return health_check.run_check(root, write_map=True)
 
 

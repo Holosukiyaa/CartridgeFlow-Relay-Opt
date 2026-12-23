@@ -37,14 +37,17 @@
 - **R4 运行实例与管家**（含 **R4a 轻量策略层**、**R4b 实例与独立记忆**、**R4c 触发与恢复调度**、**R4d 实例管家**、**R4e 单次运行会话**）：双桌面宿主与长期实例总控，默认配备物理隔离公开视野的实例管家，并将单次运行槽位/准入/取消/关窗排空状态机拆出至 `R4e` 实现物理隔离。
 - **R5 客户运行台**（含 **R5a 单次运行舞台**、**R5b 长期实例守护台**）：终端客户操作台组合房（与作者端和工程观测面板硬隔离）。主发行桌面端由 `desktop/`（Tauri 2 + React 19 Calm Studio，`cf-runtime`）直连 `ClientDesk` 承载；`native-desktop/`（GPUI）冻结保留为备份/实验端；`R5a`/`R5b` 嵌入式网页资产专供 `B6` Linux 无头 Web 看板使用，彻底去除业务硬编码。
 
-## 四、铁律与 7 项架构适应度门禁（防止退回黑盒）
+## 四、铁律与自动化门禁（融合 Rust 骨架机制，防止退回黑盒）
 
-- **三格铁律**：每间房固定 `ports/ code/ docs/`，`code/` 严禁跨房 `use crate::...`，跨房协作一律收口在 `ports/`（大房在 `code/` 与 `ports/` 内按职责拆分子模块，保持单文件 ≤ 1,000 行、300～700 行甜区），阈值集中配置在 `arch.policy.json`。
-- **3 硬红线 + 4 黄灯区间（`tools/health_check.py`）**：
-  - **硬红线（0 容忍）**：① 三格完整与 `code/` 零越界私联 / `ports/` 走对方大门；② `ports/` 真实跨房引用与 `ports/room.json` 100% 对账；③ `docs/room.md` 速读卡按字数与字节双卡（≤ 600 有效字符且 ≤ 2,048 B，堵死超长段落）。
-  - **黄灯区间（预警不死卡）**：单文件 > 1,000 行、目录深度 > 3 层、全仓门面占比 `γ` > 25%、体检耗时 > 3s 与文档防过期基线提示。
-- **Git Hook + 轻量同步环线**：通过 `tools/sync_loop.py`、`tools/loop_mcp.py` 与 `AGENTS.md` 强制约束每次提交：
-  1. 用户运行态（`demo_artifacts/`、`演示产物/`、`local.env`、实例运行数据）与 2.6 MB `viewer/project_data.js` 均不入库（需要看 `index.html` 全景亮灯图时手动运行 `python -B tools/build_viewer_data.py`）；
-  2. 改动任意房间的 `code/` 或 `ports/` 时，必须同步修改其 `docs/room.md` 或在提交信息中写明 `<房间ID>: 说明未改理由：<具体原因>`（不留 `wip` 口子）；
-  3. 增删任意房间时必须同步更新本 `ARCHITECTURE.md`（新建房间优先用 `tools/new_room.py`）；
-  4. 提交前自动刷新轻量 `MAP.md` 与 `tools/doc_baseline.json`，并运行一次增量离线核心测试（`cargo test --offline --locked`）。
+- **三格铁律 + 5 层单向依赖**：每间房固定 `ports/ code/ docs/`，`code/` 严禁跨房 `use crate::...`、越界 `#[path]` 或越界 `include*!`，跨房协作一律收口在 `ports/`，大房在 `code/` 与 `ports/` 内按职责拆分子模块（全仓单文件 ≤ 1,000 行）。37 间房按 `arch.policy.json` 严格服从 5 层单向 DAG（`app → authoring → runtime → spec → foundation`），0 循环依赖。
+- **硬红线（`tools/health_check.py` + `tools/rust_surface.py` + `tools/secrets_scan.py`，0 容忍）**：
+  1. 三格完整、`code/` 零越界私联、`ports/` 走对方大门、词法级拦截越界 `#[path]` / `include*!`；
+  2. `ports/` 真实跨房引用与 `ports/room.json` 100% 对账、房间图 0 循环依赖、5 层单向无反向依赖；
+  3. **对外接口指纹锁（`tools/doc_baseline.json`）**：解析每间房公开导出签名与连接，仅在对外接口变化时强制要求实质更新 `docs/room.md`（去空白归一化防加空格敷衍）并通过 `--lock` 登记，纯改内部私有实现不打扰文档；
+  4. `docs/room.md` 速读卡按字数与字节双卡（≤ 600 有效字符且 ≤ 2,048 B）；
+  5. `MAP.md` 同步校验与全模式密钥扫描（`sk-` / `ghp_` / `AKIA` / `AIza` / `xox*` / 私钥 / `.env`）。
+- **暂存区快照 Git Hook + 门禁回归测试**：
+  1. `.githooks/pre-commit` 通过 `git checkout-index` 导出**暂存区临时快照**运行体检、`MAP.md` 一致性校验与密钥扫描（完美兼容 `git add -p`，不偷改工作区也不自动 `git add`），随后跑一次离线核心测试（`cargo test --offline --locked`）；
+  2. 2.6 MB `viewer/project_data.js` 与用户运行态永不入库（需要看 `index.html` 全景亮灯图时手动运行 `python -B tools/build_viewer_data.py`）；
+  3. 增删房间必须同步更新本 `ARCHITECTURE.md`（新建房间使用 `tools/new_room.py` 并登记 `arch.policy.json` 的 `room_layers`）；
+  4. 全部门禁规则由 `tools/test_arch_gates.py` 负向回归测试锁死，确保绕过写法持续被拦。

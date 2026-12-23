@@ -36,8 +36,10 @@ for _stream in (sys.stdin, sys.stdout, sys.stderr):
         except Exception:
             pass
 
+import contextlib
 import health_check  # noqa: E402
 import build_viewer_data as browser_gen  # noqa: E402
+import secrets_scan  # noqa: E402
 
 AUTO_MANAGED_FILES = {
     "MAP.md",
@@ -241,7 +243,9 @@ def locate_room_for_rel(rel_path: str, rel_to_id: dict[str, str]) -> tuple[str |
 
 
 def is_forbidden_runtime_path(rel_path: str) -> str | None:
-    norm = rel_path.replace("\\", "/").lstrip("./")
+    norm = rel_path.replace("\\", "/")
+    while norm.startswith("./"):
+        norm = norm[2:]
     if norm == "viewer/project_data.js":
         return "viewer/project_data.js（2.6 MB）改为本地按需生成，不再随 Git 入库（请改用轻量 MAP.md）"
     for prefix in FORBIDDEN_DIR_PREFIXES:
@@ -263,18 +267,44 @@ def is_forbidden_runtime_path(rel_path: str) -> str | None:
     return None
 
 
+@contextlib.contextmanager
+def staged_snapshot(root: Path):
+    """导出 Git 暂存区到临时目录，确保 pre-commit 体检只看真正要提交的内容（支持 git add -p）。"""
+    top_proc = run_git(root, ["rev-parse", "--show-toplevel"], check=True)
+    prefix_proc = run_git(root, ["rev-parse", "--show-prefix"], check=True)
+    top = Path(top_proc.stdout.decode("utf-8", errors="replace").strip())
+    prefix = prefix_proc.stdout.decode("utf-8", errors="replace").strip()
+    snap_dir = Path(tempfile.mkdtemp(prefix="cf-obs-staged-"))
+    try:
+        dest = snap_dir.as_posix().rstrip("/") + "/"
+        run_git(top, ["checkout-index", "--all", "--force", f"--prefix={dest}"], check=True)
+        project = snap_dir / prefix if prefix else snap_dir
+        yield project
+    finally:
+        shutil.rmtree(snap_dir, ignore_errors=True)
+
+
 def scan_staged_secrets(root: Path, staged: list[dict[str, str]]) -> list[str]:
-    """用单次 git cat-file --batch 批量扫描暂存区，避免逐文件起子进程拖慢 Windows 提交速度。"""
+    """用单次 git cat-file --batch 批量扫描暂存区（复用全模式 secrets_scan 规则集）。"""
     targets = [
         entry["path"]
         for entry in staged
         if entry["status"] != "D"
         and entry["path"] not in AUTO_MANAGED_FILES
-        and not entry["path"].endswith("Cargo.lock")
+        and not entry["path"].endswith(("Cargo.lock", "package-lock.json"))
     ]
     if not targets:
         return []
-    batch_input = "".join(f":{rel}\n" for rel in targets).encode("utf-8")
+    findings: list[str] = []
+    content_targets: list[str] = []
+    for rel in targets:
+        if secrets_scan.forbidden_name(rel):
+            findings.append(f"禁止提交密钥/环境文件：{rel}（示例模板请命名为 *.env.example）")
+        else:
+            content_targets.append(rel)
+    if not content_targets:
+        return findings
+    batch_input = "".join(f":{rel}\n" for rel in content_targets).encode("utf-8")
     proc = subprocess.run(
         ["git", "-c", "core.quotepath=false", "cat-file", "--batch"],
         cwd=str(root),
@@ -283,12 +313,11 @@ def scan_staged_secrets(root: Path, staged: list[dict[str, str]]) -> list[str]:
         check=False,
     )
     if proc.returncode != 0:
-        return []
+        return findings
 
-    findings: list[str] = []
     data = proc.stdout
     pos = 0
-    for rel in targets:
+    for rel in content_targets:
         nl = data.find(b"\n", pos)
         if nl == -1:
             break
@@ -305,16 +334,11 @@ def scan_staged_secrets(root: Path, staged: list[dict[str, str]]) -> list[str]:
             break
         blob = data[pos : pos + size]
         pos += size + 1  # trailing LF
-        if size > 2 * 1024 * 1024 or b"\x00" in blob:
+        if size > 1024 * 1024 or b"\x00" in blob:
             continue
         text = blob.decode("utf-8", errors="ignore")
-        for match in SECRET_KEY_RE.finditer(text):
-            token = match.group(0)
-            lower_tok = token.lower()
-            if any(hint in lower_tok for hint in SECRET_PLACEHOLDER_HINTS):
-                continue
-            findings.append(f"暂存文件 {rel} 疑似包含真实 API Key（{token[:8]}...），请移至 local.env 并保持仓外隔离")
-            break
+        for label, shown in secrets_scan.find_secrets(text):
+            findings.append(f"暂存文件 {rel} 疑似包含真实{label}（{shown}），请移至仓外 local.env")
     return findings
 
 
@@ -444,8 +468,9 @@ def validate_commit_message(message: str, analysis: dict[str, Any]) -> list[str]
             f"本次增删了房间（新增：{added}；删除：{deleted}），但未同步修改并暂存根目录 `ARCHITECTURE.md`（O-010 硬门禁）。"
         )
 
-    # 2. code/ 或 ports/ 已改但 docs/room.md 未改 -> 必须逐房写明 `<ID>: 说明未改理由：<具体理由>`
-    for rid in analysis["rooms_need_doc_or_reason"]:
+    # 2. 对外接口变了但 docs/room.md 未实质更新 -> 必须逐房写明 `<ID>: 说明未改理由：<具体理由>`
+    #    纯改内部实现（对外 API 指纹未变）不再强逼改文档，避免诱发敷衍
+    for rid in analysis.get("api_changed_need_reason", analysis["rooms_need_doc_or_reason"]):
         pattern = re.compile(
             rf"(?<![A-Za-z0-9_]){re.escape(rid)}(?![A-Za-z0-9_])\s*[:：]\s*说明未改理由\s*[:：]\s*([^\r\n]+)",
             re.IGNORECASE,
@@ -454,8 +479,8 @@ def validate_commit_message(message: str, analysis: dict[str, Any]) -> list[str]
         rname = analysis["rooms_touched"][rid]["name"]
         if not m:
             errors.append(
-                f"房间 [{rid} {rname}] 改动了 code/ 或 ports/，但未同步修改 docs/room.md，"
-                f"且提交信息中缺少 `{rid}: 说明未改理由：<具体原因>`（O-007 零口子拦截）。"
+                f"房间 [{rid} {rname}] 对外接口或连接已变更，但未实质修改 docs/room.md，"
+                f"请在提交信息中写明 `{rid}: 说明未改理由：<具体原因>`（或更新速读卡后运行 --lock）。"
             )
             continue
         reason = m.group(1).strip()
@@ -482,7 +507,10 @@ def run_health_check_captured(
     root: Path,
     *,
     record_baseline: bool = False,
+    force_lock: bool = False,
     write_map: bool = False,
+    check_map: bool = False,
+    use_git: bool = True,
 ) -> dict[str, Any]:
     buf_out = io.StringIO()
     buf_err = io.StringIO()
@@ -490,7 +518,14 @@ def run_health_check_captured(
     old_out, old_err = sys.stdout, sys.stderr
     try:
         sys.stdout, sys.stderr = buf_out, buf_err
-        code = health_check.run_check(root, record_baseline=record_baseline, write_map=write_map)
+        code = health_check.run_check(
+            root,
+            record_baseline=record_baseline,
+            force_lock=force_lock,
+            write_map=write_map,
+            check_map=check_map,
+            use_git=use_git,
+        )
     finally:
         sys.stdout, sys.stderr = old_out, old_err
     elapsed = round(time.perf_counter() - t0, 3)
@@ -675,16 +710,23 @@ def preflight_report(
             f"增删房间（+{analysis['added_rooms']} / -{analysis['deleted_rooms']}）必须同步暂存 `ARCHITECTURE.md`。"
         )
 
-    if message is not None:
-        blockers.extend(validate_commit_message(message, analysis))
-
-    health = run_health_check_captured(root, record_baseline=False)
-    if not health["ok"]:
-        blockers.append("施工体检未通过：\n" + health["stdout"] + ("\n" + health["stderr"] if health["stderr"] else ""))
-
-    browser = run_browser_gen_captured(root, check_only=True)
-    if not browser["ok"]:
-        blockers.append("全景浏览数据校验失败：" + browser.get("error", ""))
+    if staged:
+        with staged_snapshot(root) as snap_root:
+            rep = health_check.inspect_workspace(snap_root, use_git=False, check_map=True)
+            analysis["api_changed_need_reason"] = [
+                rid for rid in rep.get("api_changed_no_doc", []) if rid in analysis["rooms_touched"]
+            ]
+            if message is not None:
+                blockers.extend(validate_commit_message(message, analysis))
+            health = run_health_check_captured(snap_root, record_baseline=False, check_map=True, use_git=False)
+            if not health["ok"]:
+                blockers.append("暂存区施工体检未通过：\n" + health["stdout"] + ("\n" + health["stderr"] if health["stderr"] else ""))
+            browser = run_browser_gen_captured(snap_root, check_only=True)
+            if not browser["ok"]:
+                blockers.append("暂存区全景元数据校验失败：" + browser.get("error", ""))
+    else:
+        health = {"ok": False, "elapsed_sec": 0.0, "stdout": ""}
+        browser = {"ok": False, "elapsed_sec": 0.0}
 
     tests: dict[str, Any] | None = None
     if run_tests and not blockers:
@@ -737,8 +779,12 @@ def deliver_commit(
             "errors": ["暂存区为空，没有任何可提交的改动。"],
         }
 
-    # 1. Fail-fast：隔离规则 + 密钥扫描 + 提交信息/房间说明证据校验（< 0.2s，不浪费跑测试时间）
+    # 1. Fail-fast：隔离规则 + 密钥扫描 + 对外接口变更与提交信息核验
     analysis = analyze_changes(root, staged)
+    rep_work = health_check.inspect_workspace(root, use_git=True, check_map=False)
+    analysis["api_changed_need_reason"] = [
+        rid for rid in rep_work.get("api_changed_no_doc", []) if rid in analysis["rooms_touched"]
+    ]
     fast_errors: list[str] = []
     fast_errors.extend(analysis["forbidden_paths"])
     fast_errors.extend(scan_staged_secrets(root, staged))
@@ -749,35 +795,43 @@ def deliver_commit(
             "stage": "policy_gate",
             "elapsed_sec": round(time.perf_counter() - t_total, 3),
             "errors": fast_errors,
-            "rooms_need_doc_or_reason": analysis["rooms_need_doc_or_reason"],
+            "rooms_need_doc_or_reason": analysis["api_changed_need_reason"],
             "rooms_with_doc_sync": analysis["rooms_with_doc_sync"],
         }
 
-    # 2. 施工体检（0 阻断）
-    health = run_health_check_captured(root, record_baseline=False)
-    if not health["ok"]:
-        return {
-            "ok": False,
-            "stage": "health_check",
-            "elapsed_sec": round(time.perf_counter() - t_total, 3),
-            "errors": [health["stdout"] or health["stderr"] or "施工体检失败"],
-            "health": health,
-        }
-
-    # 3. 校验全景元数据并刷新轻量 MAP.md 与文档基线（不再每次写 2.6 MB viewer/project_data.js 入库）
+    # 2. 刷新轻量 MAP.md 与接口指纹锁，并在暂存区快照跑施工体检（0 阻断）
     os.environ["CF_OBS_COMMIT_SUBJECT"] = message.strip().splitlines()[0].strip()
-    browser = run_browser_gen_captured(root, check_only=True)
-    if not browser["ok"]:
-        return {
-            "ok": False,
-            "stage": "browser_snapshot",
-            "elapsed_sec": round(time.perf_counter() - t_total, 3),
-            "errors": [browser.get("error", "全景浏览元数据校验失败")],
-        }
-
     if not dry_run:
-        run_health_check_captured(root, record_baseline=True, write_map=True)
+        has_api_reason = bool(analysis["api_changed_need_reason"])
+        lock_res = run_health_check_captured(root, record_baseline=True, force_lock=has_api_reason, write_map=True)
+        if not lock_res["ok"]:
+            return {
+                "ok": False,
+                "stage": "health_check",
+                "elapsed_sec": round(time.perf_counter() - t_total, 3),
+                "errors": [lock_res["stdout"] or lock_res["stderr"] or "施工体检失败"],
+                "health": lock_res,
+            }
         run_git(root, ["add", "MAP.md", "tools/doc_baseline.json"], check=True)
+
+    with staged_snapshot(root) as snap_root:
+        health = run_health_check_captured(snap_root, record_baseline=False, check_map=not dry_run, use_git=False)
+        if not health["ok"]:
+            return {
+                "ok": False,
+                "stage": "health_check",
+                "elapsed_sec": round(time.perf_counter() - t_total, 3),
+                "errors": [health["stdout"] or health["stderr"] or "暂存区施工体检失败"],
+                "health": health,
+            }
+        browser = run_browser_gen_captured(snap_root, check_only=True)
+        if not browser["ok"]:
+            return {
+                "ok": False,
+                "stage": "browser_snapshot",
+                "elapsed_sec": round(time.perf_counter() - t_total, 3),
+                "errors": [browser.get("error", "暂存区全景元数据校验失败")],
+            }
 
     # 4. 单次增量核心测试（O-011）
     tests = run_cargo_tests(root)
@@ -856,8 +910,8 @@ def deliver_commit(
     }
 
 
-def hook_pre_commit(root: Path) -> int:
-    """Git pre-commit 钩子：守住运行态隔离、施工体检、全景快照同步与增量核心测试。"""
+def hook_pre_commit(root: Path, *, run_tests: bool = True) -> int:
+    """Git pre-commit 钩子：基于暂存区临时快照校验（绝不偷改工作区、绝不自动 git add，完美兼容 git add -p）。"""
     t0 = time.perf_counter()
     staged = get_staged_changes(root)
     if not staged:
@@ -877,7 +931,7 @@ def hook_pre_commit(root: Path) -> int:
             print(f"  - {e}", file=sys.stderr)
         return 1
 
-    # 检查是否来自 obs_commit 的同树复核令牌（避免重复生成与重复跑测试）
+    # 检查是否来自 obs_commit 的同树复核令牌（避免重复跑测试）
     verified_tree = os.environ.get("CF_OBS_VERIFIED_TREE", "").strip()
     verified_at_raw = os.environ.get("CF_OBS_VERIFIED_AT", "0").strip()
     try:
@@ -885,44 +939,62 @@ def hook_pre_commit(root: Path) -> int:
     except ValueError:
         verified_at = 0
     if verified_tree and abs(int(time.time()) - verified_at) <= 180 and write_tree_hash(root) == verified_tree:
-        print("[pre-commit] 已校验同树快照（施工体检 + 全景快照 + 离线测试已由环线单次完成，零重复跑）。")
+        print("[pre-commit] 已校验同树快照（体检 + 地图 + 离线测试已由环线单次完成，零重复跑）。")
         return 0
 
-    health = run_health_check_captured(root, record_baseline=False)
-    if not health["ok"]:
-        print("[pre-commit 拦截] 施工体检未通过：", file=sys.stderr)
-        print(health["stdout"], file=sys.stderr)
-        if health["stderr"]:
-            print(health["stderr"], file=sys.stderr)
-        return 1
+    # 在隔离的暂存区快照里跑体检、MAP.md 一致性、密钥扫描与全景元数据校验
+    with staged_snapshot(root) as snap_root:
+        health = run_health_check_captured(
+            snap_root,
+            record_baseline=False,
+            write_map=False,
+            check_map=True,
+            use_git=False,
+        )
+        if not health["ok"]:
+            print("[pre-commit 拦截] 暂存区施工体检未通过：", file=sys.stderr)
+            print(health["stdout"], file=sys.stderr)
+            if health["stderr"]:
+                print(health["stderr"], file=sys.stderr)
+            return 1
 
-    browser = run_browser_gen_captured(root, check_only=True)
-    if not browser["ok"]:
-        print(f"[pre-commit 拦截] 全景元数据校验失败：{browser.get('error')}", file=sys.stderr)
-        return 1
+        browser = run_browser_gen_captured(snap_root, check_only=True)
+        if not browser["ok"]:
+            print(f"[pre-commit 拦截] 暂存区全景元数据校验失败：{browser.get('error')}", file=sys.stderr)
+            return 1
 
-    run_health_check_captured(root, record_baseline=True, write_map=True)
-    run_git(root, ["add", "MAP.md", "tools/doc_baseline.json"], check=True)
-
-    tests = run_cargo_tests(root)
-    if not tests["ok"]:
-        print("[pre-commit 拦截] 离线核心测试未通过：", file=sys.stderr)
-        print(tests["tail"], file=sys.stderr)
-        return 1
+    test_sec = 0.0
+    if run_tests:
+        tests = run_cargo_tests(root)
+        test_sec = tests["elapsed_sec"]
+        if not tests["ok"]:
+            print("[pre-commit 拦截] 离线核心测试未通过：", file=sys.stderr)
+            print(tests["tail"], file=sys.stderr)
+            return 1
 
     elapsed = round(time.perf_counter() - t0, 3)
-    print(f"[pre-commit] 通过（体检 {health['elapsed_sec']}s / 快照 {browser['elapsed_sec']}s / 测试 {tests['elapsed_sec']}s / 总计 {elapsed}s）。")
+    print(f"[pre-commit] 暂存区快照通过（体检 {health['elapsed_sec']}s / 元数据 {browser['elapsed_sec']}s / 测试 {test_sec}s / 总计 {elapsed}s）。")
     return 0
 
 
 def hook_commit_msg(root: Path, msg_file: Path) -> int:
-    """Git commit-msg 钩子：零口子校验提交信息与逐房说明同步证据（O-007）。"""
+    """Git commit-msg 钩子：零口子校验提交信息与对外接口变更文档同步证据。"""
     message = msg_file.read_text(encoding="utf-8-sig")
     staged = get_staged_changes(root)
     analysis = analyze_changes(root, staged)
+    # 只对真正发生对外接口/连接变更且未实质改文档的房间要求写明未改理由；纯内部 code/ 重构不强逼写理由
+    api_need: list[str] = []
+    if staged:
+        try:
+            with staged_snapshot(root) as snap_root:
+                rep = health_check.inspect_workspace(snap_root, use_git=False, check_map=False)
+                api_need = [rid for rid in rep.get("api_changed_no_doc", []) if rid in analysis["rooms_touched"]]
+        except Exception:
+            api_need = analysis["rooms_need_doc_or_reason"]
+    analysis["api_changed_need_reason"] = api_need
     errors = validate_commit_message(message, analysis)
     if errors:
-        print("[commit-msg 拦截] 提交信息未满足可观测同步门禁（O-007）：", file=sys.stderr)
+        print("[commit-msg 拦截] 提交信息未满足可观测同步门禁：", file=sys.stderr)
         for err in errors:
             print(f"  - {err}", file=sys.stderr)
         return 1

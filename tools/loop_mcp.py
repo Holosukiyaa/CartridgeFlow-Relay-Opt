@@ -61,7 +61,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "obs_commit",
-        "description": "通过可观测结构同步环线正式提交：零口子核验每间改动房间的 docs/room.md 同步或未改理由、校验增删房间的 ARCHITECTURE.md、跑 7 项施工体检、自动生成并暂存轻量 MAP.md、单次增量跑核心测试，全绿后完成 git commit。",
+        "description": "通过可观测结构同步环线正式提交：校验对外接口变更的 docs/room.md 同步或未改理由、校验增删房间的 ARCHITECTURE.md、跑全量架构体检（0 环/5 层/越界宏/接口锁/密钥）、刷新并暂存稳定 MAP.md 与指纹基线、单次增量跑核心测试，全绿后完成 git commit。",
         "inputSchema": {
             "type": "object",
             "properties": {

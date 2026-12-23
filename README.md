@@ -132,8 +132,14 @@ Push-Location desktop\web; npm test; Pop-Location
 # 离线运行已冻结 GPUI 备份端 L1 契约测试
 Push-Location native-desktop; cargo +stable-x86_64-pc-windows-msvc test --offline --test ui_parity_contract_tests; Pop-Location
 
-# 运行 37 间房 7 项架构体检并刷新轻量 MAP.md
-$env:PYTHONUTF8 = "1"; python -B tools/health_check.py --write-map
+# 运行 37 间房全量架构体检（边界/0环/5层/接口指纹锁/MAP.md/密钥）
+$env:PYTHONUTF8 = "1"; python -B tools/health_check.py --check-map
+
+# 对外接口变化并改完 docs/room.md 后登记指纹并刷新稳定 MAP.md
+$env:PYTHONUTF8 = "1"; python -B tools/health_check.py --lock --write-map
+
+# 运行架构门禁负向回归测试
+$env:PYTHONUTF8 = "1"; python -B -m unittest tools/test_arch_gates.py -v
 
 # 按需生成离线可视化全景图数据（供双击 index.html 展示，不入 Git）
 $env:PYTHONUTF8 = "1"; python -B tools/build_viewer_data.py
