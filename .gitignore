@@ -10,6 +10,9 @@ runs_root/
 *-exports/
 workspace/
 
+# === 本地可视化全景大快照（按需手动 python -B tools/build_viewer_data.py 生成，不随 Git 入库） ===
+viewer/project_data.js
+
 # === 编译与缓存产物 ===
 /bin/
 target/

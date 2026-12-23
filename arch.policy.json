@@ -1,0 +1,37 @@
+{
+  "project_name": "CartridgeFlow-Relay",
+  "description": "CF-Relay-Opt 7 项架构适应度标准与门禁阈值配置（3 硬红线 + 4 黄灯区间）",
+  "roots": [
+    "platform",
+    "studio",
+    "runtime"
+  ],
+  "root_labels": {
+    "platform": "接口与底座（B 族）",
+    "studio": "卡带与创作台（C 族）",
+    "runtime": "运行台与实例总控（R 族）"
+  },
+  "map_file": "MAP.md",
+  "baseline_file": "tools/doc_baseline.json",
+  "viewer_snapshot_in_git": false,
+  "hard_gates": {
+    "max_doc_bytes": 2048,
+    "max_doc_chars": 600,
+    "require_division": true,
+    "forbid_cross_room_in_code": true,
+    "require_ports_gateway": true,
+    "require_declared_connections": true
+  },
+  "soft_gates": {
+    "sweet_spot_min": 300,
+    "sweet_spot_max": 700,
+    "max_file_lines_warn": 1000,
+    "max_depth": 3,
+    "max_ports_ratio_warn": 0.25,
+    "max_fast_gate_seconds": 3.0
+  },
+  "waivers": {
+    "files": {},
+    "rooms": {}
+  }
+}

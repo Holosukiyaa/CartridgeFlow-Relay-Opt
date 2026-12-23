@@ -37,11 +37,14 @@
 - **R4 运行实例与管家**（含 **R4a 轻量策略层**、**R4b 实例与独立记忆**、**R4c 触发与恢复调度**、**R4d 实例管家**、**R4e 单次运行会话**）：双桌面宿主与长期实例总控，默认配备物理隔离公开视野的实例管家，并将单次运行槽位/准入/取消/关窗排空状态机拆出至 `R4e` 实现物理隔离。
 - **R5 客户运行台**（含 **R5a 单次运行舞台**、**R5b 长期实例守护台**）：终端客户操作台组合房（与作者端和工程观测面板硬隔离）。主发行桌面端由 `desktop/`（Tauri 2 + React 19 Calm Studio，`cf-runtime`）直连 `ClientDesk` 承载；`native-desktop/`（GPUI）冻结保留为备份/实验端；`R5a`/`R5b` 嵌入式网页资产专供 `B6` Linux 无头 Web 看板使用，彻底去除业务硬编码。
 
-## 四、铁律与结构同步环线（防止退回黑盒）
+## 四、铁律与 7 项架构适应度门禁（防止退回黑盒）
 
-- **三格铁律**：每间房固定 `ports/ code/ docs/`，`code/impl.rs` 严禁跨房 `use crate::...`，跨房协作一律收口在 `ports/entry.rs`（以及同级 `ports/*.rs` 职责子模块），由 `tools/health_check.py` 自动扫描把关（含 `ports/entry.rs` 超过 1,200 行的门面膨胀提示）。
-- **Git Hook + 极简 MCP 同步环线**：通过 `tools/sync_loop.py` 与 `tools/loop_mcp.py` 强制约束每次提交：
-  1. 用户运行态（`demo_artifacts/`、`演示产物/`、`local.env`、实例运行数据）与 Git 彻底隔离；
+- **三格铁律**：每间房固定 `ports/ code/ docs/`，`code/` 严禁跨房 `use crate::...`，跨房协作一律收口在 `ports/`（大房在 `code/` 与 `ports/` 内按职责拆分子模块，保持单文件 ≤ 1,000 行、300～700 行甜区），阈值集中配置在 `arch.policy.json`。
+- **3 硬红线 + 4 黄灯区间（`tools/health_check.py`）**：
+  - **硬红线（0 容忍）**：① 三格完整与 `code/` 零越界私联 / `ports/` 走对方大门；② `ports/` 真实跨房引用与 `ports/room.json` 100% 对账；③ `docs/room.md` 速读卡按字数与字节双卡（≤ 600 有效字符且 ≤ 2,048 B，堵死超长段落）。
+  - **黄灯区间（预警不死卡）**：单文件 > 1,000 行、目录深度 > 3 层、全仓门面占比 `γ` > 25%、体检耗时 > 3s 与文档防过期基线提示。
+- **Git Hook + 轻量同步环线**：通过 `tools/sync_loop.py`、`tools/loop_mcp.py` 与 `AGENTS.md` 强制约束每次提交：
+  1. 用户运行态（`demo_artifacts/`、`演示产物/`、`local.env`、实例运行数据）与 2.6 MB `viewer/project_data.js` 均不入库（需要看 `index.html` 全景亮灯图时手动运行 `python -B tools/build_viewer_data.py`）；
   2. 改动任意房间的 `code/` 或 `ports/` 时，必须同步修改其 `docs/room.md` 或在提交信息中写明 `<房间ID>: 说明未改理由：<具体原因>`（不留 `wip` 口子）；
-  3. 增删任意房间时必须同步更新本 `ARCHITECTURE.md`；
-  4. 提交前自动刷新 `viewer/project_data.js` 并运行一次增量离线核心测试（`cargo test --offline --locked`），确保任意 Git 版本与回滚点都能直接打开 `index.html` 且测试全绿。
+  3. 增删任意房间时必须同步更新本 `ARCHITECTURE.md`（新建房间优先用 `tools/new_room.py`）；
+  4. 提交前自动刷新轻量 `MAP.md` 与 `tools/doc_baseline.json`，并运行一次增量离线核心测试（`cargo test --offline --locked`）。

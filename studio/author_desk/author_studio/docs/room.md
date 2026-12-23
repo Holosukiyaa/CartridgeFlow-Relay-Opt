@@ -1,8 +1,8 @@
 # 卡带编排与导出（C3a）
 
-这间房把“作者调通一个工作流，再把它封装成可分发给别人用的便携目录卡带包”做成清晰的三步流水线：
+负责作者草稿校验、便携目录卡带包导出、骨架创建、安全删除与零停机版本槽部署：
 
-1. **草稿体检（调用 C1 + C2a 视图规则）**：作者在界面里增改步骤节点、调整依赖连线或切换某个参数是否对外公开时，随时能跑一遍真正的 `C1` 规则校验——如果手滑连成死循环，立刻标红 `card.cycle`。
-2. **划清公开边界**：作者把允许终端用户改的参数标为「对外公开」，把内部锁定值标为「作者固定」，确保打包后的 `manifest.json` 严格只暴露授权字段。
-3. **写盘 + C2a 闭环复验**：把 `card.json`、`manifest.json`、`README.md` 和同目录伴随工具脚本/外挂仓资产（上限 96 个）写进独立的导出文件夹（绝不污染原卡带目录和运行记录保险库），紧接着调用 `C2a` 整包检查拿到真实 `sha256:` 整包摘要，确认别人拿到就能直接 `package prepare` 使用。
-4. **一句话新建骨架（`scaffold_starter_card`）、安全删除卡带（`delete_card_from_workspace`）与不可变版本槽零停机部署（`deploy_draft_to_runtime`）**：支持从零生成带零依赖 Python stdio MCP 服务、真视觉解剖声明与单节点接口契约的立即可真跑卡带骨架并自动补全 `bindings.json`；支持严校安全路径边界后彻底删除指定卡带子目录、清理 `author.json` 条目与 `bindings.json` 独占孤儿角色（绝不动其他卡带或 `cards_root` 本身）；一键部署本机运行台时，先将草稿与伴随脚本归档到不可变版本槽 `_releases/<card_id>/<rev_id>/` 并将 `bindings.json` 路径重定向至生产目录（严禁覆盖 `data/` 等运行态库）；若运行台正在 24h 活跃运行则只落盘 `pending_release.json` 交由运行台在下一轮次边界无感切槽，实现开发态与生产态彻底解耦及随时可回滚。
+1. **草稿体检**：调用 `C1` + `C2a` 视图规则实时校验草稿，拦截死循环（`card.cycle`）与非法引用。
+2. **公开边界与导出**：按作者标注的对外公开/锁定字段生成 `manifest.json`，将 `card.json`、`README.md` 及同目录伴随脚本/外挂仓资产（上限 96 个）写入独立导出目录，紧接调 `C2a` 复验整包 `sha256:` 摘要，绝不污染源目录与 `R3a`。
+3. **骨架新建与安全删卡带**：`scaffold_starter_card` 一句话生成立即可跑的 Python stdio MCP 骨架并补全 `bindings.json`；`delete_card_from_workspace` 严校路径后删除指定卡带子目录并清理 `author.json` 与孤儿角色，绝不动其他卡带或 `cards_root`。
+4. **不可变版本槽部署（`deploy_draft_to_runtime`）**：先归档到 `_releases/<card_id>/<rev_id>/` 并重定向生产 `bindings.json`（严禁覆盖 `data/` 等运行态库）；运行台活跃时写 `pending_release.json` 待轮次边界无感切槽，实现开发态与生产态解耦与随时回滚。

@@ -1,10 +1,9 @@
 # 作者开发台（C3）
 
-纯 Rust 侧作者桌面总控房间，下设四路独立子房协同工作（桌面交互由顶层纯 Rust GPUI 原生设计台 `native-desktop` 进程内直连承载）：
+纯 Rust 侧作者桌面总控与 IPC 路由房间（桌面主线由 `desktop/` `cf-author` 直连驱动），下设四路子房：
 
-- **后端编排、新建、安全删除与一键部署（`C3a 卡带编排与导出`）**：承接 `author_validate_draft`、`author_export_package`、`author_card_scaffold`（一句话新建可真跑骨架卡带并自动更新 `bindings.json` / `author.json`）、`author_card_delete`（安全删除卡带子目录、更新 `author.json`/`bindings.json` 孤儿角色并级联停机清理该卡带全部会话与检查点）与 `author_deploy_to_runtime`（一键部署到本机运行台 `runtime.json`），支持多卡带目录解析且无需重启设计台即可真跑或删除。
-- **内置本机回环预览、外挂仓桥接、原生文档仓与人工接力/共享媒体资产仓（`code/impl.rs`）**：按需启动仅绑定 `127.0.0.1:0` 的轻量零依赖 HTTP 服务，承接 `author_vault_open`（内嵌 `Motion Lab` 等 `workbench`、防越界原生 `docs_vault` 文档规则仓扫描、`datastore` 与跨卡带 `media_vault`）与 `author_docs_vault_read`（安全单文件读取）、真实试跑音视频与接力/共享仓媒体（`/api/relay-media/*`）的 `HEAD` + RFC-7233 Range 206 流式播放、AI 会话本机媒体映射（`/api/chat-media/*`）与系统安全打开；同时提供防越界 SQLite 数据仓桥接（`author_datastore_*`）、跨卡带共享媒体资产仓（`author_media_vault_list / save / mutate`，物理落在工作区共享 `vaults/<vault_id>/`）以及平台原生人工接力状态与 Downloads 自动发现快填（`author_relay_read / scan_downloads / submit_item`）。
-- **透视、预设与外部代理控制（`C3c 设计台透视与代理控制`）**：承接 `author_xray / author_presets_list / author_preset_compile / author_preset_upsert / author_preset_delete / author_read_code_file / author_agent_status / author_slot_upsert / author_sync_draft`，统一解析 `internal_flow`、强校验并持久化策略级 `presets.json`（5 大策略类型 + 静态有效计划编译）及外部 AI Agent 10 工具 MCP 控制。
-- **真实节点试跑实验室（`C3d 节点试跑实验室`）**：承接 `author_step_trial`（支持 `preset_id` / `preset` / `stop_after` 裁枝与 `CF_RELAY_PRESET_FILE` 策略上下文注入）及 `author_trial_*`，在不污染 `R3a` 的前提下打通按预设试跑、对比与转正闭环。
-- **代理驱动与会话宿主（`C3e 代理驱动与会话宿主`）**：承接 `agent_*` 全部请求（含 `agent_checkpoint_list` / `agent_checkpoint_save` / `agent_checkpoint_restore` 100% 完整时间点还原并自动刷新 `author.json` 卡带摘要，确保跨检查点回溯或管家直接改 `card.json` 后开发台零 `card.changed` 白屏、`agent_session_restore_branch`、`agent_session_delete`、`agent_commands_list`、`agent_slash_exec`、`agent_session_set_config`、`agent_session_attach_native`）与 `relay:agent_event` 实时流推送（活跃度续期防误超时、非活跃轮次防复活思考态、工具调用持久化），提供可插拔 Driver SDK（`cf-builtin` 极简兜底 + `agy` ACP 标杆 + `claude` / `codex` / `gemini` / 自定义驱动）、逐轮自动完整状态检查点（全部对话原文 + Agent 回复与工具记录 + 卡带源码快照 + 原生 ACP `session/fork` 冻结记忆）、自动回填 `last_user_message`、原生 `/` 斜杠命令双层路由、零污染会话级 `author-mcp` 挂载与外弹特调 CLI 终端，关窗时有界清理全部子进程。
-- **薄门面连接层拆分（`ports/`）**：`entry.rs` 保留总控分发与生命周期管理，料仓路由拆至 `ops_vaults.rs`，透视/预设/试跑路由拆至 `ops_trials.rs`，代理会话路由拆至 `ops_agent.rs`；桌面主线为 `desktop/`（Tauri 2 + React 19），`native-desktop/`（GPUI）冻结保留为备份/实验端。
+- **编排与生命周期（`C3a`）**：承接草稿校验、便携包导出、一句话建卡带骨架、安全删卡带（级联清理会话与检查点）及版本槽一键部署到运行台。
+- **本机预览与资产仓（`code/`）**：按需启 `127.0.0.1:0` HTTP Range 206 服务，承接 `workbench`/防越界 `docs_vault`/`datastore`/共享 `media_vault`、音视频与会话媒体流、SQLite 读写及人工接力与 Downloads 快填。
+- **透视与外部代理（`C3c`）**：承接 X-Ray、策略预设、插槽写入、源码只读与 10 工具 `author-mcp` 桥接。
+- **试跑实验室（`C3d`）**：承接单步/级联/预设裁枝试跑、对比、批注与转正，与 `R3a` 物理隔离。
+- **代理会话宿主（`C3e`）**：承接驱动管理、时间点检查点还原（同步刷新 `author.json` 摘要防 `card.changed`）、斜杠命令与实时事件流，关窗有界清子进程。`ports/` 拆为 `entry` + `ops_vaults`/`ops_trials`/`ops_agent`。

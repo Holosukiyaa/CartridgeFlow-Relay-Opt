@@ -1,10 +1,8 @@
 # 节点试跑实验室（C3d）
 
-面向作者与 AI 协同开发的真实节点试跑引擎，彻底打通“改完秒跑、出图共看、框选批注、一键转正”的闭环，同时与 `R3a` 正式运行记录库保持 **100% 物理隔离**：
+面向作者与 AI 协同的真实节点试跑引擎，与 `R3a` 正式记录库 **100% 物理隔离**：
 
-- **零污染独立试跑仓（`<runs_root>-trials/`）**：所有草稿试跑编号（`trial-0001`...）、预览图拷贝（`previews/`）、完整错误日志（`stderr.log`）、上游锁定表（`pinned.json`）与人类框选批注（`annotations.json`）全部落盘于独立同级目录，绝不写入 `R3a` 正式记录库。
-- **与正式运行 100% 同源的沙箱环境**：通过 `R1` 加载同一份 `bindings.json`（同一命令、参数、`env_clear()` + `pass_env`、工作目录与超时），仅免去整包 `prepare` 与存证，确保试跑通过即等于正式运行环境一致。
-- **未脱敏真实诊断 + 显式截断告知**：本机试跑直接返回真实报错文本、进程退出码与 `stderr` 尾行；若日志或输出超长，显式标注总字节数与截断状态，并提供按需拉取完整内容的 `trial_id` 读取方式。
-- **单步 / 向下级联 / 参数批量扫频**：自动继承上游已锁定版本（或最近一次试跑结果，并明确标注来源），支持 `downstream: true` 一次跑完下游多步并收集预览图，支持 `sweep` 复用同一热子进程批量对比多组参数值及数值差异；预览图采集优先保留 `preview_path / storyboard_path / cover_path` 主图并为目标节点预留名额，防止上游中间图层挤占回传配额。
-- **策略预设裁枝、旁路依赖衔接与人工接力上下文透传**：支持按 `preset_id` / `stop_after` / `skipped_steps` 裁枝级联试跑（遇到提前止步或旁路跳过步骤自动标 `skipped_by_preset`，并为下游自动衔接已锁定/最近输出或旁路占位对象）；统一向试跑子进程注入 `CF_RELAY_PRESET_FILE`、`CF_RELAY_STATE_DIR`（人工接力状态仓）与 `CF_MEDIA_VAULT_ROOT`（跨卡带共享媒体仓）；级联中遇到返回 `relay_status: "awaiting_human"` 的人工接力节点时优雅暂停在当前接力步并回报 `awaiting_human_step`，待人类回填素材后再一键贯通下游。
-- **人类框选批注与一键转正锁定**：保存设计台图片上的归一化+像素双坐标框选批注供 AI 精准读取，确认满意后一键写入 `pinned.json` 锁定版本并追加 `<cards_root>/CHANGELOG.md`。
+- **零污染试跑仓（`<runs_root>-trials/`）**：试跑记录、预览图、`stderr.log`、上游锁定表（`pinned.json`）与人类框选批注（`annotations.json`）均落盘于独立目录，绝不碰 `R3a`。
+- **同源沙箱与真实诊断**：复用 `R1` 同一份 `bindings.json` 环境（免整包 `prepare` 与存证），直接返回未脱敏报错、退出码与 `stderr` 尾行；超长输出显式标明截断并支持按 `trial_id` 拉全文。
+- **单步 / 级联 / 扫频**：自动继承上游锁定或最近输出，支持 `downstream` 级联与 `sweep` 热子进程批量扫频，主图优先保留。
+- **预设裁枝与人工接力**：支持 `preset_id`/`stop_after`/`skipped_steps` 裁枝并注入预设/接力/媒体仓环境变量；遇 `awaiting_human` 暂停回报等待回填；满意后一键转正锁定并追加 `CHANGELOG.md`。

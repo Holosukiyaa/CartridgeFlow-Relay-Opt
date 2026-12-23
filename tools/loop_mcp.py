@@ -4,7 +4,7 @@
 只提供 3 个轻量工具（O-009，拒绝 AG 重型状态机与 ACL 冻仓副作用）：
 1. obs_status    ：查看当前 Git 与逐房改动/说明同步状态
 2. obs_preflight ：跑体检、全景校验、同步规则预检与可选离线单元测试
-3. obs_commit    ：执行完整环线（零口子校验 -> 体检 -> 自动刷新工程数据.js -> 增量单测 -> git commit）
+3. obs_commit    ：执行完整环线（零口子校验 -> 7 项体检 -> 自动刷新 MAP.md -> 增量单测 -> git commit）
 """
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ TOOLS_SPEC: list[dict[str, Any]] = [
     },
     {
         "name": "obs_commit",
-        "description": "通过可观测结构同步环线正式提交：零口子核验每间改动房间的 docs/room.md 同步或未改理由、校验增删房间的 ARCHITECTURE.md、跑施工体检、自动生成并暂存 viewer/project_data.js、单次增量跑核心测试，全绿后完成 git commit。",
+        "description": "通过可观测结构同步环线正式提交：零口子核验每间改动房间的 docs/room.md 同步或未改理由、校验增删房间的 ARCHITECTURE.md、跑 7 项施工体检、自动生成并暂存轻量 MAP.md、单次增量跑核心测试，全绿后完成 git commit。",
         "inputSchema": {
             "type": "object",
             "properties": {

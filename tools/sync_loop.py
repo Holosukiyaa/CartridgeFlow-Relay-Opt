@@ -6,8 +6,8 @@
 2. 零口子逐房说明同步门禁（O-007）：不设 wip 豁免；凡改动某间房的 `code/` 或 `ports/`，
    必须同步修改该房 `docs/room.md`，或在提交信息中写明 `<房间ID>: 说明未改理由：<具体理由>`。
 3. 增删房间强制同步架构文档（O-010）：新增或删除任何 `ports/room.json` 时必须同步暂存 `ARCHITECTURE.md`。
-4. 全景快照随 Git 自动刷新入库（O-008 方案 A）：提交前自动跑 `tools/health_check.py` 与 `tools/build_viewer_data.py`，
-   并暂存 `viewer/project_data.js` 与 `tools/doc_baseline.json`。
+4. 轻量全景地图随 Git 自动刷新入库：提交前自动跑 `tools/health_check.py --write-map --record-baseline`，
+   并暂存 `MAP.md` 与 `tools/doc_baseline.json`；`viewer/project_data.js`（2.6 MB）改为按需手动生成、不再入库。
 5. 单次增量核心单元测试门禁（O-011）：离线运行 `cargo test --offline --locked`（复用共享 target 缓存，
    绝不调外网付费 API）；通过 MCP deliver 提交时按 Git tree 哈希复用当次结果，避免重复跑。
 """
@@ -40,7 +40,7 @@ import health_check  # noqa: E402
 import build_viewer_data as browser_gen  # noqa: E402
 
 AUTO_MANAGED_FILES = {
-    "viewer/project_data.js",
+    "MAP.md",
     "tools/doc_baseline.json",
 }
 
@@ -242,6 +242,8 @@ def locate_room_for_rel(rel_path: str, rel_to_id: dict[str, str]) -> tuple[str |
 
 def is_forbidden_runtime_path(rel_path: str) -> str | None:
     norm = rel_path.replace("\\", "/").lstrip("./")
+    if norm == "viewer/project_data.js":
+        return "viewer/project_data.js（2.6 MB）改为本地按需生成，不再随 Git 入库（请改用轻量 MAP.md）"
     for prefix in FORBIDDEN_DIR_PREFIXES:
         if norm.startswith(prefix) or f"/{prefix}" in norm:
             return f"命中禁止入库的运行态/产物目录前缀（{prefix}）：{norm}"
@@ -347,7 +349,7 @@ def analyze_changes(root: Path, changes: list[dict[str, str]]) -> dict[str, Any]
         if path == "ARCHITECTURE.md":
             division_doc_staged = True
 
-        bad = is_forbidden_runtime_path(path)
+        bad = None if status == "D" else is_forbidden_runtime_path(path)
         if bad:
             forbidden_paths.append(bad)
 
@@ -476,14 +478,19 @@ def validate_commit_message(message: str, analysis: dict[str, Any]) -> list[str]
     return errors
 
 
-def run_health_check_captured(root: Path, *, record_baseline: bool = False) -> dict[str, Any]:
+def run_health_check_captured(
+    root: Path,
+    *,
+    record_baseline: bool = False,
+    write_map: bool = False,
+) -> dict[str, Any]:
     buf_out = io.StringIO()
     buf_err = io.StringIO()
     t0 = time.perf_counter()
     old_out, old_err = sys.stdout, sys.stderr
     try:
         sys.stdout, sys.stderr = buf_out, buf_err
-        code = health_check.run_check(root, record_baseline=record_baseline)
+        code = health_check.run_check(root, record_baseline=record_baseline, write_map=write_map)
     finally:
         sys.stdout, sys.stderr = old_out, old_err
     elapsed = round(time.perf_counter() - t0, 3)
@@ -757,20 +764,20 @@ def deliver_commit(
             "health": health,
         }
 
-    # 3. 刷新全景快照（O-008 方案 A）与文档基线（dry_run 时仅校验不落盘）
+    # 3. 校验全景元数据并刷新轻量 MAP.md 与文档基线（不再每次写 2.6 MB viewer/project_data.js 入库）
     os.environ["CF_OBS_COMMIT_SUBJECT"] = message.strip().splitlines()[0].strip()
-    browser = run_browser_gen_captured(root, check_only=dry_run)
+    browser = run_browser_gen_captured(root, check_only=True)
     if not browser["ok"]:
         return {
             "ok": False,
             "stage": "browser_snapshot",
             "elapsed_sec": round(time.perf_counter() - t_total, 3),
-            "errors": [browser.get("error", "全景浏览数据生成失败")],
+            "errors": [browser.get("error", "全景浏览元数据校验失败")],
         }
 
     if not dry_run:
-        run_health_check_captured(root, record_baseline=True)
-        run_git(root, ["add", "viewer/project_data.js", "tools/doc_baseline.json"], check=True)
+        run_health_check_captured(root, record_baseline=True, write_map=True)
+        run_git(root, ["add", "MAP.md", "tools/doc_baseline.json"], check=True)
 
     # 4. 单次增量核心测试（O-011）
     tests = run_cargo_tests(root)
@@ -889,13 +896,13 @@ def hook_pre_commit(root: Path) -> int:
             print(health["stderr"], file=sys.stderr)
         return 1
 
-    browser = run_browser_gen_captured(root, check_only=False)
+    browser = run_browser_gen_captured(root, check_only=True)
     if not browser["ok"]:
-        print(f"[pre-commit 拦截] 全景数据生成失败：{browser.get('error')}", file=sys.stderr)
+        print(f"[pre-commit 拦截] 全景元数据校验失败：{browser.get('error')}", file=sys.stderr)
         return 1
 
-    run_health_check_captured(root, record_baseline=True)
-    run_git(root, ["add", "viewer/project_data.js", "tools/doc_baseline.json"], check=True)
+    run_health_check_captured(root, record_baseline=True, write_map=True)
+    run_git(root, ["add", "MAP.md", "tools/doc_baseline.json"], check=True)
 
     tests = run_cargo_tests(root)
     if not tests["ok"]:

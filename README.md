@@ -4,8 +4,9 @@
 >
 > 基于 **Rust + Tauri 2 / React 19 (Calm Studio) + Room-Based Observable Architecture（房间式可观测施工框架，3 大模块 / 37 间房）** 打造的 AI 卡带编排、试跑、授权执行与多平台运行台工程。
 
-- **全景结构图与实时轨迹亮灯**：本地双击打开 [`index.html`](index.html)
-- **37 间房拆分判据与三格铁律**：阅读 [`ARCHITECTURE.md`](ARCHITECTURE.md)
+- **AI 一跳全景地图与协作手册**：先读 [`MAP.md`](MAP.md) 与 [`AGENTS.md`](AGENTS.md)
+- **离线可视化全景图与轨迹亮灯**：运行 `python -B tools/build_viewer_data.py` 后双击打开 [`index.html`](index.html)
+- **37 间房拆分判据与 7 项门禁**：阅读 [`ARCHITECTURE.md`](ARCHITECTURE.md) 与 [`arch.policy.json`](arch.policy.json)
 - **分平台运行台部署指南**：查看 [`deploy/README.md`](deploy/README.md)（[`deploy/windows/`](deploy/windows/README.md) ｜ [`deploy/linux/`](deploy/linux/README-holosukiya.md)）
 
 ---
@@ -131,10 +132,10 @@ Push-Location desktop\web; npm test; Pop-Location
 # 离线运行已冻结 GPUI 备份端 L1 契约测试
 Push-Location native-desktop; cargo +stable-x86_64-pc-windows-msvc test --offline --test ui_parity_contract_tests; Pop-Location
 
-# 运行 37 间房跨房边界与文档保鲜体检
-$env:PYTHONUTF8 = "1"; python -B tools/health_check.py
+# 运行 37 间房 7 项架构体检并刷新轻量 MAP.md
+$env:PYTHONUTF8 = "1"; python -B tools/health_check.py --write-map
 
-# 刷新全景可观测结构图数据（供 index.html 展示）
+# 按需生成离线可视化全景图数据（供双击 index.html 展示，不入 Git）
 $env:PYTHONUTF8 = "1"; python -B tools/build_viewer_data.py
 
 # 启动作者开发台外部 Agent stdio MCP 服务（与打开的桌面台零锁冲突联动）
