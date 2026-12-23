@@ -19,7 +19,11 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
         )),
         "/common.css" => Some((
             "text/css; charset=utf-8",
-            include_str!("../code/ui/common.css"),
+            concat!(
+                include_str!("../code/ui/common.css"),
+                "\n",
+                include_str!("../code/ui/common_room.css"),
+            ),
         )),
         "/runtime_icons.js" => Some((
             "application/javascript; charset=utf-8",
@@ -35,7 +39,11 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
         )),
         "/runtime_instances_impl.js" => Some((
             "application/javascript; charset=utf-8",
-            include_str!("../instances_ui/code/impl.js"),
+            concat!(
+                include_str!("../instances_ui/code/impl.js"),
+                "\n",
+                include_str!("../instances_ui/code/stage.js"),
+            ),
         )),
         "/runtime_instances.js" => Some((
             "application/javascript; charset=utf-8",
@@ -43,7 +51,17 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
         )),
         "/runtime.js" => Some((
             "application/javascript; charset=utf-8",
-            include_str!("./ui_entry.js"),
+            concat!(
+                include_str!("./ui_materials.js"),
+                "\n",
+                include_str!("./ui_modals.js"),
+                "\n",
+                include_str!("./ui_views.js"),
+                "\n",
+                include_str!("./ui_events.js"),
+                "\n",
+                include_str!("./ui_entry.js"),
+            ),
         )),
         _ => None,
     }

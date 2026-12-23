@@ -3,8 +3,8 @@
 > 自动生成（`python -B tools/health_check.py --write-map`），供 AI 第一跳快速定位。请勿手工编辑。
 > 离线交互全景图：`python -B tools/build_viewer_data.py` 后双击打开 `index.html`；AI 协作规程见 `AGENTS.md`。
 
-- **总规模**：`37` 间房 ｜ `52292` 行（`code/` `31579` 行 + `ports/` `20713` 行，门面占比 `γ = 39.6%`）
-- **单文件健康度**：最大单文件 `2774` 行（`runtime/client_desk/ports/ui_entry.js`）｜ 超过 `1000` 行文件数：`3`
+- **总规模**：`37` 间房 ｜ `52607` 行（`code/` `31632` 行 + `ports/` `20975` 行，门面占比 `γ = 39.9%`）
+- **单文件健康度**：最大单文件 `994` 行（`studio/author_desk/author_agent/ports/mcp_server.rs`）｜ 超过 `1000` 行文件数：`0`
 
 ## `platform/` — 接口与底座（B 族）（7 间房）
 
@@ -38,8 +38,8 @@
 | ID | 房间 | 路径 | 行数 (code/ports) | 依赖 | 一句话职责 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
 | `R1` | 本机授权与绑定 | `runtime/bindings` | 225 (159/66) | B3, B4, B5 | 解析并校验 relay.bindings/1：白名单放行 1~16 个角色与工具、限制超时范围、构造干净子进程环境并强制产物源目录隔离。 |
-| `R5b` | 长期实例守护台 | `runtime/client_desk/instances_ui` | 1276 (1244/32) | - | 承载客户运行台「长期实例」守护界面的全部视图渲染：实例列表、R4a 三层策略摘要、R4b 独立记忆与滚动存证路径、参数热更新表单及 R4d 默认实例管家交互面板。 |
-| `R5` | 客户运行台 | `runtime/client_desk` | 7049 (4050/2999) | R4, R5a, R5b | 客户运行台总装房间：以严格受限的 Runtime 角色封装 R4（运行期严禁 inspect），为顶层 GPUI 原生运行台（native-desktop / cf-runtime-native）提供进程内 ClientDesk 接口，并将 R5a/R5b 网页资产通过 embedded_web_asset 专供 B6 无头 Web 面板托管，零业务硬编码。 |
+| `R5b` | 长期实例守护台 | `runtime/client_desk/instances_ui` | 1330 (1298/32) | - | 承载客户运行台「长期实例」守护界面的全部视图渲染：实例列表、R4a 三层策略摘要、R4b 独立记忆与滚动存证路径、参数热更新表单及 R4d 默认实例管家交互面板。 |
+| `R5` | 客户运行台 | `runtime/client_desk` | 7310 (4049/3261) | R4, R5a, R5b | 客户运行台总装房间：以严格受限的 Runtime 角色封装 R4（运行期严禁 inspect），为顶层 GPUI 原生运行台（native-desktop / cf-runtime-native）提供进程内 ClientDesk 接口，并将 R5a/R5b 网页资产通过 embedded_web_asset 专供 B6 无头 Web 面板托管，零业务硬编码。 |
 | `R5a` | 单次运行舞台 | `runtime/client_desk/single_run_ui` | 605 (573/32) | - | 承载客户运行台「单次运行」三栏桌面工作台：卡带货架、本地存证历史、通用开放选项表单（零业务硬编码）、步骤进度条、结果产物卡片与右侧实时参数快照预览及执行动态。 |
 | `R4b` | 实例与独立记忆 | `runtime/desktop_host/instance_store` | 1508 (1304/204) | B4, B5 | 管理每个长期实例的专属目录、原子落盘状态（instance.json）、严格隔离的独立跨轮次记忆本（memory.json）、下一轮生效参数热更新与实例运行日志。 |
 | `R4a` | 轻量策略层 | `runtime/desktop_host/policy` | 191 (143/48) | B5 | 取代旧 AGF 的三层策略裁判：明确划分平台默认配置（允许范围内覆盖）、使用者本机资源授权（绝不可越权）与作者业务要求（开放字段边界）。 |

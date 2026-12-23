@@ -91,12 +91,12 @@
   },
   "R5b": {
     "name": "长期实例守护台",
-    "code_sha256": "09038c80ec7f5d5a7593ef7b45c87ea3f87c75c5f3ee5fa597f97f228a5b4dc2",
+    "code_sha256": "55ba8f20b452956480d54012ee7815c9c871a36ca6d8caccb94ac30f6ae36825",
     "docs_sha256": "0251a71a6fe446606d12950a232011c8c4d34c18978406388954509bc451f9d9"
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "44fdf2fbdab36924484e1844e9b67de2bfeb692aba060e36e98b6402736eb2d1",
+    "code_sha256": "3e091e23dd3dde9d5dfdb5d973e0ed0276fb958992ab1b5cc487ecf763affef3",
     "docs_sha256": "6b12e72001ade424dc20b7946bc967a768889dc6cd0f71f0711114381d2c56fb"
   },
   "R5a": {
