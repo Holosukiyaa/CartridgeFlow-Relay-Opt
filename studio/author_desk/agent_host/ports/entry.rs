@@ -58,6 +58,8 @@ pub(super) struct HostState {
 }
 
 
+#[path = "branch_ops.rs"]
+mod branch_ops;
 #[path = "checkpoint_ops.rs"]
 mod checkpoint_ops;
 #[path = "prompt_ops.rs"]

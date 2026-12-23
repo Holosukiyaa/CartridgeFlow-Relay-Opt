@@ -3,8 +3,8 @@
 > 自动生成（`python -B tools/health_check.py --write-map`），供 AI 第一跳快速定位。请勿手工编辑。
 > 离线交互全景图：`python -B tools/build_viewer_data.py` 后双击打开 `index.html`；AI 协作规程见 `AGENTS.md`。
 
-- **总规模**：`37` 间房 ｜ `51725` 行（`code/` `31045` 行 + `ports/` `20680` 行，门面占比 `γ = 40.0%`）
-- **单文件健康度**：最大单文件 `3897` 行（`studio/author_desk/agent_host/code/impl.rs`）｜ 超过 `1000` 行文件数：`16`
+- **总规模**：`37` 间房 ｜ `52081` 行（`code/` `31381` 行 + `ports/` `20700` 行，门面占比 `γ = 39.8%`）
+- **单文件健康度**：最大单文件 `2774` 行（`runtime/client_desk/ports/ui_entry.js`）｜ 超过 `1000` 行文件数：`10`
 
 ## `platform/` — 接口与底座（B 族）（7 间房）
 
@@ -22,11 +22,11 @@
 
 | ID | 房间 | 路径 | 行数 (code/ports) | 依赖 | 一句话职责 |
 | :--- | :--- | :--- | :---: | :--- | :--- |
-| `C3e` | 代理驱动与会话宿主 | `studio/author_desk/agent_host` | 7015 (3897/3118) | B4, B5, C3c, C3d | AI 原生设计台的可插拔代理引擎与会话宿主：定义开放驱动契约（relay.agent-driver/1），内置默认兜底引擎与 agy(ACP)/claude/codex/gemini/自定义驱动探测，提供零污染会话级 author-mcp 挂载、一跳 JSON 认知索引与防跑偏特调、会话账本（断线续接/分支分叉/跨引擎交接单）、实时流式事件广播以及外弹特调 CLI 终端启动。 |
-| `C3c` | 设计台透视与代理控制 | `studio/author_desk/author_agent` | 3219 (1878/1341) | B4, C1, C3a, C3d | 承接卡带三档自由度契约（slots.json: locked/slot/vibe）、源码节点透视（Recipe X-Ray）、有界插槽强校验写入，以及面向外部 AI Agent 的低学习成本 10 工具 stdio MCP 服务（含真实节点试跑、预览图直出、框选批注读取与一键转正锁定）与实时 GUI 桥接。 |
-| `C3a` | 卡带编排与导出 | `studio/author_desk/author_studio` | 1718 (690/1028) | B4, B5, C1, C2a | 承接作者开发台的可视化草稿编辑、公开/固定参数边界整理，调用 C1 做实时规则校验，并一键导出带 C2a 闭环复验的便携目录卡带包（relay.package/1）。 |
-| `C3d` | 节点试跑实验室 | `studio/author_desk/author_trial` | 2630 (2346/284) | B4, R1, R2a, R2b | 面向作者与 AI 的免 prepare 真实单步/级联/参数扫频试跑引擎：复用 R1 同款干净子进程环境、返回未脱敏报错与 stderr 尾行、抓取并持久化预览图与 Base64 载荷、支持上游锁定/最近版本继承、人工框选批注回流与一键转正锁定，与 R3a 正式运行保险库 100% 物理隔离。 |
-| `C3` | 作者开发台 | `studio/author_desk` | 4408 (2948/1460) | C3a, C3c, C3d, C3e, R4 | 纯 Rust 作者开发台总控房间：以 Author 角色守住窗口与权限门禁（AuthorDesk），供顶层 GPUI 原生设计台（native-desktop / cf-author-native）进程内直连，后端统筹 C3a、C3c、C3d、C3e 四路子房与 R4 运行宿主。 |
+| `C3e` | 代理驱动与会话宿主 | `studio/author_desk/agent_host` | 7163 (4038/3125) | B4, B5, C3c, C3d | AI 原生设计台的可插拔代理引擎与会话宿主：定义开放驱动契约（relay.agent-driver/1），内置默认兜底引擎与 agy(ACP)/claude/codex/gemini/自定义驱动探测，提供零污染会话级 author-mcp 挂载、一跳 JSON 认知索引与防跑偏特调、会话账本（断线续接/分支分叉/跨引擎交接单）、实时流式事件广播以及外弹特调 CLI 终端启动。 |
+| `C3c` | 设计台透视与代理控制 | `studio/author_desk/author_agent` | 3250 (1909/1341) | B4, C1, C3a, C3d | 承接卡带三档自由度契约（slots.json: locked/slot/vibe）、源码节点透视（Recipe X-Ray）、有界插槽强校验写入，以及面向外部 AI Agent 的低学习成本 10 工具 stdio MCP 服务（含真实节点试跑、预览图直出、框选批注读取与一键转正锁定）与实时 GUI 桥接。 |
+| `C3a` | 卡带编排与导出 | `studio/author_desk/author_studio` | 1731 (690/1041) | B4, B5, C1, C2a | 承接作者开发台的可视化草稿编辑、公开/固定参数边界整理，调用 C1 做实时规则校验，并一键导出带 C2a 闭环复验的便携目录卡带包（relay.package/1）。 |
+| `C3d` | 节点试跑实验室 | `studio/author_desk/author_trial` | 2695 (2411/284) | B4, R1, R2a, R2b | 面向作者与 AI 的免 prepare 真实单步/级联/参数扫频试跑引擎：复用 R1 同款干净子进程环境、返回未脱敏报错与 stderr 尾行、抓取并持久化预览图与 Base64 载荷、支持上游锁定/最近版本继承、人工框选批注回流与一键转正锁定，与 R3a 正式运行保险库 100% 物理隔离。 |
+| `C3` | 作者开发台 | `studio/author_desk` | 4507 (3047/1460) | C3a, C3c, C3d, C3e, R4 | 纯 Rust 作者开发台总控房间：以 Author 角色守住窗口与权限门禁（AuthorDesk），供顶层 GPUI 原生设计台（native-desktop / cf-author-native）进程内直连，后端统筹 C3a、C3c、C3d、C3e 四路子房与 R4 运行宿主。 |
 | `C1` | 卡带规则校验 | `studio/card_rules` | 497 (375/122) | B3, B4, B5 | 只读检查 relay.card/1 卡带的结构、引用、无环依赖与隐私红线，并排出唯一的拓扑执行顺序。 |
 | `C2a` | 整包检查 | `studio/package_hub/pkg_inspect` | 446 (365/81) | B3, B4, B5, C1 | 把便携目录一次性读入内存有界快照，拒绝软链接、重名冲突与越界文件，校验清单/卡带/桌面表单并算出整包 SHA-256 指纹。 |
 | `C2b` | 本机准备 | `studio/package_hub/pkg_prepare` | 481 (391/90) | B3, B4, B5, C2a, R1 | 比对用户认可的整包指纹，核验本机授权清单（含随包程序显式批准），在临时区写盘并调用 R1 自检，最后无覆盖原子发布可运行目录。 |
