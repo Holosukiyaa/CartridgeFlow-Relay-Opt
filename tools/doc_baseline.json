@@ -6,7 +6,7 @@
   },
   "B6": {
     "name": "无头运行服务与通知",
-    "code_sha256": "ea9e6b6fa0d6a1a2efaab2a9b8f7f354e64e72c19f93283f391ec70bec2699bb",
+    "code_sha256": "fb40400a57c9e80fabbaaa9a0e87e96ab06e67d21a316fcd9a8510510f1269f4",
     "docs_sha256": "6c82d56ec6e57a65333cb22890f43dd398bb8e90ce06abcfad347aa4fd590c15"
   },
   "B2": {
@@ -96,7 +96,7 @@
   },
   "R5": {
     "name": "客户运行台",
-    "code_sha256": "f8baf8cc6fd6f04d6f41f6bb748eb37762d6dec7408e2fcf29653e1053755b1d",
+    "code_sha256": "44fdf2fbdab36924484e1844e9b67de2bfeb692aba060e36e98b6402736eb2d1",
     "docs_sha256": "6b12e72001ade424dc20b7946bc967a768889dc6cd0f71f0711114381d2c56fb"
   },
   "R5a": {
@@ -106,7 +106,7 @@
   },
   "R4b": {
     "name": "实例与独立记忆",
-    "code_sha256": "133712fe715bb0d33475dbfc6643902afe07dcdba770b1393eca9d0399cf3c99",
+    "code_sha256": "89259b86afd99296212c373cd7e298c6c1cb6895b83279cac6e40c984617989e",
     "docs_sha256": "fde8ee92b99eb825147b5713b7d1b76e643fdfaa4b8ea576ba55b9fa61abee94"
   },
   "R4a": {
@@ -116,7 +116,7 @@
   },
   "R4": {
     "name": "运行实例与管家",
-    "code_sha256": "626935a92d206fc40ce7226b4aef73fe8cbb12a34b9401e94a98a033748ed2e9",
+    "code_sha256": "269d53e03d98f7b9489d1031aca01bd3206b8d5a895063c506360d9c72a7667e",
     "docs_sha256": "33a6681d1db604759084dc9404deaec396e296c7c6fd44fd075c40523382764a"
   },
   "R4c": {
@@ -131,7 +131,7 @@
   },
   "R4d": {
     "name": "实例管家",
-    "code_sha256": "67a4a2ee077f56912d9914a5853f7b5be99dbc79de1a81b0a54b388670ed78d2",
+    "code_sha256": "c991ec68cf6cecb8704cc34de00614458cda25eb5fa6063e55fdd50eba9d2249",
     "docs_sha256": "17cdedb400a17b45932e77a73e79bc8c4b93ea019aa06b645046f5b5125322b0"
   },
   "R0": {
@@ -146,7 +146,7 @@
   },
   "R2e": {
     "name": "AI节点适配器",
-    "code_sha256": "a2af86662b9849ecff5b7d9158ff4e33b99ddd5ca0f69c182b97860ca060860e",
+    "code_sha256": "b699bf8fa77a32f23b9ed327fa6d772cf9068a693f988576ab71c0e64ab12e9f",
     "docs_sha256": "8c1bff08675dadbd599e07fc36530ebca2d56e09106d962e5ca9af8a767a80c5"
   },
   "R2d": {
