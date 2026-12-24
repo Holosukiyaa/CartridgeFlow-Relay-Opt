@@ -61,3 +61,10 @@
   # 按需手动生成离线可视化全景图数据（不入 Git）
   python -B tools/build_viewer_data.py
   ```
+
+---
+
+## 五、生产 VPS 运维与热部署技能
+
+涉及香港生产 VPS 巡检、Calm Studio 前端 0 停机热换、卡带版本槽热部署/回滚、Rust 底座增量同步或无头排错时，请先读取仓内技能：
+- `.agents/skills/cf-relay-vps-ops/SKILL.md`（及同目录 `references/pitfalls-and-architecture.md`）
