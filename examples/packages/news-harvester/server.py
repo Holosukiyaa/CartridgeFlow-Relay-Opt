@@ -337,9 +337,10 @@ class DossierReport(TypedDict):
     total_items: int
     db_path: str
     cover_image: str
+    shot_2: str
+    shot_3: str
     round_brief_md: str
-    captured_images: list[str]
-    highlights: list[dict[str, Any]]
+    round_highlights_json: str
 
 
 # ==================== Step 1: fetch_sources ====================
@@ -1081,21 +1082,41 @@ def synthesize_dossier(
             md_lines.append("")
     brief_path.write_text("\n".join(md_lines), encoding="utf-8")
 
+    # 同步写出结构化 JSON 重点清单（标量文件路径满足平台标量投影契约，供运行台直接渲染富卡片与实拍图）
+    highlights_path = rounds_dir / f"round_{now_ts}.json"
+    highlights_path.write_text(
+        json.dumps(
+            {
+                "schema": "relay.news-round-highlights/1",
+                "generated_at": now_ts,
+                "summary": "",
+                "items": highlights,
+                "captured_images": captured_images,
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+
     # 清理 30 天前的历史简报，保护磁盘
     cutoff = now_ts - 30 * 86400
-    for old_md in rounds_dir.glob("round_*.md"):
-        try:
-            if old_md.stat().st_mtime < cutoff:
-                old_md.unlink()
-        except OSError:
-            pass
+    for pattern in ("round_*.md", "round_*.json"):
+        for old_f in rounds_dir.glob(pattern):
+            try:
+                if old_f.stat().st_mtime < cutoff:
+                    old_f.unlink()
+            except OSError:
+                pass
 
     top_title = highlights[0]["headline"][:64] if highlights else ""
     summary = (
         f"扫描 {sc} 个信源，新入库 {ni} 条；深扒 {dh} 份证据包（原话 {qs} 条、截图/原图 {as_cnt} 张）"
         + (f"｜头号焦点：{top_title}" if top_title else "")
     )
-    cover_image = captured_images[0] if captured_images else ""
+    cover_image = captured_images[0] if len(captured_images) > 0 else ""
+    shot_2 = captured_images[1] if len(captured_images) > 1 else ""
+    shot_3 = captured_images[2] if len(captured_images) > 2 else ""
     return {
         "summary": summary,
         "sources_checked": sc,
@@ -1108,9 +1129,10 @@ def synthesize_dossier(
         "total_items": total_items,
         "db_path": str(db_path),
         "cover_image": cover_image,
+        "shot_2": shot_2,
+        "shot_3": shot_3,
         "round_brief_md": str(brief_path.resolve()),
-        "captured_images": captured_images,
-        "highlights": highlights,
+        "round_highlights_json": str(highlights_path.resolve()),
     }
 
 

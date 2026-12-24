@@ -161,10 +161,65 @@ export default function RoomView({
     )
   }, [vaultInfo, card, parsedOutputs.scalars])
 
+  // 自动加载本轮结构化重点清单 JSON（标量路径），供本轮成果卡片流直出渲染
+  const [loadedRoundCollections, setLoadedRoundCollections] = useState<
+    { label: string; items: Record<string, unknown>[] }[]
+  >([])
+
+  const highlightsDoc = useMemo(
+    () =>
+      parsedOutputs.docs.find(
+        (d) =>
+          d.path.toLowerCase().endsWith('.json') &&
+          (d.label.includes('重点') || d.label.includes('清单') || d.path.includes('round_')),
+      ) ?? null,
+    [parsedOutputs.docs],
+  )
+
+  const readableDocs = useMemo(
+    () => parsedOutputs.docs.filter((d) => d.path !== highlightsDoc?.path),
+    [parsedOutputs.docs, highlightsDoc],
+  )
+
   useEffect(() => {
-    setActiveDocPath(parsedOutputs.docs[0]?.path ?? '')
+    setActiveDocPath(readableDocs[0]?.path ?? parsedOutputs.docs[0]?.path ?? '')
     setDocBody('')
-  }, [parsedOutputs.docs, activeRound?.round_id])
+  }, [readableDocs, parsedOutputs.docs, activeRound?.round_id])
+
+  useEffect(() => {
+    if (!highlightsDoc || tab !== 'outputs') {
+      setLoadedRoundCollections([])
+      return
+    }
+    let alive = true
+    void readLocalTextFile(highlightsDoc.path)
+      .then((txt) => {
+        if (!alive) return
+        try {
+          const doc = JSON.parse(txt) as Record<string, unknown>
+          const items = Array.isArray(doc.items)
+            ? doc.items.filter(
+                (x): x is Record<string, unknown> =>
+                  Boolean(x) && typeof x === 'object' && !Array.isArray(x),
+              )
+            : []
+          setLoadedRoundCollections(items.length > 0 ? [{ label: '本轮抓回重点', items }] : [])
+        } catch {
+          setLoadedRoundCollections([])
+        }
+      })
+      .catch(() => {
+        if (alive) setLoadedRoundCollections([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [highlightsDoc, tab])
+
+  const mergedCollections = useMemo(
+    () => [...parsedOutputs.collections, ...loadedRoundCollections],
+    [parsedOutputs.collections, loadedRoundCollections],
+  )
 
   useEffect(() => {
     if (!activeDocPath || tab !== 'outputs') return
@@ -647,7 +702,7 @@ export default function RoomView({
                   cardId={inst.card_id}
                   hasDatastore={cardHasDatastore}
                   activeRound={activeRound}
-                  collections={parsedOutputs.collections}
+                  collections={mergedCollections}
                   onOpenLightbox={onOpenLightbox}
                   onToast={onToast}
                 />

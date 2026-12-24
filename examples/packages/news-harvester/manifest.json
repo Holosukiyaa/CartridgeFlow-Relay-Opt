@@ -73,9 +73,10 @@
     "outputs": [
       {"label": "本轮状态摘要", "pointer": "/outputs/harvest/summary"},
       {"label": "头号实拍封面", "pointer": "/outputs/harvest/cover_image"},
+      {"label": "实拍截图 2", "pointer": "/outputs/harvest/shot_2"},
+      {"label": "实拍截图 3", "pointer": "/outputs/harvest/shot_3"},
       {"label": "本轮情报简报", "pointer": "/outputs/harvest/round_brief_md"},
-      {"label": "本轮抓回重点", "pointer": "/outputs/harvest/highlights"},
-      {"label": "本轮实拍图集", "pointer": "/outputs/harvest/captured_images"},
+      {"label": "本轮重点清单", "pointer": "/outputs/harvest/round_highlights_json"},
       {"label": "扫描信源数", "pointer": "/outputs/harvest/sources_checked"},
       {"label": "新入库条目", "pointer": "/outputs/harvest/new_items"},
       {"label": "活跃事件簇", "pointer": "/outputs/harvest/clusters_updated"},
