@@ -1,8 +1,8 @@
 # 客户运行台（R5）
 
-面向业务使用者的通用卡带运行台组合房，编译期隔离作者页、运行期禁用 `inspect`，零业务硬编码：
+面向业务使用者的通用卡带运行台组合房，运行期禁用 `inspect`，零业务硬编码，导出 `WINDOW_LABEL`、`embedded_web_asset`、`ClientDesk`：
 
-- **双端承载**：Windows 桌面主线由 `desktop/`（`cf-runtime`）直连 `ClientDesk`；Linux `B6` 无头面板复用 `embedded_web_asset` 嵌入式网页，下接 `R4` 后端与 `R5a`（单次舞台）/`R5b`（长期守护台）。
-- **安全回环流媒体（`RuntimeMediaServer`）**：零依赖 `127.0.0.1:0` HTTP 206 Range 服务，仅放行工作区内安全媒体与文稿（`.mp4/.png/.mp3/.srt/.md/.json` 等），严禁读取源码（`.py/.rs/.js`）及敏感配置（`card.json/bindings.json/.env`）。
-- **素材仓、供应链与环境体检**：支持沙箱只读浏览与素材置顶/剔除挑片、跨卡带共享库 24h 鲜活余粮探测，以及零命令行密钥写入与工具链体检。
-- **运维透传**：统一透传看门狗阈值、燃料预算与不可变版本槽热更新/回滚请求。
+- **双端承载**：桌面端（`cf-runtime`）直连 `ClientDesk`；Linux `B6` 无头服务托管 `embedded_web_asset`，下接 `R4` 与 `R5a`/`R5b`。
+- **惰性回环流媒体与无头预览**：`RuntimeMediaServer` 仅在调用 `runtime_resolve_media` 时按需启动 `127.0.0.1:0` HTTP 206 服务；无头 HTTP 模式直连 B6 `/api/media/by-path` 并隐藏本地目录打开。
+- **异步防阻塞与密钥回退**：素材仓读写与只读 SQLite 探测全部走 `spawn_blocking`；`runtime_env_save_keys` 在只读安装目录自动回退用户目录 `local.env` 并如实回传错误。
+- **燃料与版本槽面板**：内置紧凑弹窗直连 `usage_overview`、`budget_update`、`card_releases_list`、`card_hot_reload`、`card_rollback_release`。

@@ -220,27 +220,6 @@
     }
   }
 
-  function renderInstanceList(box, countBadge, { instances, selectedInstanceId, INST_STATES, cards = [], onSelect }) {
-    if (!box) return;
-    box.replaceChildren();
-    if (countBadge) countBadge.textContent = String(instances.length);
-    if (!instances.length) {
-      box.append(element('p', '暂无产线房间', 'small-note muted'));
-      return;
-    }
-    const cardTitleMap = Object.fromEntries((cards || []).map((c) => [c.id, c.title || c.id]));
-    for (const inst of instances) {
-      const btn = element('button', '', 'rr-item' + (inst.id === selectedInstanceId ? ' is-selected' : ''));
-      btn.type = 'button';
-      btn.dataset.instId = inst.id;
-      const top = element('div', '', 'rr-item-top');
-      top.append(element('span', inst.name, 'rr-item-title'), element('span', INST_STATES[inst.status] || inst.status, 'rr-item-dur'));
-      btn.append(top, element('div', `${cardTitleMap[inst.card_id] || inst.card_id} · ${formatTriggerShort(inst.trigger)}`, 'rr-item-sub'));
-      btn.addEventListener('click', () => onSelect?.(inst.id));
-      box.append(btn);
-    }
-  }
-
   function renderStewardChips(box, card, inst) {
     if (!box) return;
     box.replaceChildren();
@@ -460,26 +439,13 @@
     }
   }
 
-  function renderStewardReply(els, reply) {
-    const { box, sdkBadge, actionBadge, answerEl, diagBox } = els || {};
-    if (!box) return;
-    if (!reply) { box.classList.add('hidden'); return; }
-    box.classList.remove('hidden');
-    if (sdkBadge) sdkBadge.textContent = `${reply.sdk || ''}`;
-    if (actionBadge) actionBadge.textContent = reply.boundary_denied ? `已拦截 · ${reply.denied_code || ''}` : `${reply.executed_action || ''}`;
-    if (answerEl) answerEl.textContent = reply.answer || '';
-    if (diagBox) diagBox.replaceChildren();
-  }
-
   const exportsObj = {
     formatTime,
     formatDurationMs,
     formatTriggerShort,
     formatRemainingCountdown,
     extractRoundHeadline,
-    renderInstanceList,
     renderStewardChips,
-    renderStewardReply,
     renderBriefingBanner,
     renderProposalCards,
     renderStewardChatStream,

@@ -114,7 +114,7 @@
     if (IS_WEB_HEADLESS) {
       return apiJson('/api/desktop_request', { method: 'POST', body: payload });
     }
-    return Promise.reject({ code: 'operation.denied', message: '请通过桌面端 relay-runtime 或无头服务打开客户运行台。' });
+    return Promise.reject({ code: 'operation.denied', message: '请通过桌面端 cf-runtime 或无头服务打开客户运行台。' });
   }
 
   function errorText(error) {
@@ -326,10 +326,13 @@
       seDraftMode: 'api_direct',
       seDraftDriverId: 'antigravity',
 
-      // 跨实例共享数据仓余粮缓存与零命令行环境体检状态
+      // 跨实例共享数据仓余粮缓存、零命令行环境体检与燃料版本槽状态
       supplyChainCache: { by_card: {}, shared_stores: [] },
       lastNowEpoch: 0,
       envHealthState: null,
+      opsTab: 'fuel',
+      opsUsage: null,
+      opsReleases: [],
 
       // 无头模式扩展状态
       headlessEnabled: false,
@@ -398,6 +401,7 @@
     function stopLiveTicker() {
       clearInterval(s.activeRunTimer);
       s.activeRunTimer = null;
+      s.activeInstId = null;
     }
 
     function startLiveTicker(instId, label) {
@@ -489,11 +493,11 @@
       const mask = $('media-lightbox');
       const img = $('lb-img');
       if (!mask || !img || !url) return;
-      s.lightboxToken = token || null;
+      s.lightboxToken = IS_WEB_HEADLESS ? null : (token || null);
       if ($('lb-title')) $('lb-title').textContent = title || name || '图片预览';
       img.src = url;
       img.alt = title || name || '';
-      $('lb-reveal-btn')?.classList.toggle('hidden', !s.lightboxToken);
+      $('lb-reveal-btn')?.classList.toggle('hidden', IS_WEB_HEADLESS || !s.lightboxToken);
       const dl = $('lb-dl-btn');
       if (dl) {
         dl.classList.toggle('hidden', !download_url);
@@ -509,7 +513,7 @@
     }
 
     async function revealMediaToken(token) {
-      if (!token) return;
+      if (IS_WEB_HEADLESS || !token) return;
       try {
         const res = await request({ op: 'runtime_reveal_media', token });
         if (!res?.ok) showToast(res?.error || '无法打开文件目录');
@@ -518,23 +522,120 @@
       }
     }
 
+    const MAX_ROUND_MEDIA_CACHE = 100;
+    const FORBIDDEN_MEDIA_NAMES = new Set([
+      'card.json', 'bindings.json', 'author.json', 'runtime.json', 'api_config.json',
+      'secrets.json', 'local.env', '.env', 'manifest.json', 'slots.json', 'presets.json'
+    ]);
+
+    function cacheRoundMedia(roundId, items) {
+      if (!roundId) return;
+      if (s.roundMediaCache.has(roundId)) s.roundMediaCache.delete(roundId);
+      s.roundMediaCache.set(roundId, items);
+      while (s.roundMediaCache.size > MAX_ROUND_MEDIA_CACHE) {
+        const oldestKey = s.roundMediaCache.keys().next().value;
+        s.roundMediaCache.delete(oldestKey);
+      }
+    }
+
+    function classifyHeadlessMediaKind(rawPath) {
+      if (typeof rawPath !== 'string') return null;
+      const trimmed = rawPath.trim();
+      if (!trimmed || !singlePort.isFilePathValue(trimmed)) return null;
+      const name = basenameOf(trimmed).toLowerCase();
+      if (!name || FORBIDDEN_MEDIA_NAMES.has(name) || name.endsWith('.env') || name.startsWith('.env.')) return null;
+      const dot = name.lastIndexOf('.');
+      const ext = dot >= 0 ? name.slice(dot + 1) : '';
+      if (['mp4', 'webm', 'mov'].includes(ext)) return 'video';
+      if (['png', 'jpg', 'jpeg', 'webp', 'gif', 'svg'].includes(ext)) return 'image';
+      if (['mp3', 'wav', 'm4a', 'ogg'].includes(ext)) return 'audio';
+      if (['srt', 'vtt'].includes(ext)) return 'subtitle';
+      if (['md', 'markdown'].includes(ext)) return 'markdown';
+      if (ext === 'json') return 'json';
+      if (ext === 'txt') return 'text';
+      return null;
+    }
+
+    async function resolveMediaOutputs(outputs, { includeTextPreview = false } = {}) {
+      const arr = Array.isArray(outputs) ? outputs : [];
+      if (!arr.length) return [];
+      if (!IS_WEB_HEADLESS) {
+        const res = await request({ op: 'runtime_resolve_media', outputs: arr });
+        return Array.isArray(res?.items) ? res.items : [];
+      }
+      const items = arr.map((entry) => {
+        const label = entry?.label || '输出';
+        const rawVal = entry?.value;
+        const kind = classifyHeadlessMediaKind(rawVal);
+        if (!kind) return { label, raw_value: rawVal, kind: 'scalar' };
+        const trimmed = String(rawVal).trim();
+        const qPath = encodeURIComponent(trimmed);
+        return {
+          label,
+          raw_value: rawVal,
+          kind,
+          token: null,
+          name: basenameOf(trimmed) || 'artifact',
+          url: `/api/media/by-path?path=${qPath}${authQuery('&')}`,
+          download_url: `/api/media/by-path?path=${qPath}&download=1${authQuery('&')}`,
+          display_path: trimmed,
+          text_preview: null
+        };
+      });
+      if (includeTextPreview) {
+        const docItems = items.filter((it) => ['subtitle', 'markdown', 'text', 'json'].includes(it.kind) && it.url);
+        await Promise.all(docItems.map(async (it) => {
+          try {
+            const resp = await global.fetch(it.url, { headers: webHeaders() });
+            if (!resp.ok) return;
+            const text = await resp.text();
+            if (text.length <= 64 * 1024) it.text_preview = text;
+          } catch {}
+        }));
+      }
+      return items;
+    }
+
+    function latestRoundSig(inst) {
+      if (!inst) return '';
+      if (inst.last_succeeded_round?.round_id) return String(inst.last_succeeded_round.round_id);
+      const outs = Array.isArray(inst.last_outputs) ? inst.last_outputs : [];
+      return `${inst.total_rounds || 0}:${outs.map((o) => String(o?.value || '')).join('|')}`;
+    }
+
+    function invalidateDashMedia(instId) {
+      if (!instId) return;
+      delete s.dashMediaCache[instId];
+      delete s.dashThumbCache[instId];
+    }
+
     async function hydrateDashboardThumbs(instances) {
+      const list = Array.isArray(instances) ? instances : [];
+      const liveIds = new Set(list.map((i) => i?.id).filter(Boolean));
+      for (const id of Object.keys(s.dashMediaCache)) {
+        if (!liveIds.has(id)) invalidateDashMedia(id);
+      }
       let changed = false;
-      const jobs = (instances || []).map(async (inst) => {
-        if (!inst?.id || s.dashMediaCache[inst.id]) return;
+      const jobs = list.map(async (inst) => {
+        if (!inst?.id) return;
+        const sig = latestRoundSig(inst);
+        if (s.dashMediaCache[inst.id] && s.dashMediaCache[inst.id].roundSig === sig) return;
+        invalidateDashMedia(inst.id);
         const outs = Array.isArray(inst.last_succeeded_round?.outputs_summary) && inst.last_succeeded_round.outputs_summary.length
           ? inst.last_succeeded_round.outputs_summary
           : (Array.isArray(inst.last_outputs) ? inst.last_outputs : []);
         const mediaOuts = outs.filter((o) => typeof o?.value === 'string' && /\.(mp4|mov|webm|png|jpe?g|webp|gif)$/i.test(o.value.trim()));
-        if (!mediaOuts.length) return;
+        if (!mediaOuts.length) {
+          s.dashMediaCache[inst.id] = { roundSig: sig, cover: '', extras: [], hasVideo: false };
+          return;
+        }
         try {
-          const res = await request({ op: 'runtime_resolve_media', outputs: mediaOuts });
-          const items = Array.isArray(res?.items) ? res.items : [];
+          const items = await resolveMediaOutputs(mediaOuts, { includeTextPreview: false });
           const imgs = items.filter((i) => i.kind === 'image' && i.url);
           const hasVideo = items.some((i) => i.kind === 'video' && i.url);
           const cover = imgs.find((i) => /cover|封面/i.test(`${i.label || ''} ${i.name || ''}`)) || imgs[0] || null;
           const extras = imgs.filter((i) => i !== cover).map((i) => i.url);
-          s.dashMediaCache[inst.id] = { cover: cover?.url || '', extras, hasVideo };
+          s.dashMediaCache[inst.id] = { roundSig: sig, cover: cover?.url || '', extras, hasVideo };
           if (cover?.url) s.dashThumbCache[inst.id] = cover.url;
           changed = true;
         } catch {}
@@ -612,6 +713,9 @@
       openLightbox,
       closeLightbox,
       revealMediaToken,
+      cacheRoundMedia,
+      resolveMediaOutputs,
+      invalidateDashMedia,
       hydrateDashboardThumbs,
       openDashboard,
       openInstanceRoom,

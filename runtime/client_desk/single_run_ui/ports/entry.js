@@ -10,21 +10,9 @@
     isFilePathValue: impl.isFilePathValue,
     isPreviewableInput: impl.isPreviewableInput,
     makeCopyButton: impl.makeCopyButton,
-    humanChoiceLabel: impl.humanChoiceLabel,
-    shortChoiceLabel: impl.shortChoiceLabel,
     buildInputControls: impl.buildInputControls,
     renderPresetBar: impl.renderPresetBar,
-    renderVaultStrip: impl.renderVaultStrip,
-    renderLastRunGuide: impl.renderLastRunGuide,
-    renderParamResultMap: impl.renderParamResultMap,
-    renderLivePreview: impl.renderLivePreview,
-    renderCartShelf: impl.renderCartShelf,
-    renderRunShelf: impl.renderRunShelf,
-    renderSteps: impl.renderSteps,
-    renderOutputs: impl.renderOutputs,
-    renderActivityFeed: impl.renderActivityFeed,
-    renderHelperChat: impl.renderHelperChat,
-    renderFlowTopology: impl.renderFlowTopology
+    renderSteps: impl.renderSteps
   };
 
   if (typeof module !== 'undefined' && module.exports) module.exports = port;

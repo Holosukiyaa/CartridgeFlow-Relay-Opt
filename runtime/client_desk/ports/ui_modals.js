@@ -587,6 +587,231 @@
       }
     }
 
+    // ==================== 燃料与版本槽弹窗（用量 / 预算护栏 / 热重载 / 回滚） ====================
+    function fmtTokens(n) {
+      const v = Number(n || 0);
+      if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
+      if (v >= 1_000) return `${(v / 1_000).toFixed(1)}k`;
+      return String(Math.round(v));
+    }
+
+    function fmtUsd(n) {
+      const v = Number(n || 0);
+      if (!Number.isFinite(v) || v <= 0) return '$0.00';
+      return v < 0.01 ? `$${v.toFixed(4)}` : `$${v.toFixed(2)}`;
+    }
+
+    function setOpsTab(tab) {
+      s.opsTab = tab === 'releases' ? 'releases' : 'fuel';
+      $('ops-pane-fuel')?.classList.toggle('hidden', s.opsTab !== 'fuel');
+      $('ops-pane-releases')?.classList.toggle('hidden', s.opsTab !== 'releases');
+      $('ops-save-budget-btn')?.classList.toggle('hidden', s.opsTab !== 'fuel');
+      for (const b of document.querySelectorAll('#ops-tabs button[data-ops-tab]')) {
+        b.classList.toggle('active', b.dataset.opsTab === s.opsTab);
+      }
+    }
+
+    function renderOpsFuelModal() {
+      const u = s.opsUsage || {};
+      const rels = Array.isArray(s.opsReleases) ? s.opsReleases : [];
+      const fb = u.fleet_budget || {};
+      const pct = Math.max(0, Number(u.fleet_pct_used || 0));
+      const lvl = u.fleet_alert_level || 'ok';
+      const hasLimit = Number(fb.daily_token_limit || 0) > 0 || Number(fb.daily_cost_limit_usd || 0) > 0;
+
+      if ($('ops-rel-count')) $('ops-rel-count').textContent = String(rels.length);
+      const pill = $('ops-summary-pill');
+      if (pill) {
+        const pendingCnt = rels.filter((r) => !!r.pending_release).length;
+        const lvlTxt = lvl === 'critical' ? '触发红线' : (lvl === 'warn' ? '接近黄线' : '预算正常');
+        pill.textContent = `${lvlTxt} · ${rels.length} 卡带${pendingCnt ? ` · ${pendingCnt} 待激活` : ''}`;
+        pill.className = `mini-badge ${lvl === 'critical' ? 'rose' : (lvl === 'warn' || pendingCnt ? 'amber' : 'green')}`;
+      }
+
+      const grid = $('ops-usage-grid');
+      if (grid) {
+        const windows = [
+          ['今日消耗', u.today?.total_tokens ?? u.today_tokens ?? 0, u.today?.est_cost_usd ?? u.today_cost_usd ?? 0, u.today?.rounds ?? 0],
+          ['近 24 小时', u.last_24h?.total_tokens ?? u.tokens_24h ?? 0, u.last_24h?.est_cost_usd ?? u.cost_24h_usd ?? 0, u.last_24h?.rounds ?? 0],
+          ['近 7 天', u.last_7d?.total_tokens ?? u.tokens_7d ?? 0, u.last_7d?.est_cost_usd ?? u.cost_7d_usd ?? 0, u.last_7d?.rounds ?? 0]
+        ];
+        grid.replaceChildren(...windows.map(([label, toks, usd, rds]) => {
+          const c = el('div', '', 'ops-kpi-card');
+          c.append(
+            el('span', label),
+            el('strong', `${fmtTokens(toks)} tok`),
+            el('small', `${fmtUsd(usd)} · ${Number(rds || 0)} 轮`)
+          );
+          return c;
+        }));
+      }
+
+      const fill = $('ops-budget-bar-fill');
+      if (fill) {
+        fill.style.width = `${Math.min(100, hasLimit ? pct : 0).toFixed(1)}%`;
+        fill.className = `ops-bar-fill${lvl === 'critical' ? ' is-critical' : (lvl === 'warn' ? ' is-warn' : '')}`;
+      }
+      if ($('ops-budget-bar-text')) {
+        $('ops-budget-bar-text').textContent = hasLimit
+          ? `已用 ${pct.toFixed(1)}%（黄线 ${fb.warn_pct ?? 80}%）`
+          : '未设上限（仅计量不拦截）';
+      }
+
+      if ($('ops-token-limit')) $('ops-token-limit').value = String(fb.daily_token_limit || 0);
+      if ($('ops-cost-limit')) $('ops-cost-limit').value = String(fb.daily_cost_limit_usd || 0);
+      if ($('ops-warn-pct')) $('ops-warn-pct').value = String(fb.warn_pct ?? 80);
+      if ($('ops-pause-on-limit')) $('ops-pause-on-limit').checked = fb.pause_all_on_limit !== false;
+
+      const list = $('ops-releases-list');
+      if (list) {
+        list.replaceChildren();
+        if (!rels.length) {
+          list.append(el('div', '当前工作区暂无可展示的卡带版本槽记录。', 'rm-empty'));
+        } else {
+          const statusMap = {
+            healthy: ['稳定', 'green'],
+            canary: ['金丝雀验证中', 'amber'],
+            rolled_back: ['已回滚', 'rose'],
+            legacy: ['未归档', 'muted']
+          };
+          for (const rel of rels) {
+            const card = el('div', '', 'ops-rel-card');
+            const info = el('div', '', 'ops-rel-info');
+            const top = el('div', '', 'ops-rel-top');
+            const [stTxt, stCls] = statusMap[rel.canary_status] || [rel.canary_status || 'legacy', 'muted'];
+            top.append(
+              el('strong', rel.title || rel.card_id || '卡带'),
+              el('span', stTxt, `mini-badge ${stCls}`)
+            );
+            if (rel.pending_release?.target_rev) {
+              top.append(el('span', `待激活 ${rel.pending_release.target_rev}`, 'mini-badge accent'));
+            }
+            const revLine = `ID: ${rel.card_id || '—'} · 当前: ${rel.current_rev || '未归档'} · 上一版: ${rel.previous_rev || '无'}`;
+            info.append(top, el('div', revLine, 'ops-rel-meta'));
+            if (rel.rollback_reason) {
+              info.append(el('div', `回滚说明：${rel.rollback_reason}`, 'muted small-note'));
+            }
+            card.append(info);
+            if (rel.previous_rev && rel.card_id) {
+              const rbBtn = el('button', '回滚上一版', 'btn soft xs');
+              rbBtn.type = 'button';
+              rbBtn.title = `回滚至 ${rel.previous_rev}`;
+              rbBtn.addEventListener('click', () => void rollbackCardRelease(rel.card_id, rel.previous_rev, rbBtn));
+              card.append(rbBtn);
+            }
+            list.append(card);
+          }
+        }
+      }
+    }
+
+    async function refreshOpsFuelModal(showStatus = false) {
+      if (showStatus && $('ops-status-note')) $('ops-status-note').textContent = '正在刷新燃料与版本槽数据…';
+      try {
+        const [uRes, rRes] = await Promise.all([
+          request({ op: 'usage_overview' }),
+          request({ op: 'card_releases_list' })
+        ]);
+        s.opsUsage = uRes?.usage || uRes || {};
+        s.opsReleases = Array.isArray(rRes?.releases) ? rRes.releases : [];
+        renderOpsFuelModal();
+        if (showStatus && $('ops-status-note')) $('ops-status-note').textContent = '';
+      } catch (err) {
+        if ($('ops-status-note')) $('ops-status-note').textContent = `加载失败：${errorText(err)}`;
+      }
+    }
+
+    async function openOpsFuelModal(tab = 'fuel') {
+      if ($('ops-status-note')) $('ops-status-note').textContent = '';
+      setOpsTab(tab);
+      $('ops-fuel-modal')?.classList.remove('hidden');
+      renderOpsFuelModal();
+      await refreshOpsFuelModal(true);
+    }
+
+    async function saveFleetBudget() {
+      const btn = $('ops-save-budget-btn');
+      if (btn) btn.disabled = true;
+      if ($('ops-status-note')) $('ops-status-note').textContent = '';
+      try {
+        const daily_token_limit = Math.max(0, Math.round(Number($('ops-token-limit')?.value || 0)));
+        const daily_cost_limit_usd = Math.max(0, Number($('ops-cost-limit')?.value || 0));
+        const warn_pct = Math.min(95, Math.max(10, Math.round(Number($('ops-warn-pct')?.value || 80))));
+        const pause_on_limit = Boolean($('ops-pause-on-limit')?.checked);
+        const res = await request({
+          op: 'budget_update',
+          scope: 'fleet',
+          daily_token_limit,
+          daily_cost_limit_usd,
+          warn_pct,
+          pause_on_limit
+        });
+        if (res?.usage) s.opsUsage = res.usage;
+        renderOpsFuelModal();
+        f.showToast('全局预算护栏已保存');
+        if ($('ops-status-note')) $('ops-status-note').textContent = '✓ 全局预算护栏已生效';
+      } catch (err) {
+        if ($('ops-status-note')) $('ops-status-note').textContent = `保存失败：${errorText(err)}`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function triggerCardHotReload() {
+      const btn = $('ops-hot-reload-btn');
+      if (btn) btn.disabled = true;
+      if ($('ops-status-note')) $('ops-status-note').textContent = '正在检查并热重载版本槽…';
+      try {
+        const res = await request({ op: 'card_hot_reload' });
+        if (res?.ok === false) {
+          if ($('ops-status-note')) $('ops-status-note').textContent = res.error || '热重载失败';
+          return;
+        }
+        const act = Array.isArray(res?.activated) ? res.activated.length : 0;
+        const def = Array.isArray(res?.deferred) ? res.deferred.length : 0;
+        const msg = act
+          ? `已无感激活 ${act} 个新版本${def ? `（${def} 个忙碌排队）` : ''}`
+          : (def ? `${def} 个卡带正在执行，新版本将在本轮后自动激活` : `已刷新全部 ${res?.reloaded_cards ?? 0} 张卡带，无待激活新版本`);
+        f.showToast(msg);
+        if ($('ops-status-note')) $('ops-status-note').textContent = `✓ ${msg}`;
+        await refreshOpsFuelModal(false);
+        if (s.currentScreen === 'room' && s.selectedInstanceId) void f.loadInstanceRoom(s.selectedInstanceId);
+        else if (s.currentScreen === 'dashboard') void f.refreshDashboard();
+      } catch (err) {
+        if ($('ops-status-note')) $('ops-status-note').textContent = `热重载失败：${errorText(err)}`;
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function rollbackCardRelease(cardId, targetRev, btnEl) {
+      if (!cardId) return;
+      if (btnEl) btnEl.disabled = true;
+      if ($('ops-status-note')) $('ops-status-note').textContent = `正在回滚 ${cardId} 至 ${targetRev}…`;
+      try {
+        const res = await request({
+          op: 'card_rollback_release',
+          card_id: cardId,
+          target_rev: targetRev || null,
+          reason: '运行台手动回滚'
+        });
+        if (res?.ok === false) {
+          if ($('ops-status-note')) $('ops-status-note').textContent = res.error || '回滚失败';
+          return;
+        }
+        const msg = `已将 ${cardId} 回滚至 ${res?.current_rev || targetRev}`;
+        f.showToast(msg);
+        if ($('ops-status-note')) $('ops-status-note').textContent = `✓ ${msg}`;
+        await refreshOpsFuelModal(false);
+        if (s.currentScreen === 'room' && s.selectedInstanceId) void f.loadInstanceRoom(s.selectedInstanceId);
+        else if (s.currentScreen === 'dashboard') void f.refreshDashboard();
+      } catch (err) {
+        if ($('ops-status-note')) $('ops-status-note').textContent = `回滚失败：${errorText(err)}`;
+      } finally {
+        if (btnEl) btnEl.disabled = false;
+      }
+    }
+
     Object.assign(f, {
       enginePillLabel,
       syncEngineBadges,
@@ -615,7 +840,14 @@
       renderArtifactDetail,
       renderArtifactsListFromCache,
       refreshArtifactsVault,
-      loadJsonIndexModal
+      loadJsonIndexModal,
+      setOpsTab,
+      renderOpsFuelModal,
+      refreshOpsFuelModal,
+      openOpsFuelModal,
+      saveFleetBudget,
+      triggerCardHotReload,
+      rollbackCardRelease
     });
   }
 

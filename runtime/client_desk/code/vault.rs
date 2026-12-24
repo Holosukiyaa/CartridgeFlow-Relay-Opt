@@ -11,10 +11,6 @@ pub const WINDOW_LABEL: &str = "runtime";
 const MAX_PREVIEW_BYTES: u64 = 512 * 1024;
 const MAX_SCAN_FILES: usize = 80;
 
-pub fn is_allowed_runtime_path(path: &str) -> bool {
-    path == "/runtime.html"
-}
-
 pub fn window_label_matches(label: &str) -> bool {
     label == WINDOW_LABEL
 }

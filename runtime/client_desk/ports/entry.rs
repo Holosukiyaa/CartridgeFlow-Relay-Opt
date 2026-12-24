@@ -5,10 +5,13 @@ mod actual;
 
 use crate::desktop_host::{ApiError, DesktopHost, DesktopPushEvent, DesktopRole, api_error};
 use serde_json::Value;
-use std::{path::Path, sync::Arc};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
 use tokio::sync::broadcast;
 
-pub use actual::{WINDOW_LABEL, is_allowed_runtime_path};
+pub use actual::WINDOW_LABEL;
 
 /// 专供无头运行服务（B6 serve-runtime）托管的嵌入式 R5 远程网页运行台静态资源。
 pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
@@ -70,14 +73,34 @@ pub fn embedded_web_asset(path: &str) -> Option<(&'static str, &'static str)> {
 #[derive(Clone)]
 pub struct ClientDesk {
     host: DesktopHost,
-    media: Option<Arc<actual::RuntimeMediaServer>>,
+    media: Arc<Mutex<Option<Arc<actual::RuntimeMediaServer>>>>,
 }
 
 impl ClientDesk {
     pub fn open(config_path: &Path) -> Result<Self, String> {
         let host = DesktopHost::open(config_path, DesktopRole::Runtime)?;
-        let media = actual::RuntimeMediaServer::start().ok().map(Arc::new);
-        Ok(Self { host, media })
+        Ok(Self {
+            host,
+            media: Arc::new(Mutex::new(None)),
+        })
+    }
+
+    fn ensure_media_server(&self) -> Result<Arc<actual::RuntimeMediaServer>, String> {
+        let mut guard = self.media.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(existing) = guard.as_ref() {
+            return Ok(existing.clone());
+        }
+        let started = Arc::new(actual::RuntimeMediaServer::start()?);
+        *guard = Some(started.clone());
+        Ok(started)
+    }
+
+    fn existing_media_server(&self) -> Option<Arc<actual::RuntimeMediaServer>> {
+        self.media
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .cloned()
     }
 
     pub async fn handle_request(&self, window_label: &str, raw: Value) -> Result<Value, ApiError> {
@@ -87,26 +110,54 @@ impl ClientDesk {
         match raw["op"].as_str() {
             Some("runtime_vault_list") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                let vault_id = raw["vault_id"].as_str().filter(|s| !s.trim().is_empty());
-                match actual::runtime_vault_list(self.host.cards_root(), card_id, vault_id) {
+                let vault_id = raw["vault_id"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned);
+                let cards_root = self.host.cards_root().to_path_buf();
+                let cid = card_id.to_owned();
+                let res = tokio::task::spawn_blocking(move || {
+                    actual::runtime_vault_list(&cards_root, &cid, vault_id.as_deref())
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
+                match res {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
                 }
             }
             Some("runtime_vault_read") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                let vault_id = raw["vault_id"].as_str().filter(|s| !s.trim().is_empty());
+                let vault_id = raw["vault_id"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(str::to_owned);
                 let rel_path = raw["rel_path"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                match actual::runtime_vault_read(self.host.cards_root(), card_id, vault_id, rel_path) {
+                let cards_root = self.host.cards_root().to_path_buf();
+                let cid = card_id.to_owned();
+                let rel = rel_path.to_owned();
+                let res = tokio::task::spawn_blocking(move || {
+                    actual::runtime_vault_read(&cards_root, &cid, vault_id.as_deref(), &rel)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
+                match res {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
                 }
             }
             Some("runtime_input_preview") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                let input_key = raw["input_key"].as_str().unwrap_or("");
-                let value = raw["value"].as_str().unwrap_or("");
-                match actual::runtime_input_preview(self.host.cards_root(), card_id, input_key, value) {
+                let input_key = raw["input_key"].as_str().unwrap_or("").to_owned();
+                let value = raw["value"].as_str().unwrap_or("").to_owned();
+                let cards_root = self.host.cards_root().to_path_buf();
+                let cid = card_id.to_owned();
+                let res = tokio::task::spawn_blocking(move || {
+                    actual::runtime_input_preview(&cards_root, &cid, &input_key, &value)
+                })
+                .await
+                .map_err(|_| api_error("run.unavailable"))?;
+                match res {
                     Ok(v) => Ok(v),
                     Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
                 }
@@ -185,15 +236,23 @@ impl ClientDesk {
             }
             Some("runtime_resolve_media") => {
                 let outputs = raw["outputs"].as_array().cloned().unwrap_or_default();
-                if let Some(media) = &self.media {
-                    Ok(media.resolve_outputs(self.host.cards_root(), self.host.runs_root(), &outputs))
-                } else {
-                    Ok(serde_json::json!({"ok": false, "error": "本地媒体服务未启动", "items": []}))
+                match self.ensure_media_server() {
+                    Ok(media) => {
+                        let cards_root = self.host.cards_root().to_path_buf();
+                        let runs_root = self.host.runs_root().to_path_buf();
+                        let res = tokio::task::spawn_blocking(move || {
+                            media.resolve_outputs(&cards_root, &runs_root, &outputs)
+                        })
+                        .await
+                        .map_err(|_| api_error("run.unavailable"))?;
+                        Ok(res)
+                    }
+                    Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg, "items": []})),
                 }
             }
             Some("runtime_reveal_media") => {
                 let token = raw["token"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                if let Some(media) = &self.media {
+                if let Some(media) = self.existing_media_server() {
                     match media.reveal_token(token) {
                         Ok(v) => Ok(v),
                         Err(msg) => Ok(serde_json::json!({"ok": false, "error": msg})),
@@ -235,7 +294,7 @@ impl ClientDesk {
     }
 
     pub async fn shutdown(&self) -> bool {
-        if let Some(media) = &self.media {
+        if let Some(media) = self.media.lock().unwrap_or_else(|e| e.into_inner()).take() {
             media.stop();
         }
         self.host.shutdown().await

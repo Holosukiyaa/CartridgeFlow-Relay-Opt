@@ -99,6 +99,10 @@ fn is_protected_runtime_rel(rel: &str) -> bool {
         || trimmed.starts_with("out/")
         || trimmed == "cache"
         || trimmed.starts_with("cache/")
+        || trimmed == "releases"
+        || trimmed.starts_with("releases/")
+        || trimmed == "_releases"
+        || trimmed.starts_with("_releases/")
         || trimmed.ends_with(".db")
         || trimmed.ends_with(".db-wal")
         || trimmed.ends_with(".db-shm")
@@ -147,7 +151,7 @@ pub fn deploy_draft_to_runtime(
         .unwrap_or_default();
     let view = &validation["view"];
 
-    // 定位目标运行台配置：优先显式路径 -> 同级 runtime-desk/runtime.json -> 自动创建同级 runtime-desk/
+    // 定位目标运行台配置：优先显式路径 -> 同级 runtime-desk / runtime-gui / live-runtime -> target/live-runtime -> 自动创建同级 runtime-desk/
     let author_dir = author_config_path.parent().unwrap_or_else(|| Path::new("."));
     let workspace_parent = author_dir.parent().unwrap_or(author_dir);
     let runtime_cfg_path = if let Some(explicit) = explicit_runtime_config {
@@ -155,10 +159,25 @@ pub fn deploy_draft_to_runtime(
     } else {
         let sibling_desk = workspace_parent.join("runtime-desk").join("runtime.json");
         let sibling_gui = workspace_parent.join("runtime-gui").join("runtime.json");
+        let sibling_live = workspace_parent.join("live-runtime").join("runtime.json");
+        let ws_live_rt = workspace_parent
+            .join("target")
+            .join("live-runtime")
+            .join("runtime.json");
+        let author_live_rt = author_dir
+            .join("target")
+            .join("live-runtime")
+            .join("runtime.json");
         if sibling_desk.is_file() {
             sibling_desk
         } else if sibling_gui.is_file() {
             sibling_gui
+        } else if sibling_live.is_file() {
+            sibling_live
+        } else if ws_live_rt.is_file() {
+            ws_live_rt
+        } else if author_live_rt.is_file() {
+            author_live_rt
         } else {
             sibling_desk
         }
@@ -288,9 +307,9 @@ pub fn deploy_draft_to_runtime(
         .is_some_and(|arr| arr.iter().any(|c| c["id"].as_str() == Some(card_id.as_str())));
     let runtime_live = is_runtime_live(&rt_runs_root);
 
-    // 情况 1：运行台正在 24h 活跃运行且该卡带已在服役 -> 只写 pending_release.json，绝不原地覆写正在执行的生产代码！
-    // 由运行台 DesktopHost 在空闲或下一轮次边界原子切槽并热重载，保证在途轮次零撕裂。
-    if runtime_live && already_in_runtime {
+    // 情况 1：运行台正在 24h 活跃运行 -> 一律写 pending_release.json（无论在役更新还是全新卡带），
+    // 绝不原地覆写正在执行的生产代码；由运行台 DesktopHost 在空闲或下一轮次边界原子切槽并热重载。
+    if runtime_live {
         let pending = json!({
             "schema": "relay.pending-release/1",
             "card_id": card_id,
@@ -304,7 +323,8 @@ pub fn deploy_draft_to_runtime(
             &releases_card_root.join("pending_release.json"),
             &serde_json::to_vec_pretty(&pending).map_err(|e| e.to_string())?,
         )?;
-        let cards_total = rt_doc["cards"].as_array().map(|a| a.len()).unwrap_or(1);
+        let base_total = rt_doc["cards"].as_array().map(|a| a.len()).unwrap_or(0);
+        let cards_total = if already_in_runtime { base_total } else { base_total + 1 };
         return Ok(json!({
             "ok": true,
             "card_id": card_id,
@@ -371,6 +391,39 @@ pub fn deploy_draft_to_runtime(
                     "outputs": c.get("outputs").cloned().unwrap_or_else(|| json!([])),
                 }))
                 .unwrap_or_else(|| view.clone());
+            let mut baseline_roles_map = serde_json::Map::new();
+            let mut baseline_timeout_ms = bindings_timeout_ms;
+            let rt_b_path = rt_doc["bindings"]
+                .as_str()
+                .map(|s| {
+                    let p = PathBuf::from(s);
+                    if p.is_absolute() { p } else { runtime_dir.join(p) }
+                })
+                .unwrap_or_else(|| runtime_dir.join("bindings.json"));
+            if let Ok(raw_rt_b) = std::fs::read_to_string(&rt_b_path)
+                && let Ok(rt_b_doc) = serde_json::from_str::<Value>(&raw_rt_b)
+            {
+                baseline_timeout_ms = rt_b_doc["timeout_ms"].as_u64().unwrap_or(bindings_timeout_ms);
+                if let Some(rt_roles) = rt_b_doc["roles"].as_object() {
+                    let old_card_doc: Value = std::fs::read_to_string(target_card_dir.join("card.json"))
+                        .ok()
+                        .and_then(|s| serde_json::from_str(&s).ok())
+                        .unwrap_or(Value::Null);
+                    let old_needed_roles: std::collections::BTreeSet<String> = old_card_doc["tools"]
+                        .as_object()
+                        .map(|m| {
+                            m.values()
+                                .filter_map(|t| t["role"].as_str().map(str::to_owned))
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    for role_name in old_needed_roles {
+                        if let Some(role_spec) = rt_roles.get(&role_name) {
+                            baseline_roles_map.insert(role_name, role_spec.clone());
+                        }
+                    }
+                }
+            }
             let base_meta = json!({
                 "schema": "relay.release-meta/1",
                 "rev_id": base_rev,
@@ -379,8 +432,8 @@ pub fn deploy_draft_to_runtime(
                 "digest": old_digest,
                 "view": old_view,
                 "files": base_files,
-                "bindings_roles": {},
-                "bindings_timeout_ms": bindings_timeout_ms,
+                "bindings_roles": Value::Object(baseline_roles_map),
+                "bindings_timeout_ms": baseline_timeout_ms,
                 "created_at_epoch": now_ts,
                 "note": "历史基线自动归档",
             });

@@ -304,21 +304,28 @@ pub fn probe_card_fresh_unbroadcast_count(
         return None;
     }
     let cutoff = now_epoch.saturating_sub(88_200);
-    let py_code = "import sqlite3,sys\np,c=sys.argv[1],int(sys.argv[2])\nconn=sqlite3.connect(f'file:{p}?mode=ro',uri=True,timeout=2.0)\ntry:\n cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(editorial_flag,'normal')!='ignored' AND COALESCE(published_at,0)>=?\",(c,))\n print(cur.fetchone()[0])\nexcept Exception:\n try:\n  cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(published_at,0)>=?\",(c,))\n  print(cur.fetchone()[0])\n except Exception:\n  print(-1)\nfinally:\n conn.close()";
-    let mut cmd = std::process::Command::new("python");
-    cmd.args(["-X", "utf8", "-c", py_code])
-        .arg(&canon_db)
-        .arg(cutoff.to_string());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
+    let canon_lossy = canon_db.to_string_lossy();
+    let clean_db = canon_lossy
+        .strip_prefix(r"\\?\UNC\")
+        .map(|rest| format!(r"\\{rest}"))
+        .unwrap_or_else(|| canon_lossy.trim_start_matches(r"\\?\").to_owned());
+    let py_code = "import pathlib,sqlite3,sys\np,c=sys.argv[1],int(sys.argv[2])\nuri=pathlib.Path(p).resolve().as_uri()+'?mode=ro'\nconn=sqlite3.connect(uri,uri=True,timeout=2.0)\ntry:\n cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(editorial_flag,'normal')!='ignored' AND COALESCE(published_at,0)>=?\",(c,))\n print(cur.fetchone()[0])\nexcept Exception:\n try:\n  cur=conn.execute(\"SELECT COUNT(*) FROM news_items WHERE COALESCE(used_in_video,'')='' AND COALESCE(published_at,0)>=?\",(c,))\n  print(cur.fetchone()[0])\n except Exception:\n  print(-1)\nfinally:\n conn.close()";
+    for py_bin in ["python3", "python"] {
+        let mut cmd = std::process::Command::new(py_bin);
+        cmd.args(["-X", "utf8", "-c", py_code])
+            .arg(&clean_db)
+            .arg(cutoff.to_string());
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        if let Ok(out) = cmd.output()
+            && out.status.success()
+            && let Ok(val) = String::from_utf8_lossy(&out.stdout).trim().parse::<i64>()
+        {
+            return if val >= 0 { Some(val as u64) } else { None };
+        }
     }
-    let out = cmd.output().ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let txt = String::from_utf8_lossy(&out.stdout);
-    let val: i64 = txt.trim().parse().ok()?;
-    if val >= 0 { Some(val as u64) } else { None }
+    None
 }

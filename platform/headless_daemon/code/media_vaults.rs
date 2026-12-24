@@ -1,15 +1,17 @@
 //! B6 无头运行服务与通知 · 成片库枚举、磁盘统计、动态扩展识别与无生命周期外挂仓（Attached Vaults）。
 
-use super::config_smtp::{TEMP_SEQ, now_epoch_secs};
+use super::config_smtp::now_epoch_secs;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::atomic::Ordering,
+    sync::Mutex,
     time::UNIX_EPOCH,
 };
+
+static VAULT_STATE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MediaItem {
@@ -202,7 +204,9 @@ pub fn write_vault_state(
     card_id: &str,
     vault_id: &str,
     patch: &Value,
+    atomic_write: &dyn Fn(&Path, &[u8]) -> Result<(), String>,
 ) -> Result<Value, String> {
+    let _lock = VAULT_STATE_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let path = vault_state_file_path(data_dir, card_id, vault_id)?;
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("创建外挂仓状态目录失败：{e}"))?;
@@ -243,25 +247,8 @@ pub fn write_vault_state(
     doc["vault_id"] = json!(vault_id);
     doc["updated_at"] = json!(now);
 
-    let seq = TEMP_SEQ.fetch_add(1, Ordering::Relaxed);
-    let tmp = path.with_extension(format!("json.tmp.{}.{seq}", std::process::id()));
     let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
-    fs::write(&tmp, &bytes).map_err(|e| format!("写入外挂仓临时状态失败：{e}"))?;
-    if fs::rename(&tmp, &path).is_err() {
-        #[cfg(windows)]
-        {
-            let _ = fs::remove_file(&path);
-            if let Err(err) = fs::rename(&tmp, &path) {
-                let _ = fs::remove_file(&tmp);
-                return Err(format!("持久化外挂仓状态失败：{err}"));
-            }
-        }
-        #[cfg(not(windows))]
-        {
-            let _ = fs::remove_file(&tmp);
-            return Err("持久化外挂仓状态失败".into());
-        }
-    }
+    atomic_write(&path, &bytes).map_err(|e| format!("持久化外挂仓状态失败：{e}"))?;
     Ok(doc)
 }
 
@@ -598,6 +585,101 @@ pub fn resolve_safe_media_file(
     let canon = target.canonicalize().map_err(|_| "文件不可读取".to_owned())?;
     if !canon.starts_with(&root_canon) {
         return Err("拒绝越出媒体目录的文件访问".into());
+    }
+    Ok(canon)
+}
+
+/// 面向远程无头运行台的受限按路径媒体代理：严格限制在受控运行目录与已装载卡带目录内，
+/// 禁止读取凭证/源码/卡带清单文件，仅放行安全媒体与可读文本后缀。
+pub fn resolve_safe_by_path_media(
+    raw_path: &str,
+    media_dir: &Path,
+    data_dir: &Path,
+    runs_root: &Path,
+    card_dirs: &BTreeMap<String, PathBuf>,
+    path_is_within: &dyn Fn(&Path, &Path) -> bool,
+) -> Result<PathBuf, (u16, String)> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.contains('\0') {
+        return Err((400, "缺少有效的 path 参数".into()));
+    }
+    let candidate = PathBuf::from(trimmed);
+    let sym_meta = fs::symlink_metadata(&candidate).map_err(|_| (404, "文件不存在".to_owned()))?;
+    if sym_meta.file_type().is_symlink() || !sym_meta.is_file() {
+        return Err((403, "目标不是普通文件".into()));
+    }
+    let canon = candidate
+        .canonicalize()
+        .map_err(|_| (404, "文件不可读取".to_owned()))?;
+
+    let fname_low = canon
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let ext_low = canon
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+
+    let forbidden = fname_low.is_empty()
+        || fname_low == ".env"
+        || fname_low.ends_with(".env")
+        || fname_low.starts_with(".env.")
+        || matches!(
+            fname_low.as_str(),
+            "bindings.json" | "card.json" | "manifest.json" | "secrets.json" | "local.env"
+        )
+        || fname_low.ends_with("_ed25519")
+        || fname_low.ends_with("_ed25519.pub")
+        || fname_low.contains("id_ed25519")
+        || matches!(ext_low.as_str(), "py" | "rs" | "pem" | "key" | "env");
+    if forbidden {
+        return Err((403, "安全策略拒绝读取敏感或受保护文件".into()));
+    }
+    if !matches!(
+        ext_low.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "webp"
+            | "gif"
+            | "svg"
+            | "mp4"
+            | "webm"
+            | "mov"
+            | "mp3"
+            | "wav"
+            | "m4a"
+            | "srt"
+            | "vtt"
+            | "md"
+            | "txt"
+            | "json"
+    ) {
+        return Err((403, "不支持的媒体或文本文件类型".into()));
+    }
+
+    let mut allowed_roots = vec![
+        media_dir.to_path_buf(),
+        data_dir.to_path_buf(),
+        runs_root.to_path_buf(),
+    ];
+    if let Some(base_name) = runs_root.file_name().and_then(|n| n.to_str()) {
+        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instance-records")));
+        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instances")));
+    }
+    for dir in card_dirs.values() {
+        allowed_roots.push(dir.clone());
+    }
+
+    let in_bounds = allowed_roots
+        .into_iter()
+        .filter_map(|r| r.canonicalize().ok())
+        .any(|root_canon| path_is_within(&canon, &root_canon));
+    if !in_bounds {
+        return Err((403, "拒绝越出受控运行目录的文件访问".into()));
     }
     Ok(canon)
 }

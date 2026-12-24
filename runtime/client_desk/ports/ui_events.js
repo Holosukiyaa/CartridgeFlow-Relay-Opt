@@ -22,7 +22,6 @@
 
     // ==================== 事件绑定 ====================
     $('dash-create-btn')?.addEventListener('click', () => f.openCreateInstModal());
-    $('dash-hero-create-btn')?.addEventListener('click', () => f.openCreateInstModal());
     $('dash-artifacts-btn')?.addEventListener('click', () => void f.openArtifactsScreen());
     $('artifacts-back-btn')?.addEventListener('click', () => void f.openDashboard());
     $('room-back-btn')?.addEventListener('click', () => void f.openDashboard());
@@ -293,6 +292,20 @@
 
     $('steward-open-engine-btn')?.addEventListener('click', () => void f.openStewardEngineModal());
     $('fleet-open-engine-btn')?.addEventListener('click', () => void f.openStewardEngineModal());
+    $('dash-ops-btn')?.addEventListener('click', () => void f.openOpsFuelModal('fuel'));
+    $('room-ops-btn')?.addEventListener('click', () => void f.openOpsFuelModal('fuel'));
+    $('ops-close')?.addEventListener('click', () => $('ops-fuel-modal')?.classList.add('hidden'));
+    $('ops-cancel-btn')?.addEventListener('click', () => $('ops-fuel-modal')?.classList.add('hidden'));
+    $('ops-fuel-modal')?.addEventListener('click', (ev) => { if (ev.target === $('ops-fuel-modal')) $('ops-fuel-modal').classList.add('hidden'); });
+    $('ops-tabs')?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-ops-tab]');
+      if (btn) f.setOpsTab(btn.dataset.opsTab);
+    });
+    $('ops-refresh-btn')?.addEventListener('click', () => void f.refreshOpsFuelModal(true));
+    $('ops-save-budget-btn')?.addEventListener('click', () => void f.saveFleetBudget());
+    $('ops-budget-form')?.addEventListener('submit', (ev) => { ev.preventDefault(); void f.saveFleetBudget(); });
+    $('ops-hot-reload-btn')?.addEventListener('click', () => void f.triggerCardHotReload());
+
     $('dash-env-btn')?.addEventListener('click', () => void f.openEnvHealthModal());
     $('room-env-btn')?.addEventListener('click', () => void f.openEnvHealthModal());
     $('eh-close')?.addEventListener('click', () => $('env-health-modal')?.classList.add('hidden'));
@@ -376,6 +389,7 @@
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
         if ($('media-lightbox') && !$('media-lightbox').classList.contains('hidden')) f.closeLightbox();
+        else if ($('ops-fuel-modal') && !$('ops-fuel-modal').classList.contains('hidden')) $('ops-fuel-modal').classList.add('hidden');
         else if ($('env-health-modal') && !$('env-health-modal').classList.contains('hidden')) $('env-health-modal').classList.add('hidden');
         else if ($('runtime-material-modal') && !$('runtime-material-modal').classList.contains('hidden')) f.closeMaterialModal();
         else if ($('vault-workbench-modal') && !$('vault-workbench-modal').classList.contains('hidden')) f.closeVaultWorkbench();
@@ -422,6 +436,43 @@
         return;
       }
       if (ev.kind === 'instance_updated') {
+        const nonSettled = new Set([
+          'running', 'hot_update_staged', 'trigger_updated', 'watchdog_updated',
+          'reflection', 'briefing_ack', 'budget_updated', 'release_activated', 'release_rolled_back'
+        ]);
+        const isSettled = !nonSettled.has(ev.status || '');
+        if (isSettled) {
+          if (ev.request_id) f.invalidateDashMedia?.(ev.request_id);
+          if (s.activeRunTimer && (!ev.request_id || ev.request_id === s.activeInstId)) {
+            const sec = f.elapsedSecs();
+            const instObj = s.instancesCache.find((i) => i.id === s.activeInstId);
+            const label = `「${instObj?.name || '实例'}」`;
+            f.stopLiveTicker();
+            if (ev.status === 'succeeded') {
+              f.setLiveBanner('done', `✓ ${label}本轮完成（${sec}s）`);
+            } else if (ev.status === 'failed' || ev.status === 'unknown' || ev.status === 'rejected' || ev.status === 'budget_alert' || ev.status === 'budget_paused') {
+              f.setLiveBanner('error', `✕ ${label}本轮结束（${ev.status} · ${sec}s）`);
+            } else {
+              f.hideLiveBanner();
+            }
+            const wakeBtn = $('inst-wake-btn');
+            if (wakeBtn && (!ev.request_id || ev.request_id === s.selectedInstanceId)) {
+              wakeBtn.disabled = false;
+              if (g.CFIcons?.setBtn) g.CFIcons.setBtn(wakeBtn, 'play', '跑一轮', { size: 12 });
+              else wakeBtn.textContent = '跑一轮';
+            }
+            const box = $('inst-live-box');
+            if (box && (!ev.request_id || ev.request_id === s.selectedInstanceId)) {
+              box.dataset.live = ev.status === 'succeeded' ? 'done' : 'error';
+              $('inst-live-spinner')?.classList.add('hidden');
+              if ($('inst-live-title')) {
+                $('inst-live-title').textContent = ev.status === 'succeeded'
+                  ? `✓ 本轮完成（${sec}s）`
+                  : `✕ 本轮结束（${ev.status || '已停止'} · ${sec}s）`;
+              }
+            }
+          }
+        }
         if (s.currentScreen === 'room' && s.selectedInstanceId) void f.loadInstanceRoom(s.selectedInstanceId);
         else if (s.currentScreen === 'dashboard') void f.refreshDashboard();
         if (s.headlessEnabled) void f.refreshArtifactsVault();

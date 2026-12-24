@@ -1,7 +1,11 @@
 //! R5 客户运行台 · 零命令行本机环境体检与白名单密钥管理。
 
 use serde_json::{Value, json};
-use std::{fs, process::Command};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 // ==================== R5 零命令行本机环境与密钥体检面板 ====================
 
@@ -19,10 +23,29 @@ fn mask_secret_preview(raw: &str) -> String {
     format!("{head}••••{tail}")
 }
 
-fn read_local_env_key(var_name: &str) -> Option<String> {
+fn exe_local_env_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
-    let content = fs::read_to_string(dir.join("local.env")).ok()?;
+    Some(dir.join("local.env"))
+}
+
+fn fallback_local_env_path() -> Option<PathBuf> {
+    #[cfg(windows)]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .filter(|v| !v.is_empty())
+            .map(|v| PathBuf::from(v).join("CartridgeFlow").join("local.env"))
+    }
+    #[cfg(not(windows))]
+    {
+        std::env::var_os("HOME")
+            .filter(|v| !v.is_empty())
+            .map(|v| PathBuf::from(v).join(".cartridgeflow").join("local.env"))
+    }
+}
+
+fn read_env_key_from_file(env_path: &Path, var_name: &str) -> Option<String> {
+    let content = fs::read_to_string(env_path).ok()?;
     for raw_line in content.lines() {
         let line = raw_line.trim().trim_start_matches('\u{feff}');
         if line.is_empty() || line.starts_with('#') {
@@ -36,6 +59,20 @@ fn read_local_env_key(var_name: &str) -> Option<String> {
                 return Some(val.to_owned());
             }
         }
+    }
+    None
+}
+
+fn read_local_env_key(var_name: &str) -> Option<(String, &'static str)> {
+    if let Some(fallback) = fallback_local_env_path()
+        && let Some(v) = read_env_key_from_file(&fallback, var_name)
+    {
+        return Some((v, "用户目录 local.env"));
+    }
+    if let Some(primary) = exe_local_env_path()
+        && let Some(v) = read_env_key_from_file(&primary, var_name)
+    {
+        return Some((v, "便携 local.env"));
     }
     None
 }
@@ -79,8 +116,8 @@ fn resolve_runtime_key_status(var_name: &str) -> (bool, String, &'static str) {
     if let Some(v) = read_hkcu_env_key(var_name) {
         return (true, mask_secret_preview(&v), "Windows 用户环境");
     }
-    if let Some(v) = read_local_env_key(var_name) {
-        return (true, mask_secret_preview(&v), "便携 local.env");
+    if let Some((v, src)) = read_local_env_key(var_name) {
+        return (true, mask_secret_preview(&v), src);
     }
     if let Ok(v) = std::env::var(var_name) {
         let t = v.trim();
@@ -213,11 +250,17 @@ pub fn runtime_env_health() -> Value {
     })
 }
 
-fn write_local_env_updates(updates: &[(&str, Option<&str>)]) -> Result<(), String> {
-    let exe = std::env::current_exe().map_err(|e| format!("定位程序目录失败：{e}"))?;
-    let dir = exe.parent().ok_or_else(|| "定位程序父目录失败".to_owned())?;
-    let env_path = dir.join("local.env");
-    let existing = fs::read_to_string(&env_path).unwrap_or_default();
+fn write_local_env_updates_to(
+    env_path: &Path,
+    updates: &[(&str, Option<&str>)],
+) -> Result<PathBuf, String> {
+    if let Some(parent) = env_path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        fs::create_dir_all(parent)
+            .map_err(|e| format!("创建目录 {} 失败：{e}", parent.display()))?;
+    }
+    let existing = fs::read_to_string(env_path).unwrap_or_default();
     let mut lines: Vec<String> = Vec::new();
     let mut handled: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
 
@@ -249,10 +292,40 @@ fn write_local_env_updates(updates: &[(&str, Option<&str>)]) -> Result<(), Strin
     if !body.is_empty() && !body.ends_with('\n') {
         body.push('\n');
     }
-    fs::write(&env_path, body).map_err(|e| format!("写入便携 local.env 失败：{e}"))
+    fs::write(env_path, body)
+        .map_err(|e| format!("写入 {} 失败：{e}", env_path.display()))?;
+    Ok(env_path.to_path_buf())
 }
 
-/// 一键保存或清空白名单密钥（同时持久化到 Windows 用户级 `HKCU\Environment` 与程序同目录 `local.env`，无需敲命令行或重启电脑）。
+fn write_local_env_updates(updates: &[(&str, Option<&str>)]) -> Result<PathBuf, String> {
+    let primary_err = match exe_local_env_path() {
+        Some(primary) => match write_local_env_updates_to(&primary, updates) {
+            Ok(written) => {
+                // 若用户目录回退文件已存在，同步更新或清除对应键，防止旧值遮蔽新写入值
+                if let Some(fallback) = fallback_local_env_path()
+                    && fallback != written
+                    && fallback.is_file()
+                {
+                    let _ = write_local_env_updates_to(&fallback, updates);
+                }
+                return Ok(written);
+            }
+            Err(e) => e,
+        },
+        None => "定位程序目录失败".to_owned(),
+    };
+
+    match fallback_local_env_path() {
+        Some(fallback) => write_local_env_updates_to(&fallback, updates).map_err(|fb_err| {
+            format!("写入 local.env 失败（程序目录：{primary_err}；用户目录：{fb_err}）")
+        }),
+        None => Err(format!(
+            "写入 local.env 失败（程序目录：{primary_err}；且未找到用户回退目录）"
+        )),
+    }
+}
+
+/// 一键保存或清空白名单密钥（持久化到程序同目录 `local.env`，只读时自动回退到用户目录，Windows 同时写入 `HKCU\Environment`）。
 pub fn runtime_env_save_keys(patch: &Value) -> Result<Value, String> {
     const ALLOWED: [&str; 2] = ["DEEPSEEK_API_KEY", "GEMINI_API_KEY"];
     let mut updates: Vec<(&'static str, Option<String>)> = Vec::new();
@@ -283,8 +356,9 @@ pub fn runtime_env_save_keys(patch: &Value) -> Result<Value, String> {
     }
 
     #[cfg(windows)]
-    {
+    let hkcu_warning: Option<String> = {
         use std::os::windows::process::CommandExt;
+        let mut failed_keys: Vec<&str> = Vec::new();
         for (k, val_opt) in &updates {
             let mut cmd = Command::new("reg");
             match val_opt {
@@ -296,22 +370,46 @@ pub fn runtime_env_save_keys(patch: &Value) -> Result<Value, String> {
                 }
             }
             cmd.creation_flags(0x0800_0000);
-            let _ = cmd.output();
+            if val_opt.is_some()
+                && !cmd.output().map(|o| o.status.success()).unwrap_or(false)
+            {
+                failed_keys.push(*k);
+            }
         }
-    }
+        if failed_keys.is_empty() {
+            None
+        } else {
+            Some(format!("写入 Windows 用户环境变量失败：{}", failed_keys.join(", ")))
+        }
+    };
+    #[cfg(not(windows))]
+    let hkcu_warning: Option<String> = None;
 
     let borrowed: Vec<(&str, Option<&str>)> = updates
         .iter()
         .map(|(k, v)| (*k, v.as_deref()))
         .collect();
-    let _ = write_local_env_updates(&borrowed);
+    let write_res = write_local_env_updates(&borrowed);
 
-    let saved_deepseek = updates
-        .iter()
-        .any(|(k, v)| *k == "DEEPSEEK_API_KEY" && v.is_some());
+    let saved_deepseek = write_res.is_ok()
+        && updates
+            .iter()
+            .any(|(k, v)| *k == "DEEPSEEK_API_KEY" && v.is_some());
     let mut health = runtime_env_health();
     if let Some(obj) = health.as_object_mut() {
         obj.insert("saved_deepseek".into(), Value::Bool(saved_deepseek));
+        match write_res {
+            Ok(env_path) => {
+                obj.insert("env_file".into(), Value::String(env_path.to_string_lossy().into_owned()));
+                if let Some(warn) = hkcu_warning {
+                    obj.insert("warning".into(), Value::String(warn));
+                }
+            }
+            Err(err_msg) => {
+                obj.insert("ok".into(), Value::Bool(false));
+                obj.insert("error".into(), Value::String(err_msg));
+            }
+        }
     }
     Ok(health)
 }

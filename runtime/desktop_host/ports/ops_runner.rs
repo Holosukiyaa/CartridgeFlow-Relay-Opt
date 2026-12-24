@@ -47,6 +47,8 @@ impl DesktopHost {
         if self.inner.closed.load(Ordering::Acquire) {
             return Err(api_error("run.cancelled"));
         }
+        // 排队拿到执行槽位后再捕获新鲜时间戳（保留显式测试未来时间戳以维持确定性回归语义）
+        let round_start_epoch = now_epoch_secs().max(now_epoch);
 
         // 轮次边界零停机热更新：在持有串行执行锁且本轮尚未启动任何子进程前，自动激活该卡带待生效的新版本槽
         if let Ok(pre_inst) = self.inner.instances.load(instance_id) {
@@ -54,15 +56,18 @@ impl DesktopHost {
                 let _ = self.promote_pending_and_reload_if_needed(
                     Some(&pre_inst.card_id),
                     Some(instance_id),
-                    now_epoch,
+                    round_start_epoch,
                 );
             }
         }
 
-        // 定时/自动触发前先检查是否已触及 100% 日预算红线：若开启超限软停，则自动暂停不继续烧耗
-        if matches!(trigger_reason, "interval_trigger" | "daily_trigger" | "auto_catchup") {
+        // 定时/自动/流水线触发前先检查是否已触及 100% 日预算红线：若开启超限软停，则自动暂停不继续烧耗
+        if matches!(
+            trigger_reason,
+            "interval_trigger" | "daily_trigger" | "auto_catchup" | "pipeline_handoff"
+        ) {
             if let Ok(pre_inst) = self.inner.instances.load(instance_id) {
-                let rollup = self.inner.instances.compute_usage_rollup(now_epoch);
+                let rollup = self.inner.instances.compute_usage_rollup(round_start_epoch);
                 let fleet_hit = rollup.fleet_budget.pause_all_on_limit
                     && rollup.fleet_alert_level == "critical";
                 let inst_hit = pre_inst.watchdog.budget_pause_on_limit
@@ -79,11 +84,15 @@ impl DesktopHost {
                     };
                     if let Ok(paused) = self.inner.instances.update(instance_id, |latest| {
                         latest.status = InstanceStatus::Paused;
+                        latest.watchdog.paused_by_budget = true;
                         latest.notice = Some(msg.into());
-                        latest.updated_at_epoch = now_epoch;
+                        latest.updated_at_epoch = round_start_epoch;
                     }) {
                         let _ = self.inner.instances.append_log(instance_id, "budget_soft_paused", msg);
                         self.emit_instance_updated(&paused.card_id, &paused.id, "budget_paused");
+                    }
+                    if fleet_hit {
+                        self.pause_active_peers_for_fleet_budget(instance_id, msg, round_start_epoch);
                     }
                     return Err(api_error("run.denied"));
                 }
@@ -139,9 +148,9 @@ impl DesktopHost {
             attempts_used = attempt + 1;
             let seq = INSTANCE_SEQ.fetch_add(1, Ordering::Relaxed);
             round_id = if attempt == 0 {
-                format!("{}-r{}-{}-{}", inst.id, round_no, now_epoch, seq)
+                format!("{}-r{}-{}-{}", inst.id, round_no, round_start_epoch, seq)
             } else {
-                format!("{}-r{}-try{}-{}-{}", inst.id, round_no, attempts_used, now_epoch, seq)
+                format!("{}-r{}-try{}-{}-{}", inst.id, round_no, attempts_used, round_start_epoch, seq)
             };
             let _ = self.inner.instances.append_log(
                 instance_id,
@@ -224,7 +233,9 @@ impl DesktopHost {
                 break;
             }
         }
-        drop(_run_guard);
+        // 以完成时刻计算 next_due_epoch 与后续记账时间戳，避免慢轮次导致定时任务连续空转；
+        // `_run_guard` 保留至整轮收尾完成，消除删除/回滚 TOCTOU。
+        let round_finish_epoch = now_epoch_secs().max(round_start_epoch);
 
         // 严格诚实存证：只有真实落盘且拿到 record_path 的轮次才标 verified，绝不虚报。
         let integrity = if report.get("record_path").is_some() {
@@ -323,7 +334,7 @@ impl DesktopHost {
                 trigger_ev,
                 err_code,
                 attempts_used,
-                now_epoch,
+                round_finish_epoch,
             );
             if let Some(ref sp) = step_progress_summary {
                 briefing.summary = format!("{sp}。{}", briefing.summary);
@@ -332,10 +343,10 @@ impl DesktopHost {
                 let _ = self.inner.instances.update_steward_state(instance_id, |st| {
                     st.latest_briefing = Some(b_val.clone());
                     st.messages.push(json!({
-                        "id": format!("msg-brief-{now_epoch}"),
+                        "id": format!("msg-brief-{round_finish_epoch}"),
                         "role": "assistant",
                         "kind": "briefing",
-                        "timestamp_epoch": now_epoch,
+                        "timestamp_epoch": round_finish_epoch,
                         "text": format!("【自动值班简报】{} {}", briefing.summary, briefing.recommended_action),
                         "briefing": b_val,
                     }));
@@ -343,6 +354,22 @@ impl DesktopHost {
             }
             steward_diagnosis = Some(diag);
         }
+
+        // 若卡带处于金丝雀验证期且为非致命失败、尚未达到自动回滚阈值，保留 Active 以允许调度器跑下一轮完成验证/回滚
+        let canary_retry_pending: Option<(String, u32, u32)> = if status == "failed" {
+            actual::read_release_pointer(&self.inner.cards_root, &card.id).and_then(|ptr| {
+                let fatal = Self::is_canary_fatal_code(raw_err_code.as_deref().unwrap_or(""));
+                let max_f = ptr.canary_max_failures.max(1);
+                let next_f = ptr.canary_failures.saturating_add(1);
+                if ptr.canary_status == "verifying" && ptr.previous_rev.is_some() && !fatal && next_f < max_f {
+                    Some((ptr.current_rev, next_f, max_f))
+                } else {
+                    None
+                }
+            })
+        } else {
+            None
+        };
 
         // 在互斥锁内重新读取最新档案并做局部字段合并：若运行期间用户点了“暂停”，坚决保留 Paused 状态。
         let round_id_for_merge = round_id.clone();
@@ -356,16 +383,16 @@ impl DesktopHost {
                 latest.total_rounds += 1;
                 latest.last_round_id = Some(round_id_for_merge.clone());
                 latest.last_round_status = Some(status_for_merge.clone());
-                latest.trigger.last_run_at_epoch = Some(now_epoch);
+                latest.trigger.last_run_at_epoch = Some(round_finish_epoch);
                 if latest.trigger.kind == TriggerKind::Interval {
                     let secs = latest.trigger.interval_secs.unwrap_or(60);
                     latest.trigger.next_due_epoch =
-                        Some(instance_scheduler::compute_next_due_after(now_epoch, secs));
+                        Some(instance_scheduler::compute_next_due_after(round_finish_epoch, secs));
                 } else if latest.trigger.kind == TriggerKind::DailyAt {
                     let hhmm = latest.trigger.daily_time.as_deref().unwrap_or("08:00");
                     let tz = latest.trigger.tz_offset_mins.unwrap_or(480);
                     latest.trigger.next_due_epoch =
-                        instance_scheduler::compute_next_daily_due(now_epoch, hhmm, tz);
+                        instance_scheduler::compute_next_daily_due(round_finish_epoch, hhmm, tz);
                 }
                 if let Some(rem) = latest.watchdog.max_rounds_remaining {
                     if rem <= 1 {
@@ -376,7 +403,7 @@ impl DesktopHost {
                     }
                 }
                 if let Some(stop_at) = latest.watchdog.auto_pause_at_epoch
-                    && now_epoch >= stop_at
+                    && round_finish_epoch >= stop_at
                 {
                     latest.watchdog.auto_pause_at_epoch = None;
                     quota_completed_reason
@@ -393,8 +420,15 @@ impl DesktopHost {
                     }
                 } else if latest.status != InstanceStatus::Paused {
                     if let Some(msg) = diag_notice.take() {
-                        latest.status = InstanceStatus::NeedsAttention;
-                        latest.notice = Some(msg);
+                        if let Some((ref rev, next_f, max_f)) = canary_retry_pending {
+                            latest.status = InstanceStatus::Active;
+                            latest.notice = Some(format!(
+                                "金丝雀验证版本 {rev} 第 {next_f}/{max_f} 次非致命失败，保持值守等待下一轮复验：{msg}"
+                            ));
+                        } else {
+                            latest.status = InstanceStatus::NeedsAttention;
+                            latest.notice = Some(msg);
+                        }
                     } else if let Some(msg) = custom_notice {
                         latest.notice = Some(msg);
                     } else if hot_applied {
@@ -403,9 +437,16 @@ impl DesktopHost {
                         latest.notice = Some(format!("最近一轮（{round_id_for_merge}）状态：{status_for_merge}"));
                     }
                 }
-                latest.updated_at_epoch = now_epoch;
+                latest.updated_at_epoch = round_finish_epoch;
             })
             .map_err(|_| api_error("run.unavailable"))?;
+        if let Some((ref rev, next_f, max_f)) = canary_retry_pending {
+            let _ = self.inner.instances.append_log(
+                instance_id,
+                "release_canary_retry",
+                &format!("版本槽 {rev} 金丝雀验证第 {next_f}/{max_f} 次非致命失败，保持 Active 等待下一轮复验"),
+            );
+        }
 
         if let Some(q_msg) = quota_completed_reason {
             let _ = self.inner.instances.append_log(instance_id, "quota_completed", q_msg);
@@ -445,7 +486,7 @@ impl DesktopHost {
 
         let mem_entry = MemoryRoundEntry {
             round_id: round_id.clone(),
-            timestamp_epoch: now_epoch,
+            timestamp_epoch: round_finish_epoch,
             trigger_reason: trigger_reason.to_owned(),
             status: status.clone(),
             inputs_used: active_inputs,
@@ -492,179 +533,19 @@ impl DesktopHost {
         );
 
         // Hook 0a: 资源燃料账本记账 + 三档预算告警与软停熔断（单轮飙升 / 100% 红线软停 / 70% 黄线告警）
-        let mut budget_event_status: Option<&'static str> = None;
-        let mut budget_alert_val: Option<Value> = None;
-        if let Some(ref u) = usage_opt {
-            let ledger_entry = UsageLedgerEntry {
-                timestamp_epoch: now_epoch,
-                instance_id: saved_inst.id.clone(),
-                instance_name: saved_inst.name.clone(),
-                card_id: card.id.clone(),
-                round_id: round_id.clone(),
-                source: "round".into(),
-                input_tokens: u.input_tokens,
-                output_tokens: u.output_tokens,
-                total_tokens: u.total_tokens,
-                image_count: u.image_count,
-                audio_chars: u.audio_chars,
-                est_cost_usd: u.est_cost_usd,
-                calls: u.calls,
-                provider: u.provider.clone(),
-                model: u.model.clone(),
-            };
-            let _ = self.inner.instances.append_usage_entry(&ledger_entry);
-
-            let rollup = self.inner.instances.compute_usage_rollup(now_epoch);
-            let inst_u = rollup.by_instance.iter().find(|x| x.instance_id == saved_inst.id);
-
-            // 1) 单轮 Token 飙升硬顶熔断告警
-            if let Some(spike_lim) = saved_inst.watchdog.round_token_spike_limit.filter(|&l| l > 0)
-                && u.total_tokens >= spike_lim
-            {
-                let msg = format!(
-                    "单轮资源消耗异常飙升：本轮消耗 {} tokens（已达单轮阈值 {} tokens，估算 ${:.4}），请检查模型上下文或重试循环。",
-                    u.total_tokens, spike_lim, u.est_cost_usd
-                );
-                let _ = self.inner.instances.append_log(instance_id, "budget_spike_alert", &msg);
-                let b_val = json!({
-                    "id": format!("brief-spike-{now_epoch}"),
-                    "instance_id": saved_inst.id,
-                    "trigger": "budget_spike",
-                    "severity": "critical",
-                    "summary": msg,
-                    "recommended_action": "建议检查本轮输出日志与上游输入长度，避免下一轮继续异常消耗。",
-                    "created_at_epoch": now_epoch,
-                    "acknowledged": false,
-                });
-                let _ = self.inner.instances.update_steward_state(instance_id, |st| {
-                    st.latest_briefing = Some(b_val.clone());
-                    st.messages.push(json!({
-                        "id": format!("msg-spike-{now_epoch}"),
-                        "role": "assistant",
-                        "kind": "briefing",
-                        "timestamp_epoch": now_epoch,
-                        "text": format!("【单轮消耗熔断预警】{msg}"),
-                        "briefing": b_val,
-                    }));
-                });
-                let _ = self.inner.instances.update(instance_id, |latest| {
-                    latest.notice = Some(msg.clone());
-                    if latest.status == InstanceStatus::Active {
-                        latest.status = InstanceStatus::NeedsAttention;
-                    }
-                    latest.updated_at_epoch = now_epoch;
-                });
-                budget_event_status = Some("budget_alert");
-                budget_alert_val = Some(b_val);
-            }
-
-            // 2) 红线 100% 软停（本轮已经安全落盘，绝不腰斩产物，收官后自动切 Paused）
-            let inst_critical = inst_u.is_some_and(|x| x.alert_level == "critical");
-            let fleet_critical = rollup.fleet_alert_level == "critical";
-            let should_soft_pause = (inst_critical && saved_inst.watchdog.budget_pause_on_limit)
-                || (fleet_critical && rollup.fleet_budget.pause_all_on_limit);
-            if should_soft_pause {
-                let msg = if fleet_critical {
-                    format!(
-                        "全局单日资源预算已达红线（今日累计 {} tokens / ${:.4}，占比 {:.0}%），本轮安全落盘后已自动软停。",
-                        rollup.today.total_tokens, rollup.today.est_cost_usd, rollup.fleet_pct_used
-                    )
-                } else {
-                    let iu = inst_u.unwrap();
-                    format!(
-                        "本实例单日资源预算已达红线（今日累计 {} tokens / ${:.4}，占比 {:.0}%），本轮安全落盘后已自动软停。",
-                        iu.today_tokens, iu.today_cost_usd, iu.pct_used
-                    )
-                };
-                let _ = self.inner.instances.append_log(instance_id, "budget_soft_paused", &msg);
-                let _ = self.inner.instances.update(instance_id, |latest| {
-                    latest.status = InstanceStatus::Paused;
-                    latest.notice = Some(msg.clone());
-                    latest.updated_at_epoch = now_epoch;
-                });
-                let b_val = json!({
-                    "id": format!("brief-budget-stop-{now_epoch}"),
-                    "instance_id": saved_inst.id,
-                    "trigger": "budget_soft_paused",
-                    "severity": "critical",
-                    "summary": msg,
-                    "recommended_action": "如需今日继续跑，请在运行台调高单日预算阈值后再恢复实例。",
-                    "created_at_epoch": now_epoch,
-                    "acknowledged": false,
-                });
-                let _ = self.inner.instances.update_steward_state(instance_id, |st| {
-                    st.latest_briefing = Some(b_val.clone());
-                    st.messages.push(json!({
-                        "id": format!("msg-bstop-{now_epoch}"),
-                        "role": "assistant",
-                        "kind": "briefing",
-                        "timestamp_epoch": now_epoch,
-                        "text": format!("【预算红线软停】{msg}"),
-                        "briefing": b_val,
-                    }));
-                });
-                budget_event_status = Some("budget_paused");
-                budget_alert_val = Some(b_val);
-            } else {
-                // 3) 黄线预警（同自然日仅推一次，绝不刷屏、绝不打断生产）
-                let inst_warn = inst_u.is_some_and(|x| x.alert_level == "warn");
-                let fleet_warn = rollup.fleet_alert_level == "warn";
-                if inst_warn || fleet_warn {
-                    let day_key = (now_epoch.saturating_add(8 * 3600)) / 86_400;
-                    let last_warn_day = updated_mem
-                        .as_ref()
-                        .and_then(|m| m.facts.get("last_budget_warn_day"))
-                        .and_then(Value::as_u64)
-                        .unwrap_or(0);
-                    if day_key > last_warn_day {
-                        let _ = self.inner.instances.update_memory_facts(instance_id, |facts| {
-                            facts.insert("last_budget_warn_day".into(), json!(day_key));
-                        });
-                        let msg = if fleet_warn {
-                            format!(
-                                "全局单日资源消耗已达黄线预警（今日 {} tokens / ${:.4}，已用 {:.0}%，阈值 {}%），产线继续正常运行。",
-                                rollup.today.total_tokens,
-                                rollup.today.est_cost_usd,
-                                rollup.fleet_pct_used,
-                                rollup.fleet_budget.warn_pct
-                            )
-                        } else {
-                            let iu = inst_u.unwrap();
-                            format!(
-                                "本实例单日资源消耗已达黄线预警（今日 {} tokens / ${:.4}，已用 {:.0}%，阈值 {}%），产线继续正常运行。",
-                                iu.today_tokens, iu.today_cost_usd, iu.pct_used, iu.warn_pct
-                            )
-                        };
-                        let _ = self.inner.instances.append_log(instance_id, "budget_warn", &msg);
-                        let b_val = json!({
-                            "id": format!("brief-budget-warn-{now_epoch}"),
-                            "instance_id": saved_inst.id,
-                            "trigger": "budget_warn",
-                            "severity": "warning",
-                            "summary": msg,
-                            "recommended_action": "请关注今日剩余额度或适时调整预算阈值。",
-                            "created_at_epoch": now_epoch,
-                            "acknowledged": false,
-                        });
-                        let _ = self.inner.instances.update_steward_state(instance_id, |st| {
-                            st.latest_briefing = Some(b_val.clone());
-                            st.messages.push(json!({
-                                "id": format!("msg-bwarn-{now_epoch}"),
-                                "role": "assistant",
-                                "kind": "briefing",
-                                "timestamp_epoch": now_epoch,
-                                "text": format!("【预算黄线提醒】{msg}"),
-                                "briefing": b_val,
-                            }));
-                        });
-                        if budget_event_status.is_none() {
-                            budget_event_status = Some("budget_warn");
-                            budget_alert_val = Some(b_val);
-                        }
-                    }
-                }
-            }
-        }
+        let (budget_event_status, budget_alert_val) = if let Some(ref u) = usage_opt {
+            self.handle_post_round_budget(
+                instance_id,
+                &saved_inst,
+                &card.id,
+                &round_id,
+                u,
+                updated_mem.as_ref(),
+                round_finish_epoch,
+            )
+        } else {
+            (None, None)
+        };
 
         // Hook 0b: 版本槽金丝雀验证与连续失败自动回滚（保护 24h 产线免受坏版本拖垮）
         let mut canary_rollback_val: Option<Value> = None;
@@ -691,10 +572,7 @@ impl DesktopHost {
                 );
             } else if matches!(status.as_str(), "failed" | "unknown") && ptr.previous_rev.is_some() {
                 ptr.canary_failures = ptr.canary_failures.saturating_add(1);
-                let fatal_code = matches!(
-                    raw_err_code.as_deref().unwrap_or(""),
-                    "run.binding" | "run.denied" | "run.tool" | "card.changed" | "run.card_changed" | "run.arguments" | "run.inputs"
-                );
+                let fatal_code = Self::is_canary_fatal_code(raw_err_code.as_deref().unwrap_or(""));
                 let threshold = if fatal_code { 1 } else { ptr.canary_max_failures.max(1) };
                 if ptr.canary_failures >= threshold {
                     let rb_reason = format!(
@@ -707,20 +585,23 @@ impl DesktopHost {
                         &card.id,
                         None,
                         Some(&rb_reason),
-                        now_epoch,
+                        round_finish_epoch,
                         true,
                     ) {
                         canary_rollback_val = Some(rb);
                     }
                 } else {
                     let _ = actual::write_release_pointer(
-                    &self.inner.cards_root,
-                    &ptr,
-                    &safe_fs::atomic_write_bytes_replace,
-                );
+                        &self.inner.cards_root,
+                        &ptr,
+                        &safe_fs::atomic_write_bytes_replace,
+                    );
                 }
             }
         }
+
+        // 释放跨实例串行执行槽位，避免后续看门狗/周期复盘外部 LLM 调用阻塞其他实例（仍保留 `_run_guard` 至本轮完全收尾）
+        drop(_exec_slot);
 
         // Hook 1: on_round_completed —— 0 Token 确定性软异常看门狗（仅命中软异常时按需唤醒 AI 管家深度研判）
         let mut watchdog_alert: Option<Value> = None;
@@ -756,17 +637,17 @@ impl DesktopHost {
                     let briefing = instance_steward::build_soft_anomaly_briefing(
                         &view,
                         &sig,
-                        now_epoch,
+                        round_finish_epoch,
                         ai_note.as_deref(),
                     );
                     if let Ok(b_val) = serde_json::to_value(&briefing) {
                         let _ = self.inner.instances.update_steward_state(instance_id, |st| {
                             st.latest_briefing = Some(b_val.clone());
                             st.messages.push(json!({
-                                "id": format!("msg-wd-{now_epoch}"),
+                                "id": format!("msg-wd-{round_finish_epoch}"),
                                 "role": "assistant",
                                 "kind": "briefing",
-                                "timestamp_epoch": now_epoch,
+                                "timestamp_epoch": round_finish_epoch,
                                 "text": format!("【看门狗预警 · {}】{} {}", sig.title, briefing.summary, briefing.recommended_action),
                                 "briefing": b_val,
                             }));
@@ -798,11 +679,11 @@ impl DesktopHost {
                 .and_then(|m| m.facts.get("last_auto_handoff_epoch"))
                 .and_then(|v| v.as_u64().or_else(|| v.as_str().and_then(|s| s.parse::<u64>().ok())))
                 .unwrap_or(0);
-            if now_epoch >= last_handoff_ep.saturating_add(1800) {
+            if round_finish_epoch >= last_handoff_ep.saturating_add(1800) {
                 let cards_root = self.inner.cards_root.clone();
                 let card_rel = card.path.clone();
                 let fresh_cnt = tokio::task::spawn_blocking(move || {
-                    actual::probe_card_fresh_unbroadcast_count(&cards_root, &card_rel, now_epoch)
+                    actual::probe_card_fresh_unbroadcast_count(&cards_root, &card_rel, round_finish_epoch)
                 })
                 .await
                 .ok()
@@ -812,7 +693,7 @@ impl DesktopHost {
                         .inner
                         .instances
                         .update_memory_facts(instance_id, |facts| {
-                            facts.insert("last_auto_handoff_epoch".into(), json!(now_epoch));
+                            facts.insert("last_auto_handoff_epoch".into(), json!(round_finish_epoch));
                         });
                     let _ = self.inner.instances.append_log(
                         instance_id,
@@ -842,7 +723,7 @@ impl DesktopHost {
             && saved_inst.total_rounds % reflect_every == 0
         {
             if let Ok(rv) = self
-                .run_reflection_core(instance_id, "scheduled_reflection", now_epoch, trace.as_ref())
+                .run_reflection_core(instance_id, "scheduled_reflection", round_finish_epoch, trace.as_ref())
                 .await
             {
                 reflection_val = Some(rv);

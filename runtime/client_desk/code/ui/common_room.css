@@ -684,3 +684,37 @@
 }
 .eh-tool-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .eh-tool-top strong { font-size: 12px; }
+
+/* ===== 燃料与版本槽弹窗 ===== */
+.ops-head-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ops-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ops-kpi-card {
+  padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--sidebar); display: flex; flex-direction: column; gap: 3px;
+}
+.ops-kpi-card span { font-size: 11px; color: var(--muted); }
+.ops-kpi-card strong { font-size: 16px; font-weight: 750; font-family: Consolas, monospace; color: var(--ink); }
+.ops-kpi-card small { font-size: 11px; color: var(--ink-2); font-family: Consolas, monospace; }
+.ops-bar-box {
+  padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--surface); display: flex; flex-direction: column; gap: 7px;
+}
+.ops-bar-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.ops-bar-track { height: 7px; border-radius: 99px; background: var(--surface-muted); overflow: hidden; }
+.ops-bar-fill { height: 100%; border-radius: 99px; background: var(--green); transition: width 0.2s ease; }
+.ops-bar-fill.is-warn { background: var(--amber); }
+.ops-bar-fill.is-critical { background: var(--rose); }
+.ops-check-row {
+  display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--ink-2); cursor: pointer;
+}
+.ops-check-row input { width: 14px; height: 14px; accent-color: var(--accent); margin: 0; }
+.ops-rel-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.ops-rel-list { display: flex; flex-direction: column; gap: 8px; }
+.ops-rel-card {
+  padding: 10px 12px; border-radius: 9px; border: 1px solid var(--border);
+  background: var(--sidebar); display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.ops-rel-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+.ops-rel-top { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ops-rel-top strong { font-size: 12.5px; color: var(--ink); }
+.ops-rel-meta { font-size: 11px; color: var(--muted); font-family: Consolas, monospace; word-break: break-all; }

@@ -39,6 +39,8 @@ pub struct RecoveryInput<'a> {
     pub is_needs_attention: bool,
     pub is_interval: bool,
     pub interval_secs: Option<u64>,
+    pub daily_time: Option<&'a str>,
+    pub tz_offset_mins: Option<i32>,
     pub next_due_epoch: Option<u64>,
     pub last_round_status: Option<&'a str>,
     pub missed_ask_threshold: u32,
@@ -94,9 +96,16 @@ pub fn evaluate_recovery_core(input: &RecoveryInput<'_>) -> RecoveryDecision {
         return RecoveryDecision::ReadyManual;
     }
     let interval = input.interval_secs.unwrap_or(60).max(1);
-    let due = input
-        .next_due_epoch
-        .unwrap_or_else(|| compute_next_due_after(input.now_epoch, interval));
+    let compute_next = || -> u64 {
+        if let Some(hhmm) = input.daily_time {
+            let tz = input.tz_offset_mins.unwrap_or(480);
+            if let Some(d) = compute_next_daily_due(input.now_epoch, hhmm, tz) {
+                return d;
+            }
+        }
+        compute_next_due_after(input.now_epoch, interval)
+    };
+    let due = input.next_due_epoch.unwrap_or_else(&compute_next);
 
     if input.now_epoch < due {
         return RecoveryDecision::ResumeSchedule { next_due_epoch: due };
@@ -106,7 +115,7 @@ pub fn evaluate_recovery_core(input: &RecoveryInput<'_>) -> RecoveryDecision {
     let missed_u64 = (elapsed / interval).saturating_add(1);
     let missed_count = u32::try_from(missed_u64).unwrap_or(u32::MAX);
     let threshold = input.missed_ask_threshold.max(2);
-    let next_due = compute_next_due_after(input.now_epoch, interval);
+    let next_due = compute_next();
 
     if missed_count >= threshold {
         RecoveryDecision::AskUserBeforeCatchUp {

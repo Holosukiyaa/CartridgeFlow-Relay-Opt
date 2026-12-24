@@ -26,7 +26,7 @@ use std::{
 };
 use tokio::sync::broadcast;
 
-pub use actual::{WINDOW_LABEL, is_allowed_author_path};
+pub use actual::WINDOW_LABEL;
 
 #[derive(Clone)]
 pub struct AuthorDesk {

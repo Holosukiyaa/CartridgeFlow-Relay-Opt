@@ -40,10 +40,6 @@ pub fn check_inputs(card: &Value, inputs: &Value) -> Result<(), &'static str> {
     actual::check_inputs_core(card, inputs, &helpers())
 }
 
-pub fn resolve(reference: &Value, inputs: &Value, steps: &Values) -> Result<Option<Value>, &'static str> {
-    actual::resolve_core(reference, inputs, steps, &helpers())
-}
-
 pub fn arguments(step: &Value, inputs: &Value, steps: &Values) -> Result<Value, &'static str> {
     actual::arguments_core(step, inputs, steps, &helpers())
 }

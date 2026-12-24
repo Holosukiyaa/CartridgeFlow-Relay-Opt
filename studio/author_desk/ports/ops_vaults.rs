@@ -12,15 +12,24 @@ impl AuthorDesk {
             Some("author_vault_open") => {
                 let card_id = raw["card_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
                 let vault_id = raw["vault_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                match self.ensure_local_server() {
-                    Ok(guard) => match guard.as_ref() {
-                        Some(srv) => match srv.open_vault_url(card_id, vault_id) {
-                            Ok(val) => Ok(val),
-                            Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.not_found", "message": msg}})),
+                match actual::open_vault_without_server(
+                    self.host.cards_root(),
+                    self.host.runs_root(),
+                    card_id,
+                    vault_id,
+                ) {
+                    Ok(Some(val)) => Ok(val),
+                    Ok(None) => match self.ensure_local_server() {
+                        Ok(guard) => match guard.as_ref() {
+                            Some(srv) => match srv.open_vault_url(card_id, vault_id) {
+                                Ok(val) => Ok(val),
+                                Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.not_found", "message": msg}})),
+                            },
+                            None => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": "本地资源服务未就绪"}})),
                         },
-                        None => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": "本地资源服务未就绪"}})),
+                        Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": msg}})),
                     },
-                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.unavailable", "message": msg}})),
+                    Err(msg) => Ok(json!({"ok": false, "error": {"code": "vault.not_found", "message": msg}})),
                 }
             }
             Some("author_docs_vault_read") => {

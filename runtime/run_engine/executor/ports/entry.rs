@@ -11,8 +11,7 @@ use crate::{
     run_preflight::{self, Capability, Connection},
     telemetry::{RunEvent, TraceCollector},
 };
-use jsonschema::Validator;
-use rmcp::{RoleClient, model::CallToolResult, service::RequestHandle};
+use rmcp::{RoleClient, service::RequestHandle};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -20,15 +19,6 @@ use std::{
 };
 
 const CODE_PATH: &str = "runtime/run_engine/executor/code/impl.rs";
-
-pub fn adapt(result: &CallToolResult, output_schema: Option<&Validator>) -> Result<Value, &'static str> {
-    actual::adapt_tool_result(
-        result,
-        output_schema,
-        &run_admission::check_value,
-        &run_preflight::validate_schema,
-    )
-}
 
 #[allow(clippy::too_many_arguments)]
 pub async fn execute_steps(

@@ -103,8 +103,15 @@ impl AuthorDesk {
                 }
             }
             Some("agent_session_switch_driver") => {
-                let next_driver_id = raw["driver_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
-                let from_session = raw["from_session_id"].as_str().filter(|s| !s.is_empty());
+                let next_driver_id = raw["target_driver_id"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| raw["driver_id"].as_str().filter(|s| !s.trim().is_empty()))
+                    .ok_or_else(|| api_error("input.invalid"))?;
+                let from_session = raw["from_session_id"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .or_else(|| raw["session_id"].as_str().filter(|s| !s.trim().is_empty()));
                 let profile = PermissionProfile::from_str_opt(raw["permission_profile"].as_str());
                 let ctx = self.resolve_card_context(&raw, None).await?;
                 match self

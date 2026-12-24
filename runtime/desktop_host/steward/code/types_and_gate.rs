@@ -61,40 +61,6 @@ pub struct OnDutyBriefing {
     pub acknowledged: bool,
 }
 
-impl OnDutyBriefing {
-    /// 生成供 B6 QQ 邮箱通知与日志直接复用的纯文本值班简报段落。
-    pub fn format_email_block(&self) -> String {
-        let retry_line = if self.trigger_event == "missed_threshold" {
-            format!("触发事件：离线漏跑达到确认阈值（{}）", self.error_code)
-        } else {
-            let actual_retries = self.attempts_used.saturating_sub(1);
-            if actual_retries == 0 {
-                format!(
-                    "错误码：{}（尝试 {} 次，未触发自动重试）",
-                    self.error_code, self.attempts_used
-                )
-            } else {
-                format!(
-                    "错误码：{}（共尝试 {} 次，其中自动重试 {} 次）",
-                    self.error_code, self.attempts_used, actual_retries
-                )
-            }
-        };
-        format!(
-            "【实例管家值班诊断简报 · {}】\n\
-             {}\n\
-             诊断结论：{}\n\
-             处理建议：{}\n\
-             安全边界：{}",
-            self.severity,
-            retry_line,
-            self.summary,
-            self.recommended_action,
-            self.fallback_boundary_note
-        )
-    }
-}
-
 /// 管家唯一允许读取的公开脱敏视野（物理上不含任何卡带源码、私有提示词、步骤工具或本机密钥）。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct StewardPublicView {

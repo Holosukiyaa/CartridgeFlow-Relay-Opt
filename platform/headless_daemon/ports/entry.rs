@@ -16,15 +16,17 @@ use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
     net::TcpListener,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
+        Arc, RwLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
     thread,
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
+
+const MAX_CONCURRENT_HTTP_CONNS: usize = 64;
 
 pub use actual::{
     HeadlessOptions, SmtpNotifyConfig, build_mime_message, format_briefing_email_section,
@@ -87,16 +89,34 @@ enum DaemonCommand {
     },
     SubscribeSse {
         tx: std::sync::mpsc::SyncSender<Value>,
+        cancel: oneshot::Receiver<()>,
     },
 }
 
 struct DaemonState {
     cmd_tx: mpsc::UnboundedSender<DaemonCommand>,
+    config_path: PathBuf,
     paths: actual::RuntimePaths,
-    card_dirs: BTreeMap<String, PathBuf>,
+    card_dirs: Arc<RwLock<BTreeMap<String, PathBuf>>>,
     smtp: Option<SmtpNotifyConfig>,
     started_epoch: u64,
     stop_flag: Arc<AtomicBool>,
+}
+
+impl DaemonState {
+    pub(super) fn refresh_card_dirs(&self) {
+        let fresh = actual::load_card_dirs_from_config(&self.config_path);
+        if let Ok(mut guard) = self.card_dirs.write() {
+            *guard = fresh;
+        }
+    }
+
+    pub(super) fn card_dirs_snapshot(&self) -> BTreeMap<String, PathBuf> {
+        self.card_dirs
+            .read()
+            .map(|g| g.clone())
+            .unwrap_or_default()
+    }
 }
 
 /// 启动无头运行守护进程（CLI `serve-runtime` 入口；加载同目录 `local.env`，监听 SIGTERM/SIGINT 优雅退出）。
@@ -178,7 +198,7 @@ pub fn start_headless_server(
     print_banner: bool,
 ) -> Result<(std::net::SocketAddr, RunningHeadlessServer), String> {
     let desk = ClientDesk::open(&opts.config_path)?;
-    let card_dirs = actual::load_card_dirs_from_config(&opts.config_path);
+    let card_dirs = Arc::new(RwLock::new(actual::load_card_dirs_from_config(&opts.config_path)));
     let paths = actual::resolve_runtime_paths(&opts, desk.runs_root());
     let smtp = SmtpNotifyConfig::from_env(&paths.public_url);
     let listener = TcpListener::bind(&opts.listen_addr)
@@ -231,24 +251,25 @@ pub fn start_headless_server(
                         let _ = reply.send(out);
                     });
                 }
-                DaemonCommand::SubscribeSse { tx } => {
+                DaemonCommand::SubscribeSse { tx, mut cancel } => {
                     let mut rx = desk_for_dispatch.subscribe_events();
                     let stop_inner = stop_for_dispatch.clone();
                     tokio::spawn(async move {
                         while !stop_inner.load(Ordering::Acquire) {
-                            match rx.recv().await {
-                                Ok(ev) => {
-                                    if tx.try_send(json!(ev)).is_err() {
-                                        if matches!(
-                                            tx.try_send(Value::Null),
-                                            Err(std::sync::mpsc::TrySendError::Disconnected(_))
-                                        ) {
-                                            break;
+                            tokio::select! {
+                                _ = &mut cancel => break,
+                                recv = rx.recv() => {
+                                    match recv {
+                                        Ok(ev) => {
+                                            match tx.try_send(json!(ev)) {
+                                                Ok(()) | Err(std::sync::mpsc::TrySendError::Full(_)) => {}
+                                                Err(std::sync::mpsc::TrySendError::Disconnected(_)) => break,
+                                            }
                                         }
+                                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                                     }
                                 }
-                                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                                Err(_) => break,
                             }
                         }
                     });
@@ -263,7 +284,15 @@ pub fn start_headless_server(
     let smtp_for_mail = smtp.clone();
     let media_for_mail = paths.media_dir.clone();
     let notify_task = tokio::spawn(async move {
-        while let Ok(ev) = events_rx.recv().await {
+        loop {
+            let ev = match events_rx.recv().await {
+                Ok(ev) => ev,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                    eprintln!("[B6 notify] 事件滞后跳过 {n} 条，继续值班监听");
+                    continue;
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            };
             if ev.kind != "instance_updated" {
                 continue;
             }
@@ -327,7 +356,27 @@ pub fn start_headless_server(
             }
             body.push_str(&format!("\n远程运行台：{}\n", cfg_clone.public_url));
             tokio::task::spawn_blocking(move || {
-                if let Err(err) = actual::send_smtp_email(&cfg_clone, &subject, &body) {
+                let mut last_err = None;
+                for attempt in 0..=2u8 {
+                    match actual::send_smtp_email(&cfg_clone, &subject, &body) {
+                        Ok(()) => {
+                            last_err = None;
+                            break;
+                        }
+                        Err(err) => {
+                            if attempt < 2 {
+                                eprintln!(
+                                    "[B6 notify] SMTP 第 {} 次发送失败，2s 后重试: {err}",
+                                    attempt + 1
+                                );
+                                thread::sleep(Duration::from_secs(2));
+                            }
+                            last_err = Some(err);
+                        }
+                    }
+                }
+                if let Some(err) = last_err {
+                    eprintln!("[B6 notify] SMTP 发送失败: {err}");
                     telemetry::record_failure(
                         None,
                         "B6",
@@ -353,6 +402,7 @@ pub fn start_headless_server(
 
     let state = Arc::new(DaemonState {
         cmd_tx,
+        config_path: opts.config_path.clone(),
         paths,
         card_dirs,
         smtp,
@@ -360,17 +410,44 @@ pub fn start_headless_server(
         stop_flag: stop_flag.clone(),
     });
 
+    let active_conns = Arc::new(AtomicUsize::new(0));
     let accept_state = state.clone();
     let accept_thread = thread::spawn(move || {
+        struct ConnGuard(Arc<AtomicUsize>);
+        impl Drop for ConnGuard {
+            fn drop(&mut self) {
+                self.0.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
         while !accept_state.stop_flag.load(Ordering::Acquire) {
             match listener.accept() {
-                Ok((stream, _peer)) => {
+                Ok((mut stream, _peer)) => {
                     if accept_state.stop_flag.load(Ordering::Acquire) {
                         break;
                     }
                     let _ = stream.set_nonblocking(false);
+                    let prev = active_conns.fetch_add(1, Ordering::AcqRel);
+                    if prev >= MAX_CONCURRENT_HTTP_CONNS {
+                        active_conns.fetch_sub(1, Ordering::AcqRel);
+                        let _ = actual::write_json_response(
+                            &mut stream,
+                            503,
+                            &json!({"ok": false, "error": "server_busy"}),
+                        );
+                        continue;
+                    }
                     let st = accept_state.clone();
-                    thread::spawn(move || handle_connection(stream, st));
+                    let counter = active_conns.clone();
+                    let spawn_res = thread::Builder::new()
+                        .name("b6-http".into())
+                        .spawn(move || {
+                            let _guard = ConnGuard(counter);
+                            handle_connection(stream, st);
+                        });
+                    if let Err(err) = spawn_res {
+                        active_conns.fetch_sub(1, Ordering::AcqRel);
+                        eprintln!("[B6 http] 创建连接处理线程失败：{err}");
+                    }
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
                     thread::sleep(Duration::from_millis(30));
@@ -412,7 +489,3 @@ fn dispatch_desktop_request(
 
 pub use ctl_cli::run_ctl_cli;
 use http_handler::handle_connection;
-
-pub fn check_news_db_path(path: &Path) -> bool {
-    path.is_file()
-}

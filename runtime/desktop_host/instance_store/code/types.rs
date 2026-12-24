@@ -94,6 +94,9 @@ pub struct WatchdogConfig {
     /// 达到 100% 预算红线后是否在本轮收官后自动软停（默认 true，绝不半路腰斩产物）
     #[serde(default = "default_budget_pause_on_limit")]
     pub budget_pause_on_limit: bool,
+    /// 是否由单日预算红线自动软停（用于次日额度重置或调高阈值后自动恢复；用户手动暂停/恢复会清零该标记）
+    #[serde(default)]
+    pub paused_by_budget: bool,
 }
 
 pub(super) fn default_budget_warn_pct() -> u32 {
@@ -136,6 +139,7 @@ impl Default for WatchdogConfig {
             budget_warn_pct: default_budget_warn_pct(),
             round_token_spike_limit: None,
             budget_pause_on_limit: default_budget_pause_on_limit(),
+            paused_by_budget: false,
         }
     }
 }

@@ -67,6 +67,11 @@ impl RunSlot {
     pub fn trigger_cancel(&self) -> bool {
         self.cancel.as_ref().is_some_and(|tx| tx.send(true).is_ok())
     }
+
+    pub fn is_finished(&self) -> bool {
+        self.cancel.is_none()
+            || self.result.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    }
 }
 
 pub async fn wait_cancelled(receiver: Option<watch::Receiver<bool>>) {

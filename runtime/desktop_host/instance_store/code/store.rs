@@ -18,6 +18,8 @@ use std::{
 };
 
 static ATOMIC_TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+const MAX_EVENTS_LOG_BYTES: u64 = 2 * 1024 * 1024;
+const KEEP_EVENTS_LOG_LINES: usize = 2_000;
 
 pub struct InstanceStoreCore {
     pub(super) root: PathBuf,
@@ -69,10 +71,9 @@ impl InstanceStoreCore {
         fs::rename(from, to).map_err(|e| format!("原子落盘重命名失败：{e}"))
     }
 
-    pub(super) fn atomic_write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+    pub(super) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
         let parent = path.parent().ok_or("缺少父目录")?;
         fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
-        let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
         let seq = ATOMIC_TMP_SEQ.fetch_add(1, Ordering::Relaxed);
         let tmp = parent.join(format!(
             ".{}.tmp-{}-{seq}",
@@ -81,7 +82,7 @@ impl InstanceStoreCore {
         ));
         {
             let mut f = fs::File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
-            f.write_all(&bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
+            f.write_all(bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
             f.sync_all().map_err(|e| format!("刷盘临时文件失败：{e}"))?;
         }
         if let Err(err) = Self::atomic_replace_file(&tmp, path) {
@@ -89,6 +90,11 @@ impl InstanceStoreCore {
             return Err(err);
         }
         Ok(())
+    }
+
+    pub(super) fn atomic_write_json(path: &Path, value: &impl Serialize) -> Result<(), String> {
+        let bytes = serde_json::to_vec_pretty(value).map_err(|e| format!("序列化失败：{e}"))?;
+        Self::atomic_write_bytes(path, &bytes)
     }
 
     pub(super) fn load_unlocked(
@@ -131,6 +137,20 @@ impl InstanceStoreCore {
         Ok(mem)
     }
 
+    fn rotate_events_log_if_needed(path: &Path) {
+        if !fs::metadata(path).is_ok_and(|m| m.len() > MAX_EVENTS_LOG_BYTES) {
+            return;
+        }
+        let Ok(raw) = fs::read_to_string(path) else { return };
+        let lines: Vec<&str> = raw.lines().filter(|l| !l.trim().is_empty()).collect();
+        let start = lines.len().saturating_sub(KEEP_EVENTS_LOG_LINES);
+        let mut rotated = lines[start..].join("\n");
+        if !rotated.is_empty() {
+            rotated.push('\n');
+        }
+        let _ = Self::atomic_write_bytes(path, rotated.as_bytes());
+    }
+
     fn append_log_unlocked(
         &self,
         id: &str,
@@ -145,12 +165,16 @@ impl InstanceStoreCore {
             message: message.to_owned(),
         };
         let line = serde_json::to_string(&entry).map_err(|e| e.to_string())?;
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(dir.join("events.jsonl"))
-            .map_err(|e| format!("写入实例日志失败：{e}"))?;
-        writeln!(f, "{line}").map_err(|e| format!("追加实例日志失败：{e}"))?;
+        let log_path = dir.join("events.jsonl");
+        {
+            let mut f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&log_path)
+                .map_err(|e| format!("写入实例日志失败：{e}"))?;
+            writeln!(f, "{line}").map_err(|e| format!("追加实例日志失败：{e}"))?;
+        }
+        Self::rotate_events_log_if_needed(&log_path);
         Ok(())
     }
 

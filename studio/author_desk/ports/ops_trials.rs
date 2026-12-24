@@ -372,7 +372,11 @@ impl AuthorDesk {
             Some("author_trial_promote") => {
                 let trial_id = raw["trial_id"].as_str().ok_or_else(|| api_error("input.invalid"))?;
                 let step_id = raw["step_id"].as_str().filter(|s| !s.is_empty());
-                let reason = raw["reason"].as_str().ok_or_else(|| api_error("input.invalid"))?;
+                let reason = raw["reason"]
+                    .as_str()
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .unwrap_or("作者设计台转正锁定");
                 let approved_by = raw["approved_by"].as_str().unwrap_or("author");
                 match author_trial::promote_trial_to_locked(
                     self.host.cards_root(),

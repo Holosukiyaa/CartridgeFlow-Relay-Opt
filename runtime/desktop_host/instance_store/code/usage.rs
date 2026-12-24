@@ -274,7 +274,36 @@ pub fn compute_budget_pct_and_level(
     (pct, level.to_owned())
 }
 
+const MAX_USAGE_LOG_BYTES: u64 = 2 * 1024 * 1024;
+const KEEP_USAGE_MAX_LINES: usize = 5_000;
+const KEEP_USAGE_DAYS_SECS: u64 = 90 * 86_400;
+
 impl InstanceStoreCore {
+    fn rotate_usage_log_if_needed(path: &Path, now_epoch: u64) {
+        if !fs::metadata(path).is_ok_and(|m| m.len() > MAX_USAGE_LOG_BYTES) {
+            return;
+        }
+        let Ok(raw) = fs::read_to_string(path) else { return };
+        let cutoff = now_epoch.saturating_sub(KEEP_USAGE_DAYS_SECS);
+        let mut kept: Vec<&str> = raw
+            .lines()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .filter(|t| {
+                serde_json::from_str::<UsageLedgerEntry>(t)
+                    .is_ok_and(|e| e.timestamp_epoch >= cutoff)
+            })
+            .collect();
+        if kept.len() > KEEP_USAGE_MAX_LINES {
+            kept = kept.split_off(kept.len() - KEEP_USAGE_MAX_LINES);
+        }
+        let mut rotated = kept.join("\n");
+        if !rotated.is_empty() {
+            rotated.push('\n');
+        }
+        let _ = Self::atomic_write_bytes(path, rotated.as_bytes());
+    }
+
     pub fn append_usage_entry(
         &self,
         entry: &UsageLedgerEntry,
@@ -291,12 +320,15 @@ impl InstanceStoreCore {
             }
             dir.join("usage.jsonl")
         };
-        let mut f = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(&target)
-            .map_err(|e| format!("写入资源账本失败：{e}"))?;
-        writeln!(f, "{line}").map_err(|e| format!("追加资源账本失败：{e}"))?;
+        {
+            let mut f = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&target)
+                .map_err(|e| format!("写入资源账本失败：{e}"))?;
+            writeln!(f, "{line}").map_err(|e| format!("追加资源账本失败：{e}"))?;
+        }
+        Self::rotate_usage_log_if_needed(&target, entry.timestamp_epoch);
         Ok(())
     }
 

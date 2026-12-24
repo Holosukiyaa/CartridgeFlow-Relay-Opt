@@ -21,6 +21,7 @@ pub trait ManagedConnection {
     fn child_mut(&mut self) -> &mut Child;
     fn service_ref(&self) -> Option<&RunningService<RoleClient, ClientConfig>>;
     fn service_mut(&mut self) -> Option<&mut RunningService<RoleClient, ClientConfig>>;
+    fn kill_process_tree(&mut self);
 }
 
 pub async fn eof_time(mut receiver: watch::Receiver<Option<Instant>>) -> Instant {
@@ -57,16 +58,24 @@ pub async fn cleanup_connections_core<C: ManagedConnection>(
             confirmed = false;
         }
     }
-    // 宽限期后仍存活的子进程一律强杀。
+    // 宽限期后强杀整棵子孙进程树（含 Chrome/Playwright/Node/FFmpeg 等孙进程），并对仍存活直接子进程兜底 start_kill。
     for conn in connections.iter_mut() {
         match conn.child_mut().try_wait() {
-            Ok(Some(_)) => continue,
+            Ok(Some(_)) => {
+                conn.kill_process_tree();
+            }
             Ok(None) => {
-                if conn.child_mut().start_kill().is_err() {
+                conn.kill_process_tree();
+                if matches!(conn.child_mut().try_wait(), Ok(None))
+                    && conn.child_mut().start_kill().is_err()
+                {
                     confirmed = false;
                 }
             }
-            Err(_) => confirmed = false,
+            Err(_) => {
+                conn.kill_process_tree();
+                confirmed = false;
+            }
         }
     }
     // 在绝对截止时间内等待所有直接子进程退出并关闭协议服务句柄。

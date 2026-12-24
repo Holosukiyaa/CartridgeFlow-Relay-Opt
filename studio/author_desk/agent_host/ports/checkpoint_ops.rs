@@ -173,6 +173,13 @@ impl AgentHost {
             cp_idx
                 .active_by_conversation
                 .insert(conv_id.to_owned(), lcp);
+            actual::prune_old_checkpoints(
+                &self.inner.runs_root,
+                card_id,
+                &mut cp_idx,
+                actual::MAX_CHECKPOINTS_PER_CARD,
+                &is_safe_host_id,
+            );
             let _ = actual::save_checkpoints_index(
                 &self.inner.runs_root,
                 card_id,
@@ -323,6 +330,13 @@ impl AgentHost {
 
         idx.checkpoints.push(cp.clone());
         idx.active_by_conversation.insert(conv_id, cp_id);
+        actual::prune_old_checkpoints(
+            &self.inner.runs_root,
+            &record.card_id,
+            &mut idx,
+            actual::MAX_CHECKPOINTS_PER_CARD,
+            &is_safe_host_id,
+        );
         actual::save_checkpoints_index(&self.inner.runs_root, &record.card_id, &idx, &is_safe_host_id)?;
         Ok(cp)
     }

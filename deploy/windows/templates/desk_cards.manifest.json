@@ -76,6 +76,32 @@
         { "label": "双轨字幕(SRT)", "pointer": "/outputs/drama/srt_path" },
         { "label": "双轨脚本与发布文案", "pointer": "/outputs/drama/copy_md_path" }
       ]
+    },
+    {
+      "id": "ai-radar-pulse",
+      "title": "AI 前沿 24h 一手溯源与实拍证据雷达",
+      "path": "ai-radar-pulse/card.json",
+      "fixed_inputs": {},
+      "inputs": [
+        { "key": "source_profile", "label": "一手信源与人物追踪组合", "default": "all_frontier", "choices": ["all_frontier", "vip_and_official", "hackernews_fast", "hf_papers", "github_fresh"], "max_chars": 32 },
+        { "key": "focus_keywords", "label": "关注关键词（逗号分隔，命中优先加权）", "default": "OpenAI,Claude,Gemini,DeepSeek,Agent,MCP,开源,芯片", "choices": [], "max_chars": 200 },
+        { "key": "max_age_hours", "label": "新闻新鲜度硬门槛（超期直接砍掉）", "default": "24", "choices": ["6", "12", "24"], "max_chars": 8 },
+        { "key": "min_value_score", "label": "Decision 2 校准入库最低分", "default": "7.2", "choices": ["6.5", "7.2", "8.2"], "max_chars": 8 },
+        { "key": "ai_mode", "label": "中文新闻稿与原话直译引擎", "default": "auto_deepseek_gemini", "choices": ["auto_deepseek_gemini", "deepseek_only", "gemini_only", "rule_only"], "max_chars": 32 }
+      ],
+      "outputs": [
+        { "label": "头条中文标题", "pointer": "/outputs/pulse/title" },
+        { "label": "梯队与采编判定", "pointer": "/outputs/pulse/verdict" },
+        { "label": "Decision 2 校准分", "pointer": "/outputs/pulse/value_score" },
+        { "label": "真实时效鲜活度", "pointer": "/outputs/pulse/freshness" },
+        { "label": "一手发源地溯源", "pointer": "/outputs/pulse/origin_summary" },
+        { "label": "关键人物原话铁证", "pointer": "/outputs/pulse/key_quote_summary" },
+        { "label": "一手发源地链接", "pointer": "/outputs/pulse/origin_url" },
+        { "label": "雷达库累计归档", "pointer": "/outputs/pulse/total_archived" },
+        { "label": "一手网页实拍证据图", "pointer": "/outputs/pulse/origin_screenshot_path" },
+        { "label": "证据档案卡(PNG)", "pointer": "/outputs/pulse/card_image_path" },
+        { "label": "完整新闻素材稿(MD)", "pointer": "/outputs/pulse/brief_md_path" }
+      ]
     }
   ]
 }

@@ -286,6 +286,61 @@ struct BridgeShared {
     relay_media_reverse: Mutex<BTreeMap<String, String>>,
 }
 
+/// 零起服打开非 HTTP 托管类外挂仓（`docs_vault` / `datastore` / `media_vault`）；
+/// 仅当 `workbench` 确实需要本机回环 HTTP URL 时返回 `Ok(None)`，由调用方按需启动 `AuthorLocalServer`。
+pub fn open_vault_without_server(
+    cards_root: &Path,
+    runs_root: &Path,
+    card_id: &str,
+    vault_id: &str,
+) -> Result<Option<Value>, String> {
+    let (_card_dir, vault) = find_vault_spec(cards_root, card_id, vault_id)?;
+    let kind = vault["kind"].as_str().unwrap_or("workbench");
+    let asset_dir = vault["asset_dir"].as_str().unwrap_or("");
+    let entry = vault["entry"].as_str().unwrap_or("");
+    if kind == "workbench" && !asset_dir.is_empty() && !entry.is_empty() {
+        return Ok(None);
+    }
+    let runs_parent = runs_root.parent().unwrap_or(runs_root);
+    let vaults_dir = runs_parent.join("vaults");
+    let st_doc = read_vault_state(&vaults_dir, card_id, vault_id);
+    let summary = summarize_state(&st_doc);
+    if kind == "media_vault" {
+        let vdir = resolve_media_vault_dir(cards_root, runs_parent, Some(card_id), vault_id)?;
+        Ok(Some(json!({
+            "ok": true,
+            "url": Value::Null,
+            "vault": vault,
+            "state_summary": summary,
+            "media_vault_meta": {
+                "vault_id": vault_id,
+                "vault_dir": strip_win_verbatim(&vdir).to_string_lossy(),
+                "exists": vdir.join("manifest.json").is_file(),
+            },
+        })))
+    } else if kind == "docs_vault" {
+        let meta = docs_vault_list(cards_root, card_id, vault_id)?;
+        Ok(Some(json!({
+            "ok": true,
+            "url": Value::Null,
+            "vault": vault,
+            "state_summary": summary,
+            "docs_vault_meta": meta,
+        })))
+    } else {
+        let ds_meta = resolve_datastore_binding(cards_root, runs_parent, card_id, vault_id)
+            .ok()
+            .map(|b| b.to_meta_json());
+        Ok(Some(json!({
+            "ok": true,
+            "url": Value::Null,
+            "vault": vault,
+            "state_summary": summary,
+            "datastore_meta": ds_meta,
+        })))
+    }
+}
+
 /// 设计台内置回环静态预览与外挂仓服务（仅绑定 127.0.0.1:0，无任何新增外部依赖）。
 pub struct AuthorLocalServer {
     port: u16,

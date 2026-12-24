@@ -34,8 +34,8 @@
     },
     "B6": {
       "name": "无头运行服务与通知",
-      "api_sha256": "e1e50698e49f332c",
-      "doc_sha256": "57c77b9c16b9738a"
+      "api_sha256": "5392ea1b51a57535",
+      "doc_sha256": "718b78ffe7662a64"
     },
     "C0": {
       "name": "卡带与创作台",
@@ -64,8 +64,8 @@
     },
     "C3": {
       "name": "作者开发台",
-      "api_sha256": "61e5e483d54fdcba",
-      "doc_sha256": "686f8b7f80692315"
+      "api_sha256": "381339acef31e61b",
+      "doc_sha256": "d5aac5260aab2325"
     },
     "C3a": {
       "name": "卡带编排与导出",
@@ -84,8 +84,8 @@
     },
     "C3e": {
       "name": "代理驱动与会话宿主",
-      "api_sha256": "f44eb57922c6e1c8",
-      "doc_sha256": "d023844ba70e1936"
+      "api_sha256": "2402d694f5dc40ff",
+      "doc_sha256": "59d98e008f44dbfe"
     },
     "R0": {
       "name": "运行台",
@@ -104,18 +104,18 @@
     },
     "R2a": {
       "name": "准入与幂等",
-      "api_sha256": "710e7031716ac638",
-      "doc_sha256": "9ece0211e9eb4aef"
+      "api_sha256": "9cf32de80ca8a665",
+      "doc_sha256": "4b0a68e7539b679d"
     },
     "R2b": {
       "name": "预检与进程监管",
-      "api_sha256": "a1b38147c15a8d4f",
-      "doc_sha256": "e2c5aa0c0fefd8f1"
+      "api_sha256": "cfe386cff6b61f6e",
+      "doc_sha256": "bcded462c6b216d1"
     },
     "R2c": {
       "name": "按步执行器",
-      "api_sha256": "a09dbbe1e6cc57ad",
-      "doc_sha256": "0ba5de704726f392"
+      "api_sha256": "fd79eb1e748e89f6",
+      "doc_sha256": "ecbd0db23fd4993b"
     },
     "R2d": {
       "name": "取消与有界清理",
@@ -129,8 +129,8 @@
     },
     "R3": {
       "name": "持久保险库",
-      "api_sha256": "e48eb770ec55c451",
-      "doc_sha256": "15080ef174d81362"
+      "api_sha256": "ff07ab1948074b96",
+      "doc_sha256": "e3ecc91ff3499ff6"
     },
     "R3a": {
       "name": "运行记录库",
@@ -154,8 +154,8 @@
     },
     "R4b": {
       "name": "实例与独立记忆",
-      "api_sha256": "3c8fdc04e6448f3c",
-      "doc_sha256": "7f131386a1e58978"
+      "api_sha256": "3f2140756196cb78",
+      "doc_sha256": "edecf8723eebef6a"
     },
     "R4c": {
       "name": "触发与恢复调度",
@@ -164,8 +164,8 @@
     },
     "R4d": {
       "name": "实例管家",
-      "api_sha256": "fc2a76f7bb2b4f51",
-      "doc_sha256": "a37971fe586ec587"
+      "api_sha256": "510b25c0935322e8",
+      "doc_sha256": "e55613f37a01fd30"
     },
     "R4e": {
       "name": "单次运行会话",
@@ -174,18 +174,18 @@
     },
     "R5": {
       "name": "客户运行台",
-      "api_sha256": "f5eb2067328fca44",
-      "doc_sha256": "bc1389f704215c39"
+      "api_sha256": "609485259fc6fd4c",
+      "doc_sha256": "c4df021198550038"
     },
     "R5a": {
       "name": "单次运行舞台",
-      "api_sha256": "460850c97a9aaa0c",
-      "doc_sha256": "25b6f316af00e590"
+      "api_sha256": "8f6fd14a98534ab2",
+      "doc_sha256": "3e3bbf795ef6e4f6"
     },
     "R5b": {
       "name": "长期实例守护台",
-      "api_sha256": "c911f9242721679d",
-      "doc_sha256": "4da4104fa05c4e95"
+      "api_sha256": "0a157994c2802d2f",
+      "doc_sha256": "e543e04775605011"
     }
   }
 }

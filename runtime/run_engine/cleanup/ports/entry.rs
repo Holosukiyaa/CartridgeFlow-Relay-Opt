@@ -28,6 +28,9 @@ impl actual::ManagedConnection for Connection {
     fn service_mut(&mut self) -> Option<&mut RunningService<RoleClient, ClientConfig>> {
         self.service.as_mut()
     }
+    fn kill_process_tree(&mut self) {
+        self.kill_process_tree();
+    }
 }
 
 pub async fn cleanup_connections(

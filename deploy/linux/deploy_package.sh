@@ -44,8 +44,9 @@ fi
 
 if [[ -L "$CUR_LINK" && -d "$CUR_LINK" ]]; then
   OLD_DIR="$(readlink -f "$CUR_LINK")"
-  for state_dir in runtime-runs runtime-runs-instances runtime-runs-instance-records; do
+  for state_dir in runtime-runs runtime-runs-instances runtime-runs-instance-records payload/_releases; do
     if [[ -d "${OLD_DIR}/${state_dir}" ]]; then
+      mkdir -p "$(dirname "${OUT_DIR}/${state_dir}")"
       rm -rf "${OUT_DIR:?}/${state_dir}"
       cp -a "${OLD_DIR}/${state_dir}" "${OUT_DIR}/${state_dir}"
       echo "    已保留状态目录：${state_dir}"
@@ -61,5 +62,9 @@ echo "==> 4/4 启动服务并自检"
 systemctl enable cf-relay >/dev/null 2>&1 || true
 systemctl start cf-relay
 sleep 1
-sudo -u relay "$BIN" ctl health
+if [[ -f "$ENV_FILE" ]]; then
+  sudo -u relay bash -c "set -a; source '$ENV_FILE'; set +a; '$BIN' ctl health"
+else
+  sudo -u relay "$BIN" ctl health
+fi
 echo "部署完成！当前生效目录：$(readlink -f "$CUR_LINK")（was_active=${WAS_ACTIVE}）"

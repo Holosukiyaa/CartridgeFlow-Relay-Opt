@@ -9,7 +9,7 @@ use crate::{author_agent, author_trial, safe_fs, telemetry};
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex},
 };
 use tokio::sync::broadcast;
@@ -345,27 +345,4 @@ impl AgentHost {
         self.emit_session_state(&rec);
         Ok(json!({ "ok": true, "session": rec }))
     }
-
-    pub fn update_session_checkpoint(
-        &self,
-        session_id: &str,
-        step_id: Option<String>,
-        trial_id: Option<String>,
-    ) {
-        if let Ok(mut rec) = self.get_session_record(session_id) {
-            if step_id.is_some() {
-                rec.last_step_id = step_id;
-            }
-            if trial_id.is_some() {
-                rec.last_trial_id = trial_id;
-            }
-            rec.updated_at_epoch = actual::now_epoch_secs();
-            let _ = self.upsert_session_record(&rec, false);
-        }
-    }
-
-    pub fn runs_root(&self) -> &Path {
-        &self.inner.runs_root
-    }
-
 }

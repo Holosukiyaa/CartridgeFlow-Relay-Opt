@@ -2,6 +2,113 @@
 
 use super::*;
 
+fn url_encode_component(raw: &str) -> String {
+    raw.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
+}
+
+fn parse_budget_args(flags: &[&str]) -> Result<Value, String> {
+    let mut scope = "fleet".to_owned();
+    let mut instance_id: Option<String> = None;
+    let mut daily_tokens: Option<u64> = None;
+    let mut daily_cost: Option<f64> = None;
+    let mut warn_pct: Option<u32> = None;
+    let mut spike_limit: Option<u64> = None;
+    let mut pause_on_limit: Option<bool> = None;
+
+    let mut i = 0;
+    while i < flags.len() {
+        let flag = flags[i];
+        let Some(&val) = flags.get(i + 1) else {
+            return Err(format!("参数 `{flag}` 缺少取值"));
+        };
+        match flag {
+            "--instance" => {
+                scope = "instance".to_owned();
+                instance_id = Some(val.to_owned());
+            }
+            "--daily-tokens" => {
+                daily_tokens = Some(
+                    val.parse::<u64>()
+                        .map_err(|_| format!("非法 --daily-tokens 数值 `{val}`"))?,
+                );
+            }
+            "--daily-cost" => {
+                let parsed: f64 = val
+                    .parse()
+                    .map_err(|_| format!("非法 --daily-cost 数值 `{val}`"))?;
+                if !parsed.is_finite() || parsed < 0.0 {
+                    return Err(format!("--daily-cost 必须为非负有限数：`{val}`"));
+                }
+                daily_cost = Some(parsed);
+            }
+            "--warn-pct" => {
+                warn_pct = Some(
+                    val.parse::<u32>()
+                        .map_err(|_| format!("非法 --warn-pct 数值 `{val}`"))?,
+                );
+            }
+            "--spike-limit" => {
+                spike_limit = Some(
+                    val.parse::<u64>()
+                        .map_err(|_| format!("非法 --spike-limit 数值 `{val}`"))?,
+                );
+            }
+            "--pause-on-limit" => {
+                pause_on_limit = match val.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "on" | "yes" => Some(true),
+                    "false" | "0" | "off" | "no" => Some(false),
+                    _ => return Err(format!("非法 --pause-on-limit 取值 `{val}`（需 true/false）")),
+                };
+            }
+            other => {
+                return Err(format!("未知 budget 参数 `{other}`"));
+            }
+        }
+        i += 2;
+    }
+
+    if daily_tokens.is_none()
+        && daily_cost.is_none()
+        && warn_pct.is_none()
+        && spike_limit.is_none()
+        && pause_on_limit.is_none()
+    {
+        return Err(
+            "用法：ctl budget [--instance <id>] [--daily-tokens N] [--daily-cost USD] [--warn-pct N] [--spike-limit N] [--pause-on-limit true|false]".into(),
+        );
+    }
+
+    let mut body = serde_json::Map::new();
+    body.insert("scope".into(), json!(scope));
+    if let Some(iid) = instance_id {
+        body.insert("instance_id".into(), json!(iid));
+    }
+    if let Some(v) = daily_tokens {
+        body.insert("daily_token_limit".into(), json!(v));
+    }
+    if let Some(v) = daily_cost {
+        body.insert("daily_cost_limit_usd".into(), json!(v));
+    }
+    if let Some(v) = warn_pct {
+        body.insert("warn_pct".into(), json!(v));
+    }
+    if let Some(v) = spike_limit {
+        body.insert("round_token_spike_limit".into(), json!(v));
+    }
+    if let Some(v) = pause_on_limit {
+        body.insert("pause_on_limit".into(), json!(v));
+    }
+    Ok(Value::Object(body))
+}
+
 /// 纯命令行 `ctl` 客户端入口：零锁冲突操作后台正在运行的 `serve-runtime` 实例。
 pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<String, String> {
     let token = std::env::var("CF_WEB_TOKEN")
@@ -68,6 +175,32 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             Some(&json!({"op": "steward_ask", "instance_id": id, "message": rest.join(" ")})),
             tok_ref,
         )?,
+        ["confirm", target, proposal_id] => {
+            let body = if *target == "fleet" {
+                json!({"op": "steward_confirm_proposal", "scope": "fleet", "proposal_id": proposal_id, "decision": "confirm"})
+            } else {
+                json!({"op": "steward_confirm_proposal", "scope": "instance", "instance_id": target, "proposal_id": proposal_id, "decision": "confirm"})
+            };
+            actual::http_client_json(base_url, "POST", "/api/desktop_request", Some(&body), tok_ref)?
+        }
+        ["confirm", target, proposal_id, decision] => {
+            if !matches!(*decision, "confirm" | "reject") {
+                return Err(format!("非法确认动作 `{decision}`，仅支持 confirm 或 reject"));
+            }
+            let body = if *target == "fleet" {
+                json!({"op": "steward_confirm_proposal", "scope": "fleet", "proposal_id": proposal_id, "decision": decision})
+            } else {
+                json!({"op": "steward_confirm_proposal", "scope": "instance", "instance_id": target, "proposal_id": proposal_id, "decision": decision})
+            };
+            actual::http_client_json(base_url, "POST", "/api/desktop_request", Some(&body), tok_ref)?
+        }
+        ["ack", id] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({"op": "steward_ack_briefing", "instance_id": id})),
+            tok_ref,
+        )?,
         ["fleet-status"] => actual::http_client_json(
             base_url,
             "POST",
@@ -101,6 +234,25 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
                 tok_ref,
             )?
         }
+        ["schedule", id, "daily_at", hhmm] => actual::http_client_json(
+            base_url,
+            "POST",
+            "/api/desktop_request",
+            Some(&json!({"op": "instance_update_trigger", "instance_id": id, "trigger_kind": "daily_at", "interval_secs": null, "daily_time": hhmm})),
+            tok_ref,
+        )?,
+        ["schedule", id, "daily_at", hhmm, tz_str] => {
+            let tz: i32 = tz_str
+                .parse()
+                .map_err(|_| format!("非法时区偏移分钟数 `{tz_str}`"))?;
+            actual::http_client_json(
+                base_url,
+                "POST",
+                "/api/desktop_request",
+                Some(&json!({"op": "instance_update_trigger", "instance_id": id, "trigger_kind": "daily_at", "interval_secs": null, "daily_time": hhmm, "tz_offset_mins": tz})),
+                tok_ref,
+            )?
+        }
         ["logs", id] => actual::http_client_json(
             base_url,
             "POST",
@@ -114,26 +266,20 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             let path = if q.is_empty() {
                 "/api/news?limit=25".to_owned()
             } else {
-                let encoded: String = q
-                    .bytes()
-                    .map(|b| {
-                        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
-                            (b as char).to_string()
-                        } else {
-                            format!("%{b:02X}")
-                        }
-                    })
-                    .collect();
-                format!("/api/news?limit=25&q={encoded}")
+                format!("/api/news?limit=25&q={}", url_encode_component(&q))
             };
             actual::http_client_json(base_url, "GET", &path, None, tok_ref)?
         }
         ["usage"] => actual::http_client_json(base_url, "GET", "/api/usage", None, tok_ref)?,
+        ["budget", flags @ ..] => {
+            let body = parse_budget_args(flags)?;
+            actual::http_client_json(base_url, "POST", "/api/budget", Some(&body), tok_ref)?
+        }
         ["releases"] => actual::http_client_json(base_url, "GET", "/api/releases", None, tok_ref)?,
         ["releases", card_id] => actual::http_client_json(
             base_url,
             "GET",
-            &format!("/api/releases?card_id={card_id}"),
+            &format!("/api/releases?card_id={}", url_encode_component(card_id)),
             None,
             tok_ref,
         )?,
@@ -158,7 +304,7 @@ pub fn run_ctl_cli(base_url: &str, args: &[String], as_json: bool) -> Result<Str
             actual::http_client_json(base_url, "POST", "/api/notify/test", Some(&json!({})), tok_ref)?
         }
         _ => {
-            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|schedule <id> <manual|interval <secs>>|ask <id> <消息>|fleet-status|fleet <消息>|usage|releases [card_id]|reload|rollback <card_id> [rev_id]|logs <id>|media|news [关键词]|notify-test>".into());
+            return Err("用法：ctl [--url http://127.0.0.1:18420] [--json] <health|ls|detail <id>|wake <id>|pause <id>|resume <id>|catchup <id>|skip <id>|schedule <id> <manual|interval <secs>|daily_at <HH:MM> [tz_mins]>|ask <id> <消息>|confirm <id|fleet> <proposal_id> [confirm|reject]|ack <id>|fleet-status|fleet <消息>|usage|budget [--instance <id>] [--daily-tokens N] [--daily-cost USD] [--warn-pct N]|releases [card_id]|reload|rollback <card_id> [rev_id]|logs <id>|media|news [关键词]|notify-test>".into());
         }
     };
 

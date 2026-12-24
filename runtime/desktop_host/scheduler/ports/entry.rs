@@ -40,11 +40,20 @@ pub fn evaluate_recovery(
         TriggerKind::DailyAt => Some(86_400),
         TriggerKind::Manual => None,
     };
+    let (daily_time, tz_offset_mins) = match instance.trigger.kind {
+        TriggerKind::DailyAt => (
+            Some(instance.trigger.daily_time.as_deref().unwrap_or("08:00")),
+            Some(instance.trigger.tz_offset_mins.unwrap_or(480)),
+        ),
+        _ => (None, None),
+    };
     let input = actual::RecoveryInput {
         is_paused: instance.status == InstanceStatus::Paused,
         is_needs_attention: instance.status == InstanceStatus::NeedsAttention,
         is_interval: is_scheduled,
         interval_secs: effective_interval,
+        daily_time,
+        tz_offset_mins,
         next_due_epoch: instance.trigger.next_due_epoch,
         last_round_status: instance.last_round_status.as_deref(),
         missed_ask_threshold: policy.missed_ask_threshold,

@@ -3,9 +3,14 @@
 use serde_json::Value;
 use std::{
     env,
-    io::Write,
+    io::{Read, Write},
     process::{Command, Stdio},
+    thread,
+    time::{Duration, Instant},
 };
+
+const NEWS_BRIDGE_TIMEOUT: Duration = Duration::from_secs(30);
+const MAX_BRIDGE_OUTPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 // ==================== SQLite 专属新闻库桥接（零 Rust 依赖，复用 Python 3 sqlite3） ====================
 
@@ -282,16 +287,29 @@ if action == "query":
         "items": items_out,
     }
 elif action == "flag":
-    item_id = int(req["id"])
-    new_flag = req.get("flag", "normal")
-    if new_flag not in ("normal", "pinned", "ignored"):
-        raise ValueError("flag 仅允许 normal / pinned / ignored")
-    row = conn.execute("SELECT cluster_id FROM news_items WHERE id = ?", (item_id,)).fetchone()
-    cur = conn.execute("UPDATE news_items SET editorial_flag = ? WHERE id = ?", (new_flag, item_id))
-    if row and row["cluster_id"]:
-        conn.execute("UPDATE story_clusters SET editorial_flag = ? WHERE cluster_id = ?", (new_flag, row["cluster_id"]))
-    conn.commit()
-    out = {"ok": cur.rowcount > 0, "id": item_id, "flag": new_flag}
+    raw_id = req.get("id")
+    if isinstance(raw_id, bool) or raw_id is None:
+        out = {"ok": False, "error": "id 必须为有效整数"}
+    else:
+        try:
+            if isinstance(raw_id, float) and not raw_id.is_integer():
+                raise ValueError("not integer")
+            item_id = int(raw_id)
+            if isinstance(raw_id, str) and raw_id.strip() != str(item_id):
+                raise ValueError("not integer")
+        except (TypeError, ValueError):
+            out = {"ok": False, "error": "id 必须为有效整数"}
+        else:
+            new_flag = req.get("flag", "normal")
+            if new_flag not in ("normal", "pinned", "ignored"):
+                out = {"ok": False, "error": "flag 仅允许 normal / pinned / ignored"}
+            else:
+                row = conn.execute("SELECT cluster_id FROM news_items WHERE id = ?", (item_id,)).fetchone()
+                cur = conn.execute("UPDATE news_items SET editorial_flag = ? WHERE id = ?", (new_flag, item_id))
+                if row and row["cluster_id"]:
+                    conn.execute("UPDATE story_clusters SET editorial_flag = ? WHERE cluster_id = ?", (new_flag, row["cluster_id"]))
+                conn.commit()
+                out = {"ok": cur.rowcount > 0, "id": item_id, "flag": new_flag}
 elif action == "upsert":
     import hashlib
     items = req.get("items") or []
@@ -335,6 +353,16 @@ fn find_python_bin() -> &'static str {
 }
 
 pub fn run_news_bridge(payload: &Value) -> Result<Value, String> {
+    if payload.get("action").and_then(Value::as_str) == Some("flag") {
+        let valid_id = match payload.get("id") {
+            Some(Value::Number(n)) => n.as_i64().is_some() || n.as_u64().is_some(),
+            Some(Value::String(s)) => s.trim().parse::<i64>().is_ok(),
+            _ => false,
+        };
+        if !valid_id {
+            return Err("id 必须为有效整数".into());
+        }
+    }
     let py = env::var("CF_PYTHON_BIN")
         .ok()
         .filter(|s| !s.trim().is_empty())
@@ -354,16 +382,54 @@ pub fn run_news_bridge(payload: &Value) -> Result<Value, String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("启动 Python ({py}) 访问新闻库失败：{e}"))?;
+    let stdout_pipe = child.stdout.take();
+    let stderr_pipe = child.stderr.take();
+    let stdout_handle = thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        if let Some(p) = stdout_pipe {
+            let _ = p.take(MAX_BRIDGE_OUTPUT_BYTES).read_to_end(&mut buf);
+        }
+        buf
+    });
+    let stderr_handle = thread::spawn(move || -> Vec<u8> {
+        let mut buf = Vec::new();
+        if let Some(p) = stderr_pipe {
+            let _ = p.take(1024 * 1024).read_to_end(&mut buf);
+        }
+        buf
+    });
     if let Some(mut stdin) = child.stdin.take() {
         let bytes = serde_json::to_vec(payload).map_err(|e| e.to_string())?;
         let _ = stdin.write_all(&bytes);
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("等待新闻库响应失败：{e}"))?;
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
+    let deadline = Instant::now() + NEWS_BRIDGE_TIMEOUT;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break st,
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    let _ = stdout_handle.join();
+                    let _ = stderr_handle.join();
+                    return Err("新闻库脚本执行超时（>30s）".into());
+                }
+                thread::sleep(Duration::from_millis(20));
+            }
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stdout_handle.join();
+                let _ = stderr_handle.join();
+                return Err(format!("等待新闻库响应失败：{e}"));
+            }
+        }
+    };
+    let stdout_bytes = stdout_handle.join().unwrap_or_default();
+    let stderr_bytes = stderr_handle.join().unwrap_or_default();
+    if !status.success() {
+        let err = String::from_utf8_lossy(&stderr_bytes);
         return Err(format!("新闻库脚本执行失败：{}", err.trim()));
     }
-    serde_json::from_slice(&out.stdout).map_err(|e| format!("解析新闻库响应 JSON 失败：{e}"))
+    serde_json::from_slice(&stdout_bytes).map_err(|e| format!("解析新闻库响应 JSON 失败：{e}"))
 }

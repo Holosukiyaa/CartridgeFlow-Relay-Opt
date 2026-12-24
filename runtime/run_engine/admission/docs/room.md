@@ -7,4 +7,4 @@
 ```
 
 - **单次运行与 MCP（`rolling_limit = None`）**：严格遵守 32 条永久槽位与同号幂等/冲突（`run.conflict`）及满槽拒入（`run.capacity`）。
-- **长期实例滚动模式（`rolling_limit = Some(N)`）**：支持按 FIFO 淘汰最早已终结轮次，避免长期实例跑满 32 轮后永久卡死。
+- **长期实例滚动模式（`rolling_limit = Some(N)`）**：支持按 FIFO 淘汰最早已终结轮次，避免长期实例跑满 32 轮后永久卡死；端口层精简移除零调用的 `resolve` 透传。

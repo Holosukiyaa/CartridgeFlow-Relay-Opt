@@ -1579,6 +1579,260 @@ async fn ops_zero_downtime_release_slot_hot_update_and_canary_auto_rollback_e2e(
     assert_eq!(r4["round"]["outputs"][0]["value"], "v2", "{r4}");
     assert_eq!(r4["release_rev"], rev2, "{r4}");
 
+    // 额外校验：自动回滚后实例必须保持/恢复为 active，且回滚简报符合 OnDutyBriefing 严格结构
+    let detail_after_rb = client
+        .handle_request("runtime", json!({"op": "instance_detail", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(
+        detail_after_rb["instance"]["status"], "active",
+        "金丝雀自动回滚后应保持 active 以恢复 24h 值班：{detail_after_rb}"
+    );
+    let brief_val = detail_after_rb["latest_briefing"].clone();
+    let parsed: cartridgeflow_relay::OnDutyBriefing =
+        serde_json::from_value(brief_val).expect("回滚简报必须符合 OnDutyBriefing Schema");
+    assert!(!parsed.briefing_id.is_empty());
+    assert!(!parsed.fallback_boundary_note.is_empty());
+
     assert!(client.shutdown().await);
     assert!(author.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn regression_24h_budget_briefing_schema_and_next_day_auto_resume() {
+    let py = find_test_python();
+    let work = TempGuard::new("budget-briefing-auto-resume");
+    let cards_root = work.path().join("cards");
+    let card_dir = cards_root.join("fuel-card");
+    fs::create_dir_all(&card_dir).unwrap();
+    let srv_path = card_dir.join("server.py");
+    fs::write(&srv_path, make_fuel_release_test_mcp_py("v1", false)).unwrap();
+
+    let card_val = json!({
+        "schema": "relay.card/1",
+        "id": "fuel-card",
+        "title": "预算次日自动复产回归卡带",
+        "inputs": { "tokens": { "type": "string", "required": true } },
+        "tools": { "gen": { "role": "worker", "name": "produce_item" } },
+        "steps": [{ "id": "s1", "tool": "gen", "args": { "tokens": { "input": "tokens" } } }],
+        "outputs": { "res": { "type": "object", "from": { "step": "s1" } } }
+    });
+    let card_bytes = serde_json::to_vec_pretty(&card_val).unwrap();
+    fs::write(card_dir.join("card.json"), &card_bytes).unwrap();
+    let digest = cartridgeflow_relay::card_rules::validate_card_bytes(&card_bytes, None)
+        .unwrap()
+        .validation_json()["digest"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+
+    let bindings_path = work.path().join("bindings.json");
+    fs::write(
+        &bindings_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.bindings/1",
+            "timeout_ms": 30000,
+            "roles": {
+                "worker": {
+                    "command": py,
+                    "args": [srv_path.to_string_lossy().to_string()],
+                    "tools": ["produce_item"],
+                    "pass_env": []
+                }
+            }
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let runs_root = work.path().join("runtime-runs");
+    fs::create_dir_all(&runs_root).unwrap();
+    let cfg_path = work.path().join("runtime.json");
+    fs::write(
+        &cfg_path,
+        serde_json::to_vec_pretty(&json!({
+            "schema": "relay.desktop/1",
+            "cards_root": cards_root,
+            "runs_root": runs_root,
+            "bindings": bindings_path,
+            "cards": [{
+                "id": "fuel-card",
+                "title": "预算次日自动复产回归卡带",
+                "path": "fuel-card/card.json",
+                "digest": digest,
+                "fixed_inputs": {},
+                "inputs": [{ "key": "tokens", "label": "tokens", "default": "600", "choices": [], "max_chars": 32 }],
+                "outputs": [{ "label": "版本", "pointer": "/outputs/res/version" }]
+            }]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let host = DesktopHost::open(&cfg_path, DesktopRole::Runtime).unwrap();
+    let created = host
+        .request(json!({
+            "op": "instance_create",
+            "card_id": "fuel-card",
+            "name": "预算熔断自动复产实例",
+            "trigger_kind": "interval",
+            "interval_secs": 300,
+            "inputs": { "tokens": "600" }
+        }))
+        .await
+        .unwrap();
+    let iid = created["instance"]["id"].as_str().unwrap().to_owned();
+
+    // 设单实例日上限 500 token，跑一轮 600 token 触发预算软暂停
+    host.request(json!({
+        "op": "budget_update",
+        "scope": "instance",
+        "instance_id": iid,
+        "daily_token_limit": 500,
+        "pause_on_limit": true
+    }))
+    .await
+    .unwrap();
+
+    let r1 = host
+        .request(json!({"op": "instance_wake", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(r1["round"]["status"], "succeeded", "{r1}");
+
+    let det = host
+        .request(json!({"op": "instance_detail", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(det["instance"]["status"], "paused", "超日限额应进入软暂停：{det}");
+    assert_eq!(det["instance"]["paused_by_budget"], true, "应标记 paused_by_budget=true：{det}");
+    let brief_val = det["latest_briefing"].clone();
+    let parsed: cartridgeflow_relay::OnDutyBriefing =
+        serde_json::from_value(brief_val).expect("预算熔断简报必须符合 OnDutyBriefing Schema");
+    assert!(!parsed.briefing_id.is_empty());
+    assert!(!parsed.trigger_event.is_empty());
+    assert!(!parsed.fallback_boundary_note.is_empty());
+
+    // 推进到次日（+86400s）执行一次 tick_scheduler_once，验证预算软暂停实例自动恢复 active
+    let tomorrow_epoch = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+        + 86_400
+        + 600;
+    host.tick_scheduler_once(tomorrow_epoch, None).await;
+
+    let det2 = host
+        .request(json!({"op": "instance_detail", "instance_id": iid}))
+        .await
+        .unwrap();
+    assert_eq!(
+        det2["instance"]["status"], "active",
+        "次日日切清零后，因预算软暂停的实例应自动恢复 active：{det2}"
+    );
+    assert_eq!(det2["instance"]["paused_by_budget"], false, "{det2}");
+
+    assert!(host.shutdown().await);
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn regression_b6_http_error_codes_by_path_media_and_notify_filter() {
+    use cartridgeflow_relay::headless_daemon::{
+        HeadlessOptions, SmtpNotifyConfig, http_client_json, should_notify_instance_event,
+        start_headless_server,
+    };
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+
+    // 1. 验证通知过滤器排除了非告警噪音事件
+    let smtp_cfg = SmtpNotifyConfig {
+        host: "smtp.qq.com".into(),
+        port: 465,
+        user: "u@qq.com".into(),
+        pass: "p".into(),
+        to: "t@qq.com".into(),
+        from_name: "CF".into(),
+        public_url: "http://127.0.0.1:18420".into(),
+        notify_all_success: true,
+    };
+    for noisy in ["hot_update_staged", "paused", "resumed", "reflection", "deleted"] {
+        assert!(
+            !should_notify_instance_event(&smtp_cfg, noisy, "needs_attention", false),
+            "状态 {noisy} 不应在 needs_attention 下误发告警邮件"
+        );
+    }
+
+    let work = TempGuard::new("b6-by-path-and-codes");
+    let config = rolling_fixture_config(work.path());
+    let data_dir = work.path().join("data");
+    let media_dir = data_dir.join("media");
+    fs::create_dir_all(&media_dir).unwrap();
+    let sample_txt = media_dir.join("hello.txt");
+    fs::write(&sample_txt, b"hello-b6-media").unwrap();
+
+    let opts = HeadlessOptions {
+        config_path: config.clone(),
+        listen_addr: "127.0.0.1:0".into(),
+        data_dir: Some(data_dir),
+        media_dir: Some(media_dir),
+        news_db: None,
+    };
+    let (addr, server) = start_headless_server(opts, false).unwrap();
+    let base = format!("http://{addr}");
+    let bindings_path = config.parent().unwrap().join("bindings.json");
+
+    tokio::task::spawn_blocking(move || {
+        // 2. 不存在卡带回滚必须返回非 200（400/409），确保 ctl rollback 退出码非 0
+        let (rb_status, rb_body) = http_client_json(
+            &base,
+            "POST",
+            "/api/rollback",
+            Some(&json!({"card_id": "nonexistent-card"})),
+            None,
+        )
+        .unwrap();
+        assert!(
+            rb_status == 400 || rb_status == 409,
+            "回滚失败必须返回 400/409，实际 {rb_status}: {rb_body}"
+        );
+
+        // 3. GET /api/media/by-path 放行 media_dir 内合法文件，拒绝 bindings.json
+        let raw_get = |path_q: &str| -> (u16, String) {
+            let mut s = TcpStream::connect(addr).unwrap();
+            let req = format!(
+                "GET /api/media/by-path?path={path_q} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"
+            );
+            s.write_all(req.as_bytes()).unwrap();
+            let mut out = String::new();
+            s.read_to_string(&mut out).unwrap();
+            let code = out
+                .lines()
+                .next()
+                .and_then(|l| l.split_whitespace().nth(1))
+                .and_then(|c| c.parse::<u16>().ok())
+                .unwrap_or(0);
+            (code, out)
+        };
+        let enc = |p: &Path| -> String {
+            p.to_string_lossy()
+                .bytes()
+                .map(|b| match b {
+                    b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                        (b as char).to_string()
+                    }
+                    _ => format!("%{b:02X}"),
+                })
+                .collect()
+        };
+        let (ok_code, ok_resp) = raw_get(&enc(&sample_txt));
+        assert_eq!(ok_code, 200, "合法 media_dir 文件应返回 200：{ok_resp}");
+        assert!(ok_resp.ends_with("hello-b6-media"), "{ok_resp}");
+
+        let (deny_code, deny_resp) = raw_get(&enc(&bindings_path));
+        assert_eq!(deny_code, 403, "bindings.json 必须被拒绝：{deny_resp}");
+    })
+    .await
+    .unwrap();
+
+    let _ = server.shutdown().await;
 }

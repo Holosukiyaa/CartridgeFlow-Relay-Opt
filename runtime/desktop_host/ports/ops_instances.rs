@@ -14,6 +14,7 @@ impl DesktopHost {
             // 先立即处理重开时排入的单次漏跑自动补做队列
             let _ = host.tick_scheduler_once(now_epoch_secs(), None).await;
             let mut interval = tokio::time::interval(Duration::from_secs(1));
+            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             loop {
                 tokio::select! {
                     biased;
@@ -82,9 +83,53 @@ impl DesktopHost {
             }
         }
 
-        // 2. 检查所有到点的活跃定时实例（先检查限时自动停机截止时间）
+        // 2. 检查所有到点的活跃定时实例（先处理次日预算自动恢复与限时自动停机截止时间）
         if let Ok(all) = self.inner.instances.load_all() {
+            let mut budget_rollup: Option<crate::instance_store::UsageRollup> = None;
             for inst in all {
+                if inst.status == InstanceStatus::Paused && inst.watchdog.paused_by_budget {
+                    let rollup = budget_rollup
+                        .get_or_insert_with(|| self.inner.instances.compute_usage_rollup(now_epoch));
+                    let fleet_blocked = rollup.fleet_budget.pause_all_on_limit
+                        && rollup.fleet_alert_level == "critical";
+                    let inst_blocked = inst.watchdog.budget_pause_on_limit
+                        && rollup
+                            .by_instance
+                            .iter()
+                            .find(|u| u.instance_id == inst.id)
+                            .is_some_and(|u| u.alert_level == "critical");
+                    if !fleet_blocked && !inst_blocked {
+                        let mut auto_resumed = false;
+                        if let Ok(resumed) = self.inner.instances.update(&inst.id, |latest| {
+                            if latest.status == InstanceStatus::Paused && latest.watchdog.paused_by_budget {
+                                latest.status = InstanceStatus::Active;
+                                latest.watchdog.paused_by_budget = false;
+                                if latest.trigger.kind == TriggerKind::Interval {
+                                    let secs = latest.trigger.interval_secs.unwrap_or(60);
+                                    latest.trigger.next_due_epoch =
+                                        Some(instance_scheduler::compute_next_due_after(now_epoch, secs));
+                                } else if latest.trigger.kind == TriggerKind::DailyAt {
+                                    let hhmm = latest.trigger.daily_time.as_deref().unwrap_or("08:00");
+                                    let tz = latest.trigger.tz_offset_mins.unwrap_or(480);
+                                    latest.trigger.next_due_epoch =
+                                        instance_scheduler::compute_next_daily_due(now_epoch, hhmm, tz);
+                                }
+                                latest.notice = Some("单日资源预算已重置，已自动恢复定时守护。".into());
+                                latest.updated_at_epoch = now_epoch;
+                                auto_resumed = true;
+                            }
+                        }) && auto_resumed
+                        {
+                            let _ = self.inner.instances.append_log(
+                                &resumed.id,
+                                "budget_auto_resumed",
+                                "单日资源预算已低于红线（次日额度重置或预算上调），自动恢复实例守护",
+                            );
+                            self.emit_instance_updated(&resumed.card_id, &resumed.id, "resumed");
+                        }
+                    }
+                    continue;
+                }
                 if inst.status == InstanceStatus::Active
                     && let Some(stop_at) = inst.watchdog.auto_pause_at_epoch
                     && now_epoch >= stop_at
@@ -225,6 +270,7 @@ impl DesktopHost {
             "name": inst.name,
             "card_id": inst.card_id,
             "status": inst.status,
+            "paused_by_budget": inst.watchdog.paused_by_budget,
             "trigger": inst.trigger,
             "watchdog": inst.watchdog,
             "active_inputs": inst.active_inputs,
@@ -449,6 +495,7 @@ impl DesktopHost {
                     .instances
                     .update(instance_id, |inst| {
                         inst.status = InstanceStatus::Paused;
+                        inst.watchdog.paused_by_budget = false;
                         inst.notice = Some("实例已手动暂停，重开 CF 后也将保持暂停。".into());
                         inst.updated_at_epoch = now;
                     })
@@ -471,6 +518,7 @@ impl DesktopHost {
                     .instances
                     .update(instance_id, |inst| {
                         inst.status = InstanceStatus::Active;
+                        inst.watchdog.paused_by_budget = false;
                         inst.missed_pending_count = 0;
                         if inst.trigger.kind == TriggerKind::Interval {
                             let secs = inst.trigger.interval_secs.unwrap_or(60);

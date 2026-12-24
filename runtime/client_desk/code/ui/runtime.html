@@ -93,6 +93,7 @@
 
           <div class="tb-right">
             <nav id="role-navigation" aria-label="返回导航"></nav>
+            <button id="dash-ops-btn" type="button" class="btn ghost sm" data-testid="btn-fuel-releases" title="查看燃料消耗、配置全局预算护栏与热重载/回滚版本槽"><span data-icon="zap" data-icon-size="13"></span><span>燃料与版本</span></button>
             <button id="dash-env-btn" type="button" class="engine-dot-btn env-health-btn" data-testid="btn-env-health" title="零命令行配置 API Key 与检查本机环境">
               <span class="dot green" data-env-dot></span>
               <span data-env-label>环境与密钥</span>
@@ -195,12 +196,6 @@
                 <button id="steward-send" data-testid="steward-send" class="btn primary sm" type="submit"><span data-icon="send" data-icon-size="12"></span> 发送</button>
               </div>
             </form>
-            <div id="steward-reply" data-testid="steward-reply" class="steward-reply sr-only hidden">
-              <span id="steward-sdk-badge"></span>
-              <span id="steward-action-badge" data-testid="steward-action-badge"></span>
-              <p id="steward-answer" data-testid="steward-answer"></p>
-              <div id="steward-diagnosis"></div>
-            </div>
           </div>
         </div>
       </aside>
@@ -240,6 +235,7 @@
           </nav>
 
           <div class="tb-right">
+            <button id="room-ops-btn" type="button" class="btn ghost sm" title="查看燃料预算与卡带版本槽"><span data-icon="zap" data-icon-size="13"></span><span>燃料与版本</span></button>
             <button id="room-env-btn" type="button" class="engine-dot-btn env-health-btn" title="零命令行配置 API Key 与检查本机环境">
               <span class="dot green" data-env-dot></span>
               <span data-env-label>环境与密钥</span>
@@ -836,6 +832,73 @@
         <button id="eh-recheck-btn" type="button" class="btn soft">重新体检</button>
         <button id="eh-cancel-btn" type="button" class="btn soft">关闭</button>
         <button id="eh-save-btn" type="button" class="btn primary">保存密钥并生效</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 9：燃料与版本槽（用量统计、全局预算护栏、不可变版本热重载与回滚） -->
+  <div id="ops-fuel-modal" class="modal-mask hidden" data-testid="ops-fuel-modal">
+    <div class="modal-box modal-lg" role="dialog" aria-modal="true" aria-labelledby="ops-fuel-title">
+      <div class="modal-head">
+        <div class="rm-head-left">
+          <h3 id="ops-fuel-title">燃料与版本槽</h3>
+          <span id="ops-summary-pill" class="mini-badge green">加载中…</span>
+        </div>
+        <button id="ops-close" type="button" class="close-x" aria-label="关闭"><span data-icon="x" data-icon-size="15"></span></button>
+      </div>
+      <div class="modal-body">
+        <div class="ops-head-bar">
+          <div class="seg-mini" id="ops-tabs">
+            <button type="button" class="active" data-ops-tab="fuel">燃料与预算</button>
+            <button type="button" data-ops-tab="releases">版本槽 <span id="ops-rel-count" class="utab-cnt">0</span></button>
+          </div>
+          <button id="ops-refresh-btn" type="button" class="btn ghost sm"><span data-icon="rotate-cw" data-icon-size="12"></span> 刷新</button>
+        </div>
+
+        <div id="ops-pane-fuel" class="stack-form">
+          <div id="ops-usage-grid" class="ops-kpi-grid"></div>
+          <div class="ops-bar-box" id="ops-budget-bar-wrap">
+            <div class="ops-bar-head">
+              <strong id="ops-budget-bar-label">全局日预算使用率</strong>
+              <span id="ops-budget-bar-text" class="muted small-note">未设限</span>
+            </div>
+            <div class="ops-bar-track"><div id="ops-budget-bar-fill" class="ops-bar-fill" style="width:0%"></div></div>
+          </div>
+          <form id="ops-budget-form" class="stack-form">
+            <div class="form-3col">
+              <div class="form-group">
+                <label for="ops-token-limit">日 Token 上限（0=不限）</label>
+                <input id="ops-token-limit" class="ctrl" type="number" min="0" step="1000" value="0">
+              </div>
+              <div class="form-group">
+                <label for="ops-cost-limit">日费用上限 USD（0=不限）</label>
+                <input id="ops-cost-limit" class="ctrl" type="number" min="0" step="0.1" value="0">
+              </div>
+              <div class="form-group">
+                <label for="ops-warn-pct">黄线预警比例（%）</label>
+                <input id="ops-warn-pct" class="ctrl" type="number" min="10" max="95" value="80">
+              </div>
+            </div>
+            <label class="ops-check-row">
+              <input id="ops-pause-on-limit" type="checkbox" checked>
+              <span>达到红线 100% 时，当前轮完成后自动软暂停全部定时任务</span>
+            </label>
+          </form>
+        </div>
+
+        <div id="ops-pane-releases" class="stack-form hidden">
+          <div class="ops-rel-toolbar">
+            <span class="muted small-note">不可变版本槽零停机热切换；发现异常可随时回滚上一稳定版</span>
+            <button id="ops-hot-reload-btn" type="button" class="btn primary sm" data-testid="ops-hot-reload-btn"><span data-icon="rotate-cw" data-icon-size="12"></span> 检查并热重载版本</button>
+          </div>
+          <div id="ops-releases-list" class="ops-rel-list"></div>
+        </div>
+
+        <p id="ops-status-note" class="muted small-note"></p>
+      </div>
+      <div class="modal-foot">
+        <button id="ops-cancel-btn" type="button" class="btn soft">关闭</button>
+        <button id="ops-save-budget-btn" type="button" class="btn primary">保存预算护栏</button>
       </div>
     </div>
   </div>

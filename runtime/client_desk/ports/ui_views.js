@@ -14,6 +14,7 @@
       STATES,
       STEP_STATES,
       INST_STATES,
+      IS_WEB_HEADLESS,
       request,
       errorText
     } = ctx;
@@ -217,7 +218,7 @@
         STATES,
         card,
         onWakeNow: () => { if (s.selectedInstanceId) void runInstanceWake(s.selectedInstanceId, inst?.name || '实例'); },
-        onRevealToken: (tok) => void f.revealMediaToken(tok),
+        onRevealToken: IS_WEB_HEADLESS ? null : (tok) => void f.revealMediaToken(tok),
         onOpenLightbox: (info) => f.openLightbox(info),
         onAskSteward: (prompt) => {
           s.roomDockOpen = true;
@@ -246,9 +247,8 @@
       if (!hasPaths) return;
       const targetRoundId = round.round_id;
       try {
-        const res = await request({ op: 'runtime_resolve_media', outputs });
-        const items = Array.isArray(res?.items) ? res.items : [];
-        s.roundMediaCache.set(targetRoundId, items);
+        const items = await f.resolveMediaOutputs(outputs, { includeTextPreview: true });
+        f.cacheRoundMedia(targetRoundId, items);
         if (s.selectedRoundId === targetRoundId && s.currentInstDetail?.instance?.id === inst?.id) {
           instancesPort.renderRoundArtifactStage(stage, round, items, commonOpts);
         }
@@ -308,7 +308,6 @@
           topSt.textContent = INST_STATES[inst.status] || inst.status;
           topSt.dataset.instState = inst.status;
         }
-        if ($('room-top-trigger')) $('room-top-trigger').textContent = instancesPort.formatTriggerShort(inst.trigger);
         populateRoomSwitcher(inst.id);
 
         // 房间标题、卡带标签与开关按钮

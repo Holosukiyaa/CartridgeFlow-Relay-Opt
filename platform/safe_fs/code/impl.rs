@@ -5,7 +5,10 @@ use std::{
     fs::{self, File},
     io::Write,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicU64, Ordering},
 };
+
+static ATOMIC_REPLACE_SEQ: AtomicU64 = AtomicU64::new(1);
 
 /// 统一 request_id 校验（原工程重复了 4 份）。
 pub fn is_valid_request_id(id: &str) -> bool {
@@ -331,20 +334,31 @@ pub fn atomic_publish_dir_no_replace(_stage: &Path, _dest: &Path) -> Result<(), 
     Err("当前平台暂未提供无覆盖目录原子重命名原语".into())
 }
 
-/// 原子替换单个文件（先写同目录临时文件，再在 Windows 用 `MoveFileExW` / 非 Windows 用 `rename` 替换）。
+/// 原子替换单个文件（同目录唯一临时文件 `File::create + write_all + sync_all`，再原子替换并 `sync_dir` 刷盘父目录）。
 pub fn atomic_write_bytes_replace(path: &Path, bytes: &[u8]) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| format!("创建目录失败：{e}"))?;
     }
+    let seq = ATOMIC_REPLACE_SEQ.fetch_add(1, Ordering::Relaxed);
     let tmp = path.with_extension(format!(
-        "reltmp.{}.{}",
+        "reltmp.{}.{}.{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|d| d.as_nanos())
-            .unwrap_or(0)
+            .unwrap_or(0),
+        seq
     ));
-    std::fs::write(&tmp, bytes).map_err(|e| format!("写入临时文件失败：{e}"))?;
+    {
+        let mut file = File::create(&tmp).map_err(|e| format!("创建临时文件失败：{e}"))?;
+        file.write_all(bytes)
+            .and_then(|_| file.flush())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| {
+                let _ = std::fs::remove_file(&tmp);
+                format!("写入并落盘临时文件失败：{e}")
+            })?;
+    }
     #[cfg(windows)]
     {
         use std::os::windows::ffi::OsStrExt;
@@ -367,6 +381,15 @@ pub fn atomic_write_bytes_replace(path: &Path, bytes: &[u8]) -> Result<(), Strin
         if let Err(err) = std::fs::rename(&tmp, path) {
             let _ = std::fs::remove_file(&tmp);
             return Err(format!("原子替换文件失败：{err}"));
+        }
+    }
+    let sync_parent = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if let Ok(dir) = Dir::open_ambient_dir(sync_parent, cap_std::ambient_authority()) {
+        if let Err(err) = sync_dir(&dir) {
+            eprintln!("safe_fs.atomic_write_sync_dir_warning: {err}");
         }
     }
     Ok(())

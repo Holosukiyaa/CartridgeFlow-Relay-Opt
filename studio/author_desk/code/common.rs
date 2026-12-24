@@ -14,10 +14,6 @@ pub const WINDOW_LABEL: &str = "author";
 
 pub(super) static MEDIA_SEQ: AtomicU64 = AtomicU64::new(1);
 
-pub fn is_allowed_author_path(path: &str) -> bool {
-    matches!(path, "/author.html" | "/runtime.html")
-}
-
 pub fn window_label_matches(label: &str) -> bool {
     label == WINDOW_LABEL
 }

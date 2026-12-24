@@ -17,6 +17,7 @@ use std::{
 const MAX_WORKSPACE_FILE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_WORKSPACE_TOTAL_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_WORKSPACE_FILE_COUNT: usize = 500;
+pub const MAX_CHECKPOINTS_PER_CARD: usize = 20;
 
 static CHECKPOINT_SEQ: AtomicU64 = AtomicU64::new(1);
 
@@ -162,6 +163,54 @@ pub fn remove_checkpoint_dir(
         fs::remove_dir_all(&dir).map_err(|e| format!("删除检查点目录失败：{e}"))?;
     }
     Ok(())
+}
+
+/// 按卡带裁剪过期检查点：优先保留各对话当前活跃检查点与最新快照，最多保留 `max_keep` 条并清理磁盘目录。
+pub fn prune_old_checkpoints(
+    runs_root: &Path,
+    card_id: &str,
+    index: &mut CheckpointIndexFile,
+    max_keep: usize,
+    is_safe_id: &dyn Fn(&str) -> bool,
+) -> usize {
+    if max_keep == 0 || index.checkpoints.len() <= max_keep {
+        return 0;
+    }
+    let active_ids: std::collections::HashSet<String> =
+        index.active_by_conversation.values().cloned().collect();
+    let mut keep_positions = std::collections::BTreeSet::new();
+    for (i, cp) in index.checkpoints.iter().enumerate().rev() {
+        if active_ids.contains(&cp.checkpoint_id) && keep_positions.len() < max_keep {
+            keep_positions.insert(i);
+        }
+    }
+    for i in (0..index.checkpoints.len()).rev() {
+        if keep_positions.len() >= max_keep {
+            break;
+        }
+        keep_positions.insert(i);
+    }
+
+    let mut kept = Vec::with_capacity(keep_positions.len());
+    let mut removed = 0usize;
+    for (i, cp) in index.checkpoints.drain(..).enumerate() {
+        if keep_positions.contains(&i) {
+            kept.push(cp);
+        } else {
+            let _ = remove_checkpoint_dir(runs_root, card_id, &cp.checkpoint_id, is_safe_id);
+            removed += 1;
+        }
+    }
+    index.checkpoints = kept;
+    let valid_ids: std::collections::HashSet<&str> = index
+        .checkpoints
+        .iter()
+        .map(|c| c.checkpoint_id.as_str())
+        .collect();
+    index
+        .active_by_conversation
+        .retain(|_, cid| valid_ids.contains(cid.as_str()));
+    removed
 }
 
 pub fn resolve_card_workspace_dir(

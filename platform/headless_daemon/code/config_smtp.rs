@@ -23,6 +23,7 @@ pub struct HeadlessOptions {
 
 #[derive(Debug, Clone)]
 pub struct RuntimePaths {
+    pub runs_root: PathBuf,
     pub data_dir: PathBuf,
     pub media_dir: PathBuf,
     pub evidence_dir: PathBuf,
@@ -111,6 +112,7 @@ pub fn resolve_runtime_paths(opts: &HeadlessOptions, runs_root: &Path) -> Runtim
     let _ = fs::create_dir_all(&evidence_dir);
 
     RuntimePaths {
+        runs_root: runs_root.to_path_buf(),
         data_dir,
         media_dir,
         evidence_dir,
@@ -320,9 +322,14 @@ pub fn should_notify_instance_event(
             | "briefing_ack"
             | "trigger_updated"
             | "hot_update"
+            | "hot_update_staged"
             | "budget_updated"
             | "watchdog_updated"
             | "release_activated"
+            | "paused"
+            | "resumed"
+            | "reflection"
+            | "deleted"
     ) {
         return false;
     }

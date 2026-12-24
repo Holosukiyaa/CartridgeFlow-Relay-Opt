@@ -10,4 +10,4 @@
 
 如果外部工具不支持 MCP `2025-11-25` 协议、返回超过 256 个工具或要求分页，这里也会立刻亮红灯停机。
 
-- **安全取值（`v1.0.0-beta.2`）**：清理子进程 `stdout`/`stdin`、`service` 句柄与工具声明字段处的 `.unwrap()`，改为显式 `PreflightError`。
+- **安全取值与进程树绑定**：清理 `.unwrap()` 改为显式 `PreflightError`；Windows 经 Job Object (`KILL_ON_JOB_CLOSE`)、Unix 经独立 `process_group(0)` 绑定进程树，并通过 `Connection::kill_process_tree` 彻底回收孙进程。

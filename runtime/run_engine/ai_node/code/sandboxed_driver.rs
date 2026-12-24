@@ -131,7 +131,8 @@ async fn run_sandboxed_acp_single_turn(
         .current_dir(sandbox_dir)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::null())
+        .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
 
@@ -436,7 +437,8 @@ pub async fn call_sandboxed_agent_driver_core(
         .current_dir(sandbox_dir)
         .stdin(if pass_via_stdin { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
     #[cfg(windows)]
     proc_cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
 

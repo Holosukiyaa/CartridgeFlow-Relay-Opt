@@ -3,7 +3,10 @@
 use super::DesktopCard;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
-use std::path::{Path, PathBuf};
+use std::{
+    collections::BTreeSet,
+    path::{Path, PathBuf},
+};
 
 // =========================================================================
 // 不可变版本槽热更新与金丝雀自动回滚原语（纯本房内部实现，严禁覆盖 data/ 与 *.db）
@@ -226,6 +229,79 @@ fn collect_non_protected_files_under(base: &Path, cur: &Path, out: &mut Vec<(Str
     }
 }
 
+/// 清理生产卡带目录中已从目标版本移除的陈旧非受保护文件，严格不动 `data/`、`*.db` 与隐藏文件。
+fn remove_stale_non_protected_files(base: &Path, cur: &Path, keep_rels: &BTreeSet<String>) {
+    let Ok(rd) = std::fs::read_dir(cur) else { return };
+    for ent in rd.flatten() {
+        let p = ent.path();
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else { continue };
+        if name.starts_with('.') || name == "__pycache__" || name == "release_meta.json" {
+            continue;
+        }
+        let Ok(rel) = p.strip_prefix(base) else { continue };
+        let rel_str = rel.to_string_lossy().replace('\\', "/");
+        if is_protected_runtime_rel(&rel_str) {
+            continue;
+        }
+        if p.is_dir() {
+            remove_stale_non_protected_files(base, &p, keep_rels);
+            if std::fs::read_dir(&p)
+                .ok()
+                .is_some_and(|mut it| it.next().is_none())
+            {
+                let _ = std::fs::remove_dir(&p);
+            }
+        } else if p.is_file() && !keep_rels.contains(&rel_str) {
+            let _ = std::fs::remove_file(&p);
+        }
+    }
+}
+
+/// 清理 `_releases/<card_id>/` 下过旧的 `rev-*` 目录：始终保留 `current_rev`、`previous_rev`、`pending_release` 以及最近 `max_keep` 个版本槽。
+pub fn prune_old_release_revs(cards_root: &Path, card_id: &str, max_keep: usize) {
+    let rdir = releases_dir_for_card(cards_root, card_id);
+    let Ok(rd) = std::fs::read_dir(&rdir) else { return };
+
+    let mut keep = BTreeSet::new();
+    if let Some(ptr) = read_release_pointer(cards_root, card_id) {
+        keep.insert(ptr.current_rev);
+        if let Some(prev) = ptr.previous_rev {
+            keep.insert(prev);
+        }
+    }
+    if let Some(pending) = read_pending_release(cards_root, card_id) {
+        keep.insert(pending.target_rev);
+    }
+
+    let mut rev_dirs: Vec<(u64, String, PathBuf)> = Vec::new();
+    for ent in rd.flatten() {
+        let p = ent.path();
+        if !p.is_dir() {
+            continue;
+        }
+        let Some(name) = p.file_name().and_then(|s| s.to_str()) else { continue };
+        if !name.starts_with("rev-") {
+            continue;
+        }
+        let created = std::fs::read_to_string(p.join("release_meta.json"))
+            .ok()
+            .and_then(|s| serde_json::from_str::<Value>(&s).ok())
+            .and_then(|m| m["created_at_epoch"].as_u64())
+            .unwrap_or(0);
+        rev_dirs.push((created, name.to_owned(), p));
+    }
+
+    rev_dirs.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, name, _) in rev_dirs.iter().take(max_keep) {
+        keep.insert(name.clone());
+    }
+    for (_, name, path) in rev_dirs {
+        if !keep.contains(&name) {
+            let _ = std::fs::remove_dir_all(&path);
+        }
+    }
+}
+
 /// 将不可变版本槽 `_releases/<card_id>/<target_rev>/` 原子激活至生产目录 `<cards_root>/<card_id>/`、
 /// 同步 `bindings.json`、`runtime.json` 与 `active_release.json`，严禁触碰 `data/` 与 `*.db`。
 #[allow(clippy::too_many_arguments)]
@@ -348,16 +424,19 @@ pub fn activate_release_rev_on_disk(
         }
     }
 
-    // 同步版本槽内所有非运行态文件到 `<cards_root>/<card_id>/`（严格不动 data/ 与 *.db）
+    // 同步版本槽内所有非运行态文件到 `<cards_root>/<card_id>/`（严格不动 data/ 与 *.db），并清理旧版遗留的非受保护文件
     std::fs::create_dir_all(&target_card_dir).map_err(|e| format!("创建生产卡带目录失败：{e}"))?;
     let mut rev_files = Vec::new();
     collect_non_protected_files_under(&rev_dir, &rev_dir, &mut rev_files);
+    let mut keep_rels = BTreeSet::new();
     for (rel, bytes) in &rev_files {
         if !is_safe_release_rel(rel) || is_protected_runtime_rel(rel) {
             continue;
         }
         write_atomic(&target_card_dir.join(rel), bytes)?;
+        keep_rels.insert(rel.clone());
     }
+    remove_stale_non_protected_files(&target_card_dir, &target_card_dir, &keep_rels);
 
     // 读取并原子更新 runtime.json 与 bindings.json
     let runtime_dir = config_path.parent().unwrap_or_else(|| Path::new("."));
@@ -499,6 +578,7 @@ pub fn activate_release_rev_on_disk(
     };
     write_release_pointer(cards_root, &next_ptr, write_atomic)?;
     let _ = std::fs::remove_file(releases_card_root.join("pending_release.json"));
+    prune_old_release_revs(cards_root, card_id, 10);
     Ok(next_ptr)
 }
 
@@ -577,5 +657,6 @@ pub fn stage_remote_bundle_release(
         &releases_card_root.join("pending_release.json"),
         &serde_json::to_vec_pretty(&pending).map_err(|e| e.to_string())?,
     )?;
+    prune_old_release_revs(cards_root, card_id, 10);
     Ok(pending)
 }

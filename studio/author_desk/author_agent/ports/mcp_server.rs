@@ -9,6 +9,10 @@ struct AuthorMcpServer {
 }
 
 impl AuthorMcpServer {
+    fn resolve_card_dir(&self, card_id: &str) -> PathBuf {
+        self.ws.resolve_card_dir(card_id)
+    }
+
     fn client(&self) -> String {
         self.client_name
             .lock()
@@ -63,7 +67,8 @@ impl AuthorMcpServer {
             Ok(d) => d,
             Err(e) => return Self::err_result("draft.init_failed", e, "Retry cf_desk_overview."),
         };
-        let xray = actual::build_card_xray(&self.ws.cards_root, &draft.card);
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
+        let xray = actual::build_card_xray(&card_dir, &draft.card);
         let steps_brief: Vec<Value> = inspected["validation"]["plan"]
             .as_array()
             .into_iter()
@@ -123,7 +128,7 @@ impl AuthorMcpServer {
             .iter()
             .filter_map(|v| serde_json::to_value(v).ok())
             .collect();
-        let ux_lint = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+        let ux_lint = actual::audit_card_ux_contract(&card_dir, &draft.card, &view_inputs_json);
         let overview_hint = if ux_lint["issue_count"].as_u64().unwrap_or(0) > 0 {
             format!(
                 "{} Call cf_slot_read(slot_id) or cf_step_xray(step_id) to inspect details.",
@@ -160,7 +165,8 @@ impl AuthorMcpServer {
             Ok(d) => d,
             Err(e) => return Self::err_result("card.not_found", e, "Call cf_desk_overview first."),
         };
-        let xray = actual::build_card_xray(&self.ws.cards_root, &draft.card);
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
+        let xray = actual::build_card_xray(&card_dir, &draft.card);
         let Some(step_info) = xray["steps"].get(step_id) else {
             return Self::err_result(
                 "step.not_found",
@@ -190,12 +196,14 @@ impl AuthorMcpServer {
             return Self::err_result("input.invalid", "Missing required parameter: slot_id", "Call cf_desk_overview to list slot_ids.");
         };
         let item_filter = args.get("item_id").and_then(Value::as_str);
+        let card_id = args.get("card_id").and_then(Value::as_str);
         let mut state = actual::load_bridge_state(&self.ws.runs_root);
-        let draft = match self.ws.load_or_init_draft(&state, None) {
+        let draft = match self.ws.load_or_init_draft(&state, card_id) {
             Ok(d) => d,
             Err(e) => return Self::err_result("card.not_found", e, "Call cf_desk_overview first."),
         };
-        let xray = actual::build_card_xray(&self.ws.cards_root, &draft.card);
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
+        let xray = actual::build_card_xray(&card_dir, &draft.card);
         let Some(slot) = xray["slots"]
             .as_array()
             .and_then(|arr| arr.iter().find(|s| s["id"].as_str() == Some(slot_id)))
@@ -259,7 +267,9 @@ impl AuthorMcpServer {
             .unwrap_or(false);
 
         let mut state = actual::load_bridge_state(&self.ws.runs_root);
-        let written = match actual::validate_and_write_slot_item(&self.ws.cards_root, slot_id, item_id, content) {
+        let active_cid = self.ws.resolve_active_card_id(&state, args.get("card_id").and_then(Value::as_str));
+        let card_dir = self.resolve_card_dir(&active_cid);
+        let written = match actual::validate_and_write_slot_item(&card_dir, slot_id, item_id, content) {
             Ok(v) => v,
             Err(err) => {
                 actual::record_agent_action(&mut state, &self.client(), "cf_slot_upsert", false, format!("写入插槽 {slot_id} 被拒：{err}"), Some(slot_id.to_owned()));
@@ -379,24 +389,17 @@ impl AuthorMcpServer {
             state.highlighted_step_id = Some(new_id.to_owned());
             changes.push(format!("新增步骤 {new_id}"));
         }
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
         if let Some(preset_val) = args.get("preset_upsert").filter(|v| v.is_object()) {
-            let set_default = args
-                .get("preset_set_default")
-                .and_then(Value::as_bool)
-                .unwrap_or(false);
+            let set_default = args.get("preset_set_default").and_then(Value::as_bool).unwrap_or(false);
             let pid = preset_val["id"].as_str().unwrap_or("preset").to_owned();
-            if let Err(err) = actual::upsert_preset_item(
-                &self.ws.cards_root,
-                &draft.card,
-                preset_val.clone(),
-                set_default,
-            ) {
+            if let Err(err) = actual::upsert_preset_item(&card_dir, &draft.card, preset_val.clone(), set_default) {
                 return Self::err_result("preset.invalid", err, "Fix preset fields or stop_after/bypass validity and retry.");
             }
             changes.push(format!("更新预设 {pid}"));
         }
         if let Some(del_pid) = args.get("preset_delete").and_then(Value::as_str).filter(|s| !s.trim().is_empty()) {
-            if let Err(err) = actual::delete_preset_item(&self.ws.cards_root, &draft.card, del_pid.trim()) {
+            if let Err(err) = actual::delete_preset_item(&card_dir, &draft.card, del_pid.trim()) {
                 return Self::err_result("preset.invalid", err, "Check available preset IDs from cf_desk_overview.");
             }
             changes.push(format!("删除预设 {}", del_pid.trim()));
@@ -469,7 +472,8 @@ impl AuthorMcpServer {
             .iter()
             .filter_map(|v| serde_json::to_value(v).ok())
             .collect();
-        let ux_lint = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
+        let ux_lint = actual::audit_card_ux_contract(&card_dir, &draft.card, &view_inputs_json);
         let ux_fix = ux_lint["fix_hint"].as_str().unwrap_or("");
 
         if !do_export {
@@ -497,7 +501,7 @@ impl AuthorMcpServer {
             }));
         }
 
-        match author_studio::export_portable_package(&draft, &self.ws.cards_root, &self.ws.exports_root, None) {
+        match author_studio::export_portable_package(&draft, &card_dir, &self.ws.exports_root, None) {
             Ok(exported) => {
                 state.draft = serde_json::to_value(&draft).ok();
                 state.last_export = Some(exported.clone());
@@ -576,12 +580,8 @@ impl AuthorMcpServer {
         }
         let preset_id_arg = args.get("preset_id").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
         let explicit_stop_after = args.get("stop_after").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
-        let preset_bundle = match actual::resolve_preset_execution_bundle(
-            &self.ws.cards_root,
-            &draft.card,
-            preset_id_arg,
-            None,
-        ) {
+        let card_dir = self.resolve_card_dir(draft.card["id"].as_str().unwrap_or(""));
+        let preset_bundle = match actual::resolve_preset_execution_bundle(&card_dir, &draft.card, preset_id_arg, None) {
             Ok(b) => b,
             Err(err) => return Self::err_result("preset.invalid", err, "Check available preset_id values in presets_doc."),
         };
@@ -658,16 +658,7 @@ impl AuthorMcpServer {
             step_strategies,
         };
 
-        match author_trial::run_step_trial(
-            &self.ws.cards_root,
-            &self.ws.runs_root,
-            bindings_path,
-            &draft.card,
-            &default_inputs,
-            req,
-        )
-        .await
-        {
+        match author_trial::run_step_trial(&card_dir, &self.ws.runs_root, bindings_path, &draft.card, &default_inputs, req).await {
             Ok(exec) => {
                 let rec = &exec.record;
                 let step_outputs: Vec<(String, Value)> = rec
@@ -681,7 +672,7 @@ impl AuthorMcpServer {
                     .iter()
                     .filter_map(|v| serde_json::to_value(v).ok())
                     .collect();
-                let card_ux = actual::audit_card_ux_contract(&self.ws.cards_root, &draft.card, &view_inputs_json);
+                let card_ux = actual::audit_card_ux_contract(&card_dir, &draft.card, &view_inputs_json);
                 let mut combined_issues: Vec<Value> = Vec::new();
                 if let Some(arr) = trace_ux["issues"].as_array() {
                     combined_issues.extend(arr.iter().cloned());
@@ -862,14 +853,9 @@ impl AuthorMcpServer {
         let step_id = args.get("step_id").and_then(Value::as_str);
         let approved_by = args.get("approved_by").and_then(Value::as_str).unwrap_or("author");
         let mut state = actual::load_bridge_state(&self.ws.runs_root);
-        match author_trial::promote_trial_to_locked(
-            &self.ws.cards_root,
-            &self.ws.runs_root,
-            trial_id,
-            step_id,
-            reason,
-            approved_by,
-        ) {
+        let promote_cid = self.ws.resolve_trial_card_id(&state, trial_id, args.get("card_id").and_then(Value::as_str));
+        let card_dir = self.resolve_card_dir(&promote_cid);
+        match author_trial::promote_trial_to_locked(&card_dir, &self.ws.runs_root, trial_id, step_id, reason, approved_by) {
             Ok(mut res) => {
                 let locked_step = res["promoted"]["step_id"].as_str().unwrap_or("").to_owned();
                 let ver = res["promoted"]["version"].as_u64().unwrap_or(1);

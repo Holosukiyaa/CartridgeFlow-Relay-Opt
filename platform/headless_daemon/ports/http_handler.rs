@@ -48,7 +48,8 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             });
             let cat = dispatch_desktop_request(&state.cmd_tx, json!({"op": "catalog"}))
                 .unwrap_or_else(|_| json!({}));
-            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
+            let card_dirs = state.card_dirs_snapshot();
+            let card_flows = actual::discover_card_flows(&card_dirs, &state.paths.data_dir);
             let mounted_extensions = actual::detect_mounted_extensions(
                 cat["cards"].as_array().map(Vec::as_slice).unwrap_or(&[]),
                 &state.paths.news_db,
@@ -74,7 +75,8 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             );
         }
         ("GET", "/api/flows") => {
-            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
+            let card_dirs = state.card_dirs_snapshot();
+            let card_flows = actual::discover_card_flows(&card_dirs, &state.paths.data_dir);
             let _ = actual::write_json_response(
                 &mut stream,
                 200,
@@ -96,6 +98,10 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                     return;
                 }
             };
+            let is_release_mut = matches!(
+                body["op"].as_str(),
+                Some("card_hot_reload" | "card_rollback_release")
+            );
             let (reply_tx, reply_rx) = oneshot::channel();
             if state
                 .cmd_tx
@@ -114,6 +120,9 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             }
             match reply_rx.blocking_recv() {
                 Ok(Ok(val)) => {
+                    if is_release_mut && val["ok"].as_bool() != Some(false) {
+                        state.refresh_card_dirs();
+                    }
                     let _ = actual::write_json_response(&mut stream, 200, &val);
                 }
                 Ok(Err(api_err)) => {
@@ -135,9 +144,13 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                 return;
             }
             let (sse_tx, sse_rx) = std::sync::mpsc::sync_channel::<Value>(64);
+            let (cancel_tx, cancel_rx) = oneshot::channel::<()>();
             if state
                 .cmd_tx
-                .send(DaemonCommand::SubscribeSse { tx: sse_tx })
+                .send(DaemonCommand::SubscribeSse {
+                    tx: sse_tx,
+                    cancel: cancel_rx,
+                })
                 .is_err()
             {
                 return;
@@ -145,9 +158,6 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             while !state.stop_flag.load(Ordering::Acquire) {
                 match sse_rx.recv_timeout(Duration::from_secs(15)) {
                     Ok(ev) => {
-                        if ev.is_null() {
-                            continue;
-                        }
                         if actual::write_sse_event(&mut stream, "relay:event", &ev).is_err() {
                             break;
                         }
@@ -162,6 +172,7 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                     Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
                 }
             }
+            drop(cancel_tx);
         }
         ("GET", "/api/index") => {
             // 面向 AI / Agent 的通用轻量化结构化 JSON 索引层：一跳获取全部已装载卡带、试跑、长期实例、通用产物血缘与按需挂载扩展
@@ -172,7 +183,8 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                 safe_fs::is_safe_relative_path(p, false, false, Some(240))
             });
             let cards_slice = cat["cards"].as_array().map(Vec::as_slice).unwrap_or(&[]);
-            let card_flows = actual::discover_card_flows(&state.card_dirs, &state.paths.data_dir);
+            let card_dirs = state.card_dirs_snapshot();
+            let card_flows = actual::discover_card_flows(&card_dirs, &state.paths.data_dir);
             let mounted_extensions = actual::detect_mounted_extensions(
                 cards_slice,
                 &state.paths.news_db,
@@ -411,7 +423,13 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
         ("POST", "/api/hot-reload") => {
             match dispatch_desktop_request(&state.cmd_tx, json!({"op": "card_hot_reload"})) {
                 Ok(val) => {
-                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                    if val["ok"].as_bool() == Some(false) {
+                        let code = if is_busy_error_payload(&val) { 409 } else { 400 };
+                        let _ = actual::write_json_response(&mut stream, code, &val);
+                    } else {
+                        state.refresh_card_dirs();
+                        let _ = actual::write_json_response(&mut stream, 200, &val);
+                    }
                 }
                 Err(err) => {
                     let _ = actual::write_json_response(&mut stream, 400, &err);
@@ -431,7 +449,13 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             }
             match dispatch_desktop_request(&state.cmd_tx, body) {
                 Ok(val) => {
-                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                    if val["ok"].as_bool() == Some(false) {
+                        let code = if is_busy_error_payload(&val) { 409 } else { 400 };
+                        let _ = actual::write_json_response(&mut stream, code, &val);
+                    } else {
+                        state.refresh_card_dirs();
+                        let _ = actual::write_json_response(&mut stream, 200, &val);
+                    }
                 }
                 Err(err) => {
                     let _ = actual::write_json_response(&mut stream, 400, &err);
@@ -497,7 +521,13 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             }
             match reply_rx.blocking_recv() {
                 Ok(Ok(val)) => {
-                    let _ = actual::write_json_response(&mut stream, 200, &val);
+                    if val["ok"].as_bool() == Some(false) {
+                        let code = if is_busy_error_payload(&val) { 409 } else { 400 };
+                        let _ = actual::write_json_response(&mut stream, code, &val);
+                    } else {
+                        state.refresh_card_dirs();
+                        let _ = actual::write_json_response(&mut stream, 200, &val);
+                    }
                 }
                 Ok(Err(msg)) => {
                     let _ = actual::write_json_response(&mut stream, 400, &json!({"ok": false, "error": msg}));
@@ -512,6 +542,34 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                 safe_fs::is_safe_relative_path(p, false, false, Some(240))
             });
             let _ = actual::write_json_response(&mut stream, 200, &payload);
+        }
+        ("GET", "/api/media/by-path") => {
+            let raw_path = req.query.get("path").map(String::as_str).unwrap_or("");
+            let card_dirs = state.card_dirs_snapshot();
+            match actual::resolve_safe_by_path_media(
+                raw_path,
+                &state.paths.media_dir,
+                &state.paths.data_dir,
+                &state.paths.runs_root,
+                &card_dirs,
+                &safe_fs::path_is_within,
+            ) {
+                Ok(file_path) => {
+                    let range = req.headers.get("range").map(String::as_str);
+                    let dl = req.query.get("download").is_some_and(|v| v == "1" || v == "true");
+                    let _ = actual::stream_file_response_ext(
+                        &mut stream,
+                        &file_path,
+                        range,
+                        dl,
+                        false,
+                        &[],
+                    );
+                }
+                Err((code, msg)) => {
+                    let _ = actual::write_json_response(&mut stream, code, &json!({"error": msg}));
+                }
+            }
         }
         ("GET", p) if p.starts_with("/api/media/file/") => {
             let rel = p.trim_start_matches("/api/media/file/");
@@ -642,6 +700,15 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
     }
 }
 
+fn is_busy_error_payload(val: &Value) -> bool {
+    let err_text = val["error"].as_str().unwrap_or("");
+    let lower = err_text.to_ascii_lowercase();
+    err_text.contains("正在执行")
+        || err_text.contains("运行中")
+        || lower.contains("busy")
+        || val["code"].as_str().is_some_and(|c| c.ends_with(".busy"))
+}
+
 fn parse_vault_route(path: &str) -> Option<(&str, &str, &str)> {
     let trimmed = path.strip_prefix("/api/vault/")?;
     let mut parts = trimmed.splitn(3, '/');
@@ -665,8 +732,10 @@ fn handle_vault_get(
         return;
     };
 
+    let card_dirs = state.card_dirs_snapshot();
+
     if rest == "state" {
-        if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+        if let Err(msg) = actual::find_declared_workbench_vault(&card_dirs, card_id, vault_id) {
             let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": msg}));
             return;
         }
@@ -687,7 +756,7 @@ fn handle_vault_get(
     }
 
     if let Some(font_key) = rest.strip_prefix("fonts/") {
-        if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+        if let Err(msg) = actual::find_declared_workbench_vault(&card_dirs, card_id, vault_id) {
             let _ = actual::write_json_response(stream, 404, &json!({"error": msg}));
             return;
         }
@@ -712,7 +781,7 @@ fn handle_vault_get(
 
     if let Some(data_rel) = rest.strip_prefix("data/") {
         match actual::resolve_vault_data_file(
-            &state.card_dirs,
+            &card_dirs,
             &state.paths.data_dir,
             card_id,
             vault_id,
@@ -731,7 +800,7 @@ fn handle_vault_get(
     }
 
     let asset_rel = rest.strip_prefix("assets/").unwrap_or(rest);
-    match actual::resolve_vault_asset(&state.card_dirs, card_id, vault_id, asset_rel, &|s| {
+    match actual::resolve_vault_asset(&card_dirs, card_id, vault_id, asset_rel, &|s| {
         safe_fs::is_safe_relative_path(s, false, false, Some(240))
     }) {
         Ok(file_path) => {
@@ -775,7 +844,8 @@ fn handle_vault_post(
         let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": "not_found"}));
         return;
     }
-    if let Err(msg) = actual::find_declared_workbench_vault(&state.card_dirs, card_id, vault_id) {
+    let card_dirs = state.card_dirs_snapshot();
+    if let Err(msg) = actual::find_declared_workbench_vault(&card_dirs, card_id, vault_id) {
         let _ = actual::write_json_response(stream, 404, &json!({"ok": false, "error": msg}));
         return;
     }
@@ -786,7 +856,13 @@ fn handle_vault_post(
             return;
         }
     };
-    match actual::write_vault_state(&state.paths.data_dir, card_id, vault_id, &body) {
+    match actual::write_vault_state(
+        &state.paths.data_dir,
+        card_id,
+        vault_id,
+        &body,
+        &safe_fs::atomic_write_bytes_replace,
+    ) {
         Ok(doc) => {
             let summary = actual::summarize_vault_state(&doc);
             let _ = actual::write_json_response(

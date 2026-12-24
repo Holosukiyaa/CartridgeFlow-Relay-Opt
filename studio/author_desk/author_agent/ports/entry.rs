@@ -259,6 +259,50 @@ impl AuthorWorkspace {
         })
     }
 
+    fn resolve_card_dir(&self, card_id: &str) -> PathBuf {
+        let cid = card_id.trim();
+        if !cid.is_empty() && !cid.contains('/') && !cid.contains('\\') && !cid.contains("..") {
+            let sub = self.cards_root.join(cid);
+            if sub.join("card.json").is_file() || sub.join("slots.json").is_file() {
+                return sub;
+            }
+        }
+        self.cards_root.clone()
+    }
+
+    fn resolve_active_card_id(&self, state: &AuthorBridgeState, explicit: Option<&str>) -> String {
+        explicit
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .or_else(|| (!state.active_card_id.is_empty()).then_some(state.active_card_id.as_str()))
+            .or_else(|| {
+                self.cards_cfg
+                    .first()
+                    .and_then(|c| c["id"].as_str())
+            })
+            .unwrap_or("")
+            .to_owned()
+    }
+
+    fn resolve_trial_card_id(
+        &self,
+        state: &AuthorBridgeState,
+        trial_id: &str,
+        explicit: Option<&str>,
+    ) -> String {
+        if let Some(cid) = explicit.map(str::trim).filter(|s| !s.is_empty()) {
+            return cid.to_owned();
+        }
+        if let Ok((detail, _)) =
+            author_trial::read_trial_detail(&self.runs_root, trial_id, false, false, false)
+        {
+            if let Some(cid) = detail["card_id"].as_str().filter(|s| !s.trim().is_empty()) {
+                return cid.to_owned();
+            }
+        }
+        self.resolve_active_card_id(state, None)
+    }
+
     fn resolve_card_entry(&self, card_id: Option<&str>) -> Result<&Value, String> {
         if let Some(id) = card_id.filter(|s| !s.trim().is_empty()) {
             self.cards_cfg

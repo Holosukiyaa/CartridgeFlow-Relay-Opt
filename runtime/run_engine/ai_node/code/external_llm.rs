@@ -183,7 +183,8 @@ async fn post_json_via_curl(
     cmd.args(["-sS", "-K", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
     #[cfg(windows)]
     cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
 
@@ -196,9 +197,11 @@ async fn post_json_via_curl(
         let _ = stdin.shutdown().await;
     }
 
-    let output = child
-        .wait_with_output()
+    let outer_timeout =
+        std::time::Duration::from_secs(timeout_secs.clamp(5, 120).saturating_add(10));
+    let output = tokio::time::timeout(outer_timeout, child.wait_with_output())
         .await
+        .map_err(|_| format!("HTTPS 请求超时（超过 {} 秒未返回）", outer_timeout.as_secs()))?
         .map_err(|e| format!("等待网络响应失败：{e}"))?;
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr);

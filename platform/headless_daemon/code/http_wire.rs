@@ -71,9 +71,15 @@ pub fn read_http_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, 
     let _ = stream.set_read_timeout(Some(Duration::from_secs(15)));
     let mut reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
     let mut request_line = String::new();
-    let n = reader.read_line(&mut request_line).map_err(|e| e.to_string())?;
+    let n = (&mut reader)
+        .take((MAX_HEADER_BYTES + 1) as u64)
+        .read_line(&mut request_line)
+        .map_err(|e| e.to_string())?;
     if n == 0 {
         return Ok(None);
+    }
+    if n > MAX_HEADER_BYTES {
+        return Err("请求头超出 64 KiB 限制".into());
     }
     let trimmed = request_line.trim_end_matches(['\r', '\n']);
     let mut parts = trimmed.split_whitespace();
@@ -87,8 +93,12 @@ pub fn read_http_request(stream: &mut TcpStream) -> Result<Option<HttpRequest>, 
     let mut headers = BTreeMap::new();
     let mut header_bytes = request_line.len();
     loop {
+        let remaining = MAX_HEADER_BYTES.saturating_sub(header_bytes);
         let mut line = String::new();
-        let read = reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        let read = (&mut reader)
+            .take((remaining + 1) as u64)
+            .read_line(&mut line)
+            .map_err(|e| e.to_string())?;
         if read == 0 {
             break;
         }
@@ -163,6 +173,7 @@ pub fn write_http_response(
     body: &[u8],
     extra_headers: &[(&str, &str)],
 ) -> std::io::Result<()> {
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut head = format!(
         "HTTP/1.1 {status_code} {reason}\r\n\
          Content-Type: {content_type}\r\n\
@@ -184,6 +195,7 @@ pub fn write_http_response(
 }
 
 pub fn write_json_response(stream: &mut TcpStream, status_code: u16, payload: &Value) -> std::io::Result<()> {
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let reason = match status_code {
         200 => "OK",
         400 => "Bad Request",
@@ -191,6 +203,9 @@ pub fn write_json_response(stream: &mut TcpStream, status_code: u16, payload: &V
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
+        409 => "Conflict",
+        413 => "Payload Too Large",
+        503 => "Service Unavailable",
         _ => "Internal Server Error",
     };
     let bytes = serde_json::to_vec(payload).unwrap_or_else(|_| b"{}".to_vec());
@@ -238,13 +253,16 @@ pub fn guess_content_type(path: &Path) -> &'static str {
         Some("woff") => "font/woff",
         Some("mp4") => "video/mp4",
         Some("webm") => "video/webm",
+        Some("mov") => "video/quicktime",
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
+        Some("gif") => "image/gif",
         Some("svg") => "image/svg+xml",
         Some("mp3") => "audio/mpeg",
         Some("wav") => "audio/wav",
-        Some("md" | "txt" | "srt" | "log") => "text/plain; charset=utf-8",
+        Some("m4a") => "audio/mp4",
+        Some("md" | "txt" | "srt" | "vtt" | "log") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -294,6 +312,7 @@ pub fn stream_file_response_ext(
     no_cache: bool,
     extra_headers: &[(&str, &str)],
 ) -> std::io::Result<()> {
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut file = File::open(file_path)?;
     let total = file.metadata()?.len();
     let ctype = guess_content_type(file_path);
@@ -460,10 +479,10 @@ pub fn format_instances_table(list_resp: &Value) -> String {
         let status = inst["status"].as_str().unwrap_or("-");
         let rounds = inst["total_rounds"].as_u64().unwrap_or(0);
         let mem = inst["memory_count"].as_u64().unwrap_or(0);
-        let trig = if inst["trigger"]["kind"].as_str() == Some("interval") {
-            format!("每{}s", inst["trigger"]["interval_secs"].as_u64().unwrap_or(0))
-        } else {
-            "手动".into()
+        let trig = match inst["trigger"]["kind"].as_str() {
+            Some("interval") => format!("每{}s", inst["trigger"]["interval_secs"].as_u64().unwrap_or(0)),
+            Some("daily_at") => format!("每日{}", inst["trigger"]["daily_time"].as_str().unwrap_or("08:00")),
+            _ => "手动".into(),
         };
         let hot = if inst["has_pending_hot_update"].as_bool() == Some(true) {
             " [待热更新]"
