@@ -1,0 +1,170 @@
+name: Deploy to HK VPS (Zero-Downtime Hot Sync)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "部署范围：auto（按改动智能判定）| ui | card | backend | all"
+        required: true
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - ui
+          - card
+          - backend
+          - all
+      card_id:
+        description: "当 mode=card 时指定热部署的卡带 ID（如 news-harvester）"
+        required: false
+        default: "news-harvester"
+
+concurrency:
+  group: deploy-hk-vps
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check VPS deploy secrets
+        id: secrets
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          if [ -z "$VPS_HOST" ] || [ -z "$VPS_SSH_KEY" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::尚未配置 GitHub Secrets（VPS_HOST / VPS_PORT / VPS_USER / VPS_SSH_KEY），本次跳过自动同步到 VPS。"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Detect changed layers
+        id: changes
+        if: steps.secrets.outputs.configured == 'true'
+        run: |
+          MODE="${{ github.event.inputs.mode || 'auto' }}"
+          DO_UI=false
+          DO_BACKEND=false
+          CHANGED_CARDS=""
+
+          if [ "$MODE" = "ui" ]; then
+            DO_UI=true
+          elif [ "$MODE" = "backend" ]; then
+            DO_BACKEND=true
+          elif [ "$MODE" = "card" ]; then
+            CHANGED_CARDS="${{ github.event.inputs.card_id || 'news-harvester' }}"
+          elif [ "$MODE" = "all" ]; then
+            DO_UI=true
+            DO_BACKEND=true
+          else
+            DIFF_FILES=$(git diff --name-only HEAD~1 HEAD 2>/dev/null || true)
+            echo "Changed files:"
+            echo "$DIFF_FILES"
+            if echo "$DIFF_FILES" | grep -qE '^desktop/web/'; then
+              DO_UI=true
+            fi
+            if echo "$DIFF_FILES" | grep -qE '^(Cargo\.toml|Cargo\.lock|src/|platform/|runtime/|studio/|schema/)'; then
+              DO_BACKEND=true
+            fi
+            CHANGED_CARDS=$(echo "$DIFF_FILES" | grep -oE '^examples/packages/[^/]+' | cut -d/ -f3 | sort -u | tr '\n' ' ' | xargs || true)
+          fi
+
+          echo "ui=$DO_UI" >> "$GITHUB_OUTPUT"
+          echo "backend=$DO_BACKEND" >> "$GITHUB_OUTPUT"
+          echo "cards=$CHANGED_CARDS" >> "$GITHUB_OUTPUT"
+          echo "Plan -> ui=$DO_UI | backend=$DO_BACKEND | cards=[$CHANGED_CARDS]"
+
+      - name: Setup Node & build Calm Studio UI
+        if: steps.secrets.outputs.configured == 'true' && steps.changes.outputs.ui == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: desktop/web/package-lock.json
+
+      - name: Build desktop/web
+        if: steps.secrets.outputs.configured == 'true' && steps.changes.outputs.ui == 'true'
+        working-directory: desktop/web
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Configure SSH to HK VPS
+        if: steps.secrets.outputs.configured == 'true' && (steps.changes.outputs.ui == 'true' || steps.changes.outputs.backend == 'true' || steps.changes.outputs.cards != '')
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PORT: ${{ secrets.VPS_PORT }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          PORT="${VPS_PORT:-22}"
+          USER_NAME="${VPS_USER:-root}"
+          ssh-keyscan -p "$PORT" -H "$VPS_HOST" >> ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host cf-vps
+            HostName ${VPS_HOST}
+            Port ${PORT}
+            User ${USER_NAME}
+            IdentityFile ~/.ssh/id_deploy
+            IdentitiesOnly yes
+            ServerAliveInterval 30
+          EOF
+          chmod 600 ~/.ssh/config
+          # 同步最新版远端部署脚本
+          ssh cf-vps "mkdir -p /srv/cf-relay/bin"
+          scp -q deploy/linux/vps_apply_update.sh cf-vps:/srv/cf-relay/bin/vps_apply_update.sh
+          ssh cf-vps "chmod 0755 /srv/cf-relay/bin/vps_apply_update.sh"
+
+      - name: Deploy Rust backend (incremental rebuild + ~2s swap)
+        if: steps.secrets.outputs.configured == 'true' && steps.changes.outputs.backend == 'true'
+        run: |
+          tar -czf - Cargo.toml Cargo.lock src platform studio runtime schema | \
+            ssh cf-vps 'set -e; d=/tmp/gh-src-$$; mkdir -p "$d"; tar -xzf - -C "$d"; /srv/cf-relay/bin/vps_apply_update.sh --backend "$d"; rm -rf "$d"'
+
+      - name: Hot-swap Calm Studio UI (zero-downtime, no container restart)
+        if: steps.secrets.outputs.configured == 'true' && steps.changes.outputs.ui == 'true'
+        run: |
+          tar -C desktop/web/dist -czf - . | \
+            ssh cf-vps 'set -e; d=/tmp/gh-ui-$$; mkdir -p "$d"; tar -xzf - -C "$d"; /srv/cf-relay/bin/vps_apply_update.sh --ui "$d"; rm -rf "$d"'
+
+      - name: Hot-deploy changed cartridges (zero-downtime release slot)
+        if: steps.secrets.outputs.configured == 'true' && steps.changes.outputs.cards != ''
+        env:
+          CHANGED_CARDS: ${{ steps.changes.outputs.cards }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          # 查询 VPS 当前已装载的卡带列表，仅对已上线卡带执行零停机热部署
+          INSTALLED=$(ssh cf-vps 'curl -fsS -X POST http://127.0.0.1:18420/api/desktop_request -H "Content-Type: application/json" -d "{\"op\":\"catalog\"}" | docker exec -i cf-relay /opt/cf-venv/bin/python -c "import sys,json; print(\" \".join(c[\"id\"] for c in json.load(sys.stdin).get(\"cards\",[])))"')
+          echo "Installed cards on VPS: [$INSTALLED]"
+          for cid in $CHANGED_CARDS; do
+            if echo " $INSTALLED " | grep -q " $cid "; then
+              if [ -f "examples/packages/${cid}/card.json" ]; then
+                echo "Hot-deploying card: $cid"
+                tar -C "examples/packages/${cid}" -czf - . | \
+                  ssh cf-vps "set -e; d=/tmp/gh-card-\$\$; mkdir -p \"\$d\"; tar -xzf - -C \"\$d\"; /srv/cf-relay/bin/vps_apply_update.sh --card '${cid}' \"\$d\" --note 'GitHub Actions ${COMMIT_SHA:0:7}'; rm -rf \"\$d\""
+              fi
+            else
+              echo "Skipping uninstalled card: $cid"
+            fi
+          done
+
+      - name: Verify live HTTPS health
+        if: steps.secrets.outputs.configured == 'true' && (steps.changes.outputs.ui == 'true' || steps.changes.outputs.backend == 'true' || steps.changes.outputs.cards != '')
+        run: |
+          ssh cf-vps "/srv/cf-relay/bin/vps_apply_update.sh --status"
+          curl -fsS https://relay.holosukiya.top/api/health | head -c 300
+          echo ""
