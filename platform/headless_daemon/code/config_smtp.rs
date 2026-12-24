@@ -30,6 +30,7 @@ pub struct RuntimePaths {
     pub news_db: PathBuf,
     pub public_url: String,
     pub web_token: Option<String>,
+    pub web_dist_dir: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone)]
@@ -107,6 +108,11 @@ pub fn resolve_runtime_paths(opts: &HeadlessOptions, runs_root: &Path) -> Runtim
         .map(|s| s.trim().to_owned())
         .filter(|s| !s.is_empty());
 
+    let web_dist_dir = env::var_os("CF_WEB_DIST_DIR")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .filter(|d| d.join("runtime.html").is_file());
+
     let _ = fs::create_dir_all(&data_dir);
     let _ = fs::create_dir_all(&media_dir);
     let _ = fs::create_dir_all(&evidence_dir);
@@ -119,6 +125,7 @@ pub fn resolve_runtime_paths(opts: &HeadlessOptions, runs_root: &Path) -> Runtim
         news_db,
         public_url,
         web_token,
+        web_dist_dir,
     }
 }
 

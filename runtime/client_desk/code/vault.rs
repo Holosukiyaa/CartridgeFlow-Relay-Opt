@@ -238,6 +238,33 @@ fn sort_priority(rel: &str, kind: &str) -> (u8, usize, String) {
     (rank, rel.matches('/').count(), lower)
 }
 
+pub(super) fn resolve_datastore_db_path(
+    cards_root: &Path,
+    card_dir: &Path,
+    db_rel: &str,
+) -> Option<PathBuf> {
+    let trimmed = db_rel.trim();
+    if let Some(env_db) = std::env::var_os("CF_NEWS_DB").filter(|v| !v.is_empty()) {
+        let env_path = PathBuf::from(env_db);
+        let req_name = Path::new(trimmed)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        let env_name = env_path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
+        if !req_name.is_empty()
+            && (req_name.eq_ignore_ascii_case("news.db") || req_name.eq_ignore_ascii_case(env_name))
+            && env_path.is_file()
+            && let Ok(canon) = env_path.canonicalize()
+        {
+            return Some(canon);
+        }
+    }
+    resolve_workspace_path(cards_root, card_dir, trimmed)
+}
+
 pub(super) fn resolve_workspace_path(cards_root: &Path, card_dir: &Path, raw: &str) -> Option<PathBuf> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.contains('\0') {
@@ -336,7 +363,7 @@ pub fn runtime_vault_list(
             let mut item_count = 0usize;
             if kind == "datastore" {
                 if let Some(db_rel) = v["db_path"].as_str() {
-                    if let Some(db_abs) = resolve_workspace_path(cards_root, &card_dir, db_rel) {
+                    if let Some(db_abs) = resolve_datastore_db_path(cards_root, &card_dir, db_rel) {
                         let probe = probe_sqlite_readonly(&db_abs);
                         item_count = probe["main_rows"]
                             .as_u64()
@@ -398,7 +425,7 @@ pub fn runtime_vault_list(
 
     if kind == "datastore" {
         let db_rel = vault["db_path"].as_str().unwrap_or("");
-        let db_abs = resolve_workspace_path(cards_root, &card_dir, db_rel)
+        let db_abs = resolve_datastore_db_path(cards_root, &card_dir, db_rel)
             .ok_or_else(|| format!("数据仓文件不存在或不在工作区内：{db_rel}"))?;
         let probe = probe_sqlite_readonly(&db_abs);
         return Ok(json!({
@@ -658,7 +685,7 @@ pub fn runtime_input_preview(
     if let Some(vaults) = slots_doc.as_ref().and_then(|d| d["attached_vaults"].as_array()) {
         if let Some(ds) = vaults.iter().find(|v| v["kind"].as_str() == Some("datastore")) {
             if let Some(db_rel) = ds["db_path"].as_str() {
-                if let Some(db_abs) = resolve_workspace_path(cards_root, &card_dir, db_rel) {
+                if let Some(db_abs) = resolve_datastore_db_path(cards_root, &card_dir, db_rel) {
                     datastore_hint = json!({
                         "vault_id": ds["id"],
                         "title": ds["title"],

@@ -12,8 +12,49 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
         }
     };
 
-    // 1. 静态 R5 前端页面资源（复用现有 runtime.html / common.css / R5a / R5b）
-    if req.method == "GET" && !req.path.starts_with("/api/") {
+    // 1. 静态前端资源：若配置了 CF_WEB_DIST_DIR（Calm Studio 新版前端），优先托管新版 UI，旧版 R5 保留在 /legacy 兜底
+    if req.method == "GET"
+        && !req.path.starts_with("/api/")
+        && !req.path.starts_with("/cfmedia/")
+    {
+        if req.path == "/legacy" {
+            if let Some((ctype, body)) = embedded_web_asset("/runtime.html") {
+                let _ = actual::write_http_response(
+                    &mut stream,
+                    200,
+                    "OK",
+                    ctype,
+                    body.as_bytes(),
+                    &[
+                        ("Cache-Control", "no-store, no-cache, must-revalidate"),
+                        ("Pragma", "no-cache"),
+                    ],
+                );
+                return;
+            }
+        }
+        if let Some(ref dist_dir) = state.paths.web_dist_dir {
+            if let Some((file_path, is_immutable)) =
+                actual::resolve_safe_web_dist_asset(dist_dir, &req.path, &|s| {
+                    safe_fs::is_safe_relative_path(s, false, false, Some(240))
+                })
+            {
+                let cache_val = if is_immutable {
+                    "public, max-age=31536000, immutable"
+                } else {
+                    "no-store, no-cache, must-revalidate"
+                };
+                let _ = actual::stream_file_response_ext(
+                    &mut stream,
+                    &file_path,
+                    None,
+                    false,
+                    false,
+                    &[("Cache-Control", cache_val)],
+                );
+                return;
+            }
+        }
         let asset_key = if req.path == "/" { "/runtime.html" } else { req.path.as_str() };
         if let Some((ctype, body)) = embedded_web_asset(asset_key) {
             let _ = actual::write_http_response(
@@ -86,7 +127,7 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                 }),
             );
         }
-        ("POST", "/api/desktop_request") => {
+        ("POST", "/api/desktop_request") | ("POST", "/api/runtime/request") => {
             let body: Value = match serde_json::from_slice(&req.body) {
                 Ok(v) => v,
                 Err(_) => {
@@ -137,7 +178,7 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                 }
             }
         }
-        ("GET", "/api/events") => {
+        ("GET", "/api/events") | ("GET", "/api/runtime/events") => {
             let _ = stream.set_read_timeout(None);
             let _ = stream.set_write_timeout(Some(Duration::from_secs(10)));
             if actual::write_sse_headers(&mut stream).is_err() {
@@ -543,12 +584,13 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
             });
             let _ = actual::write_json_response(&mut stream, 200, &payload);
         }
-        ("GET", "/api/media/by-path") => {
+        ("GET", "/api/media/by-path") | ("GET", "/cfmedia/file") => {
             let raw_path = req.query.get("path").map(String::as_str).unwrap_or("");
             let card_dirs = state.card_dirs_snapshot();
             match actual::resolve_safe_by_path_media(
                 raw_path,
                 &state.paths.media_dir,
+                &state.paths.evidence_dir,
                 &state.paths.data_dir,
                 &state.paths.runs_root,
                 &card_dirs,
@@ -566,6 +608,59 @@ pub(super) fn handle_connection(mut stream: std::net::TcpStream, state: Arc<Daem
                         &[],
                     );
                 }
+                Err((code, msg)) => {
+                    let _ = actual::write_json_response(&mut stream, code, &json!({"error": msg}));
+                }
+            }
+        }
+        ("GET", "/api/local-text") => {
+            let raw_path = req.query.get("path").map(String::as_str).unwrap_or("");
+            let card_dirs = state.card_dirs_snapshot();
+            match actual::resolve_safe_by_path_media(
+                raw_path,
+                &state.paths.media_dir,
+                &state.paths.evidence_dir,
+                &state.paths.data_dir,
+                &state.paths.runs_root,
+                &card_dirs,
+                &safe_fs::path_is_within,
+            ) {
+                Ok(file_path) => match std::fs::metadata(&file_path) {
+                    Ok(meta) if meta.len() > 2 * 1024 * 1024 => {
+                        let _ = actual::write_json_response(
+                            &mut stream,
+                            413,
+                            &json!({"error": "文本文件超过 2 MiB 预览上限"}),
+                        );
+                    }
+                    Ok(_) => match std::fs::read(&file_path) {
+                        Ok(bytes) => {
+                            let text = String::from_utf8_lossy(&bytes);
+                            let _ = actual::write_http_response(
+                                &mut stream,
+                                200,
+                                "OK",
+                                "text/plain; charset=utf-8",
+                                text.as_bytes(),
+                                &[("Cache-Control", "no-store")],
+                            );
+                        }
+                        Err(_) => {
+                            let _ = actual::write_json_response(
+                                &mut stream,
+                                500,
+                                &json!({"error": "读取文本文件失败"}),
+                            );
+                        }
+                    },
+                    Err(_) => {
+                        let _ = actual::write_json_response(
+                            &mut stream,
+                            404,
+                            &json!({"error": "文件不存在"}),
+                        );
+                    }
+                },
                 Err((code, msg)) => {
                     let _ = actual::write_json_response(&mut stream, code, &json!({"error": msg}));
                 }

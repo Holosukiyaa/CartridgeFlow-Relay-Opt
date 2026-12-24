@@ -589,11 +589,41 @@ pub fn resolve_safe_media_file(
     Ok(canon)
 }
 
+/// 从外部编译好的 Calm Studio 前端目录（`CF_WEB_DIST_DIR`）安全解析静态资源，拒绝符号链接与路径穿越。
+/// 返回 `(物理文件路径, 是否为可长缓存哈希资源)`。
+pub fn resolve_safe_web_dist_asset(
+    dist_dir: &Path,
+    req_path: &str,
+    is_safe_rel: &dyn Fn(&str) -> bool,
+) -> Option<(PathBuf, bool)> {
+    let dist_canon = dist_dir.canonicalize().ok()?;
+    let rel = if req_path == "/" || req_path == "/runtime.html" {
+        "runtime.html"
+    } else {
+        req_path.trim_start_matches('/')
+    };
+    if !is_safe_rel(rel) {
+        return None;
+    }
+    let target = dist_dir.join(rel);
+    let sym_meta = fs::symlink_metadata(&target).ok()?;
+    if sym_meta.file_type().is_symlink() || !sym_meta.is_file() {
+        return None;
+    }
+    let canon = target.canonicalize().ok()?;
+    if !canon.starts_with(&dist_canon) {
+        return None;
+    }
+    let is_immutable = rel.starts_with("assets/");
+    Some((canon, is_immutable))
+}
+
 /// 面向远程无头运行台的受限按路径媒体代理：严格限制在受控运行目录与已装载卡带目录内，
 /// 禁止读取凭证/源码/卡带清单文件，仅放行安全媒体与可读文本后缀。
 pub fn resolve_safe_by_path_media(
     raw_path: &str,
     media_dir: &Path,
+    evidence_dir: &Path,
     data_dir: &Path,
     runs_root: &Path,
     card_dirs: &BTreeMap<String, PathBuf>,
@@ -629,7 +659,12 @@ pub fn resolve_safe_by_path_media(
         || fname_low.starts_with(".env.")
         || matches!(
             fname_low.as_str(),
-            "bindings.json" | "card.json" | "manifest.json" | "secrets.json" | "local.env"
+            "bindings.json"
+                | "card.json"
+                | "manifest.json"
+                | "runtime.json"
+                | "secrets.json"
+                | "local.env"
         )
         || fname_low.ends_with("_ed25519")
         || fname_low.ends_with("_ed25519.pub")
@@ -657,12 +692,19 @@ pub fn resolve_safe_by_path_media(
             | "md"
             | "txt"
             | "json"
+            | "jsonl"
+            | "csv"
+            | "yaml"
+            | "yml"
+            | "toml"
+            | "log"
     ) {
         return Err((403, "不支持的媒体或文本文件类型".into()));
     }
 
     let mut allowed_roots = vec![
         media_dir.to_path_buf(),
+        evidence_dir.to_path_buf(),
         data_dir.to_path_buf(),
         runs_root.to_path_buf(),
     ];

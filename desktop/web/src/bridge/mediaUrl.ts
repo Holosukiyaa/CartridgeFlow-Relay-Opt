@@ -37,11 +37,11 @@ export function toMediaUrl(localPath: string): string {
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
     return trimmed
   }
-  // 免打包本地浏览器开发模式走同源 /cfmedia/file 代理
+  // 浏览器模式（本地开发桥接或 VPS 无头服务 HTTPS 同源）统一走 /cfmedia/file 代理
   if (
     typeof window !== 'undefined' &&
     !window.__TAURI__?.core?.invoke &&
-    (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
+    (window.location.protocol === 'http:' || window.location.protocol === 'https:')
   ) {
     return `/cfmedia/file?path=${encodeURIComponent(trimmed)}`
   }

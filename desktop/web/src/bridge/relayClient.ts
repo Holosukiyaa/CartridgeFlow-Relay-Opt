@@ -1,6 +1,8 @@
 // 单一类型化后端桥接层：
 // 1. 正式 Tauri 桌面端走 window.__TAURI__.core.invoke（零改动）
-// 2. 免打包本地浏览器开发模式（127.0.0.1 / localhost）自动桥接至 cf-web-dev HTTP + SSE 服务
+// 2. 浏览器模式（本地 cf-web-dev 或 VPS 无头服务 B6 / HTTPS 公网域名）走同源 HTTP + SSE
+
+import { toMediaUrl } from './mediaUrl'
 
 export interface TauriEvent<T = unknown> {
   event: string
@@ -30,6 +32,11 @@ export function isLocalWebBridge(): boolean {
   if (typeof window === 'undefined' || isTauriRuntime()) return false
   const host = window.location.hostname
   return host === '127.0.0.1' || host === 'localhost'
+}
+
+export function isHttpWebBridge(): boolean {
+  if (typeof window === 'undefined' || isTauriRuntime()) return false
+  return window.location.protocol === 'http:' || window.location.protocol === 'https:'
 }
 
 function detectWebRole(): 'author' | 'runtime' {
@@ -78,7 +85,7 @@ export async function desktopRequest<T = Record<string, unknown>>(
     }
   }
 
-  if (isLocalWebBridge()) {
+  if (isHttpWebBridge()) {
     const role = detectWebRole()
     const resp = await fetch(`/api/${role}/request`, {
       method: 'POST',
@@ -110,7 +117,7 @@ export async function listenRelayEvent<T = Record<string, unknown>>(
     })
   }
 
-  if (isLocalWebBridge() && typeof EventSource !== 'undefined') {
+  if (isHttpWebBridge() && typeof EventSource !== 'undefined') {
     const role = detectWebRole()
     if (!sharedSse || sharedSse.role !== role) {
       if (sharedSse) sharedSse.es.close()
@@ -159,11 +166,22 @@ export async function openExternalPath(path: string): Promise<void> {
     return
   }
   if (isLocalWebBridge()) {
-    await fetch('/api/open-path', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ path }),
-    })
+    try {
+      const resp = await fetch('/api/open-path', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ path }),
+      })
+      if (resp.ok) return
+    } catch {
+      // 走下方浏览器新标签页兜底（例如 SSH 转发到远端 Linux 无头服务）
+    }
+  }
+  if (isHttpWebBridge()) {
+    const url = toMediaUrl(path)
+    if (url) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+    }
   }
 }
 
@@ -171,7 +189,7 @@ export async function readLocalTextFile(path: string): Promise<string> {
   if (isTauriRuntime()) {
     return window.__TAURI__!.core.invoke<string>('read_local_text_file', { path })
   }
-  if (isLocalWebBridge()) {
+  if (isHttpWebBridge()) {
     const resp = await fetch(`/api/local-text?path=${encodeURIComponent(path)}`)
     const text = await resp.text()
     if (!resp.ok) {
@@ -179,5 +197,5 @@ export async function readLocalTextFile(path: string): Promise<string> {
     }
     return text
   }
-  throw new Error('仅桌面端或本地桥接模式可读取本地文件')
+  throw new Error('仅桌面端或 HTTP 桥接模式可读取文本文件')
 }

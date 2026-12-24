@@ -1,6 +1,6 @@
 //! R5 客户运行台 · SQLite 数据仓只读探测、人工挑片标记与跨卡带供料拓扑。
 
-use super::vault::{clean_display_path, load_slots_doc, resolve_card_dir, resolve_workspace_path};
+use super::vault::{clean_display_path, load_slots_doc, resolve_card_dir, resolve_datastore_db_path};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -183,7 +183,7 @@ pub fn runtime_vault_curate(
         return Err("仅结构化数据仓支持条目级置顶与剔除挑片".to_owned());
     }
     let db_rel = vault["db_path"].as_str().unwrap_or("");
-    let db_abs = resolve_workspace_path(cards_root, &card_dir, db_rel)
+    let db_abs = resolve_datastore_db_path(cards_root, &card_dir, db_rel)
         .ok_or_else(|| "数据仓路径不存在或越出工作区沙箱".to_owned())?;
     let clean_path = clean_display_path(&db_abs);
     let update_script = r#"
@@ -288,7 +288,7 @@ pub fn runtime_supply_chain(
             let Some(db_rel) = v["db_path"].as_str() else {
                 continue;
             };
-            let Some(db_abs) = resolve_workspace_path(cards_root, cdir, db_rel) else {
+            let Some(db_abs) = resolve_datastore_db_path(cards_root, cdir, db_rel) else {
                 continue;
             };
             let db_key = clean_display_path(&db_abs).to_ascii_lowercase();
