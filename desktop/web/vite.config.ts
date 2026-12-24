@@ -17,7 +17,18 @@ export default defineConfig({
     },
   },
   server: {
+    host: '127.0.0.1',
     port: 5178,
     strictPort: true,
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:18421',
+        changeOrigin: false,
+      },
+      '/cfmedia': {
+        target: 'http://127.0.0.1:18421',
+        changeOrigin: false,
+      },
+    },
   },
 })

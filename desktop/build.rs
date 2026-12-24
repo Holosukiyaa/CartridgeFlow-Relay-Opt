@@ -68,6 +68,13 @@ fn main() {
         println!("cargo:rerun-if-changed={path}");
     }
 
+    if env::var_os("CARGO_FEATURE_WEB_DEV").is_some()
+        && env::var_os("CARGO_FEATURE_AUTHOR").is_none()
+        && env::var_os("CARGO_FEATURE_RUNTIME").is_none()
+    {
+        return;
+    }
+
     let role = match (
         env::var_os("CARGO_FEATURE_AUTHOR").is_some(),
         env::var_os("CARGO_FEATURE_RUNTIME").is_some(),

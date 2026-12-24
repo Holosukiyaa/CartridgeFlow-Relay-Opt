@@ -720,7 +720,7 @@ pub fn generate_demo_traces(out_dir: &Path) -> Result<Value, String> {
     }))
 }
 
-/// 一键把内置印刷报价示例包准备成可直接被原生双桌面（cf-author-native / cf-runtime-native）加载的运行目录。
+/// 一键把内置印刷报价示例包准备成可直接被双桌面（cf-author / cf-runtime）加载的运行目录。
 pub fn prepare_desktop_demo(out_dir: &Path) -> Result<Value, String> {
     let exe_path = env::current_exe().map_err(|e| format!("获取当前可执行文件路径失败：{e}"))?;
     let exe_str = exe_path.to_string_lossy().into_owned();

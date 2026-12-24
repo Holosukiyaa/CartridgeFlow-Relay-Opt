@@ -13,6 +13,7 @@ resolver = "3"
 default = []
 author = []
 runtime = []
+web-dev = []
 
 [[bin]]
 name = "cf-author"
@@ -23,6 +24,11 @@ required-features = ["author"]
 name = "cf-runtime"
 path = "src/bin/runtime.rs"
 required-features = ["runtime"]
+
+[[bin]]
+name = "cf-web-dev"
+path = "src/bin/web_dev.rs"
+required-features = ["web-dev"]
 
 [dependencies]
 cartridgeflow-relay = { path = ".." }

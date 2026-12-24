@@ -37,6 +37,14 @@ export function toMediaUrl(localPath: string): string {
   if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
     return trimmed
   }
+  // 免打包本地浏览器开发模式走同源 /cfmedia/file 代理
+  if (
+    typeof window !== 'undefined' &&
+    !window.__TAURI__?.core?.invoke &&
+    (window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost')
+  ) {
+    return `/cfmedia/file?path=${encodeURIComponent(trimmed)}`
+  }
   // Windows WebView2 中 Tauri 2 自定义协议自动映射到 http://<scheme>.localhost/
   return `http://cfmedia.localhost/file?path=${encodeURIComponent(trimmed)}`
 }

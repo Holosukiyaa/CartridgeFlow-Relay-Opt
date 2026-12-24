@@ -3,8 +3,17 @@
 //! - 原生 cfmedia:// 本地媒体协议（支持 HTTP Range 206 流式播放 MP4 短剧与图片）
 //! - 零黑框单实例保护与 Windows 11 深/浅原生标题栏同步
 
-mod win_shell;
+pub mod win_shell;
 
+#[cfg(all(feature = "author", feature = "runtime"))]
+compile_error!("select at most one Tauri desktop role feature: --features author or --features runtime");
+
+#[cfg(not(any(feature = "author", feature = "runtime", feature = "web-dev")))]
+compile_error!("select a feature: --features author, --features runtime, or --features web-dev");
+
+#[cfg(any(feature = "author", feature = "runtime"))]
+mod tauri_app {
+use super::win_shell;
 use cartridgeflow_relay::ApiError;
 use serde_json::Value;
 use std::{
@@ -18,12 +27,6 @@ use std::{
     time::Duration,
 };
 use tauri::{Emitter, Manager, RunEvent, State, WebviewWindow, WindowEvent};
-
-#[cfg(any(
-    all(feature = "author", feature = "runtime"),
-    not(any(feature = "author", feature = "runtime"))
-))]
-compile_error!("select exactly one desktop role feature: --features author or --features runtime");
 
 #[cfg(feature = "author")]
 use cartridgeflow_relay::author_desk::{AuthorDesk as Desk, WINDOW_LABEL as ROLE};
@@ -524,3 +527,7 @@ pub fn run() -> u8 {
     });
     u8::from(finished.load(Ordering::Acquire) != 2)
 }
+}
+
+#[cfg(any(feature = "author", feature = "runtime"))]
+pub use tauri_app::run;

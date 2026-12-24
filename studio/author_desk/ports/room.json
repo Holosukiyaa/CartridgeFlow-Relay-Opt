@@ -2,10 +2,10 @@
   "id": "C3",
   "name": "作者开发台",
   "status": "组合",
-  "summary": "纯 Rust 作者开发台总控房间：以 Author 角色守住窗口与权限门禁（AuthorDesk），供顶层 GPUI 原生设计台（native-desktop / cf-author-native）进程内直连，后端统筹 C3a、C3c、C3d、C3e 四路子房与 R4 运行宿主。",
+  "summary": "纯 Rust 作者开发台总控房间：以 Author 角色守住窗口与权限门禁（AuthorDesk），供顶层桌面设计台（desktop / cf-author）进程内直连，后端统筹 C3a、C3c、C3d、C3e 四路子房与 R4 运行宿主。",
   "inputs": [
     "relay.desktop/1 作者桌面配置文件（--config <author.json> 或零参数自举）",
-    "顶层 GPUI 原生设计台（cf-author-native）进程内发来的选卡、校验、试跑、代理会话与导出请求"
+    "顶层桌面设计台（desktop / cf-author）进程内发来的选卡、校验、试跑、代理会话与导出请求"
   ],
   "outputs": [
     "授权卡带目录、拓扑结构(inspect)与实时试跑响应",
@@ -45,7 +45,7 @@
   ],
   "division": {
     "为什么要单独拆一间": "把“面向作者的权限门禁与后端路由”从客户运行台、底层实例引擎和前端 UI 房间中拆清，确保作者独享能力（inspect、编辑草稿、导出卡带包）物理上不会泄露到客户桌面。",
-    "这间房负责什么": "纯 Rust 侧作者窗口标签校验、导航白名单（author.html / runtime.html）与 AuthorDesk 请求路由分发，服务顶层 GPUI 原生设计台。",
-    "相邻房间负责什么": "C3a 负责草稿校验与便携包导出；C3c 负责透视与 author-mcp；C3d 负责隔离试跑实验室；C3e 负责代理驱动与会话宿主；顶层 native-desktop（cf-author-native）负责原生 GPUI 界面；R4 负责卡带目录与实例调度；R5 负责终端客户运行台。"
+    "这间房负责什么": "纯 Rust 侧作者窗口标签校验、导航白名单（author.html / runtime.html）与 AuthorDesk 请求路由分发，服务顶层桌面设计台。",
+    "相邻房间负责什么": "C3a 负责草稿校验与便携包导出；C3c 负责透视与 author-mcp；C3d 负责隔离试跑实验室；C3e 负责代理驱动与会话宿主；顶层 desktop（cf-author）负责 Calm Studio 界面；R4 负责卡带目录与实例调度；R5 负责终端客户运行台。"
   }
 }

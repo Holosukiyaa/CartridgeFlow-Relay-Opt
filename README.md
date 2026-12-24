@@ -66,11 +66,11 @@ flowchart LR
 
 | 平台目录 | 定位与形态 | 核心产物 | 当前状态 |
 | :--- | :--- | :--- | :---: |
-| `desktop/` | **Windows 桌面主发行版（作者设计台 + 客户运行台）**<br/>Tauri 2 + React 19 + Tailwind v4 Calm Studio 纯平零渐变风格，首次启动零配置自动建仓 | `cf-author.exe`<br/>`cf-runtime.exe` | **主力发行线** |
-| [`deploy/windows/`](deploy/windows/README.md) | **Pure Rust + GPUI 原生双端（`native-desktop/`，已冻结备份端）**<br/>零 WebView2 备份/实验壳与历史脚本 | `cf-author-native.exe`<br/>`cf-runtime-native.exe` | 冻结保留（备份端） |
+| `desktop/` | **Windows 桌面主发行版（作者设计台 + 客户运行台）**<br/>Tauri 2 + React 19 + Tailwind v4 Calm Studio 纯平零渐变风格，支持免打包本地浏览器直连开发与一键便携打包 | `cf-author.exe`<br/>`cf-runtime.exe`<br/>`cf-web-dev` | **主力发行线** |
+| [`deploy/windows/`](deploy/windows/README.md) | **Windows 交付打包与配置模板**<br/>Tauri 便携包脚本与本机绑定/卡带清单模板 | `package_tauri_desktop.ps1` | 现役维护 |
 | [`deploy/linux/`](deploy/linux/README-holosukiya.md) | **Linux 无头运行台 + Web 守护服务**<br/>Debian 13 + systemd + Cloudflare Tunnel + `ctl` 命令行 | `cartridgeflow-relay`（无头 Web/CLI） | 持续研制中（下一阶段重点） |
 
-> 路线收敛说明：自 `v1.0.0-beta.2` 起，Windows 桌面主发行端已收敛至 **`desktop/`（Tauri 2 + React 19 Calm Studio）**，启动前在 `desktop/web` 执行 `npm run build` 生成 `web/dist`（可用 `npm test` 跑回归测试）；`native-desktop/`（Pure Rust + GPUI）冻结保留为备份/实验端，不再双倍同步 UI 新功能。`R5` 嵌入式网页（`runtime/client_desk/code/ui/`、`R5a`/`R5b`）继续专供 **Linux `B6` 无头 Web 面板**使用。
+> 路线说明：Windows 桌面端统一收敛至 **`desktop/`（Tauri 2 + React 19 Calm Studio）**，历史 Pure Rust + GPUI 版本（`native-desktop/`）已完整归档至 GitHub 分支 `archive/gpui-native-desktop`，主分支与本地目录仅保留最新主线。`R5` 嵌入式网页（`runtime/client_desk/code/ui/`、`R5a`/`R5b`）继续专供 **Linux `B6` 无头 Web 面板**使用。
 
 ---
 
@@ -92,7 +92,7 @@ flowchart LR
 每间房严格遵守 **三格铁律（`ports/` `code/` `docs/`）**，由 `tools/health_check.py` 与 `.githooks` 自动守门：
 
 - **接口与底座（B 族 · 7 间房，`platform/` + `src/`）**：`B0` 顶层汇总、`B1` CLI、`B2` MCP 服务端、`B3` 严格 JSON/摘要、`B4` 安全路径与系统原语、`B5` 运行事件与轨迹、`B6` 无头运行服务与通知。
-- **卡带与创作台（C 族 · 10 间房，`studio/`）**：`C1` 卡带校验、`C2` 目录包检查与本机准备、`C3` 作者开发台（`C3a` 编排导出、`C3c` X-Ray 透视与 `author-mcp`、`C3d` 隔离试跑实验室、`C3e` AI 代理驱动与会话宿主；主桌面界面由顶层 `desktop/` `cf-author` 承载，`native-desktop/` 冻结保留为备份端）。
+- **卡带与创作台（C 族 · 10 间房，`studio/`）**：`C1` 卡带校验、`C2` 目录包检查与本机准备、`C3` 作者开发台（`C3a` 编排导出、`C3c` X-Ray 透视与 `author-mcp`、`C3d` 隔离试跑实验室、`C3e` AI 代理驱动与会话宿主；主桌面界面由顶层 `desktop/` `cf-author` 承载）。
 - **运行台（R 族 · 20 间房，`runtime/`）**：`R1` 本机授权与绑定、`R2` 单轮执行引擎（`R2a~R2e`）、`R3` 持久保险库、`R4` 长期实例调度与管家（`R4a~R4e`）、`R5` 客户运行台（`ClientDesk` 供 `desktop/` `cf-runtime` 直连，`R5a`/`R5b` 嵌入式网页专供 `B6` 无头看板）。
 
 ---
@@ -105,7 +105,22 @@ flowchart LR
 - Python 3.12+（执行卡带内部房间逻辑）
 - 在本机环境变量或 `%LOCALAPPDATA%\CartridgeFlow\local.env` 中配置所需模型 API Key（如 `GEMINI_API_KEY`、`DEEPSEEK_API_KEY`）；**严禁写入仓库文件**
 
-### 2. 编译并启动 Windows 桌面主发行版（`desktop/` · Tauri 2 + React 19）
+### 2. 免打包直接拉起现役 UI（推荐开发 / 实盘卡带联调）
+```powershell
+# 终端 1：启动零依赖本地 Rust 后端桥接（挂载实盘 author.json 与 runtime.json）
+Push-Location desktop
+cargo +stable-x86_64-pc-windows-msvc run --offline --locked --features web-dev --bin cf-web-dev -- `
+  --author-config "$env:LOCALAPPDATA\Temp\cf-relay-opt-live\author-desk\author.json" `
+  --runtime-config "..\target\live-runtime\runtime.json"
+Pop-Location
+
+# 终端 2：启动 Vite 热更新前端，在浏览器打开：
+#   作者设计台：http://127.0.0.1:5178/author.html
+#   客户运行台：http://127.0.0.1:5178/runtime.html
+Push-Location desktop\web; npm run dev; Pop-Location
+```
+
+### 3. 编译并打包 Windows 桌面发行版（`desktop/` · Tauri 2 + React 19）
 ```powershell
 # 1) 测试并构建前端静态资源（生成 desktop/web/dist）
 Push-Location desktop\web; npm test; npm run build; Pop-Location
@@ -119,18 +134,15 @@ cargo +stable-x86_64-pc-windows-msvc build --offline --release --features runtim
 Pop-Location
 ```
 
-> 备份端（已冻结）：如需查阅或运行历史 Pure Rust + GPUI 版本，仍保留在 `native-desktop/` 与 `deploy/windows/launch_native_desks.ps1`。
+> 历史归档：早期 Pure Rust + GPUI 版本已归档在 GitHub 分支 `archive/gpui-native-desktop`。
 
-### 3. 工程校验与常用开发命令
+### 4. 工程校验与常用开发命令
 ```powershell
 # 离线运行全部核心引擎集成与安全边界测试
 cargo +stable-x86_64-pc-windows-msvc test --offline --locked
 
 # 离线运行 desktop/web 前端回归测试
 Push-Location desktop\web; npm test; Pop-Location
-
-# 离线运行已冻结 GPUI 备份端 L1 契约测试
-Push-Location native-desktop; cargo +stable-x86_64-pc-windows-msvc test --offline --test ui_parity_contract_tests; Pop-Location
 
 # 运行 37 间房全量架构体检（边界/0环/5层/接口指纹锁/MAP.md/密钥）
 $env:PYTHONUTF8 = "1"; python -B tools/health_check.py --check-map
@@ -162,5 +174,5 @@ cargo run --offline --locked -- author-mcp --config <author.json>
 - [x] 核心房间可观测架构、隔离试跑实验室（`C3d`）与 `author-mcp` 联动
 - [x] 上下游内容工厂闭环跑通（`viral-kernel-forge` → `c2v-mechanism-studio` & `life-dungeon-studio`）
 - [x] 分平台运行台目录拆分（`deploy/windows/` 与 `deploy/linux/`）
-- [x] **主发行桌面端收敛至 `desktop/`（Tauri 2 + React 19 Calm Studio），`native-desktop/`（GPUI）冻结保留为备份端**（`v1.0.0-beta.2`：零配置工作区自举、前端回归测试、37 间房体检 0 警告）
+- [x] **主发行桌面端收敛至 `desktop/`（Tauri 2 + React 19 Calm Studio），历史 GPUI 版本已归档至 `archive/gpui-native-desktop` 分支**（支持免打包本地浏览器直连实盘卡带与一键打包发行）
 - [ ] **Linux 无头运行台完整上线**：在 Debian 13 VPS 实机编译部署，打通 7×24 长期实例巡航、外网 Web 面板与卡带跨平台兼容

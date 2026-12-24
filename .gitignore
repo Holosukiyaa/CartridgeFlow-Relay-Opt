@@ -16,8 +16,6 @@ viewer/project_data.js
 # === 编译与缓存产物 ===
 /bin/
 target/
-native-desktop/target/
-native-desktop/dist/
 desktop/target/
 desktop/web/node_modules/
 desktop/web/dist/

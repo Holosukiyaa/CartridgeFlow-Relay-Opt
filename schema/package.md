@@ -17,7 +17,7 @@
 | `source` | 单键 `{dependency:逻辑依赖名}` 或 `{file:列举的程序成员}` |
 | `args` | 参数数组，每项仅 `{literal:字符串}` 或 `{file:列举成员}` |
 | `tools` / `pass_env` | 申请的原始工具名 / 环境变量名数组，不可自授本机权限 |
-| `view` | `{inputs,fixed_inputs,outputs}`，沿用 [原生桌面配置格式](../native-desktop/README.md) |
+| `view` | `{inputs,fixed_inputs,outputs}`，沿用 [桌面端配置格式](../README.md) |
 
 成员只能用 ASCII 字母、数字、`_ . - /`；包根所在的外层目录可有中文和空格。
 拒绝绝对路径、`..`/`.`/空组件、反斜杠、ADS、设备名、尾点/空格、大小写碰撞、文件/祖先冲突及链接/reparse。
@@ -77,7 +77,7 @@ CLI 成功 0、操作拒绝/失败 1、用法错误 2。不要把失败响应或
 完整校验摘要、成员、card、view、映射和授权后才写新目标；拒绝已有目标与源包内目标，不改作者源包。
 结果为 `payload/` 快照（含 manifest）、`bindings.json`、`author-runs/`、`runtime-runs/`、`author.json`、`runtime.json`、`.mcp.json`（以及启用 `"artifacts_root": "auto"` 时的 `stage-artifacts/`）。其中 `.mcp.json` 仅供本机外部 AI 客户端一键挂载 `author-mcp`（含 `C3d` 试跑台）与 `serve`，不透传给客户运行台。
 两运行根独立；title/id/card digest 从已校验 card 派生；配置与 bindings 沿用原格式。
-成功后用 `cf-author-native.exe --config <目标/author.json>` / `cf-runtime-native.exe --config <目标/runtime.json>` 启动。
+成功后用 `cf-author.exe --config <目标/author.json>` / `cf-runtime.exe --config <目标/runtime.json>` 启动。
 本机配置含绝对路径，不是可直接换机器的分发物；搬包后重新 inspect/授权/prepare。
 
 inspect/prepare 从不启动程序、安装器、版本探针或模型，也不自动重试/覆盖。

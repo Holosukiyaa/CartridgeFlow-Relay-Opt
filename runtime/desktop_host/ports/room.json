@@ -9,7 +9,7 @@
   ],
   "outputs": [
     "脱敏投影后的单次运行状态与长期实例详情（含独立记忆、日志与策略摘要）",
-    "向 GPUI 原生桌面与无头服务实时推送的 DesktopPushEvent 事件流"
+    "向桌面端与无头服务实时推送的 DesktopPushEvent 事件流"
   ],
   "connections": [
     {
