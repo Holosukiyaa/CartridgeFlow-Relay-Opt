@@ -3,7 +3,12 @@ import { AlertCircle, ArrowUp, Bot, Check, LoaderCircle, X } from 'lucide-react'
 import { desktopRequest } from '../bridge/relayClient'
 import { HumanMarkdown } from '../design/HumanDataView'
 import { IconButton, PrimaryButton, cx } from '../design/Primitives'
-import type { PendingProposal, StewardBriefing, StewardMessage } from './types'
+import {
+  formatProposalAction,
+  type PendingProposal,
+  type StewardBriefing,
+  type StewardMessage,
+} from './types'
 
 export default function StewardDrawer({
   open,
@@ -85,13 +90,13 @@ export default function StewardDrawer({
           op: 'steward_ask',
           instance_id: instanceId,
           message: body,
-          confirm_policy: 'ask',
+          confirm_policy: 'confirm_high_risk',
         })
       } else {
         await desktopRequest({
           op: 'fleet_ask',
           message: body,
-          confirm_policy: 'ask',
+          confirm_policy: 'confirm_high_risk',
         })
       }
       await loadState()
@@ -103,7 +108,7 @@ export default function StewardDrawer({
     }
   }
 
-  const handleProposal = async (prop: PendingProposal, decision: 'approve' | 'reject') => {
+  const handleProposal = async (prop: PendingProposal, decision: 'confirm' | 'reject') => {
     const pid = prop.proposal_id || prop.id || ''
     if (!pid) return
     try {
@@ -114,11 +119,12 @@ export default function StewardDrawer({
         proposal_id: pid,
         decision,
       })
-      onToast(decision === 'approve' ? '已执行管家建议' : '已拒绝该建议', 'ok')
+      onToast(decision === 'confirm' ? '已执行管家建议' : '已拒绝该建议', 'ok')
       await loadState()
       onDataChanged()
     } catch (err) {
       onToast(err instanceof Error ? err.message : '确认操作失败', 'warn')
+      await loadState()
     }
   }
 
@@ -155,25 +161,51 @@ export default function StewardDrawer({
         <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-auto p-4">
           {briefing && instanceId && (
             <div className="rounded-xl border border-acc-amber/35 bg-acc-amber/8 p-3.5">
-              <div className="flex items-center gap-1.5 text-[12px] font-semibold text-acc-amber">
-                <AlertCircle size={13.5} />
-                值班简报
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[12px] font-semibold text-acc-amber">
+                  <AlertCircle size={13.5} />
+                  值班简报
+                </span>
+                {briefing.severity && (
+                  <span className="rounded border border-acc-amber/30 bg-surface/70 px-1.5 py-0.5 text-[10.5px] font-medium text-acc-amber">
+                    {briefing.severity}
+                  </span>
+                )}
               </div>
               <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink">
                 {briefing.summary || briefing.reason || '检测到需要关注的事项'}
               </p>
-              <button
-                type="button"
-                onClick={async () => {
-                  await desktopRequest({ op: 'steward_ack_briefing', instance_id: instanceId }).catch(() => {})
-                  setBriefing(null)
-                  onDataChanged()
-                }}
-                className="mt-2.5 inline-flex h-7 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-[12px] font-medium text-ink hover:bg-slot"
-              >
-                <Check size={12} />
-                知道了
-              </button>
+              {briefing.recommended_action && (
+                <p className="mt-1.5 text-[12px] leading-relaxed text-ink-2">
+                  建议：{briefing.recommended_action}
+                </p>
+              )}
+              <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                {Array.isArray(briefing.suggested_quick_actions) &&
+                  briefing.suggested_quick_actions.map((qa, idx) => (
+                    <button
+                      key={`${qa.label}-${idx}`}
+                      type="button"
+                      disabled={busy || !qa.prompt}
+                      onClick={() => void send(qa.prompt)}
+                      className="inline-flex h-7 items-center rounded-md border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink transition-colors hover:border-line-hover hover:bg-slot disabled:opacity-45"
+                    >
+                      {qa.label}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await desktopRequest({ op: 'steward_ack_briefing', instance_id: instanceId }).catch(() => {})
+                    setBriefing(null)
+                    onDataChanged()
+                  }}
+                  className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-surface px-2.5 text-[11.5px] font-medium text-ink-2 transition-colors hover:bg-slot hover:text-ink"
+                >
+                  <Check size={12} />
+                  知道了
+                </button>
+              </div>
             </div>
           )}
 
@@ -217,23 +249,50 @@ export default function StewardDrawer({
             )
           })}
 
-          {proposals.map((p, i) => (
-            <div key={p.proposal_id || p.id || i} className="rounded-xl border border-line-hover bg-slot p-3.5">
-              <div className="text-[12px] font-semibold text-ink">{p.title || '待你确认的操作'}</div>
-              <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
-                {p.summary || p.description || p.action || '确认后将自动执行此项变更。'}
-              </p>
-              <div className="mt-3 flex gap-2">
-                <PrimaryButton variant="mono" onClick={() => void handleProposal(p, 'approve')}>
-                  <Check size={12} />
-                  确认执行
-                </PrimaryButton>
-                <PrimaryButton variant="outline" onClick={() => void handleProposal(p, 'reject')}>
-                  取消
-                </PrimaryButton>
+          {proposals.map((p, i) => {
+            const summaryText =
+              p.summary || p.description || formatProposalAction(p.action) || '确认后将自动执行此项变更。'
+            const isHighRisk = p.risk_level === 'high'
+            const diffLines = Array.isArray(p.diff_lines) ? p.diff_lines.filter(Boolean) : []
+            return (
+              <div key={p.proposal_id || p.id || i} className="rounded-xl border border-line-hover bg-slot p-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="text-[12px] font-semibold text-ink">{p.title || '待你确认的操作'}</div>
+                  {p.risk_level && (
+                    <span
+                      className={cx(
+                        'shrink-0 rounded border px-1.5 py-0.5 text-[10.5px] font-medium',
+                        isHighRisk
+                          ? 'border-acc-amber/35 bg-acc-amber/10 text-acc-amber'
+                          : 'border-line bg-surface text-ink-3',
+                      )}
+                    >
+                      {isHighRisk ? '高风险' : p.risk_level === 'low' ? '低风险' : p.risk_level}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1 break-words text-[12px] leading-relaxed text-ink-2">{summaryText}</p>
+                {diffLines.length > 0 && (
+                  <div className="mt-2 space-y-1 rounded-lg border border-line-soft bg-surface/80 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-ink-2">
+                    {diffLines.map((line, idx) => (
+                      <div key={idx} className="break-words">
+                        {line}
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="mt-3 flex gap-2">
+                  <PrimaryButton variant="mono" onClick={() => void handleProposal(p, 'confirm')}>
+                    <Check size={12} />
+                    确认执行
+                  </PrimaryButton>
+                  <PrimaryButton variant="outline" onClick={() => void handleProposal(p, 'reject')}>
+                    取消
+                  </PrimaryButton>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
 
           {busy && (
             <div className="flex items-center gap-2 text-[12px] text-ink-3">

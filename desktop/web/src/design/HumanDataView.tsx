@@ -81,7 +81,7 @@ const SKIP_TECHNICAL_KEYS = new Set([
   'sha256',
 ])
 
-export function humanKeyLabel(key: string): string {
+function humanKeyLabel(key: string): string {
   const k = key.trim()
   if (FIELD_LABELS[k]) return FIELD_LABELS[k]
   const low = k.toLowerCase()
@@ -89,27 +89,6 @@ export function humanKeyLabel(key: string): string {
   if (low.endsWith('_path')) return `${k.replace(/_path$/i, '').replace(/_/g, ' ')}文件`
   if (low.endsWith('_count')) return `${k.replace(/_count$/i, '').replace(/_/g, ' ')}数`
   return k.replace(/_/g, ' ')
-}
-
-export function humanScalarValue(
-  key: string,
-  raw: string,
-  inputMeta?: Record<string, Record<string, unknown>> | null,
-): string {
-  const trimmed = (raw ?? '').trim()
-  const meta = inputMeta?.[key]
-  if (meta) {
-    const choiceLabels = meta.choice_labels as Record<string, string> | undefined
-    if (choiceLabels && trimmed && choiceLabels[trimmed]) {
-      return choiceLabels[trimmed]
-    }
-  }
-  if (!trimmed) return '使用默认'
-  if (trimmed === 'auto') return '自动优选'
-  if (trimmed === 'true') return '已开启'
-  if (trimmed === 'false') return '已关闭'
-  if (trimmed === 'all_classic') return '不限时间（含经典爆款）'
-  return trimmed
 }
 
 export function formatDurationMs(ms?: number | null): string {

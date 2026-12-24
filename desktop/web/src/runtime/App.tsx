@@ -13,6 +13,7 @@ import {
   type DashFilter,
   type InstanceDetail,
   type InstanceView,
+  type LiveStepProgress,
   type ReleaseInfo,
   type RoomTab,
   type RuntimePageTab,
@@ -40,6 +41,7 @@ export default function RuntimeApp() {
   const [activeDetail, setActiveDetail] = useState<InstanceDetail | null>(null)
   const [roomTab, setRoomTab] = useState<RoomTab>('outputs')
   const [runningIds, setRunningIds] = useState<Set<string>>(new Set())
+  const [liveSteps, setLiveSteps] = useState<Record<string, LiveStepProgress>>({})
 
   const [stewardOpen, setStewardOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
@@ -115,36 +117,139 @@ export default function RuntimeApp() {
     }
   }, [activeInstanceId, loadInstanceDetail])
 
-  // 订阅后端实时事件推送（单轮起止、预算预警、实例状态刷新）
+  // 订阅后端实时事件推送（单轮起止、步骤进度、预算预警、版本激活/回滚、实例状态刷新）
   const activeIdRef = useRef(activeInstanceId)
   activeIdRef.current = activeInstanceId
+  const instancesRef = useRef(instances)
+  instancesRef.current = instances
+  const refreshTimerRef = useRef<number | null>(null)
+  const pendingDetailIdRef = useRef<string | null>(null)
+
+  const scheduleCoalescedRefresh = useCallback(
+    (detailId?: string | null) => {
+      if (detailId) pendingDetailIdRef.current = detailId
+      if (refreshTimerRef.current !== null) return
+      refreshTimerRef.current = window.setTimeout(() => {
+        refreshTimerRef.current = null
+        const targetDetail = pendingDetailIdRef.current
+        pendingDetailIdRef.current = null
+        void refreshOverview()
+        if (targetDetail && activeIdRef.current === targetDetail) {
+          void loadInstanceDetail(targetDetail)
+        }
+      }, 300)
+    },
+    [refreshOverview, loadInstanceDetail],
+  )
+
   useEffect(() => {
+    let cancelled = false
     let unlisten: (() => void) | null = null
+    const nonTerminalStatuses = new Set([
+      'running',
+      'hot_update_staged',
+      'trigger_updated',
+      'watchdog_updated',
+      'budget_updated',
+      'briefing_ack',
+      'steward_reply',
+      'steward_proposed',
+      'steward_denied',
+      'reflection',
+      'release_activated',
+      'release_rolled_back',
+    ])
+
     listenRelayEvent<Record<string, unknown>>('relay:event', (ev) => {
+      if (cancelled) return
       const kind = String(ev.kind || '')
       const reqId = String(ev.request_id || '')
+      const status = String(ev.status || '')
+      const cardId = String(ev.card_id || '')
+
       if (kind === 'instance_running' && reqId) {
         setRunningIds((prev) => new Set(prev).add(reqId))
-      } else if (kind === 'instance_updated' || kind === 'instance_done' || kind.startsWith('budget_')) {
-        if (reqId && ev.status && ev.status !== 'running') {
+        setLiveSteps((prev) => ({
+          ...prev,
+          [reqId]: { stepId: '', status: 'running', updatedAt: Date.now() },
+        }))
+        return
+      }
+
+      if (kind === 'instance_step' && reqId) {
+        const stepId = String(ev.step_id || '')
+        setRunningIds((prev) => {
+          if (prev.has(reqId)) return prev
+          const next = new Set(prev)
+          next.add(reqId)
+          return next
+        })
+        setLiveSteps((prev) => ({
+          ...prev,
+          [reqId]: { stepId, status: status || 'running', updatedAt: Date.now() },
+        }))
+        return
+      }
+
+      if (kind === 'recovery_error') {
+        pushToast(`实例恢复检查异常：${status || '请查看运行日志'}`, 'warn')
+        scheduleCoalescedRefresh(activeIdRef.current)
+        return
+      }
+
+      if (kind === 'instance_updated') {
+        if (reqId && status && !nonTerminalStatuses.has(status)) {
           setRunningIds((prev) => {
+            if (!prev.has(reqId)) return prev
             const next = new Set(prev)
             next.delete(reqId)
             return next
           })
+          setLiveSteps((prev) => {
+            if (!(reqId in prev)) return prev
+            const next = { ...prev }
+            delete next[reqId]
+            return next
+          })
         }
-        void refreshOverview()
-        if (activeIdRef.current && (!reqId || reqId === activeIdRef.current)) {
-          void loadInstanceDetail(activeIdRef.current)
+
+        const instLabel =
+          instancesRef.current.find((i) => i.id === reqId)?.name || cardId || reqId || '任务'
+        if (status === 'budget_paused') {
+          pushToast(`「${instLabel}」已触及日预算红线，本轮完成后自动软停`, 'warn')
+        } else if (status === 'budget_alert') {
+          pushToast(`「${instLabel}」单轮资源消耗触发熔断预警`, 'warn')
+        } else if (status.startsWith('budget_') && status !== 'budget_updated') {
+          pushToast(`「${instLabel}」已触及日预算黄线预警`, 'warn')
+        } else if (status === 'release_rolled_back') {
+          pushToast(`卡带「${cardId || instLabel}」已自动回滚至上一稳定版本`, 'warn')
+        } else if (status === 'release_activated') {
+          pushToast(`卡带「${cardId || instLabel}」新版本槽已无感激活`, 'ok')
         }
+
+        const shouldRefreshDetail =
+          activeIdRef.current && (!reqId || reqId === activeIdRef.current)
+            ? activeIdRef.current
+            : null
+        scheduleCoalescedRefresh(shouldRefreshDetail)
       }
     }).then((fn) => {
-      unlisten = fn
+      if (cancelled) {
+        fn()
+      } else {
+        unlisten = fn
+      }
     })
+
     return () => {
+      cancelled = true
       unlisten?.()
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current)
+        refreshTimerRef.current = null
+      }
     }
-  }, [refreshOverview, loadInstanceDetail])
+  }, [pushToast, scheduleCoalescedRefresh])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -211,6 +316,12 @@ export default function RuntimeApp() {
         setRunningIds((prev) => {
           const next = new Set(prev)
           next.delete(inst.id)
+          return next
+        })
+        setLiveSteps((prev) => {
+          if (!(inst.id in prev)) return prev
+          const next = { ...prev }
+          delete next[inst.id]
           return next
         })
         await refreshOverview()
@@ -282,8 +393,10 @@ export default function RuntimeApp() {
           <RoomView
             detail={activeDetail}
             card={activeCard}
+            allInstances={instances}
             tab={roomTab}
             runningNow={runningIds.has(activeInstanceId)}
+            liveStep={liveSteps[activeInstanceId] ?? null}
             onRefresh={() => {
               void refreshOverview()
               void loadInstanceDetail(activeInstanceId)
@@ -339,6 +452,7 @@ export default function RuntimeApp() {
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         cards={cards}
+        instances={instances}
         defaultCardId={createDefaultCard}
         onCreated={(newId) => {
           void refreshOverview()

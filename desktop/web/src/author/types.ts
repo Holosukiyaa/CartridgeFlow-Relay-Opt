@@ -19,13 +19,27 @@ export interface CatalogCard {
   presets?: PresetItem[]
 }
 
+export interface PresetStepConfig {
+  enabled?: boolean
+  pause_after?: boolean
+  gate?: {
+    enabled?: boolean
+    mode?: string
+    [key: string]: unknown
+  }
+  [key: string]: unknown
+}
+
 export interface PresetItem {
   id: string
   name: string
+  purpose?: string
   description?: string
+  badge?: string
   is_default?: boolean
   inputs?: Record<string, string>
-  steps?: Record<string, { enabled?: boolean; pause_after?: boolean }>
+  stop_after?: string | null
+  steps?: Record<string, PresetStepConfig>
   pause_steps?: string[]
   [key: string]: unknown
 }
@@ -86,10 +100,12 @@ export interface AttachedVaultRaw {
 
 export interface XrayDoc {
   steps?: Record<string, XrayStepMeta>
-  slots?: {
-    steps?: Record<string, XrayStepMeta>
-    [key: string]: unknown
-  }
+  slots?:
+    | Record<string, unknown>[]
+    | {
+        steps?: Record<string, XrayStepMeta>
+        [key: string]: unknown
+      }
   input_meta?: Record<string, Record<string, unknown>>
   attached_vaults?: AttachedVaultRaw[]
   vaults?: AttachedVaultRaw[]
@@ -108,9 +124,20 @@ export interface TrialSummary {
   duration_ms?: number
   created_at?: string
   is_locked?: boolean
+  error_code?: string | null
+  error_message?: string | null
+  stderr_tail?: string
+  stderr_full?: string
   output?: unknown
-  steps?: { step_id?: string; output?: unknown; status?: string; elapsed_ms?: number }[]
-  images?: { label?: string; abs_path?: string; path?: string }[]
+  steps?: {
+    step_id?: string
+    output?: unknown
+    status?: string
+    ok?: boolean
+    elapsed_ms?: number
+    error_message?: string
+  }[]
+  images?: { label?: string; abs_path?: string; path?: string; data_url?: string }[]
   logs?: unknown[]
   [key: string]: unknown
 }
@@ -335,9 +362,12 @@ export function buildAuthorTopology(
   runningStepId: string | null,
 ): { nodes: StepNodeModel[]; vaults: VaultNodeModel[] } {
   const rawSteps = Array.isArray(cardJson?.steps) ? cardJson!.steps! : []
+  const legacySlotSteps =
+    xray?.slots && !Array.isArray(xray.slots) && typeof xray.slots === 'object' && xray.slots.steps && typeof xray.slots.steps === 'object'
+      ? xray.slots.steps
+      : undefined
   const xraySteps =
-    (xray?.steps && typeof xray.steps === 'object' ? xray.steps : undefined) ??
-    (xray?.slots?.steps && typeof xray.slots.steps === 'object' ? xray.slots.steps : {})
+    (xray?.steps && typeof xray.steps === 'object' ? xray.steps : undefined) ?? legacySlotSteps ?? {}
 
   const idToIdx = new Map<string, number>()
   const nodes: StepNodeModel[] = rawSteps.map((st, idx) => {
@@ -533,15 +563,145 @@ export function extractPrimaryTrialOutput(trial: TrialSummary | null): unknown {
   return null
 }
 
+export function hydrateTrialRecord(
+  det: Record<string, unknown>,
+  fallback?: TrialSummary,
+): TrialSummary | null {
+  const candidate =
+    (det.trial && typeof det.trial === 'object' ? (det.trial as TrialSummary) : undefined) ??
+    (typeof det.trial_id === 'string' && det.trial_id ? (det as unknown as TrialSummary) : undefined) ??
+    fallback
+  if (!candidate) return null
+  const merged: TrialSummary = fallback && candidate !== fallback ? { ...fallback, ...candidate } : { ...candidate }
+  const tid = merged.trial_id || merged.id || fallback?.trial_id || fallback?.id || ''
+  return { ...merged, trial_id: tid }
+}
+
+export function extractPresetPauseSteps(preset: PresetItem | undefined): Set<string> {
+  const pauses = new Set<string>()
+  if (!preset) return pauses
+  if (Array.isArray(preset.pause_steps)) {
+    preset.pause_steps.forEach((sid) => {
+      if (sid) pauses.add(String(sid))
+    })
+  }
+  if (preset.steps && typeof preset.steps === 'object') {
+    for (const [sid, cfg] of Object.entries(preset.steps)) {
+      if (cfg?.pause_after === true || cfg?.gate?.enabled === true) {
+        pauses.add(sid)
+      }
+    }
+  }
+  return pauses
+}
+
+export function syncPresetPauseSteps(
+  preset: PresetItem,
+  effectiveInputs: Record<string, string>,
+  pauseSteps: Set<string>,
+): PresetItem {
+  const prevSteps =
+    preset.steps && typeof preset.steps === 'object'
+      ? (preset.steps as Record<string, PresetStepConfig>)
+      : {}
+  const nextSteps: Record<string, PresetStepConfig> = {}
+  const allStepIds = new Set([...Object.keys(prevSteps), ...Array.from(pauseSteps)])
+  for (const sid of allStepIds) {
+    const existing: PresetStepConfig = prevSteps[sid] ? { ...prevSteps[sid] } : {}
+    if (pauseSteps.has(sid)) {
+      existing.pause_after = true
+      existing.gate = { ...(existing.gate ?? {}), enabled: true, mode: 'pause' }
+      nextSteps[sid] = existing
+    } else {
+      delete existing.pause_after
+      delete existing.gate
+      if (Object.keys(existing).length > 0) {
+        nextSteps[sid] = existing
+      }
+    }
+  }
+  return {
+    ...preset,
+    inputs: { ...effectiveInputs },
+    pause_steps: Array.from(pauseSteps),
+    steps: nextSteps,
+  }
+}
+
+export function parseValidationErrors(res: Record<string, unknown>): string[] {
+  const out: string[] = []
+  const pushItem = (item: unknown) => {
+    if (!item) return
+    if (typeof item === 'string') {
+      const s = item.trim()
+      if (s && !out.includes(s)) out.push(s)
+      return
+    }
+    if (typeof item === 'object') {
+      const obj = item as Record<string, unknown>
+      const code = typeof obj.code === 'string' ? obj.code.trim() : ''
+      const msg = typeof obj.message === 'string' ? obj.message.trim() : ''
+      const text = msg ? (code ? `[${code}] ${msg}` : msg) : code || JSON.stringify(obj)
+      if (text && !out.includes(text)) out.push(text)
+    }
+  }
+  if (Array.isArray(res.errors)) {
+    res.errors.forEach(pushItem)
+  }
+  if (res.error) {
+    pushItem(res.error)
+  }
+  if (res.card_validation && typeof res.card_validation === 'object') {
+    const cv = res.card_validation as Record<string, unknown>
+    if (cv.error) pushItem(cv.error)
+  }
+  if (res.valid !== true && out.length === 0) {
+    out.push('草稿校验未通过，请检查步骤契约与输入输出声明')
+  }
+  return out
+}
+
+export function formatEpochTime(epoch?: number | null, fallbackIso?: string, compact = false): string {
+  if (typeof epoch === 'number' && Number.isFinite(epoch) && epoch > 0) {
+    const ms = epoch < 1e12 ? epoch * 1000 : epoch
+    const d = new Date(ms)
+    if (!Number.isNaN(d.getTime())) {
+      const pad = (n: number) => String(n).padStart(2, '0')
+      const md = `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+      const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+      if (compact) return `${md} ${hm}`
+      return `${d.getFullYear()}-${md} ${hm}:${pad(d.getSeconds())}`
+    }
+  }
+  if (typeof fallbackIso === 'string' && fallbackIso.trim()) {
+    const clean = fallbackIso.replace('T', ' ')
+    return compact ? clean.slice(5, 16) : clean.slice(0, 19)
+  }
+  return ''
+}
+
+function extractErrorText(v: unknown): string {
+  if (typeof v === 'string') return v.trim()
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>
+    if (typeof o.message === 'string' && o.message.trim()) return o.message.trim()
+    if (typeof o.code === 'string' && o.code.trim()) return o.code.trim()
+  }
+  return ''
+}
+
 export function extractTrialError(trial: TrialSummary | null): { message: string; stderrTail?: string } | null {
   if (!trial) return null
   const isError = trial.ok === false || trial.status === 'failed' || trial.status === 'error'
   const rec = trial as Record<string, unknown>
-  let rawMsg = String(rec.error_message ?? rec.error ?? rec.message ?? '').trim()
+  let rawMsg =
+    extractErrorText(rec.error_message) ||
+    extractErrorText(rec.error) ||
+    extractErrorText(rec.message)
   if (!rawMsg && Array.isArray(trial.steps)) {
     for (const s of trial.steps) {
       const sr = s as Record<string, unknown>
-      const m = String(sr.error_message ?? sr.error ?? '').trim()
+      const m = extractErrorText(sr.error_message) || extractErrorText(sr.error)
       if (m) {
         rawMsg = m
         break
@@ -549,7 +709,9 @@ export function extractTrialError(trial: TrialSummary | null): { message: string
     }
   }
   if (!isError && !rawMsg) return null
-  const stderrTail = typeof rec.stderr_tail === 'string' && rec.stderr_tail.trim() ? rec.stderr_tail.trim() : undefined
+  const stderrTail =
+    (typeof rec.stderr_full === 'string' && rec.stderr_full.trim() ? rec.stderr_full.trim() : undefined) ??
+    (typeof rec.stderr_tail === 'string' && rec.stderr_tail.trim() ? rec.stderr_tail.trim() : undefined)
   return {
     message: rawMsg || '本次试跑执行异常，可点击交给 AI 自动诊断原因',
     stderrTail,

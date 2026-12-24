@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Ban, Check, Database, ExternalLink, LoaderCircle, Pin, RefreshCw, Search } from 'lucide-react'
 import { desktopRequest } from '../bridge/relayClient'
 import { Modal, PrimaryButton, cx } from '../design/Primitives'
-import type { DatastoreProbe, VaultRecentItem } from './types'
+import { isVaultCuratable, type DatastoreProbe, type VaultRecentItem } from './types'
 
 type CurateFilter = 'all' | 'fresh' | 'unbroadcast' | 'pinned' | 'aired' | 'ignored'
 
@@ -61,10 +61,7 @@ export default function VaultCurateModal({
     void load()
   }, [target, load])
 
-  const hasNewsTable = useMemo(() => {
-    if (!probe?.tables) return true
-    return probe.tables.length === 0 || probe.tables.includes('news_items')
-  }, [probe])
+  const hasNewsTable = useMemo(() => isVaultCuratable(probe), [probe])
 
   const items = useMemo(() => {
     const raw = Array.isArray(probe?.recent_items) ? probe!.recent_items! : []

@@ -11,14 +11,36 @@ export interface CatalogOutput {
   pointer: string
 }
 
+export interface CatalogPreset {
+  id: string
+  name: string
+  description?: string
+  badge?: string
+  is_default?: boolean
+  inputs?: Record<string, string>
+  stop_after?: string | null
+}
+
+export interface CatalogInputMeta {
+  label?: string
+  choice_labels?: Record<string, string>
+  help?: string
+  description?: string
+}
+
 export interface CatalogCard {
   id: string
   title: string
+  summary?: string
   description?: string
   inputs: CatalogInput[]
   outputs: CatalogOutput[]
-  presets?: { id: string; name: string; is_default?: boolean; inputs?: Record<string, string> }[]
-  input_meta?: Record<string, { label?: string; choice_labels?: Record<string, string>; help?: string }>
+  default_preset_id?: string | null
+  presets?: CatalogPreset[]
+  input_meta?: Record<string, CatalogInputMeta>
+  release_rev?: string | null
+  canary_status?: string | null
+  has_pending_release?: boolean
 }
 
 export interface TriggerSpec {
@@ -28,8 +50,6 @@ export interface TriggerSpec {
   tz_offset_mins?: number | null
   last_run_at_epoch?: number | null
   next_due_epoch?: number | null
-  auto_pause_at_epoch?: number | null
-  max_rounds_remaining?: number | null
 }
 
 export interface WatchdogSpec {
@@ -37,6 +57,10 @@ export interface WatchdogSpec {
   empty_output_streak_threshold?: number
   duration_spike_multiplier?: number
   reflect_every_n_rounds?: number
+  auto_pause_at_epoch?: number | null
+  max_rounds_remaining?: number | null
+  on_complete_wake_instance_id?: string | null
+  auto_wake_on_fresh_count?: number | null
   daily_token_limit?: number | null
   daily_cost_limit_usd?: number | null
   budget_warn_pct?: number
@@ -80,16 +104,30 @@ export interface InstanceView {
 export interface MemoryRound {
   round_id?: string
   status?: string
+  trigger_reason?: string
   timestamp_epoch?: number
   epoch?: number
   duration_ms?: number | null
   reason?: string | null
   note?: string | null
+  error_code?: string | null
   error_message?: string | null
   outputs_summary?: OutputSummaryEntry[]
   integrity?: string | null
   record_path?: string | null
   inputs_used?: Record<string, string>
+  release_rev?: string | null
+  usage?: {
+    total_tokens?: number
+    est_cost_usd?: number
+  } | null
+}
+
+export interface InstanceMemory {
+  schema?: string
+  instance_id?: string
+  rounds?: MemoryRound[]
+  facts?: Record<string, unknown>
 }
 
 export interface InstanceLog {
@@ -102,7 +140,9 @@ export interface InstanceLog {
 }
 
 export interface StewardMessage {
+  id?: string
   role?: string
+  kind?: string
   text?: string
   message?: string
   content?: string
@@ -113,21 +153,44 @@ export interface StewardMessage {
 export interface PendingProposal {
   id?: string
   proposal_id?: string
+  created_at_epoch?: number
   scope?: string
   instance_id?: string
+  target_instance_id?: string | null
+  target_instance_name?: string | null
+  risk_level?: 'low' | 'high' | string
   title?: string
   summary?: string
   description?: string
+  diff_lines?: string[]
   status?: string
-  action?: string
+  action?: string | Record<string, unknown>
+}
+
+export interface BriefingQuickAction {
+  label: string
+  prompt: string
+  style?: string
 }
 
 export interface StewardBriefing {
+  briefing_id?: string
+  id?: string
   summary?: string
   severity?: string
   reason?: string
+  error_code?: string
+  attempts_used?: number
+  trigger_event?: string
+  trigger?: string
+  recommended_action?: string
+  fallback_boundary_note?: string
+  can_auto_recover?: boolean
   timestamp_epoch?: number
+  generated_at_epoch?: number
+  created_at_epoch?: number
   suggested_actions?: string[]
+  suggested_quick_actions?: BriefingQuickAction[]
   acknowledged?: boolean
 }
 
@@ -138,21 +201,52 @@ export interface StewardState {
   latest_briefing?: StewardBriefing | null
 }
 
+export interface ReleaseHistoryItem {
+  rev_id?: string
+  digest?: string
+  released_at_epoch?: number
+  created_at_epoch?: number
+  note?: string
+  status?: string
+}
+
+export interface AvailableReleaseRev {
+  rev_id: string
+  digest?: string
+  created_at_epoch?: number
+  note?: string
+}
+
+export interface PendingReleaseRecord {
+  schema?: string
+  card_id?: string
+  target_rev?: string
+  digest?: string
+  title?: string
+  requested_at_epoch?: number
+  note?: string
+}
+
 export interface ReleaseInfo {
   card_id?: string
+  title?: string
+  active_digest?: string
   current_rev?: string | null
   previous_rev?: string | null
   canary_status?: string
   canary_failures?: number
+  canary_max_failures?: number
+  released_at_epoch?: number
   rollback_reason?: string | null
-  pending_release?: Record<string, unknown> | null
-  history?: { rev_id?: string; created_at_epoch?: number; note?: string; status?: string }[]
+  pending_release?: PendingReleaseRecord | null
+  history?: ReleaseHistoryItem[]
+  available_revs?: AvailableReleaseRev[]
 }
 
 export interface InstanceDetail {
   instance: InstanceView
   policy?: Record<string, unknown>
-  memory?: MemoryRound[]
+  memory?: InstanceMemory | MemoryRound[]
   logs?: InstanceLog[]
   steward_state?: StewardState
   latest_briefing?: StewardBriefing | null
@@ -161,20 +255,60 @@ export interface InstanceDetail {
   rolling_vault?: { enabled?: boolean; max_slots?: number }
 }
 
+export interface UsageWindowStats {
+  input_tokens?: number
+  output_tokens?: number
+  total_tokens?: number
+  image_count?: number
+  audio_chars?: number
+  est_cost_usd?: number
+  rounds?: number
+  calls?: number
+}
+
 export interface InstanceUsageItem {
   instance_id: string
   instance_name?: string
+  card_id?: string
   today_tokens?: number
   tokens_24h?: number
   tokens_7d?: number
+  last_7d_tokens?: number
   today_cost_usd?: number
   cost_24h_usd?: number
   cost_7d_usd?: number
+  last_7d_cost_usd?: number
   today_rounds?: number
   rounds_24h?: number
+  daily_token_limit?: number | null
+  daily_cost_limit_usd?: number | null
+  warn_pct?: number
+  round_token_spike_limit?: number | null
+  budget_pause_on_limit?: boolean
+  pct_used?: number
+  alert_level?: 'ok' | 'warn' | 'critical' | string
+}
+
+export interface ProviderUsageItem {
+  name?: string
+  provider?: string
+  model?: string
+  today_tokens?: number
+  today_cost_usd?: number
+  last_7d_tokens?: number
+  last_7d_cost_usd?: number
+  calls_7d?: number
+  tokens?: number
+  cost_usd?: number
 }
 
 export interface UsageRollup {
+  as_of_epoch?: number
+  today?: UsageWindowStats
+  last_24h?: UsageWindowStats
+  last_7d?: UsageWindowStats
+  fleet_pct_used?: number
+  fleet_alert_level?: 'ok' | 'warn' | 'critical' | string
   today_tokens?: number
   tokens_24h?: number
   tokens_7d?: number
@@ -188,7 +322,74 @@ export interface UsageRollup {
     pause_all_on_limit?: boolean
   }
   by_instance?: InstanceUsageItem[]
-  by_model?: { provider?: string; model?: string; tokens?: number; cost_usd?: number }[]
+  by_provider?: ProviderUsageItem[]
+  by_model?: ProviderUsageItem[]
+}
+
+export interface EnvHealthKey {
+  id: string
+  label: string
+  usage?: string
+  configured: boolean
+  masked?: string
+  source?: string
+}
+
+export interface EnvHealthTool {
+  id: string
+  label: string
+  ready: boolean
+  detail?: string
+}
+
+export interface EnvHealthResponse {
+  ok?: boolean
+  all_core_ready?: boolean
+  missing_count?: number
+  keys?: EnvHealthKey[]
+  tools?: EnvHealthTool[]
+  checks?: Record<string, unknown>[]
+  items?: Record<string, unknown>[]
+  has_gemini_key?: boolean
+  gemini_ready?: boolean
+  has_deepseek_key?: boolean
+  deepseek_ready?: boolean
+  python_ok?: boolean
+}
+
+export interface StewardEnginePublicConfig {
+  mode?: 'api_direct' | 'agent_driver' | string
+  provider?: string
+  protocol?: 'openai_chat' | 'anthropic' | string
+  base_url?: string
+  has_api_key?: boolean
+  api_key_masked?: string
+  has_env_llm?: boolean
+  model?: string
+  temperature?: number
+  timeout_secs?: number
+  has_search_api_key?: boolean
+  search_api_key_masked?: string
+  has_env_search?: boolean
+  agent_driver_id?: string
+  confirm_policy?: 'confirm_high_risk' | 'confirm_all' | string
+}
+
+export interface ProviderPreset {
+  id: string
+  name?: string
+  label?: string
+  sub?: string
+  protocol?: string
+  base_url?: string
+  default_model?: string
+  models?: string[]
+}
+
+export interface LiveStepProgress {
+  stepId: string
+  status: string
+  updatedAt: number
 }
 
 export interface SupplyChainCardInfo {
@@ -240,10 +441,16 @@ export interface VaultRecentItem {
   url?: string
 }
 
+export interface DatastoreTableInfo {
+  name: string
+  count: number
+}
+
 export interface DatastoreProbe {
   ok?: boolean
   error?: string
-  tables?: string[]
+  is_curatable?: boolean
+  tables?: (string | DatastoreTableInfo)[]
   main_rows?: number
   total_rows?: number
   unbroadcast_count?: number
@@ -448,11 +655,188 @@ export function humanizeNotice(raw?: string | null): string {
 }
 
 export function normalizeMemoryList(raw: unknown): MemoryRound[] {
-  if (!Array.isArray(raw)) return []
-  return raw
+  const list = Array.isArray(raw)
+    ? raw
+    : raw && typeof raw === 'object' && Array.isArray((raw as InstanceMemory).rounds)
+      ? (raw as InstanceMemory).rounds!
+      : []
+  return list
     .map((x) => (x && typeof x === 'object' ? (x as MemoryRound) : null))
     .filter((x): x is MemoryRound => x !== null)
     .sort((a, b) => (b.timestamp_epoch ?? b.epoch ?? 0) - (a.timestamp_epoch ?? a.epoch ?? 0))
+}
+
+export function extractMemoryFacts(raw: unknown): Record<string, unknown> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}
+  const facts = (raw as InstanceMemory).facts
+  if (!facts || typeof facts !== 'object' || Array.isArray(facts)) return {}
+  return facts
+}
+
+export interface ParsedUsageOverview {
+  todayTokens: number
+  todayCostUsd: number
+  todayRounds: number
+  tokens24h: number
+  cost24hUsd: number
+  rounds24h: number
+  tokens7d: number
+  cost7dUsd: number
+  rounds7d: number
+  fleetPctUsed: number
+  fleetAlertLevel: 'ok' | 'warn' | 'critical'
+  byInstance: InstanceUsageItem[]
+  byProvider: ProviderUsageItem[]
+}
+
+export function parseUsageRollup(usage: UsageRollup | null | undefined): ParsedUsageOverview {
+  const alertRaw = usage?.fleet_alert_level
+  const fleetAlertLevel: 'ok' | 'warn' | 'critical' =
+    alertRaw === 'critical' ? 'critical' : alertRaw === 'warn' ? 'warn' : 'ok'
+  return {
+    todayTokens: usage?.today?.total_tokens ?? usage?.today_tokens ?? 0,
+    todayCostUsd: usage?.today?.est_cost_usd ?? usage?.today_cost_usd ?? 0,
+    todayRounds: usage?.today?.rounds ?? 0,
+    tokens24h: usage?.last_24h?.total_tokens ?? usage?.tokens_24h ?? 0,
+    cost24hUsd: usage?.last_24h?.est_cost_usd ?? usage?.cost_24h_usd ?? 0,
+    rounds24h: usage?.last_24h?.rounds ?? 0,
+    tokens7d: usage?.last_7d?.total_tokens ?? usage?.tokens_7d ?? 0,
+    cost7dUsd: usage?.last_7d?.est_cost_usd ?? usage?.cost_7d_usd ?? 0,
+    rounds7d: usage?.last_7d?.rounds ?? 0,
+    fleetPctUsed: typeof usage?.fleet_pct_used === 'number' && Number.isFinite(usage.fleet_pct_used)
+      ? usage.fleet_pct_used
+      : 0,
+    fleetAlertLevel,
+    byInstance: Array.isArray(usage?.by_instance) ? usage!.by_instance! : [],
+    byProvider: Array.isArray(usage?.by_provider) ? usage!.by_provider! : [],
+  }
+}
+
+export interface ParsedEnvHealth {
+  allCoreReady: boolean
+  missingCount: number
+  keys: EnvHealthKey[]
+  tools: EnvHealthTool[]
+}
+
+export function parseEnvHealth(raw: EnvHealthResponse | Record<string, unknown> | null | undefined): ParsedEnvHealth {
+  if (!raw || typeof raw !== 'object') {
+    return { allCoreReady: false, missingCount: 0, keys: [], tools: [] }
+  }
+  const h = raw as EnvHealthResponse
+  if (Array.isArray(h.keys) || Array.isArray(h.tools)) {
+    const keys: EnvHealthKey[] = (Array.isArray(h.keys) ? h.keys : []).map((k) => ({
+      id: String(k.id || ''),
+      label: String(k.label || k.id || 'API Key'),
+      usage: k.usage ? String(k.usage) : undefined,
+      configured: Boolean(k.configured),
+      masked: k.masked ? String(k.masked) : '',
+      source: k.source ? String(k.source) : '未配置',
+    }))
+    const tools: EnvHealthTool[] = (Array.isArray(h.tools) ? h.tools : []).map((t) => ({
+      id: String(t.id || ''),
+      label: String(t.label || t.id || '工具'),
+      ready: Boolean(t.ready),
+      detail: t.detail ? String(t.detail) : '',
+    }))
+    const computedMissing =
+      keys.filter((k) => !k.configured).length + tools.filter((t) => !t.ready).length
+    return {
+      allCoreReady:
+        typeof h.all_core_ready === 'boolean'
+          ? h.all_core_ready
+          : keys.some((k) => k.configured) && tools.every((t) => t.id !== 'python' || t.ready),
+      missingCount: typeof h.missing_count === 'number' ? h.missing_count : computedMissing,
+      keys,
+      tools,
+    }
+  }
+
+  const probes = Array.isArray(h.checks) ? h.checks : Array.isArray(h.items) ? h.items : []
+  if (probes.length > 0) {
+    const tools: EnvHealthTool[] = probes.map((p, idx) => ({
+      id: String(p.id ?? p.key ?? `probe-${idx}`),
+      label: String(p.label ?? p.name ?? p.key ?? '检查项'),
+      ready: Boolean(p.ok ?? p.ready ?? p.present),
+      detail: String(p.detail ?? p.message ?? ''),
+    }))
+    const missing = tools.filter((t) => !t.ready).length
+    return { allCoreReady: missing === 0, missingCount: missing, keys: [], tools }
+  }
+
+  const fallbackKeys: EnvHealthKey[] = [
+    {
+      id: 'DEEPSEEK_API_KEY',
+      label: 'DeepSeek API Key',
+      configured: Boolean(h.has_deepseek_key ?? h.deepseek_ready),
+      source: Boolean(h.has_deepseek_key ?? h.deepseek_ready) ? '已配置' : '未配置',
+    },
+    {
+      id: 'GEMINI_API_KEY',
+      label: 'Google Gemini API Key',
+      configured: Boolean(h.has_gemini_key ?? h.gemini_ready),
+      source: Boolean(h.has_gemini_key ?? h.gemini_ready) ? '已配置' : '未配置',
+    },
+  ]
+  const fallbackTools: EnvHealthTool[] = [
+    {
+      id: 'python',
+      label: 'Python 运行环境',
+      ready: Boolean(h.python_ok ?? true),
+      detail: Boolean(h.python_ok ?? true) ? '已就绪' : '未检测到',
+    },
+  ]
+  const missing =
+    fallbackKeys.filter((k) => !k.configured).length + fallbackTools.filter((t) => !t.ready).length
+  return {
+    allCoreReady: fallbackKeys.some((k) => k.configured) && fallbackTools[0].ready,
+    missingCount: missing,
+    keys: fallbackKeys,
+    tools: fallbackTools,
+  }
+}
+
+export function isVaultCuratable(probe: DatastoreProbe | null | undefined): boolean {
+  if (!probe) return false
+  if (Boolean(probe.is_curatable)) return true
+  const tables = Array.isArray(probe.tables) ? probe.tables : []
+  return tables.some((t) =>
+    typeof t === 'string'
+      ? t === 'news_items'
+      : Boolean(t && typeof t === 'object' && t.name === 'news_items'),
+  )
+}
+
+export function filterDeclaredInputs(
+  draft: Record<string, unknown>,
+  card: Pick<CatalogCard, 'inputs'> | undefined,
+): Record<string, string> {
+  const declared = card?.inputs ?? []
+  if (declared.length === 0) return {}
+  const out: Record<string, string> = {}
+  for (const inp of declared) {
+    if (
+      Object.prototype.hasOwnProperty.call(draft, inp.key) &&
+      draft[inp.key] !== undefined &&
+      draft[inp.key] !== null
+    ) {
+      out[inp.key] = String(draft[inp.key])
+    }
+  }
+  return out
+}
+
+export function formatProposalAction(action: PendingProposal['action']): string {
+  if (!action) return ''
+  if (typeof action === 'string') return action
+  if (typeof action === 'object') {
+    try {
+      return JSON.stringify(action)
+    } catch {
+      return String(action)
+    }
+  }
+  return String(action)
 }
 
 export function stripDbSuffix(title: string, dbName: string): string {

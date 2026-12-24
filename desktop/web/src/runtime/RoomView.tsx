@@ -13,16 +13,23 @@ import {
   Play,
   RotateCcw,
   Save,
+  ShieldCheck,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { toMediaUrl } from '../bridge/mediaUrl'
 import { desktopRequest, openExternalPath, readLocalTextFile } from '../bridge/relayClient'
 import { formatDurationMs, HumanDataView, HumanMarkdown } from '../design/HumanDataView'
-import { PrimaryButton, cx } from '../design/Primitives'
+import { PrimaryButton, Switch, cx } from '../design/Primitives'
 import {
   choiceDisplayLabel,
+  extractMemoryFacts,
+  filterDeclaredInputs,
+  formatCountdownShort,
   formatEpochShort,
+  formatTokens,
   formatTriggerLabel,
+  formatUsd,
   normalizeMemoryList,
   parseOutputsList,
   shortenInputLabel,
@@ -30,15 +37,26 @@ import {
   type CatalogCard,
   type InstanceDetail,
   type InstanceView,
+  type LiveStepProgress,
   type MemoryRound,
   type RoomTab,
 } from './types'
 
+function formatStepStatus(status?: string): string {
+  if (status === 'running') return '执行中'
+  if (status === 'succeeded') return '已完成'
+  if (status === 'failed') return '异常'
+  if (status === 'cancelled') return '已取消'
+  return status || '执行中'
+}
+
 export default function RoomView({
   detail,
   card,
+  allInstances,
   tab,
   runningNow,
+  liveStep,
   onRefresh,
   onToggle,
   onWake,
@@ -48,8 +66,10 @@ export default function RoomView({
 }: {
   detail: InstanceDetail
   card: CatalogCard | undefined
+  allInstances: InstanceView[]
   tab: RoomTab
   runningNow: boolean
+  liveStep?: LiveStepProgress | null
   onRefresh: () => void
   onToggle: (inst: InstanceView) => void
   onWake: (inst: InstanceView) => void
@@ -60,6 +80,15 @@ export default function RoomView({
   const inst = detail.instance
   const st = statusInfo(inst)
   const memory = useMemo(() => normalizeMemoryList(detail.memory), [detail.memory])
+  const memoryFacts = useMemo(() => extractMemoryFacts(detail.memory), [detail.memory])
+  const lastReflectionSummary =
+    (typeof memoryFacts.last_reflection_summary === 'string' && memoryFacts.last_reflection_summary.trim()) ||
+    inst.last_reflection_summary ||
+    ''
+  const otherInstances = useMemo(
+    () => allInstances.filter((x) => x.id !== inst.id),
+    [allInstances, inst.id],
+  )
 
   const [roundFilter, setRoundFilter] = useState<'all' | 'succeeded' | 'failed'>('all')
   const [selectedRoundId, setSelectedRoundId] = useState<string>('')
@@ -125,41 +154,148 @@ export default function RoomView({
   const [triggerKind, setTriggerKind] = useState<string>('manual')
   const [intervalMins, setIntervalMins] = useState<string>('60')
   const [dailyTime, setDailyTime] = useState<string>('08:00')
+  const [runForHours, setRunForHours] = useState<string>('')
+  const [runForTouched, setRunForTouched] = useState(false)
+  const [maxRounds, setMaxRounds] = useState<string>('')
+  const [handoffTargetId, setHandoffTargetId] = useState<string>('')
+  const [freshWakeCount, setFreshWakeCount] = useState<string>('')
   const [savingSettings, setSavingSettings] = useState(false)
+
+  // 看门狗、自动复盘与单任务预算状态
+  const [watchdogEnabled, setWatchdogEnabled] = useState(true)
+  const [emptyStreak, setEmptyStreak] = useState('2')
+  const [reflectEvery, setReflectEvery] = useState('5')
+  const [instDailyTokens, setInstDailyTokens] = useState('')
+  const [instDailyUsd, setInstDailyUsd] = useState('')
+  const [instPauseOnLimit, setInstPauseOnLimit] = useState(true)
+  const [savingWatchdog, setSavingWatchdog] = useState(false)
+  const [reflectingNow, setReflectingNow] = useState(false)
+
+  // 漏跑处理与危险操作状态
+  const [resolvingMissed, setResolvingMissed] = useState<'catch_up_once' | 'skip_to_next' | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [rollingBack, setRollingBack] = useState(false)
 
+  const cardInputKeySig = card ? card.inputs.map((i) => i.key).join('|') : ''
+
   useEffect(() => {
-    setInputsDraft({ ...(inst.pending_inputs ?? inst.active_inputs ?? {}) })
+    const rawInputs = (inst.pending_inputs ?? inst.active_inputs ?? {}) as Record<string, unknown>
+    setInputsDraft(card ? filterDeclaredInputs(rawInputs, card) : { ...(inst.pending_inputs ?? inst.active_inputs ?? {}) })
     setTriggerKind(inst.trigger?.kind || 'manual')
     setIntervalMins(String(Math.max(1, Math.round((inst.trigger?.interval_secs ?? 3600) / 60))))
     setDailyTime(inst.trigger?.daily_time || '08:00')
+    setRunForHours('')
+    setRunForTouched(false)
+    setMaxRounds(inst.watchdog?.max_rounds_remaining ? String(inst.watchdog.max_rounds_remaining) : '')
+    setHandoffTargetId(inst.watchdog?.on_complete_wake_instance_id || '')
+    setFreshWakeCount(inst.watchdog?.auto_wake_on_fresh_count ? String(inst.watchdog.auto_wake_on_fresh_count) : '')
+
+    setWatchdogEnabled(inst.watchdog?.enabled ?? true)
+    setEmptyStreak(String(inst.watchdog?.empty_output_streak_threshold ?? 2))
+    setReflectEvery(String(inst.watchdog?.reflect_every_n_rounds ?? 5))
+    setInstDailyTokens(inst.watchdog?.daily_token_limit ? String(inst.watchdog.daily_token_limit) : '')
+    setInstDailyUsd(inst.watchdog?.daily_cost_limit_usd ? String(inst.watchdog.daily_cost_limit_usd) : '')
+    setInstPauseOnLimit(inst.watchdog?.budget_pause_on_limit ?? true)
     setConfirmDelete(false)
-  }, [inst.id, inst.updated_at_epoch])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inst.id, inst.updated_at_epoch, card?.id, cardInputKeySig])
+
+  const handleResolveMissed = async (decision: 'catch_up_once' | 'skip_to_next') => {
+    if (resolvingMissed) return
+    setResolvingMissed(decision)
+    try {
+      await desktopRequest({
+        op: 'instance_resolve_missed',
+        instance_id: inst.id,
+        decision,
+      })
+      onToast(
+        decision === 'catch_up_once' ? '已补跑一轮并恢复定时值守' : '已跳过漏跑，等待下一轮计划',
+        'ok',
+      )
+      onRefresh()
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '处理漏跑失败', 'warn')
+    } finally {
+      setResolvingMissed(null)
+    }
+  }
 
   const handleSaveSettings = async () => {
     setSavingSettings(true)
     try {
-      await desktopRequest({
-        op: 'instance_update_inputs',
-        instance_id: inst.id,
-        inputs: inputsDraft,
-      })
+      if (card && card.inputs.length > 0) {
+        const cleanInputs = filterDeclaredInputs(inputsDraft, card)
+        await desktopRequest({
+          op: 'instance_update_inputs',
+          instance_id: inst.id,
+          inputs: cleanInputs,
+        })
+      }
       const mins = Math.max(1, Number(intervalMins) || 60)
-      await desktopRequest({
+      const trigReq: Record<string, unknown> = {
         op: 'instance_update_trigger',
         instance_id: inst.id,
         trigger_kind: triggerKind,
         interval_secs: triggerKind === 'interval' ? mins * 60 : null,
         daily_time: triggerKind === 'daily_at' ? dailyTime : null,
         tz_offset_mins: -new Date().getTimezoneOffset(),
-      })
+        max_rounds: maxRounds.trim() === '' ? 0 : Math.max(0, Math.floor(Number(maxRounds) || 0)),
+        on_complete_wake_instance_id: handoffTargetId,
+        auto_wake_on_fresh_count:
+          freshWakeCount.trim() === '' ? 0 : Math.max(0, Math.floor(Number(freshWakeCount) || 0)),
+      }
+      if (runForTouched) {
+        const hrs = Number(runForHours)
+        trigReq.run_for_secs =
+          !runForHours.trim() || !Number.isFinite(hrs) || hrs <= 0 ? 0 : Math.round(hrs * 3600)
+      }
+      await desktopRequest(trigReq)
       onToast('已保存参数与定时计划（若正在跑将在下轮生效）', 'ok')
       onRefresh()
     } catch (err) {
       onToast(err instanceof Error ? err.message : '保存设置失败', 'warn')
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  const handleSaveWatchdog = async () => {
+    setSavingWatchdog(true)
+    try {
+      await desktopRequest({
+        op: 'instance_update_watchdog',
+        instance_id: inst.id,
+        enabled: watchdogEnabled,
+        empty_output_streak_threshold: Math.max(0, Math.min(20, Math.floor(Number(emptyStreak) || 0))),
+        reflect_every_n_rounds: Math.max(0, Math.min(200, Math.floor(Number(reflectEvery) || 0))),
+        daily_token_limit: Math.max(0, Math.floor(Number(instDailyTokens) || 0)),
+        daily_cost_limit_usd: Math.max(0, Number(instDailyUsd) || 0),
+        budget_pause_on_limit: instPauseOnLimit,
+      })
+      onToast('看门狗与单任务预算配置已保存', 'ok')
+      onRefresh()
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '保存看门狗设置失败', 'warn')
+    } finally {
+      setSavingWatchdog(false)
+    }
+  }
+
+  const handleRunReflection = async () => {
+    if (reflectingNow) return
+    setReflectingNow(true)
+    try {
+      await desktopRequest({
+        op: 'instance_run_reflection',
+        instance_id: inst.id,
+      })
+      onToast('已完成本任务运维复盘，结论已写入记忆与管家对话', 'ok')
+      onRefresh()
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '执行复盘失败', 'warn')
+    } finally {
+      setReflectingNow(false)
     }
   }
 
@@ -226,6 +362,13 @@ export default function RoomView({
             <span className="opacity-40">·</span>
             <span className="tabular-nums">共 {inst.total_rounds ?? 0} 轮</span>
           </div>
+          {runningNow && liveStep?.stepId && (
+            <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-acc-green/25 bg-acc-green/8 px-2 py-1 text-[11px] text-ink-2">
+              <LoaderCircle size={11} className="shrink-0 animate-spin text-acc-green" />
+              <span className="truncate font-mono">{liveStep.stepId}</span>
+              <span className="ml-auto shrink-0 text-acc-green">{formatStepStatus(liveStep.status)}</span>
+            </div>
+          )}
 
           <div className="mt-2.5 flex gap-1 rounded-md bg-recess p-0.5">
             {([
@@ -304,6 +447,77 @@ export default function RoomView({
       {/* 右主舞台：#E9E9E4 哑光底板承托纯白内容卡 */}
       <main className="min-w-0 flex-1 overflow-auto bg-canvas p-6">
         <div className="mx-auto max-w-[920px] space-y-5">
+          {/* 实时步骤进度条 */}
+          {runningNow && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-acc-green/30 bg-surface px-4 py-3 text-[12.5px]"
+              style={{ boxShadow: 'var(--cf-shadow)' }}
+            >
+              <div className="flex items-center gap-2 text-ink">
+                <LoaderCircle size={14} className="shrink-0 animate-spin text-acc-green" />
+                <span className="font-medium">正在执行新一轮</span>
+                {liveStep?.stepId ? (
+                  <>
+                    <span className="text-ink-3">·</span>
+                    <span className="rounded bg-slot px-2 py-0.5 font-mono text-[11.5px] text-ink">
+                      {liveStep.stepId}
+                    </span>
+                    <span className="text-[12px] text-acc-green">{formatStepStatus(liveStep.status)}</span>
+                  </>
+                ) : (
+                  <span className="text-[12px] text-ink-3">等待步骤回报…</span>
+                )}
+              </div>
+              <span className="text-[11.5px] text-ink-3">完成后自动刷新成品</span>
+            </div>
+          )}
+
+          {/* 漏跑与待关注处理横幅 */}
+          {(inst.status === 'needs_attention' || (inst.missed_pending_count ?? 0) > 0) && (
+            <div
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-acc-amber/35 bg-acc-amber/8 px-4 py-3"
+              style={{ boxShadow: 'var(--cf-shadow)' }}
+            >
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <AlertCircle size={16} className="mt-0.5 shrink-0 text-acc-amber" />
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-ink">
+                    {(inst.missed_pending_count ?? 0) > 0
+                      ? `离线期间漏跑 ${inst.missed_pending_count} 轮，等待确认处理方式`
+                      : '当前任务需要人工关注'}
+                  </div>
+                  {inst.notice && (
+                    <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">{inst.notice}</p>
+                  )}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <PrimaryButton
+                  variant="run"
+                  disabled={Boolean(resolvingMissed) || runningNow}
+                  onClick={() => void handleResolveMissed('catch_up_once')}
+                >
+                  {resolvingMissed === 'catch_up_once' ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : (
+                    <Play size={11.5} fill="currentColor" />
+                  )}
+                  补跑一轮
+                </PrimaryButton>
+                <PrimaryButton
+                  variant="outline"
+                  disabled={Boolean(resolvingMissed)}
+                  onClick={() => void handleResolveMissed('skip_to_next')}
+                >
+                  {resolvingMissed === 'skip_to_next' ? (
+                    <LoaderCircle size={12} className="animate-spin" />
+                  ) : null}
+                  跳过等下次
+                </PrimaryButton>
+              </div>
+            </div>
+          )}
+
           {tab === 'outputs' ? (
             !activeRound ? (
               <div
@@ -553,9 +767,35 @@ export default function RoomView({
                   )}
                 </div>
 
+                {card?.presets && card.presets.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 border-b border-line-soft pb-3.5">
+                    <span className="mr-1 text-[11.5px] font-medium text-ink-3">快捷预设</span>
+                    {card.presets.map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          if (!preset.inputs) return
+                          setInputsDraft((prev) => filterDeclaredInputs({ ...prev, ...preset.inputs }, card))
+                          onToast(`已填入预设「${preset.name}」，点击下方保存生效`, 'info')
+                        }}
+                        title={preset.description || preset.name}
+                        className="inline-flex h-7 items-center gap-1 rounded-md border border-line bg-slot px-2.5 text-[12px] text-ink-2 transition-colors hover:border-line-hover hover:bg-surface hover:text-ink"
+                      >
+                        <span>{preset.name}</span>
+                        {(preset.is_default || card.default_preset_id === preset.id) && (
+                          <span className="text-[10px] text-ink-3">默认</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
                   {(card?.inputs ?? []).map((inp) => {
                     const val = inputsDraft[inp.key] ?? inp.default ?? ''
+                    const metaHelp =
+                      card?.input_meta?.[inp.key]?.description || card?.input_meta?.[inp.key]?.help
                     return (
                       <div key={inp.key} className="space-y-1.5">
                         <label className="block text-[12px] font-medium text-ink-2">
@@ -581,6 +821,7 @@ export default function RoomView({
                             className="h-9 w-full rounded-lg border border-line bg-slot px-3 text-[13px] text-ink focus:border-strong focus:outline-none"
                           />
                         )}
+                        {metaHelp && <p className="text-[11px] leading-snug text-ink-3">{metaHelp}</p>}
                       </div>
                     )
                   })}
@@ -591,7 +832,7 @@ export default function RoomView({
                 className="space-y-4 rounded-xl border border-line bg-surface p-5"
                 style={{ boxShadow: 'var(--cf-shadow)' }}
               >
-                <h2 className="text-[14px] font-semibold text-ink">定时运行计划</h2>
+                <h2 className="text-[14px] font-semibold text-ink">定时运行计划与联动</h2>
                 <div className="flex flex-wrap gap-2">
                   {([
                     ['manual', '仅手动运行'],
@@ -641,10 +882,230 @@ export default function RoomView({
                   </div>
                 )}
 
+                <div className="grid grid-cols-1 gap-3.5 border-t border-line-soft pt-4 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="text-[12px] font-medium text-ink-2">限时自动停机（小时）</label>
+                      {inst.watchdog?.auto_pause_at_epoch ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRunForHours('0')
+                            setRunForTouched(true)
+                          }}
+                          className="text-[11px] text-acc-amber hover:underline"
+                        >
+                          当前 {formatEpochShort(inst.watchdog.auto_pause_at_epoch)}（{formatCountdownShort(inst.watchdog.auto_pause_at_epoch)}）· 清除
+                        </button>
+                      ) : null}
+                    </div>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={runForHours}
+                      onChange={(e) => {
+                        setRunForHours(e.target.value)
+                        setRunForTouched(true)
+                      }}
+                      placeholder={inst.watchdog?.auto_pause_at_epoch ? '留空保持当前，填 0 取消' : '留空不限，如 8'}
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">定量轮数上限（0=不限）</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={maxRounds}
+                      onChange={(e) => setMaxRounds(e.target.value)}
+                      placeholder="留空不限，如 12"
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">收官 / 达标后联动唤醒下游任务</label>
+                    <select
+                      value={handoffTargetId}
+                      onChange={(e) => setHandoffTargetId(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    >
+                      <option value="">不联动其他任务</option>
+                      {otherInstances.map((other) => (
+                        <option key={other.id} value={other.id}>
+                          {other.name}（{other.card_id}）
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">24h 新料达标自动唤醒阈值（条）</label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={freshWakeCount}
+                      onChange={(e) => setFreshWakeCount(e.target.value)}
+                      placeholder="0 或留空表示关闭"
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+                </div>
+
                 <div className="flex items-center justify-end gap-2 border-t border-line-soft pt-4">
                   <PrimaryButton variant="run" disabled={savingSettings} onClick={() => void handleSaveSettings()}>
                     {savingSettings ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
-                    {savingSettings ? '保存中…' : '保存并生效'}
+                    {savingSettings ? '保存中…' : '保存参数与计划'}
+                  </PrimaryButton>
+                </div>
+              </section>
+
+              {/* 看门狗、自动复盘与单任务预算 */}
+              <section
+                className="space-y-4 rounded-xl border border-line bg-surface p-5"
+                style={{ boxShadow: 'var(--cf-shadow)' }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div>
+                      <h2 className="flex items-center gap-1.5 text-[14px] font-semibold text-ink">
+                        <ShieldCheck size={15} className="text-ink-2" />
+                        看门狗巡检与单任务预算
+                      </h2>
+                      <p className="mt-0.5 text-[12px] text-ink-3">
+                        0 Token 软异常检测、定期复盘沉淀与单任务日消耗护栏
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                      <span>看门狗</span>
+                      <Switch
+                        on={watchdogEnabled}
+                        onChange={setWatchdogEnabled}
+                        label="启用看门狗"
+                      />
+                    </label>
+                    <PrimaryButton
+                      variant="outline"
+                      disabled={reflectingNow}
+                      onClick={() => void handleRunReflection()}
+                    >
+                      {reflectingNow ? (
+                        <LoaderCircle size={12.5} className="animate-spin" />
+                      ) : (
+                        <Sparkles size={12.5} />
+                      )}
+                      {reflectingNow ? '复盘中…' : '立即复盘'}
+                    </PrimaryButton>
+                  </div>
+                </div>
+
+                {lastReflectionSummary && (
+                  <div className="rounded-lg border border-line-soft bg-slot/70 px-3.5 py-2.5 text-[12px] leading-relaxed text-ink-2">
+                    <span className="font-medium text-ink">最近复盘：</span>
+                    {lastReflectionSummary}
+                  </div>
+                )}
+
+                {detail.usage_summary && (
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line-soft bg-slot/50 px-3.5 py-2 text-[12px] text-ink-2 tabular-nums">
+                    <span>今日已用 {formatTokens(detail.usage_summary.today_tokens)}</span>
+                    <span className="opacity-35">·</span>
+                    <span>估算 {formatUsd(detail.usage_summary.today_cost_usd)}</span>
+                    <span className="opacity-35">·</span>
+                    <span>今日 {detail.usage_summary.today_rounds ?? 0} 轮</span>
+                    {typeof detail.usage_summary.pct_used === 'number' && detail.usage_summary.pct_used > 0 && (
+                      <>
+                        <span className="opacity-35">·</span>
+                        <span
+                          className={cx(
+                            'font-medium',
+                            detail.usage_summary.alert_level === 'critical'
+                              ? 'text-acc-red'
+                              : detail.usage_summary.alert_level === 'warn'
+                                ? 'text-acc-amber'
+                                : 'text-ink-2',
+                          )}
+                        >
+                          预算占比 {Math.round(detail.usage_summary.pct_used)}%
+                        </span>
+                      </>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 gap-3.5 md:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">
+                      连续空产出告警阈值（轮，0=关闭）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={20}
+                      value={emptyStreak}
+                      onChange={(e) => setEmptyStreak(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">
+                      每 N 轮自动复盘（0=关闭）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={200}
+                      value={reflectEvery}
+                      onChange={(e) => setReflectEvery(e.target.value)}
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">
+                      本任务日 Token 上限（0=不限）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={instDailyTokens}
+                      onChange={(e) => setInstDailyTokens(e.target.value)}
+                      placeholder="0 或留空表示不限"
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <label className="block text-[12px] font-medium text-ink-2">
+                      本任务日费用上限 USD（0=不限）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.5"
+                      value={instDailyUsd}
+                      onChange={(e) => setInstDailyUsd(e.target.value)}
+                      placeholder="0 或留空表示不限"
+                      className="h-9 w-full rounded-lg border border-line bg-slot px-3 font-mono text-[12.5px] text-ink focus:border-strong focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line-soft pt-4">
+                  <label className="flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-2">
+                    <input
+                      type="checkbox"
+                      checked={instPauseOnLimit}
+                      onChange={(e) => setInstPauseOnLimit(e.target.checked)}
+                      className="h-4 w-4 rounded accent-[#1b6e50]"
+                    />
+                    达到本任务预算红线后，当前轮完成自动软暂停
+                  </label>
+                  <PrimaryButton variant="mono" disabled={savingWatchdog} onClick={() => void handleSaveWatchdog()}>
+                    {savingWatchdog ? <LoaderCircle size={13} className="animate-spin" /> : <Save size={13} />}
+                    {savingWatchdog ? '保存中…' : '保存看门狗与预算'}
                   </PrimaryButton>
                 </div>
               </section>

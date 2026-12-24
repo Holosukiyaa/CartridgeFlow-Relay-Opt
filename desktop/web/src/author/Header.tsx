@@ -36,6 +36,8 @@ export default function Header({
   onTogglePicker,
   agentOpen,
   onToggleAgent,
+  mcpConnected,
+  mcpClientName,
   theme,
   onToggleTheme,
   onOpenDeploy,
@@ -57,6 +59,8 @@ export default function Header({
   onTogglePicker: () => void
   agentOpen: boolean
   onToggleAgent: () => void
+  mcpConnected?: boolean
+  mcpClientName?: string
   theme: 'dark' | 'light'
   onToggleTheme: () => void
   onOpenDeploy: () => void
@@ -292,11 +296,25 @@ export default function Header({
         </div>
 
         <GhostButton
-          icon={<Bot size={14} />}
-          label="AI 助手"
+          icon={
+            <span className="relative inline-flex items-center">
+              <Bot size={14} />
+              {mcpConnected && (
+                <span
+                  className="absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-acc-green ring-2 ring-chrome"
+                  title={`外部 MCP 已连接${mcpClientName ? `：${mcpClientName}` : ''}`}
+                />
+              )}
+            </span>
+          }
+          label={mcpConnected ? 'AI 助手 · MCP' : 'AI 助手'}
           active={agentOpen}
           onClick={onToggleAgent}
-          title="打开或收起 AI 助手 (Ctrl+J)"
+          title={
+            mcpConnected
+              ? `外部 MCP 已连接（${mcpClientName || 'author-mcp'}）· 打开或收起 AI 助手 (Ctrl+J)`
+              : '打开或收起 AI 助手 (Ctrl+J)'
+          }
           className={cx(
             'h-8 rounded-lg border px-3',
             agentOpen

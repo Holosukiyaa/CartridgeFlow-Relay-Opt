@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   Code2,
+  Copy,
   Database,
   Download,
   ExternalLink,
@@ -23,6 +24,7 @@ import {
   Trash2,
   TriangleAlert,
   Workflow,
+  Wrench,
   X,
 } from 'lucide-react'
 import { discoverArtifactsFromValue, toMediaUrl } from '../bridge/mediaUrl'
@@ -32,6 +34,8 @@ import { Dropdown, MenuItem, Modal, PrimaryButton, Segmented, cx } from '../desi
 import {
   extractPrimaryTrialOutput,
   extractTrialError,
+  formatEpochTime,
+  parseValidationErrors,
   type AuthorLogLine,
   type CatalogCard,
   type PresetItem,
@@ -51,10 +55,12 @@ export function SwitcherModal({
   activeCardId,
   presets,
   activePresetId,
+  defaultPresetId,
   onSelectCard,
   onSelectPreset,
   onSetDefaultPreset,
   onCreateCard,
+  onDeleteCard,
 }: {
   open: boolean
   onClose: () => void
@@ -62,15 +68,26 @@ export function SwitcherModal({
   activeCardId: string
   presets: PresetItem[]
   activePresetId: string
+  defaultPresetId?: string
   onSelectCard: (cardId: string) => void
   onSelectPreset: (presetId: string) => void
   onSetDefaultPreset: (preset: PresetItem) => void
   onCreateCard: (title: string, goal: string) => Promise<void>
+  onDeleteCard: (card: CatalogCard) => Promise<void>
 }) {
   const [creating, setCreating] = useState(false)
   const [title, setTitle] = useState('')
   const [goal, setGoal] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!open) {
+      setConfirmDeleteId(null)
+      setDeletingId(null)
+    }
+  }, [open])
 
   return (
     <Modal
@@ -138,26 +155,87 @@ export function SwitcherModal({
           <div className="space-y-1">
             {cards.map((c) => {
               const act = c.id === activeCardId
+              const confirming = confirmDeleteId === c.id
+              const deleting = deletingId === c.id
+              const cardDesc = c.summary || c.description || c.id
+
+              if (confirming) {
+                return (
+                  <div
+                    key={c.id}
+                    className="cf-pop flex items-center justify-between gap-2 rounded-xl border border-acc-red/35 bg-acc-red/8 px-3 py-2.5"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[12.5px] font-medium text-acc-red">
+                        确认删除「{c.title || c.id}」？
+                      </div>
+                      <div className="mt-0.5 text-[11px] text-ink-3">将移除卡带目录、配置与关联对话</div>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => setConfirmDeleteId(null)}
+                        className="rounded-md border border-line bg-surface px-2 py-1 text-[11.5px] text-ink-2 transition-colors hover:bg-hover hover:text-ink disabled:opacity-45"
+                      >
+                        取消
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={async () => {
+                          setDeletingId(c.id)
+                          try {
+                            await onDeleteCard(c)
+                            setConfirmDeleteId(null)
+                          } finally {
+                            setDeletingId(null)
+                          }
+                        }}
+                        className="rounded-md bg-acc-red px-2.5 py-1 text-[11.5px] font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-45"
+                      >
+                        {deleting ? '删除中…' : '确认删除'}
+                      </button>
+                    </div>
+                  </div>
+                )
+              }
+
               return (
-                <button
+                <div
                   key={c.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectCard(c.id)
-                    if (c.id !== activeCardId) onClose()
-                  }}
                   className={cx(
-                    'flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors',
+                    'group flex w-full items-center gap-1.5 rounded-xl pr-1.5 transition-colors',
                     act ? 'bg-hover text-ink' : 'text-ink-2 hover:bg-surface hover:text-ink',
                   )}
                 >
-                  <Workflow size={14} className={cx('mt-0.5 shrink-0', act ? 'text-acc-green' : 'text-ink-3')} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-medium text-ink">{c.title || c.id}</div>
-                    <div className="mt-0.5 truncate text-[11.5px] text-ink-3">{c.description || c.id}</div>
-                  </div>
-                  {act && <Check size={13} className="mt-0.5 shrink-0 text-acc-green" />}
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectCard(c.id)
+                      if (c.id !== activeCardId) onClose()
+                    }}
+                    className="flex min-w-0 flex-1 items-start gap-2.5 px-3 py-2.5 text-left"
+                  >
+                    <Workflow size={14} className={cx('mt-0.5 shrink-0', act ? 'text-acc-green' : 'text-ink-3')} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] font-medium text-ink">{c.title || c.id}</div>
+                      <div className="mt-0.5 truncate text-[11.5px] text-ink-3">{cardDesc}</div>
+                    </div>
+                    {act && <Check size={13} className="mt-0.5 shrink-0 text-acc-green" />}
+                  </button>
+                  <button
+                    type="button"
+                    title={`删除卡带「${c.title || c.id}」`}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setConfirmDeleteId(c.id)
+                    }}
+                    className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-ink-3 opacity-0 transition-all group-hover:opacity-100 hover:bg-acc-red/12 hover:text-acc-red focus:opacity-100"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               )
             })}
           </div>
@@ -172,6 +250,8 @@ export function SwitcherModal({
             <div className="space-y-1.5">
               {presets.map((pr) => {
                 const act = pr.id === activePresetId
+                const isDef = Boolean(pr.is_default || (defaultPresetId && pr.id === defaultPresetId))
+                const prDesc = pr.purpose || pr.description
                 return (
                   <div
                     key={pr.id}
@@ -190,17 +270,15 @@ export function SwitcherModal({
                     >
                       <div className="flex items-center gap-2">
                         <span className="truncate text-[13px] font-medium text-ink">{pr.name}</span>
-                        {pr.is_default && (
+                        {isDef && (
                           <span className="rounded bg-acc-green/12 px-1.5 py-0.5 text-[10.5px] text-acc-green">
                             默认
                           </span>
                         )}
                       </div>
-                      {pr.description && (
-                        <div className="mt-0.5 truncate text-[11.5px] text-ink-3">{pr.description}</div>
-                      )}
+                      {prDesc && <div className="mt-0.5 truncate text-[11.5px] text-ink-3">{prDesc}</div>}
                     </button>
-                    {!pr.is_default && (
+                    {!isDef && (
                       <button
                         type="button"
                         onClick={() => onSetDefaultPreset(pr)}
@@ -242,6 +320,7 @@ export function VaultModal({
   const [docContent, setDocContent] = useState('')
   const [dsItems, setDsItems] = useState<Record<string, unknown>[]>([])
   const [mediaItems, setMediaItems] = useState<Record<string, unknown>[]>([])
+  const [workbenchUrl, setWorkbenchUrl] = useState('')
   const [search, setSearch] = useState('')
   const [err, setErr] = useState('')
 
@@ -254,6 +333,7 @@ export function VaultModal({
     setDocContent('')
     setDsItems([])
     setMediaItems([])
+    setWorkbenchUrl('')
     setActiveRel('')
 
     const load = async () => {
@@ -274,6 +354,20 @@ export function VaultModal({
             vault_id: vault.id,
           })
           if (alive) setMediaItems(Array.isArray(res.items) ? (res.items as Record<string, unknown>[]) : [])
+        } else if (vault.kind === 'workbench') {
+          const opened = await desktopRequest<Record<string, unknown>>({
+            op: 'author_vault_open',
+            card_id: cardId,
+            vault_id: vault.id,
+          })
+          const url = typeof opened.url === 'string' ? opened.url.trim() : ''
+          if (alive) {
+            if (url) {
+              setWorkbenchUrl(url)
+            } else {
+              setErr('该工作台暂未返回可访问的本地入口地址')
+            }
+          }
         } else {
           const opened = await desktopRequest<Record<string, unknown>>({
             op: 'author_vault_open',
@@ -336,6 +430,8 @@ export function VaultModal({
             <Database size={15} className="text-acc-green" />
           ) : vault?.kind === 'media' ? (
             <ImageIcon size={15} className="text-acc-amber" />
+          ) : vault?.kind === 'workbench' ? (
+            <Wrench size={15} className="text-ink-2" />
           ) : (
             <FolderOpen size={15} className="text-acc-violet" />
           )}
@@ -343,7 +439,7 @@ export function VaultModal({
         </span>
       }
       subtitle={vault?.description}
-      width={880}
+      width={vault?.kind === 'workbench' ? 1020 : 880}
       footer={
         vault && (
           <div className="flex w-full items-center justify-between">
@@ -448,6 +544,35 @@ export function VaultModal({
           <div className="min-h-0 flex-1 overflow-auto">
             <HumanDataView value={filteredDs} emptyHint="数据仓内暂无匹配条目。" onOpenImage={onOpenLightbox} />
           </div>
+        </div>
+      ) : vault?.kind === 'workbench' ? (
+        <div className="flex h-[540px] flex-col">
+          <div className="flex items-center justify-between gap-3 border-b border-line-soft bg-recess/60 px-4 py-2 text-[12px]">
+            <span className="min-w-0 truncate font-mono text-[11.5px] text-ink-3">{workbenchUrl}</span>
+            {workbenchUrl && (
+              <a
+                href={workbenchUrl}
+                target="_blank"
+                rel="noreferrer"
+                onClick={() => void openExternalPath(workbenchUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-line bg-surface px-2.5 py-1 text-[11.5px] text-ink-2 transition-colors hover:border-line-hover hover:text-ink"
+              >
+                浏览器打开
+                <ExternalLink size={11.5} />
+              </a>
+            )}
+          </div>
+          {workbenchUrl ? (
+            <iframe
+              src={workbenchUrl}
+              title={vault.title}
+              className="min-h-0 w-full flex-1 border-0 bg-canvas"
+            />
+          ) : (
+            <div className="flex flex-1 items-center justify-center text-[13px] text-ink-3">
+              工作台入口暂不可用。
+            </div>
+          )}
         </div>
       ) : (
         <div className="h-[460px] overflow-auto p-5">
@@ -645,26 +770,39 @@ export function DeployModal({
   const [validating, setValidating] = useState(false)
   const [valid, setValid] = useState<boolean | null>(null)
   const [issues, setIssues] = useState<string[]>([])
+  const [runtimeConfig, setRuntimeConfig] = useState('')
   const [deploying, setDeploying] = useState(false)
   const [exporting, setExporting] = useState(false)
-  const [resultMsg, setResultMsg] = useState('')
+  const [exportInfo, setExportInfo] = useState<{
+    exportDir: string
+    folderName: string
+    packageDigest: string
+    filesCount?: number
+  } | null>(null)
+  const [deployInfo, setDeployInfo] = useState<{
+    deployMode: string
+    releaseRev: string
+    previousRev?: string
+    runtimeConfig: string
+    pendingActivation?: boolean
+    filesCount?: number
+  } | null>(null)
 
   useEffect(() => {
     if (!open || !draftSpec) return
     let alive = true
     setValidating(true)
-    setResultMsg('')
+    setExportInfo(null)
+    setDeployInfo(null)
     void desktopRequest<Record<string, unknown>>(
       { op: 'author_validate_draft', draft: draftSpec },
       { allowBusinessError: true },
     )
       .then((res) => {
         if (!alive) return
-        setValid(res.valid === true)
-        const errs = Array.isArray(res.errors)
-          ? (res.errors as unknown[]).map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
-          : []
-        setIssues(errs)
+        const isOk = res.valid === true
+        setValid(isOk)
+        setIssues(isOk ? [] : parseValidationErrors(res))
       })
       .catch((e) => {
         if (!alive) return
@@ -685,7 +823,7 @@ export function DeployModal({
       onClose={onClose}
       title="部署到运行台 / 导出分享"
       subtitle={`当前卡带：${cardTitle}`}
-      width={560}
+      width={600}
       footer={
         <div className="flex w-full items-center justify-end gap-2">
           <PrimaryButton
@@ -699,9 +837,12 @@ export function DeployModal({
                   op: 'author_export_package',
                   draft: draftSpec,
                 })
-                const outPath = String(res.package_path ?? res.path ?? '')
-                setResultMsg(outPath ? `已导出成品包：${outPath}` : '卡带成品包导出成功')
-                onToast('卡带包已导出', 'ok')
+                const exportDir = String(res.export_dir ?? res.package_path ?? res.path ?? '')
+                const folderName = String(res.folder_name ?? '')
+                const packageDigest = String(res.package_digest ?? '')
+                const filesCount = Array.isArray(res.files) ? res.files.length : undefined
+                setExportInfo({ exportDir, folderName, packageDigest, filesCount })
+                onToast('卡带便携包已导出并通过整包复验', 'ok')
               } catch (e) {
                 onToast(e instanceof Error ? e.message : '导出失败', 'warn')
               } finally {
@@ -710,7 +851,7 @@ export function DeployModal({
             }}
           >
             <Download size={13} />
-            {exporting ? '导出中…' : '导出 .cfcard 包'}
+            {exporting ? '导出中…' : '导出便携卡带包'}
           </PrimaryButton>
           <PrimaryButton
             variant="run"
@@ -719,9 +860,34 @@ export function DeployModal({
               if (!draftSpec) return
               setDeploying(true)
               try {
-                await desktopRequest({ op: 'author_deploy_to_runtime', draft: draftSpec })
-                setResultMsg('已热推送至客户运行台（零停机版本槽将在下轮生效）')
-                onToast('已部署到运行台', 'ok')
+                const payload: Record<string, unknown> = {
+                  op: 'author_deploy_to_runtime',
+                  draft: draftSpec,
+                }
+                if (runtimeConfig.trim()) {
+                  payload.runtime_config = runtimeConfig.trim()
+                }
+                const res = await desktopRequest<Record<string, unknown>>(payload)
+                const deployMode = String(res.deploy_mode ?? 'direct_applied')
+                const releaseRev = String(res.release_rev ?? '')
+                const previousRev = typeof res.previous_rev === 'string' && res.previous_rev ? res.previous_rev : undefined
+                const resolvedCfg = String(res.runtime_config ?? runtimeConfig.trim() ?? '')
+                const pendingActivation = res.pending_activation === true
+                const filesCount = typeof res.files_count === 'number' ? res.files_count : undefined
+                setDeployInfo({
+                  deployMode,
+                  releaseRev,
+                  previousRev,
+                  runtimeConfig: resolvedCfg,
+                  pendingActivation,
+                  filesCount,
+                })
+                onToast(
+                  deployMode === 'staged_hot_update'
+                    ? '已暂存热更新，将在运行台下轮次边界自动切槽生效'
+                    : '已直接发布到目标运行台',
+                  'ok',
+                )
               } catch (e) {
                 onToast(e instanceof Error ? e.message : '部署失败', 'warn')
               } finally {
@@ -730,7 +896,7 @@ export function DeployModal({
             }}
           >
             <Rocket size={13} />
-            {deploying ? '部署中…' : '零停机热部署到运行台'}
+            {deploying ? '部署中…' : '热部署到运行台'}
           </PrimaryButton>
         </div>
       }
@@ -746,22 +912,116 @@ export function DeployModal({
           ) : valid ? (
             <div className="mt-2 flex items-center gap-2 text-[13px] text-acc-green">
               <Check size={15} />
-              校验通过，可安全热更新到 24h 客户运行台。
+              校验通过，可安全导出或热发布到运行台。
             </div>
           ) : (
             <div className="mt-2 space-y-1.5">
               {issues.map((m, i) => (
                 <div key={i} className="flex items-start gap-2 text-[12.5px] text-acc-amber">
                   <TriangleAlert size={14} className="mt-0.5 shrink-0" />
-                  <span>{m}</span>
+                  <span className="break-words">{m}</span>
                 </div>
               ))}
             </div>
           )}
         </div>
 
-        {resultMsg && (
-          <div className="cf-pop rounded-xl bg-acc-green/12 px-4 py-3 text-[12.5px] text-acc-green">{resultMsg}</div>
+        <div className="rounded-xl bg-surface p-4 shadow-[inset_0_0_0_1px_var(--cf-line-soft)]">
+          <label className="block text-[12px] font-medium text-ink-3" htmlFor="deploy-runtime-config">
+            目标运行台配置路径（可选）
+          </label>
+          <input
+            id="deploy-runtime-config"
+            value={runtimeConfig}
+            onChange={(e) => setRuntimeConfig(e.target.value)}
+            placeholder="留空自动定位同级 runtime-desk/runtime.json，也可填指定 runtime.json 绝对路径"
+            className="mt-2 h-8 w-full rounded-lg border border-line bg-recess px-2.5 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-3 focus:border-line-hover focus:outline-none"
+          />
+        </div>
+
+        {deployInfo && (
+          <div className="cf-pop space-y-2 rounded-xl border border-acc-green/30 bg-acc-green/8 p-4 text-[12.5px]">
+            <div className="flex items-center justify-between gap-2 font-medium text-acc-green">
+              <span className="flex items-center gap-1.5">
+                <Check size={14} />
+                {deployInfo.deployMode === 'staged_hot_update' || deployInfo.pendingActivation
+                  ? '已暂存热更新（待下轮次边界零停机切槽）'
+                  : '已直接应用到目标运行台'}
+              </span>
+              {deployInfo.releaseRev && (
+                <span className="rounded bg-surface/80 px-1.5 py-0.5 font-mono text-[11px] text-ink">
+                  {deployInfo.releaseRev}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1 text-[11.5px] text-ink-2">
+              <div>
+                部署模式：<span className="font-mono text-ink">{deployInfo.deployMode}</span>
+                {deployInfo.filesCount !== undefined ? ` · 共 ${deployInfo.filesCount} 个文件` : ''}
+                {deployInfo.previousRev ? ` · 基线 ${deployInfo.previousRev}` : ''}
+              </div>
+              {deployInfo.runtimeConfig && (
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate font-mono text-ink-3" title={deployInfo.runtimeConfig}>
+                    配置：{deployInfo.runtimeConfig}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void openExternalPath(deployInfo.runtimeConfig)}
+                    className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-ink"
+                  >
+                    打开 <ExternalLink size={11} />
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {exportInfo && (
+          <div className="cf-pop space-y-2 rounded-xl border border-line bg-surface p-4 text-[12.5px]">
+            <div className="flex items-center justify-between gap-2 font-medium text-ink">
+              <span className="flex items-center gap-1.5">
+                <Check size={14} className="text-acc-green" />
+                便携卡带包导出完成
+              </span>
+              {exportInfo.folderName && (
+                <span className="truncate font-mono text-[11px] text-ink-3">{exportInfo.folderName}</span>
+              )}
+            </div>
+            {exportInfo.exportDir && (
+              <div className="flex items-center justify-between gap-2 rounded-lg bg-recess px-2.5 py-1.5 text-[11.5px]">
+                <span className="min-w-0 truncate font-mono text-ink-2" title={exportInfo.exportDir}>
+                  {exportInfo.exportDir}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => void openExternalPath(exportInfo.exportDir)}
+                  className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-ink"
+                >
+                  打开目录 <ExternalLink size={11} />
+                </button>
+              </div>
+            )}
+            {exportInfo.packageDigest && (
+              <div className="flex items-center justify-between gap-2 text-[11.5px] text-ink-3">
+                <span className="min-w-0 truncate font-mono" title={exportInfo.packageDigest}>
+                  摘要：{exportInfo.packageDigest}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(exportInfo.packageDigest)
+                    onToast('已复制整包摘要', 'ok')
+                  }}
+                  className="inline-flex shrink-0 items-center gap-1 text-ink-2 hover:text-ink"
+                >
+                  <Copy size={11} />
+                  复制
+                </button>
+              </div>
+            )}
+          </div>
         )}
       </div>
     </Modal>
@@ -1032,7 +1292,7 @@ export function TrialResultModal({
                               )}
                             />
                             <span className="truncate">
-                              {h.created_at ? h.created_at.replace('T', ' ').slice(5, 16) : `第 ${trialHistory.length - i} 次试跑`}
+                              {formatEpochTime(h.epoch, h.created_at, true) || `第 ${trialHistory.length - i} 次试跑`}
                             </span>
                             {h.is_locked && <Lock size={11} className="shrink-0 text-acc-amber" />}
                           </MenuItem>
@@ -1042,9 +1302,9 @@ export function TrialResultModal({
                   )}
                 </Dropdown>
               )}
-              {trial?.created_at && (
+              {formatEpochTime(trial?.epoch, trial?.created_at, false) && (
                 <span className="hidden text-[11.5px] text-ink-3 sm:inline">
-                  时间：{trial.created_at.replace('T', ' ').slice(0, 19)}
+                  时间：{formatEpochTime(trial?.epoch, trial?.created_at, false)}
                 </span>
               )}
             </div>
@@ -1273,28 +1533,30 @@ export function TrialResultModal({
           {/* 右侧栏：锁定满意样本 + 1 键 AI 调优（无手填参数框！） */}
           <aside className="flex flex-col justify-between gap-5 bg-recess/40 p-4">
             <div className="space-y-5">
-              {/* 样本验收锁定 */}
+              {/* 样本验收锁定（后端转正锁定为只增式记录至 CHANGELOG.md） */}
               <div className="space-y-2">
                 <div className="text-[11.5px] font-medium text-ink-3">样本验收</div>
                 <button
                   type="button"
-                  disabled={!trial?.trial_id}
+                  disabled={!trial?.trial_id || Boolean(trial?.is_locked)}
                   onClick={onToggleLock}
                   className={cx(
-                    'flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-[12.5px] font-medium transition-all disabled:opacity-40',
+                    'flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-[12.5px] font-medium transition-all disabled:cursor-default',
                     trial?.is_locked
                       ? 'border-acc-amber/40 bg-acc-amber/12 text-acc-amber'
-                      : 'border-line bg-surface text-ink hover:border-line-hover hover:bg-hover',
+                      : 'border-line bg-surface text-ink hover:border-line-hover hover:bg-hover disabled:opacity-40',
                   )}
                 >
                   <span className="flex items-center gap-2">
                     <Lock size={13.5} />
-                    {trial?.is_locked ? '已锁定为满意样本' : '锁定为满意样本'}
+                    {trial?.is_locked ? '已转正锁定为基准样本' : '一键转正锁定为基准样本'}
                   </span>
                   {trial?.is_locked && <Check size={13.5} />}
                 </button>
                 <p className="text-[11.5px] leading-relaxed text-ink-3">
-                  锁定后，后续让 AI 改动上下游步骤时，会自动把这份产出作为参照基准。
+                  {trial?.is_locked
+                    ? '已记录至卡带变更日志并固定为基准样本；如需更换，重新试跑后锁定新样本即可。'
+                    : '锁定后将写入变更日志，后续让 AI 改动上下游步骤时，会自动以此产出作为参照基准。'}
                 </p>
               </div>
 
@@ -1347,25 +1609,60 @@ export function LogsModal({
   onClose,
   logs,
   onClear,
+  activeTrial,
+  activeStepLabel,
 }: {
   open: boolean
   onClose: () => void
   logs: AuthorLogLine[]
   onClear: () => void
+  activeTrial?: TrialSummary | null
+  activeStepLabel?: string
 }) {
+  const [tab, setTab] = useState<'events' | 'stderr'>('events')
+  const stderrText = useMemo(() => {
+    const raw =
+      (typeof activeTrial?.stderr_full === 'string' && activeTrial.stderr_full.trim()
+        ? activeTrial.stderr_full.trim()
+        : '') ||
+      (typeof activeTrial?.stderr_tail === 'string' && activeTrial.stderr_tail.trim()
+        ? activeTrial.stderr_tail.trim()
+        : '')
+    return raw
+  }, [activeTrial])
+
+  useEffect(() => {
+    if (!open) return
+    if (logs.length === 0 && stderrText) setTab('stderr')
+    else setTab('events')
+  }, [open, logs.length, stderrText])
+
   return (
     <Modal
       open={open}
       onClose={onClose}
       title="运行轨迹记录"
-      subtitle={`本次设计会话已记录 ${logs.length} 条动态`}
-      width={720}
+      subtitle={`本次设计会话已记录 ${logs.length} 条动态${stderrText ? ' · 含最新试跑底层日志' : ''}`}
+      width={760}
       footer={
-        <div className="flex w-full items-center justify-between">
-          <PrimaryButton variant="outline" disabled={logs.length === 0} onClick={onClear}>
-            <Trash2 size={12.5} />
-            清空记录
-          </PrimaryButton>
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Segmented
+              size="sm"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'events', label: `运行动态 (${logs.length})` },
+                { value: 'stderr', label: stderrText ? '试跑日志 (stderr)' : '试跑日志 (无)' },
+              ]}
+            />
+            {tab === 'events' && (
+              <PrimaryButton variant="outline" disabled={logs.length === 0} onClick={onClear}>
+                <Trash2 size={12.5} />
+                清空记录
+              </PrimaryButton>
+            )}
+          </div>
           <PrimaryButton variant="mono" onClick={onClose}>
             关闭
           </PrimaryButton>
@@ -1373,7 +1670,30 @@ export function LogsModal({
       }
     >
       <div className="min-h-[340px] max-h-[500px] overflow-auto p-4">
-        {logs.length === 0 ? (
+        {tab === 'stderr' ? (
+          stderrText ? (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-[12px] text-ink-3">
+                <span>
+                  {activeStepLabel ? `步骤「${activeStepLabel}」` : '最近试跑'}
+                  {activeTrial?.trial_id ? ` · ${activeTrial.trial_id}` : ''}
+                </span>
+                {formatEpochTime(activeTrial?.epoch, activeTrial?.created_at, false) && (
+                  <span className="font-mono text-[11px] tabular-nums">
+                    {formatEpochTime(activeTrial?.epoch, activeTrial?.created_at, false)}
+                  </span>
+                )}
+              </div>
+              <pre className="max-h-[420px] overflow-auto whitespace-pre-wrap break-all rounded-xl border border-line-soft bg-recess p-3.5 font-mono text-[11.5px] leading-relaxed text-ink-2">
+                {stderrText}
+              </pre>
+            </div>
+          ) : (
+            <div className="flex h-64 items-center justify-center text-[13px] text-ink-3">
+              当前步骤暂无试跑标准错误输出（stderr）。
+            </div>
+          )
+        ) : logs.length === 0 ? (
           <div className="flex h-64 items-center justify-center text-[13px] text-ink-3">
             还没有运行记录，点击画布上任意步骤的「试跑」即可查看过程动态。
           </div>

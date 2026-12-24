@@ -244,6 +244,28 @@ fn write_json(stream: &mut TcpStream, status: u16, val: &Value) {
     );
 }
 
+fn is_forbidden_secret_file(path: &Path) -> bool {
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if fname.is_empty() {
+        return true;
+    }
+    fname == ".env"
+        || fname.ends_with(".env")
+        || fname.starts_with(".env.")
+        || fname == "local.env"
+        || fname == "bindings.json"
+        || fname == "secrets.json"
+        || fname.ends_with(".pem")
+        || fname.ends_with(".key")
+        || fname.ends_with("_ed25519")
+        || fname.ends_with("_ed25519.pub")
+        || fname.contains("id_ed25519")
+}
+
 fn handle_media(stream: &mut TcpStream, req: &HttpReq) {
     let Some(raw_path) = query_param(&req.query, "path") else {
         write_response(stream, 400, "Bad Request", "text/plain; charset=utf-8", &[], b"missing path");
@@ -254,7 +276,12 @@ fn handle_media(stream: &mut TcpStream, req: &HttpReq) {
         write_response(stream, 404, "Not Found", "text/plain; charset=utf-8", &[], b"file not found");
         return;
     }
-    let ext = file_path
+    let canon = file_path.canonicalize().unwrap_or_else(|_| file_path.clone());
+    if is_forbidden_secret_file(&file_path) || is_forbidden_secret_file(&canon) {
+        write_response(stream, 403, "Forbidden", "text/plain; charset=utf-8", &[], b"forbidden file");
+        return;
+    }
+    let ext = canon
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
@@ -263,7 +290,7 @@ fn handle_media(stream: &mut TcpStream, req: &HttpReq) {
         write_response(stream, 403, "Forbidden", "text/plain; charset=utf-8", &[], b"unsupported media type");
         return;
     };
-    let Ok(mut file) = File::open(&file_path) else {
+    let Ok(mut file) = File::open(&canon) else {
         write_response(stream, 500, "Internal Server Error", "text/plain; charset=utf-8", &[], b"open failed");
         return;
     };
@@ -316,8 +343,21 @@ fn handle_media(stream: &mut TcpStream, req: &HttpReq) {
         }
     }
 
-    let mut buf = Vec::with_capacity(total.min(32 * 1024 * 1024) as usize);
-    if file.read_to_end(&mut buf).is_err() {
+    const MAX_NON_RANGE_BYTES: u64 = 32 * 1024 * 1024;
+    if total > MAX_NON_RANGE_BYTES {
+        write_response(
+            stream,
+            413,
+            "Payload Too Large",
+            "text/plain; charset=utf-8",
+            &[("Accept-Ranges", "bytes".into())],
+            b"file exceeds 32 MiB; please use HTTP Range request",
+        );
+        return;
+    }
+
+    let mut buf = Vec::with_capacity(total as usize);
+    if file.take(MAX_NON_RANGE_BYTES).read_to_end(&mut buf).is_err() {
         write_response(stream, 500, "Internal Server Error", "text/plain; charset=utf-8", &[], b"read failed");
         return;
     }
@@ -334,7 +374,7 @@ fn handle_media(stream: &mut TcpStream, req: &HttpReq) {
     );
 }
 
-fn handle_local_text(stream: &mut TcpStream, req: &HttpReq) {
+fn handle_local_text(stream: &mut TcpStream, req: &HttpReq, state: &SharedState) {
     let Some(raw_path) = query_param(&req.query, "path") else {
         write_response(stream, 400, "Bad Request", "text/plain; charset=utf-8", &[], b"missing path");
         return;
@@ -344,19 +384,45 @@ fn handle_local_text(stream: &mut TcpStream, req: &HttpReq) {
         write_response(stream, 404, "Not Found", "text/plain; charset=utf-8", &[], "目标文件不存在".as_bytes());
         return;
     }
-    let ext = p
+    let canon = p.canonicalize().unwrap_or_else(|_| p.clone());
+    if is_forbidden_secret_file(&p) || is_forbidden_secret_file(&canon) {
+        write_response(stream, 403, "Forbidden", "text/plain; charset=utf-8", &[], "安全策略拒绝读取敏感凭证文件".as_bytes());
+        return;
+    }
+    let runtime_only = (!state.has_author && state.has_runtime)
+        || query_param(&req.query, "role").as_deref() == Some("runtime");
+    if runtime_only {
+        let fname = canon
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        if matches!(fname.as_str(), "card.json" | "manifest.json") {
+            write_response(stream, 403, "Forbidden", "text/plain; charset=utf-8", &[], "运行台隔离策略禁止读取卡带定义文件".as_bytes());
+            return;
+        }
+    }
+    let ext = canon
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    if !matches!(
-        ext.as_str(),
-        "md" | "txt" | "json" | "jsonl" | "srt" | "csv" | "yaml" | "yml" | "toml" | "log" | "py" | "rs" | "ts" | "tsx"
-    ) {
+    let allowed_ext = if runtime_only {
+        matches!(
+            ext.as_str(),
+            "md" | "txt" | "json" | "jsonl" | "srt" | "vtt" | "csv" | "yaml" | "yml" | "toml" | "log"
+        )
+    } else {
+        matches!(
+            ext.as_str(),
+            "md" | "txt" | "json" | "jsonl" | "srt" | "vtt" | "csv" | "yaml" | "yml" | "toml" | "log" | "py" | "rs" | "ts" | "tsx"
+        )
+    };
+    if !allowed_ext {
         write_response(stream, 403, "Forbidden", "text/plain; charset=utf-8", &[], "不支持的文本文件类型".as_bytes());
         return;
     }
-    let Ok(meta) = std::fs::metadata(&p) else {
+    let Ok(meta) = std::fs::metadata(&canon) else {
         write_response(stream, 500, "Internal Server Error", "text/plain; charset=utf-8", &[], b"stat failed");
         return;
     };
@@ -364,7 +430,7 @@ fn handle_local_text(stream: &mut TcpStream, req: &HttpReq) {
         write_response(stream, 413, "Payload Too Large", "text/plain; charset=utf-8", &[], "文件超过 4MB 预览上限".as_bytes());
         return;
     }
-    match std::fs::read_to_string(&p) {
+    match std::fs::read_to_string(&canon) {
         Ok(text) => write_response(
             stream,
             200,
@@ -456,7 +522,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<SharedState>) {
             );
         }
         ("GET", "/cfmedia/file") => handle_media(&mut stream, &req),
-        ("GET", "/api/local-text") => handle_local_text(&mut stream, &req),
+        ("GET", "/api/local-text") => handle_local_text(&mut stream, &req, &state),
         ("POST", "/api/open-path") => {
             let body: Value = serde_json::from_slice(&req.body).unwrap_or(Value::Null);
             let p = body.get("path").and_then(Value::as_str).unwrap_or("").trim();
@@ -606,7 +672,7 @@ fn main() -> std::process::ExitCode {
     });
 
     let rt = match tokio::runtime::Builder::new_current_thread()
-        .enable_time()
+        .enable_all()
         .build()
     {
         Ok(r) => r,
@@ -622,18 +688,30 @@ fn main() -> std::process::ExitCode {
             let mut ev_rx = ad.subscribe_events();
             let subs = author_sse.clone();
             tokio::spawn(async move {
-                while let Ok(ev) = ev_rx.recv().await {
-                    if let Ok(s) = serde_json::to_string(&ev) {
-                        broadcast_sse(&subs, "relay:event", s);
+                loop {
+                    match ev_rx.recv().await {
+                        Ok(ev) => {
+                            if let Ok(s) = serde_json::to_string(&ev) {
+                                broadcast_sse(&subs, "relay:event", s);
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
             });
             let mut ag_rx = ad.subscribe_agent_events();
             let ag_subs = author_sse.clone();
             tokio::spawn(async move {
-                while let Ok(ev) = ag_rx.recv().await {
-                    if let Ok(s) = serde_json::to_string(&ev) {
-                        broadcast_sse(&ag_subs, "relay:agent_event", s);
+                loop {
+                    match ag_rx.recv().await {
+                        Ok(ev) => {
+                            if let Ok(s) = serde_json::to_string(&ev) {
+                                broadcast_sse(&ag_subs, "relay:agent_event", s);
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
             });
@@ -643,9 +721,15 @@ fn main() -> std::process::ExitCode {
             let mut ev_rx = rd.subscribe_events();
             let subs = runtime_sse.clone();
             tokio::spawn(async move {
-                while let Ok(ev) = ev_rx.recv().await {
-                    if let Ok(s) = serde_json::to_string(&ev) {
-                        broadcast_sse(&subs, "relay:event", s);
+                loop {
+                    match ev_rx.recv().await {
+                        Ok(ev) => {
+                            if let Ok(s) = serde_json::to_string(&ev) {
+                                broadcast_sse(&subs, "relay:event", s);
+                            }
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                     }
                 }
             });

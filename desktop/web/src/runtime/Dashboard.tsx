@@ -15,8 +15,10 @@ import {
   formatEpochShort,
   formatTokens,
   formatTriggerLabel,
+  formatUsd,
   humanizeNotice,
   parseOutputsList,
+  parseUsageRollup,
   splitPipelineDirection,
   statusInfo,
   stripDbSuffix,
@@ -242,6 +244,11 @@ export default function Dashboard({
                 >
                   <div>
                     <div className="text-[14px] font-semibold leading-snug text-ink">{c.title}</div>
+                    {(c.summary || c.description) && (
+                      <p className="mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink-2">
+                        {c.summary || c.description}
+                      </p>
+                    )}
                     <div className="mt-1.5 text-[12px] text-ink-3">
                       {c.inputs.length} 项选项 · {c.outputs.length} 项产出
                     </div>
@@ -260,6 +267,7 @@ export default function Dashboard({
   }
 
   /* ==================== 分页 1（默认首屏）：极致克制的「任务」视图 ==================== */
+  const usageView = parseUsageRollup(usage)
   const totalCount = instances.length
   const activeInstances = instances.filter((i) => i.status === 'active')
   const activeCount = activeInstances.length
@@ -303,10 +311,21 @@ export default function Dashboard({
             <button
               type="button"
               onClick={onOpenOps}
-              className="tabular-nums transition-colors hover:text-ink"
+              className={cx(
+                'tabular-nums transition-colors hover:text-ink',
+                usageView.fleetAlertLevel === 'critical'
+                  ? 'font-medium text-acc-red'
+                  : usageView.fleetAlertLevel === 'warn'
+                    ? 'font-medium text-acc-amber'
+                    : '',
+              )}
               title="查看用量与预算"
             >
-              今日 {formatTokens(usage?.today_tokens ?? 0)}
+              今日 {formatTokens(usageView.todayTokens)}
+              {usageView.todayCostUsd > 0 ? ` · ${formatUsd(usageView.todayCostUsd)}` : ''}
+              {usageView.fleetAlertLevel !== 'ok' && usageView.fleetPctUsed > 0
+                ? ` (${Math.round(usageView.fleetPctUsed)}%)`
+                : ''}
             </button>
           </div>
 

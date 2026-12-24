@@ -80,28 +80,75 @@ fn open_external_path(path: String) -> Result<(), String> {
     win_shell::open_path_in_os(Path::new(trimmed))
 }
 
+fn is_forbidden_secret_file(path: &Path) -> bool {
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if fname.is_empty() {
+        return true;
+    }
+    fname == ".env"
+        || fname.ends_with(".env")
+        || fname.starts_with(".env.")
+        || fname == "local.env"
+        || fname == "bindings.json"
+        || fname == "secrets.json"
+        || fname.ends_with(".pem")
+        || fname.ends_with(".key")
+        || fname.ends_with("_ed25519")
+        || fname.ends_with("_ed25519.pub")
+        || fname.contains("id_ed25519")
+}
+
+#[cfg(all(feature = "runtime", not(feature = "author")))]
+fn is_forbidden_runtime_source_file(path: &Path) -> bool {
+    let fname = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    matches!(fname.as_str(), "card.json" | "manifest.json")
+}
+
 #[tauri::command]
 fn read_local_text_file(path: String) -> Result<String, String> {
     let p = PathBuf::from(path.trim());
     if !p.is_file() {
         return Err("目标文件不存在".into());
     }
-    let ext = p
+    let canon = p.canonicalize().map_err(|_| "目标文件不存在".to_owned())?;
+    if is_forbidden_secret_file(&p) || is_forbidden_secret_file(&canon) {
+        return Err("安全策略拒绝读取敏感凭证文件".into());
+    }
+    #[cfg(all(feature = "runtime", not(feature = "author")))]
+    if is_forbidden_runtime_source_file(&p) || is_forbidden_runtime_source_file(&canon) {
+        return Err("运行台隔离策略禁止读取卡带定义文件".into());
+    }
+    let ext = canon
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
         .unwrap_or_default();
-    if !matches!(
+    #[cfg(feature = "author")]
+    let allowed_ext = matches!(
         ext.as_str(),
-        "md" | "txt" | "json" | "jsonl" | "srt" | "csv" | "yaml" | "yml" | "toml" | "log" | "py" | "rs" | "ts" | "tsx"
-    ) {
+        "md" | "txt" | "json" | "jsonl" | "srt" | "vtt" | "csv" | "yaml" | "yml" | "toml" | "log" | "py" | "rs" | "ts" | "tsx"
+    );
+    #[cfg(all(feature = "runtime", not(feature = "author")))]
+    let allowed_ext = matches!(
+        ext.as_str(),
+        "md" | "txt" | "json" | "jsonl" | "srt" | "vtt" | "csv" | "yaml" | "yml" | "toml" | "log"
+    );
+    if !allowed_ext {
         return Err("不支持的文本文件类型".into());
     }
-    let meta = std::fs::metadata(&p).map_err(|e| e.to_string())?;
+    let meta = std::fs::metadata(&canon).map_err(|e| e.to_string())?;
     if meta.len() > 4 * 1024 * 1024 {
         return Err("文件超过 4MB 预览上限".into());
     }
-    std::fs::read_to_string(&p).map_err(|e| e.to_string())
+    std::fs::read_to_string(&canon).map_err(|e| e.to_string())
 }
 
 fn percent_decode(input: &str) -> String {
@@ -179,7 +226,11 @@ fn handle_cfmedia_request(
     if !file_path.is_file() {
         return bad(404, "file not found");
     }
-    let ext = file_path
+    let canon = file_path.canonicalize().unwrap_or_else(|_| file_path.clone());
+    if is_forbidden_secret_file(&file_path) || is_forbidden_secret_file(&canon) {
+        return bad(403, "forbidden file");
+    }
+    let ext = canon
         .extension()
         .and_then(|e| e.to_str())
         .map(|s| s.to_ascii_lowercase())
@@ -188,7 +239,7 @@ fn handle_cfmedia_request(
         return bad(403, "unsupported media type");
     };
 
-    let Ok(mut file) = File::open(&file_path) else {
+    let Ok(mut file) = File::open(&canon) else {
         return bad(500, "open failed");
     };
     let Ok(meta) = file.metadata() else {
@@ -235,8 +286,19 @@ fn handle_cfmedia_request(
         }
     }
 
-    let mut buf = Vec::with_capacity(total.min(32 * 1024 * 1024) as usize);
-    if file.read_to_end(&mut buf).is_err() {
+    const MAX_NON_RANGE_BYTES: u64 = 32 * 1024 * 1024;
+    if total > MAX_NON_RANGE_BYTES {
+        return tauri::http::Response::builder()
+            .status(413)
+            .header("Content-Type", "text/plain; charset=utf-8")
+            .header("Accept-Ranges", "bytes")
+            .header("Access-Control-Allow-Origin", "*")
+            .body(b"file exceeds 32 MiB; please use HTTP Range request".to_vec())
+            .unwrap_or_else(|_| bad(413, "file exceeds 32 MiB; please use HTTP Range request"));
+    }
+
+    let mut buf = Vec::with_capacity(total as usize);
+    if file.take(MAX_NON_RANGE_BYTES).read_to_end(&mut buf).is_err() {
         return bad(500, "read failed");
     }
     tauri::http::Response::builder()
@@ -480,16 +542,28 @@ pub fn run() -> u8 {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
                 sched_desk.start_scheduler();
-                while let Ok(ev) = events_rx.recv().await {
-                    let _ = handle.emit("relay:event", &ev);
+                loop {
+                    match events_rx.recv().await {
+                        Ok(ev) => {
+                            let _ = handle.emit("relay:event", &ev);
+                        }
+                        Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                        Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                    }
                 }
             });
             #[cfg(feature = "author")]
             {
                 let agent_handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
-                    while let Ok(ev) = agent_events_rx.recv().await {
-                        let _ = agent_handle.emit("relay:agent_event", &ev);
+                    loop {
+                        match agent_events_rx.recv().await {
+                            Ok(ev) => {
+                                let _ = agent_handle.emit("relay:agent_event", &ev);
+                            }
+                            Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                            Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+                        }
                     }
                 });
             }

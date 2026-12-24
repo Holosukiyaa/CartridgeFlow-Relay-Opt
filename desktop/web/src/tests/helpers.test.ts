@@ -6,12 +6,19 @@ import {
   buildSlotModels,
 } from '../author/types.ts'
 import {
+  extractMemoryFacts,
+  filterDeclaredInputs,
+  formatProposalAction,
   formatTokens,
   formatTriggerLabel,
   formatUsd,
   humanizeNotice,
   isProducerCard,
+  isVaultCuratable,
+  normalizeMemoryList,
+  parseEnvHealth,
   parseOutputsList,
+  parseUsageRollup,
   splitPipelineDirection,
   statusInfo,
   stripDbSuffix,
@@ -153,4 +160,167 @@ test('runtime formatters, humanizeNotice, statusInfo, and parseOutputsList behav
   assert.equal(parsed.headline, '深夜便利店奇闻')
   assert.equal(parsed.coverImage, 'C:\\out\\cover.jpg')
   assert.equal(parsed.videos.length, 1)
+})
+
+test('normalizeMemoryList and extractMemoryFacts handle InstanceMemory object and raw arrays', () => {
+  const memObj = {
+    schema: 'relay.instance-memory/1',
+    instance_id: 'inst-1',
+    rounds: [
+      { round_id: 'r1', status: 'succeeded', timestamp_epoch: 100 },
+      { round_id: 'r2', status: 'failed', timestamp_epoch: 300 },
+      { round_id: 'r3', status: 'succeeded', timestamp_epoch: 200 },
+    ],
+    facts: {
+      last_reflection_summary: '最近 5 轮成功率 80%，建议调宽间隔',
+      recent_success_rate_pct: 80,
+    },
+  }
+  const rounds = normalizeMemoryList(memObj)
+  assert.deepEqual(
+    rounds.map((r) => r.round_id),
+    ['r2', 'r3', 'r1'],
+  )
+  const facts = extractMemoryFacts(memObj)
+  assert.equal(facts.last_reflection_summary, '最近 5 轮成功率 80%，建议调宽间隔')
+
+  const fromArray = normalizeMemoryList([{ round_id: 'a1', timestamp_epoch: 50 }])
+  assert.equal(fromArray.length, 1)
+  assert.equal(fromArray[0].round_id, 'a1')
+  assert.deepEqual(extractMemoryFacts([]), {})
+})
+
+test('parseUsageRollup reads nested UsageRollup fields with legacy flat fallback', () => {
+  const nested = parseUsageRollup({
+    today: { total_tokens: 12400, est_cost_usd: 0.18, rounds: 4 },
+    last_24h: { total_tokens: 25600, est_cost_usd: 0.35, rounds: 8 },
+    last_7d: { total_tokens: 180000, est_cost_usd: 2.45, rounds: 50 },
+    fleet_pct_used: 82.4,
+    fleet_alert_level: 'warn',
+    by_instance: [{ instance_id: 'inst-1', instance_name: '晨报', today_tokens: 12400 }],
+    by_provider: [{ name: 'deepseek', last_7d_tokens: 180000, last_7d_cost_usd: 2.45 }],
+  })
+  assert.equal(nested.todayTokens, 12400)
+  assert.equal(nested.todayCostUsd, 0.18)
+  assert.equal(nested.todayRounds, 4)
+  assert.equal(nested.tokens24h, 25600)
+  assert.equal(nested.cost24hUsd, 0.35)
+  assert.equal(nested.tokens7d, 180000)
+  assert.equal(nested.cost7dUsd, 2.45)
+  assert.equal(nested.fleetPctUsed, 82.4)
+  assert.equal(nested.fleetAlertLevel, 'warn')
+  assert.equal(nested.byInstance.length, 1)
+  assert.equal(nested.byProvider.length, 1)
+
+  const legacy = parseUsageRollup({
+    today_tokens: 900,
+    today_cost_usd: 0.01,
+    tokens_24h: 1900,
+    cost_24h_usd: 0.02,
+    tokens_7d: 9900,
+    cost_7d_usd: 0.12,
+  })
+  assert.equal(legacy.todayTokens, 900)
+  assert.equal(legacy.tokens24h, 1900)
+  assert.equal(legacy.tokens7d, 9900)
+  assert.equal(legacy.fleetAlertLevel, 'ok')
+})
+
+test('parseEnvHealth parses backend keys, tools, all_core_ready and missing_count', () => {
+  const parsed = parseEnvHealth({
+    ok: true,
+    all_core_ready: true,
+    missing_count: 1,
+    keys: [
+      {
+        id: 'DEEPSEEK_API_KEY',
+        label: 'DeepSeek API Key',
+        usage: '驱动管家',
+        configured: true,
+        masked: 'sk-1••••9999',
+        source: 'Windows 用户环境',
+      },
+      {
+        id: 'GEMINI_API_KEY',
+        label: 'Google Gemini API Key',
+        configured: false,
+        masked: '',
+        source: '未配置',
+      },
+    ],
+    tools: [
+      { id: 'python', label: 'Python 3 运行时', ready: true, detail: 'Python 3.12.2' },
+    ],
+  })
+  assert.equal(parsed.allCoreReady, true)
+  assert.equal(parsed.missingCount, 1)
+  assert.equal(parsed.keys.length, 2)
+  assert.equal(parsed.keys[0].configured, true)
+  assert.equal(parsed.keys[0].masked, 'sk-1••••9999')
+  assert.equal(parsed.keys[1].configured, false)
+  assert.equal(parsed.tools[0].ready, true)
+  assert.equal(parsed.tools[0].detail, 'Python 3.12.2')
+})
+
+test('isVaultCuratable supports is_curatable flag and object tables array', () => {
+  assert.equal(
+    isVaultCuratable({
+      ok: true,
+      is_curatable: true,
+      tables: [{ name: 'news_items', count: 42 }],
+    }),
+    true,
+  )
+  assert.equal(
+    isVaultCuratable({
+      ok: true,
+      is_curatable: false,
+      tables: [{ name: 'news_items', count: 5 }],
+    }),
+    true,
+  )
+  assert.equal(
+    isVaultCuratable({
+      ok: true,
+      is_curatable: false,
+      tables: [{ name: 'viral_kernels', count: 12 }],
+    }),
+    false,
+  )
+  assert.equal(
+    isVaultCuratable({
+      ok: true,
+      tables: ['news_items'],
+    }),
+    true,
+  )
+})
+
+test('filterDeclaredInputs strips fixed_inputs and undeclared keys before instance_update_inputs', () => {
+  const card = {
+    inputs: [
+      { key: 'topic', label: '选题', default: 'ai', choices: [], max_chars: 100 },
+      { key: 'style', label: '风格', default: 'calm', choices: ['calm', 'sharp'], max_chars: 20 },
+    ],
+  }
+  const filtered = filterDeclaredInputs(
+    {
+      topic: 'chip',
+      style: 'sharp',
+      fixed_secret_channel: 'prod',
+      removed_old_input: 'legacy',
+    },
+    card,
+  )
+  assert.deepEqual(filtered, { topic: 'chip', style: 'sharp' })
+  assert.deepEqual(filterDeclaredInputs({ a: '1' }, undefined), {})
+})
+
+test('formatProposalAction safely stringifies object StewardAction without throwing', () => {
+  assert.equal(formatProposalAction('pause_instance'), 'pause_instance')
+  assert.equal(
+    formatProposalAction({ action: 'update_trigger_schedule', trigger_kind: 'interval', interval_secs: 1800 }),
+    '{"action":"update_trigger_schedule","trigger_kind":"interval","interval_secs":1800}',
+  )
+  assert.equal(formatProposalAction(undefined), '')
 })

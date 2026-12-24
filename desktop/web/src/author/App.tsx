@@ -17,6 +17,11 @@ import {
   buildAuthorTopology,
   buildDraftSpec,
   buildSlotModels,
+  extractPresetPauseSteps,
+  extractTrialError,
+  hydrateTrialRecord,
+  parseValidationErrors,
+  syncPresetPauseSteps,
   type AuthorLogLine,
   type CardJson,
   type CatalogCard,
@@ -50,6 +55,7 @@ export default function AuthorApp() {
   const [xray, setXray] = useState<XrayDoc | null>(null)
   const [presets, setPresets] = useState<PresetItem[]>([])
   const [presetId, setPresetId] = useState<string>('')
+  const [defaultPresetId, setDefaultPresetId] = useState<string>('')
   const [effectiveInputs, setEffectiveInputs] = useState<Record<string, string>>({})
   const [pauseSteps, setPauseSteps] = useState<Set<string>>(new Set())
   const [dirty, setDirty] = useState(false)
@@ -69,8 +75,18 @@ export default function AuthorApp() {
   // 辅助面板与弹窗状态（无底部挤压窄栏：节点内直接展示缩略与摘要，点击弹出宽敞大结果窗）
   const [picker, setPicker] = useState(false)
   const [agentOpen, setAgentOpen] = useState(false)
+  const [mcpStatus, setMcpStatus] = useState<{ connected: boolean; clientName: string }>({
+    connected: false,
+    clientName: '',
+  })
   const [agentPrompt, setAgentPrompt] = useState<AgentInjectPrompt | null>(null)
   const promptKeyRef = useRef(0)
+  const cardIdRef = useRef(cardId)
+  cardIdRef.current = cardId
+  const activeIdxRef = useRef(activeIdx)
+  activeIdxRef.current = activeIdx
+  const presetIdRef = useRef(presetId)
+  presetIdRef.current = presetId
   const [prefs, setPrefs] = useState<StudioPrefs>({ edgeFlow: true, grid: true })
   const [audit, setAudit] = useState<AuditSummary>({ loading: false, valid: null, issues: [] })
 
@@ -147,12 +163,7 @@ export default function AuthorApp() {
             },
             { allowBusinessError: true },
           )
-          const rawTrial = (det.trial as TrialSummary) ?? filtered[0]
-          const trialObj: TrialSummary = {
-            ...filtered[0],
-            ...rawTrial,
-            trial_id: rawTrial.trial_id || rawTrial.id || filtered[0].trial_id,
-          }
+          const trialObj = hydrateTrialRecord(det, filtered[0]) ?? filtered[0]
           setSelectedTrial(trialObj)
           setTrialsByStep((prev) => ({ ...prev, [stepId]: trialObj }))
         } catch {
@@ -185,24 +196,14 @@ export default function AuthorApp() {
         }
       }
       setEffectiveInputs(merged)
-
-      const pauses = new Set<string>()
-      if (Array.isArray(preset?.pause_steps)) {
-        preset.pause_steps.forEach((sid) => pauses.add(String(sid)))
-      }
-      if (preset?.steps) {
-        for (const [sid, cfg] of Object.entries(preset.steps)) {
-          if (cfg?.pause_after) pauses.add(sid)
-        }
-      }
-      setPauseSteps(pauses)
+      setPauseSteps(extractPresetPauseSteps(preset))
       setDirty(false)
     },
     [],
   )
 
   const loadCard = useCallback(
-    async (cid: string, catList?: CatalogCard[]) => {
+    async (cid: string, catList?: CatalogCard[], opts?: { preservePosition?: boolean }) => {
       if (!cid) return
       try {
         const [insp, xr, pr] = await Promise.all([
@@ -213,21 +214,38 @@ export default function AuthorApp() {
         const cJson = (insp.card as CardJson) ?? null
         const xDoc = (xr as unknown as XrayDoc) ?? null
         const pDoc = (pr.presets_doc as Record<string, unknown>) ?? pr
-        const pList = Array.isArray(pDoc.presets) ? (pDoc.presets as PresetItem[]) : []
+        const defPid = typeof pDoc.default_preset_id === 'string' ? pDoc.default_preset_id : ''
+        const rawList = Array.isArray(pDoc.presets) ? (pDoc.presets as PresetItem[]) : []
+        const pList = rawList.map((x) => ({
+          ...x,
+          is_default: x.is_default === true || (Boolean(defPid) && x.id === defPid),
+        }))
+
+        const sameCard = Boolean(opts?.preservePosition && cardIdRef.current === cid)
+        const preservedPreset = sameCard ? pList.find((x) => x.id === presetIdRef.current) : undefined
         const defPreset =
+          preservedPreset ??
           pList.find((x) => x.is_default) ??
-          pList.find((x) => x.id === pDoc.default_preset_id) ??
+          pList.find((x) => x.id === defPid) ??
           pList[0]
+
+        const stepsArr = Array.isArray(cJson?.steps) ? cJson.steps : []
+        const nextIdx = sameCard
+          ? Math.min(Math.max(0, activeIdxRef.current), Math.max(0, stepsArr.length - 1))
+          : 0
 
         const catCard = (catList ?? catalog).find((c) => c.id === cid)
         setCardId(cid)
         setCardJson(cJson)
         setXray(xDoc)
         setPresets(pList)
+        setDefaultPresetId(defPid || defPreset?.id || '')
         setPresetId(defPreset?.id ?? '')
-        setActiveIdx(0)
-        setSelectedTrial(null)
-        setTrialHistory([])
+        setActiveIdx(nextIdx)
+        if (!sameCard) {
+          setSelectedTrial(null)
+          setTrialHistory([])
+        }
         applyPresetState(defPreset, catCard, cJson)
 
         // 为画布每个步骤补全最新一次试跑摘要（用于直接内嵌显示在节点卡片里）
@@ -247,7 +265,7 @@ export default function AuthorApp() {
         }
         setTrialsByStep(map)
         // 并行读取各已跑步骤的真实产出详情，使节点内缩略图与白话摘要立即可见
-        const hydrateIds = Object.entries(map).slice(0, 7)
+        const hydrateIds = Object.entries(map).slice(0, 8)
         void Promise.all(
           hydrateIds.map(async ([sid, summary]) => {
             const tid = summary.trial_id || summary.id
@@ -257,10 +275,10 @@ export default function AuthorApp() {
                 { op: 'author_trial_read', trial_id: tid, include_logs: false, include_output: true, include_images: false },
                 { allowBusinessError: true },
               )
-              const full = (det.trial as TrialSummary) ?? summary
+              const full = hydrateTrialRecord(det, summary) ?? summary
               setTrialsByStep((prev) => ({
                 ...prev,
-                [sid]: { ...summary, ...full, trial_id: tid },
+                [sid]: full,
               }))
             } catch {
               // 保留摘要即可
@@ -268,11 +286,13 @@ export default function AuthorApp() {
           }),
         )
 
-        const firstStepId = cJson?.steps?.[0]?.id
-        if (firstStepId) {
-          void loadStepTrial(cid, String(firstStepId))
+        const targetStepId = stepsArr[nextIdx]?.id ?? stepsArr[0]?.id
+        if (targetStepId) {
+          void loadStepTrial(cid, String(targetStepId))
         }
-        pushLog('system', 'info', `已加载卡带「${cJson?.title || catCard?.title || cid}」`)
+        if (!sameCard) {
+          pushLog('system', 'info', `已加载卡带「${cJson?.title || catCard?.title || cid}」`)
+        }
       } catch (err) {
         pushToast(err instanceof Error ? err.message : '加载卡带失败', 'warn')
       }
@@ -340,12 +360,8 @@ export default function AuthorApp() {
     if (!cardId || !activePreset) return
     setSaving(true)
     try {
-      const updatedPreset: PresetItem = {
-        ...activePreset,
-        inputs: { ...effectiveInputs },
-        pause_steps: Array.from(pauseSteps),
-      }
-      await desktopRequest({
+      const updatedPreset = syncPresetPauseSteps(activePreset, effectiveInputs, pauseSteps)
+      const upsertRes = await desktopRequest<Record<string, unknown>>({
         op: 'author_preset_upsert',
         card_id: cardId,
         preset: updatedPreset,
@@ -356,7 +372,19 @@ export default function AuthorApp() {
           { allowBusinessError: true },
         ).catch(() => {})
       }
-      setPresets((prev) => prev.map((p) => (p.id === updatedPreset.id ? updatedPreset : p)))
+      const pDoc = (upsertRes.presets_doc as Record<string, unknown> | undefined) ?? undefined
+      if (pDoc && Array.isArray(pDoc.presets)) {
+        const defPid = typeof pDoc.default_preset_id === 'string' ? pDoc.default_preset_id : defaultPresetId
+        setDefaultPresetId(defPid)
+        setPresets(
+          (pDoc.presets as PresetItem[]).map((x) => ({
+            ...x,
+            is_default: x.is_default === true || (Boolean(defPid) && x.id === defPid),
+          })),
+        )
+      } else {
+        setPresets((prev) => prev.map((p) => (p.id === updatedPreset.id ? updatedPreset : p)))
+      }
       setDirty(false)
       pushToast(`已保存到预设「${updatedPreset.name}」`, 'ok')
     } catch (err) {
@@ -364,7 +392,7 @@ export default function AuthorApp() {
     } finally {
       setSaving(false)
     }
-  }, [cardId, activePreset, effectiveInputs, pauseSteps, draftSpec, pushToast])
+  }, [cardId, activePreset, effectiveInputs, pauseSteps, draftSpec, defaultPresetId, pushToast])
 
   const handleRunStep = useCallback(
     async (stepIdx: number, runDownstream = false) => {
@@ -376,29 +404,45 @@ export default function AuthorApp() {
 
       try {
         const inlinePreset = activePreset
-          ? { ...activePreset, inputs: { ...effectiveInputs }, pause_steps: Array.from(pauseSteps) }
+          ? syncPresetPauseSteps(activePreset, effectiveInputs, pauseSteps)
           : null
-        const res = await desktopRequest<Record<string, unknown>>({
-          op: 'author_step_trial',
-          card: cardJson,
-          step_id: target.id,
-          default_inputs: effectiveInputs,
-          overrides: effectiveInputs,
-          preset_id: presetId || null,
-          preset: inlinePreset,
-          stop_after: runDownstream ? null : target.id,
-          downstream: runDownstream,
-          auto_upstream: true,
-        })
-        const rawTrial = (res.trial as TrialSummary) ?? (res as unknown as TrialSummary)
-        const trialObj: TrialSummary = { ...rawTrial, trial_id: rawTrial.trial_id || rawTrial.id || '' }
-        setSelectedTrial(trialObj)
-        setTrialsByStep((prev) => ({ ...prev, [target.id]: trialObj }))
-        if (trialObj.trial_id) {
+        const res = await desktopRequest<Record<string, unknown>>(
+          {
+            op: 'author_step_trial',
+            card: cardJson,
+            step_id: target.id,
+            default_inputs: effectiveInputs,
+            overrides: effectiveInputs,
+            preset_id: presetId || null,
+            preset: inlinePreset,
+            stop_after: runDownstream ? null : target.id,
+            downstream: runDownstream,
+            auto_upstream: true,
+          },
+          { allowBusinessError: true },
+        )
+        const trialObj = hydrateTrialRecord(res)
+        if (trialObj && trialObj.trial_id) {
+          setSelectedTrial(trialObj)
+          setTrialsByStep((prev) => ({ ...prev, [target.id]: trialObj }))
           void loadStepTrial(cardId, target.id)
+
+          const isErr = trialObj.ok === false || trialObj.status === 'failed' || trialObj.status === 'error'
+          if (isErr) {
+            const errInfo = extractTrialError(trialObj)
+            const msg = errInfo?.message || '本次试跑执行异常'
+            pushLog(target.id, 'err', `试跑异常：${msg}`)
+            pushToast(`「${target.label}」试跑异常，点开节点查看详情与日志`, 'warn')
+          } else {
+            pushLog(target.id, 'ok', `试跑完成：${target.no} ${target.label}`)
+            pushToast(`「${target.label}」试跑完成，结果已显示在节点内`, 'ok')
+          }
+        } else {
+          const errObj = res.error && typeof res.error === 'object' ? (res.error as Record<string, unknown>) : null
+          const msg = String(errObj?.message ?? res.error_message ?? res.message ?? '试跑执行失败')
+          pushLog(target.id, 'err', msg)
+          pushToast(msg, 'warn')
         }
-        pushLog(target.id, 'ok', `试跑完成：${target.no} ${target.label}`)
-        pushToast(`「${target.label}」试跑完成，结果已显示在节点内`, 'ok')
       } catch (err) {
         const msg = err instanceof Error ? err.message : '试跑执行失败'
         pushLog(target.id, 'err', msg)
@@ -418,10 +462,8 @@ export default function AuthorApp() {
         { op: 'author_validate_draft', draft: draftSpec },
         { allowBusinessError: true },
       )
-      const errs = Array.isArray(res.errors)
-        ? (res.errors as unknown[]).map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
-        : []
-      setAudit({ loading: false, valid: res.valid === true, issues: errs })
+      const isOk = res.valid === true
+      setAudit({ loading: false, valid: isOk, issues: isOk ? [] : parseValidationErrors(res) })
     } catch (e) {
       setAudit({ loading: false, valid: false, issues: [e instanceof Error ? e.message : '体检失败'] })
     }
@@ -508,6 +550,8 @@ export default function AuthorApp() {
         onTogglePicker={() => setPicker((v) => !v)}
         agentOpen={agentOpen}
         onToggleAgent={() => setAgentOpen((v) => !v)}
+        mcpConnected={mcpStatus.connected}
+        mcpClientName={mcpStatus.clientName}
         theme={theme}
         onToggleTheme={toggleTheme}
         onOpenDeploy={() => setDeployOpen(true)}
@@ -602,7 +646,14 @@ export default function AuthorApp() {
           presetSnapshot={activePreset ?? null}
           injectPrompt={agentPrompt}
           onCardChanged={() => {
-            if (cardId) void loadCard(cardId)
+            if (cardIdRef.current) void loadCard(cardIdRef.current, undefined, { preservePosition: true })
+          }}
+          onMcpStatusChange={(connected, clientName) => {
+            setMcpStatus((prev) =>
+              prev.connected === connected && prev.clientName === (clientName || '')
+                ? prev
+                : { connected, clientName: clientName || '' },
+            )
           }}
           onToast={pushToast}
         />
@@ -619,32 +670,40 @@ export default function AuthorApp() {
           if (resultModalIdx !== null) void handleRunStep(resultModalIdx, false)
         }}
         onSelectHistory={async (tid) => {
+          const fallback = trialHistory.find((h) => (h.trial_id || h.id) === tid)
           try {
             const det = await desktopRequest<Record<string, unknown>>(
               { op: 'author_trial_read', trial_id: tid, include_logs: true, include_output: true, include_images: false },
               { allowBusinessError: true },
             )
-            const full = (det.trial as TrialSummary) ?? (det as unknown as TrialSummary)
-            setSelectedTrial({ ...full, trial_id: tid })
+            const hydrated = hydrateTrialRecord(det, fallback)
+            if (hydrated) setSelectedTrial(hydrated)
           } catch (e) {
             pushToast(e instanceof Error ? e.message : '读取历史试跑失败', 'warn')
           }
         }}
         onToggleLock={async () => {
           if (!selectedTrial?.trial_id) return
+          if (selectedTrial.is_locked) {
+            pushToast('该试跑结果已转正锁定，如需更换请重新试跑后锁定新样本', 'info')
+            return
+          }
           try {
-            const nextLocked = !selectedTrial.is_locked
             await desktopRequest({
               op: 'author_trial_promote',
               trial_id: selectedTrial.trial_id,
-              lock: nextLocked,
+              step_id: activeStep?.id || selectedTrial.step_id || undefined,
+              reason: '作者设计台一键转正锁定',
             })
-            const updated = { ...selectedTrial, is_locked: nextLocked }
+            const updated: TrialSummary = { ...selectedTrial, is_locked: true }
             setSelectedTrial(updated)
+            setTrialHistory((prev) =>
+              prev.map((h) => ({ ...h, is_locked: (h.trial_id || h.id) === selectedTrial.trial_id })),
+            )
             if (activeStep) setTrialsByStep((prev) => ({ ...prev, [activeStep.id]: updated }))
-            pushToast(nextLocked ? '已锁定为满意样本' : '已取消样本锁定', 'ok')
+            pushToast('已转正锁定为基准样本（已追加写入 CHANGELOG.md）', 'ok')
           } catch (e) {
-            pushToast(e instanceof Error ? e.message : '锁定失败', 'warn')
+            pushToast(e instanceof Error ? e.message : '转正锁定失败', 'warn')
           }
         }}
         onAskAi={(prompt, autoSend) => {
@@ -654,7 +713,14 @@ export default function AuthorApp() {
         onOpenLightbox={(title, path) => setLightbox({ title, path })}
       />
 
-      <LogsModal open={logsOpen} onClose={() => setLogsOpen(false)} logs={logs} onClear={() => setLogs([])} />
+      <LogsModal
+        open={logsOpen}
+        onClose={() => setLogsOpen(false)}
+        logs={logs}
+        onClear={() => setLogs([])}
+        activeTrial={selectedTrial}
+        activeStepLabel={activeStep ? `${activeStep.no} ${activeStep.label}` : ''}
+      />
 
       <SwitcherModal
         open={switcherOpen}
@@ -663,6 +729,7 @@ export default function AuthorApp() {
         activeCardId={cardId}
         presets={presets}
         activePresetId={presetId}
+        defaultPresetId={defaultPresetId}
         onSelectCard={(cid) => void loadCard(cid)}
         onSelectPreset={(pid) => {
           setPresetId(pid)
@@ -672,13 +739,16 @@ export default function AuthorApp() {
         }}
         onSetDefaultPreset={async (pr) => {
           try {
-            await desktopRequest({
+            const res = await desktopRequest<Record<string, unknown>>({
               op: 'author_preset_upsert',
               card_id: cardId,
               preset: pr,
               set_default: true,
             })
-            setPresets((prev) => prev.map((x) => ({ ...x, is_default: x.id === pr.id })))
+            const pDoc = res.presets_doc as Record<string, unknown> | undefined
+            const defPid = typeof pDoc?.default_preset_id === 'string' ? pDoc.default_preset_id : pr.id
+            setDefaultPresetId(defPid)
+            setPresets((prev) => prev.map((x) => ({ ...x, is_default: x.id === defPid })))
             pushToast(`已将「${pr.name}」设为默认预设`, 'ok')
           } catch (e) {
             pushToast(e instanceof Error ? e.message : '设置默认失败', 'warn')
@@ -696,6 +766,35 @@ export default function AuthorApp() {
           setCatalog(cards)
           if (newId) await loadCard(newId, cards)
           pushToast(`已新建卡带「${title}」`, 'ok')
+        }}
+        onDeleteCard={async (card) => {
+          try {
+            await desktopRequest<Record<string, unknown>>({
+              op: 'author_card_delete',
+              card_id: card.id,
+            })
+            const catRes = await desktopRequest<Record<string, unknown>>({ op: 'catalog' })
+            const cards = Array.isArray(catRes.cards) ? (catRes.cards as CatalogCard[]) : []
+            setCatalog(cards)
+            if (card.id === cardId) {
+              if (cards[0]) {
+                await loadCard(cards[0].id, cards)
+              } else {
+                setCardId('')
+                setCardJson(null)
+                setXray(null)
+                setPresets([])
+                setPresetId('')
+                setDefaultPresetId('')
+                setTrialsByStep({})
+                setTrialHistory([])
+                setSelectedTrial(null)
+              }
+            }
+            pushToast(`已删除卡带「${card.title || card.id}」`, 'ok')
+          } catch (e) {
+            pushToast(e instanceof Error ? e.message : '删除卡带失败', 'warn')
+          }
         }}
       />
 
