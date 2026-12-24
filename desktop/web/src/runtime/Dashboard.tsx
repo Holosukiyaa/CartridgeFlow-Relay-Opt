@@ -439,10 +439,24 @@ export default function Dashboard({
                       )}
                     </div>
                   ) : (
-                    <div className="flex h-[196px] flex-col justify-center border-b border-line-soft bg-slot/70 px-6">
-                      <div className="line-clamp-3 text-[15px] leading-[1.65] font-medium text-ink">
+                    <div className="flex h-[196px] flex-col justify-between border-b border-line-soft bg-slot/70 px-6 py-5">
+                      <div className="line-clamp-4 text-[14.5px] leading-[1.65] font-medium text-ink">
                         {previewText}
                       </div>
+                      {byCard[inst.card_id] && (
+                        <div className="flex flex-wrap items-center gap-2 text-[11.5px] text-ink-3 tabular-nums">
+                          <span className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 text-ink-2">
+                            <Database size={11} />
+                            累计 {byCard[inst.card_id].main_rows} 条
+                          </span>
+                          {byCard[inst.card_id].fresh_24h_unbroadcast > 0 && (
+                            <span>24h 新鲜 {byCard[inst.card_id].fresh_24h_unbroadcast} 条</span>
+                          )}
+                          {byCard[inst.card_id].pinned_count > 0 && (
+                            <span>置顶 {byCard[inst.card_id].pinned_count}</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   )}
 

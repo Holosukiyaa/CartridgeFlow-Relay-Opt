@@ -3,6 +3,7 @@ import {
   AlertCircle,
   Check,
   Clock,
+  Database,
   ExternalLink,
   FileText,
   Film,
@@ -20,7 +21,9 @@ import {
 import { toMediaUrl } from '../bridge/mediaUrl'
 import { desktopRequest, openExternalPath, readLocalTextFile } from '../bridge/relayClient'
 import { formatDurationMs, HumanDataView, HumanMarkdown } from '../design/HumanDataView'
-import { PrimaryButton, Switch, cx } from '../design/Primitives'
+import { Modal, PrimaryButton, Switch, cx } from '../design/Primitives'
+import RoundEvidenceFeed from './RoundEvidenceFeed'
+import type { VaultTarget } from './VaultCurateModal'
 import {
   choiceDisplayLabel,
   extractMemoryFacts,
@@ -34,12 +37,14 @@ import {
   parseOutputsList,
   shortenInputLabel,
   statusInfo,
+  stripDbSuffix,
   type CatalogCard,
   type InstanceDetail,
   type InstanceView,
   type LiveStepProgress,
   type MemoryRound,
   type RoomTab,
+  type SupplyChainCardInfo,
 } from './types'
 
 function formatStepStatus(status?: string): string {
@@ -53,6 +58,7 @@ function formatStepStatus(status?: string): string {
 export default function RoomView({
   detail,
   card,
+  vaultInfo,
   allInstances,
   tab,
   runningNow,
@@ -61,11 +67,13 @@ export default function RoomView({
   onToggle,
   onWake,
   onDelete,
+  onOpenVault,
   onOpenLightbox,
   onToast,
 }: {
   detail: InstanceDetail
   card: CatalogCard | undefined
+  vaultInfo?: SupplyChainCardInfo | null
   allInstances: InstanceView[]
   tab: RoomTab
   runningNow: boolean
@@ -74,6 +82,7 @@ export default function RoomView({
   onToggle: (inst: InstanceView) => void
   onWake: (inst: InstanceView) => void
   onDelete: (inst: InstanceView) => void
+  onOpenVault?: (target: VaultTarget) => void
   onOpenLightbox: (title: string, path: string) => void
   onToast: (msg: string, tone?: 'ok' | 'warn' | 'info') => void
 }) {
@@ -124,6 +133,33 @@ export default function RoomView({
   const [activeDocPath, setActiveDocPath] = useState('')
   const [docBody, setDocBody] = useState('')
   const [docLoading, setDocLoading] = useState(false)
+
+  // 存证记录内联查看弹窗
+  const [recordModalOpen, setRecordModalOpen] = useState(false)
+  const [recordModalBody, setRecordModalBody] = useState('')
+  const [recordModalLoading, setRecordModalLoading] = useState(false)
+
+  const openRecordPreview = async (recordPath: string) => {
+    setRecordModalOpen(true)
+    setRecordModalBody('')
+    setRecordModalLoading(true)
+    try {
+      const txt = await readLocalTextFile(recordPath)
+      setRecordModalBody(txt)
+    } catch (err) {
+      setRecordModalBody(`读取存证记录失败：${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setRecordModalLoading(false)
+    }
+  }
+
+  const cardHasDatastore = useMemo(() => {
+    if (vaultInfo) return true
+    if (card?.attached_vaults?.some((v) => v.kind === 'datastore')) return true
+    return parsedOutputs.scalars.some(
+      (s) => s.label.includes('数据库') || s.value.endsWith('.db') || s.value.endsWith('.sqlite'),
+    )
+  }, [vaultInfo, card, parsedOutputs.scalars])
 
   useEffect(() => {
     setActiveDocPath(parsedOutputs.docs[0]?.path ?? '')
@@ -568,16 +604,35 @@ export default function RoomView({
                         {parsedOutputs.headline}
                       </h2>
                     </div>
-                    {activeRound.record_path && (
-                      <button
-                        type="button"
-                        onClick={() => void openExternalPath(activeRound.record_path!)}
-                        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-slot px-3 text-[12px] text-ink-2 transition-colors hover:border-line-hover hover:text-ink"
-                      >
-                        存证记录
-                        <ExternalLink size={12} />
-                      </button>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                      {vaultInfo && onOpenVault && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onOpenVault({
+                              cardId: inst.card_id,
+                              vaultId: vaultInfo.vault_id,
+                              title: stripDbSuffix(vaultInfo.vault_title, vaultInfo.db_name),
+                              dbName: vaultInfo.db_name,
+                            })
+                          }
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-slot px-3 text-[12px] text-ink-2 transition-colors hover:border-line-hover hover:text-ink"
+                        >
+                          <Database size={12.5} />
+                          挑料仓（{vaultInfo.main_rows}）
+                        </button>
+                      )}
+                      {activeRound.record_path && (
+                        <button
+                          type="button"
+                          onClick={() => void openRecordPreview(activeRound.record_path!)}
+                          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-slot px-3 text-[12px] text-ink-2 transition-colors hover:border-line-hover hover:text-ink"
+                        >
+                          存证记录
+                          <ExternalLink size={12} />
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {activeRound.error_message && (
@@ -586,6 +641,16 @@ export default function RoomView({
                     </div>
                   )}
                 </div>
+
+                {/* 本轮真实内容直出：结构化热点卡片 + 数据仓实抓情报与实拍证据 */}
+                <RoundEvidenceFeed
+                  cardId={inst.card_id}
+                  hasDatastore={cardHasDatastore}
+                  activeRound={activeRound}
+                  collections={parsedOutputs.collections}
+                  onOpenLightbox={onOpenLightbox}
+                  onToast={onToast}
+                />
 
                 {/* 视频成片 */}
                 {parsedOutputs.videos.length > 0 && (
@@ -730,23 +795,42 @@ export default function RoomView({
                   </section>
                 )}
 
-                {/* 摘要指标 */}
-                {parsedOutputs.scalars.length > 0 && (
+                {/* 摘要指标（紧凑卡片排布，过滤已展示的顶栏主摘要） */}
+                {parsedOutputs.scalars.filter((sc) => sc.value !== parsedOutputs.headline).length > 0 && (
                   <section
-                    className="space-y-3 rounded-xl border border-line bg-surface p-5"
+                    className="space-y-2.5 rounded-xl border border-line bg-surface p-5"
                     style={{ boxShadow: 'var(--cf-shadow)' }}
                   >
                     <div className="text-[13px] font-semibold text-ink">本轮关键指标</div>
-                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                      {parsedOutputs.scalars.map((sc, i) => (
-                        <div key={i} className="rounded-lg border border-line-soft bg-slot px-3.5 py-2.5">
-                          <div className="text-[11.5px] text-ink-3">{sc.label}</div>
-                          <div className="mt-0.5 break-words text-[13px] text-ink">{sc.value}</div>
-                        </div>
-                      ))}
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                      {parsedOutputs.scalars
+                        .filter((sc) => sc.value !== parsedOutputs.headline)
+                        .map((sc, i) => (
+                          <div key={i} className="rounded-lg border border-line-soft bg-slot px-3 py-2">
+                            <div className="truncate text-[11px] text-ink-3">{sc.label}</div>
+                            <div
+                              title={sc.value}
+                              className="mt-0.5 truncate font-mono text-[13px] font-medium text-ink tabular-nums"
+                            >
+                              {sc.value}
+                            </div>
+                          </div>
+                        ))}
                     </div>
                   </section>
                 )}
+
+                {/* 结构化对象产出（如有） */}
+                {parsedOutputs.objects.map((obj, oi) => (
+                  <section
+                    key={`${obj.label}-${oi}`}
+                    className="space-y-2.5 rounded-xl border border-line bg-surface p-5"
+                    style={{ boxShadow: 'var(--cf-shadow)' }}
+                  >
+                    <div className="text-[13px] font-semibold text-ink">{obj.label}</div>
+                    <HumanDataView value={obj.value} onOpenImage={onOpenLightbox} />
+                  </section>
+                ))}
               </>
             )
           ) : tab === 'settings' ? (
@@ -1216,6 +1300,30 @@ export default function RoomView({
           )}
         </div>
       </main>
+
+      <Modal
+        open={recordModalOpen}
+        onClose={() => setRecordModalOpen(false)}
+        width={820}
+        title="本轮完整存证记录"
+        subtitle={activeRound?.record_path || ''}
+        footer={
+          <PrimaryButton variant="mono" onClick={() => setRecordModalOpen(false)}>
+            关闭
+          </PrimaryButton>
+        }
+      >
+        <div className="max-h-[68vh] overflow-auto p-5">
+          {recordModalLoading ? (
+            <div className="flex items-center justify-center gap-2 py-12 text-[13px] text-ink-3">
+              <LoaderCircle size={15} className="animate-spin" />
+              正在加载存证记录…
+            </div>
+          ) : (
+            <HumanDataView value={recordModalBody} onOpenImage={onOpenLightbox} />
+          )}
+        </div>
+      </Modal>
     </div>
   )
 }

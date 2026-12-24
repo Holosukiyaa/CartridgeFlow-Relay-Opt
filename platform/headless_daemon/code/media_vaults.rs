@@ -633,7 +633,34 @@ pub fn resolve_safe_by_path_media(
     if trimmed.is_empty() || trimmed.len() > 2048 || trimmed.contains('\0') {
         return Err((400, "缺少有效的 path 参数".into()));
     }
-    let candidate = PathBuf::from(trimmed);
+    let mut allowed_roots = vec![
+        media_dir.to_path_buf(),
+        evidence_dir.to_path_buf(),
+        data_dir.to_path_buf(),
+        runs_root.to_path_buf(),
+    ];
+    if let Some(base_name) = runs_root.file_name().and_then(|n| n.to_str()) {
+        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instance-records")));
+        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instances")));
+    }
+    for dir in card_dirs.values() {
+        allowed_roots.push(dir.clone());
+    }
+
+    let raw_candidate = PathBuf::from(trimmed);
+    let candidate = if raw_candidate.is_absolute() {
+        raw_candidate
+    } else {
+        // 兼容实例存证返回的相对路径（如 `runs/<hash>/record.json`），仅在受控根目录内依次解析
+        if trimmed.contains("..") || trimmed.starts_with('/') || trimmed.starts_with('\\') {
+            return Err((403, "拒绝越出受控运行目录的文件访问".into()));
+        }
+        allowed_roots
+            .iter()
+            .map(|r| r.join(trimmed))
+            .find(|p| p.is_file())
+            .unwrap_or(raw_candidate)
+    };
     let sym_meta = fs::symlink_metadata(&candidate).map_err(|_| (404, "文件不存在".to_owned()))?;
     if sym_meta.file_type().is_symlink() || !sym_meta.is_file() {
         return Err((403, "目标不是普通文件".into()));
@@ -700,20 +727,6 @@ pub fn resolve_safe_by_path_media(
             | "log"
     ) {
         return Err((403, "不支持的媒体或文本文件类型".into()));
-    }
-
-    let mut allowed_roots = vec![
-        media_dir.to_path_buf(),
-        evidence_dir.to_path_buf(),
-        data_dir.to_path_buf(),
-        runs_root.to_path_buf(),
-    ];
-    if let Some(base_name) = runs_root.file_name().and_then(|n| n.to_str()) {
-        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instance-records")));
-        allowed_roots.push(runs_root.with_file_name(format!("{base_name}-instances")));
-    }
-    for dir in card_dirs.values() {
-        allowed_roots.push(dir.clone());
     }
 
     let in_bounds = allowed_roots

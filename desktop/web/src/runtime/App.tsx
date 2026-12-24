@@ -393,6 +393,7 @@ export default function RuntimeApp() {
           <RoomView
             detail={activeDetail}
             card={activeCard}
+            vaultInfo={activeInstance ? supplyChain?.by_card?.[activeInstance.card_id] ?? null : null}
             allInstances={instances}
             tab={roomTab}
             runningNow={runningIds.has(activeInstanceId)}
@@ -404,6 +405,7 @@ export default function RuntimeApp() {
             onToggle={(i) => void handleToggle(i)}
             onWake={(i) => void handleWake(i)}
             onDelete={(i) => void handleDelete(i)}
+            onOpenVault={(t) => setVaultTarget(t)}
             onOpenLightbox={(title, path) => setLightbox({ title, path })}
             onToast={pushToast}
           />
@@ -477,6 +479,7 @@ export default function RuntimeApp() {
         target={vaultTarget}
         onClose={() => setVaultTarget(null)}
         onChanged={() => void refreshOverview()}
+        onOpenLightbox={(title, path) => setLightbox({ title, path })}
         onToast={pushToast}
       />
 

@@ -324,3 +324,36 @@ test('formatProposalAction safely stringifies object StewardAction without throw
   )
   assert.equal(formatProposalAction(undefined), '')
 })
+
+test('parseOutputsList extracts nested screenshot arrays, markdown docs, and structured collections without [object Object]', () => {
+  const parsed = parseOutputsList([
+    { label: '本轮状态摘要', value: '扫描 8 个信源，新入库 7 条｜头号焦点：NVIDIA/NOCA' },
+    { label: '头号实拍封面', value: '/srv/cf-relay/data/evidence/cl-1/page_shot.png' },
+    { label: '本轮情报简报', value: '/srv/cf-relay/data/evidence/rounds/round_1.md' },
+    {
+      label: '本轮实拍图集',
+      value: [
+        '/srv/cf-relay/data/evidence/cl-1/page_shot.png',
+        '/srv/cf-relay/data/evidence/cl-2/fig1.png',
+      ],
+    },
+    {
+      label: '本轮抓回重点',
+      value: [
+        {
+          headline: 'NVIDIA/NOCA',
+          source: 'GitHub Trending',
+          heat_score: 95.7,
+          screenshots: ['/srv/cf-relay/data/evidence/cl-2/fig1.png'],
+        },
+      ],
+    },
+    { label: '数据库路径', value: '/srv/cf-relay/data/news.db' },
+  ])
+  assert.equal(parsed.coverImage, '/srv/cf-relay/data/evidence/cl-1/page_shot.png')
+  assert.equal(parsed.images.length, 2)
+  assert.equal(parsed.docs.length, 1)
+  assert.equal(parsed.collections.length, 1)
+  assert.equal(parsed.collections[0].items.length, 1)
+  assert.equal(parsed.scalars.some((s) => s.value.includes('[object Object]')), false)
+})

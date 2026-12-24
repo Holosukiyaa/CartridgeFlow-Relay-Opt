@@ -34,7 +34,13 @@ export function isLikelyLocalPath(s: string): boolean {
 export function toMediaUrl(localPath: string): string {
   const trimmed = localPath.trim()
   if (!trimmed) return ''
-  if (trimmed.startsWith('http://') || trimmed.startsWith('https://') || trimmed.startsWith('data:')) {
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('/api/') ||
+    trimmed.startsWith('/cfmedia/')
+  ) {
     return trimmed
   }
   // 浏览器模式（本地开发桥接或 VPS 无头服务 HTTPS 同源）统一走 /cfmedia/file 代理

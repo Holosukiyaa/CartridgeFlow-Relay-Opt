@@ -41,6 +41,7 @@ export interface CatalogCard {
   release_rev?: string | null
   canary_status?: string | null
   has_pending_release?: boolean
+  attached_vaults?: { id?: string; kind?: string; title?: string; db_path?: string }[]
 }
 
 export interface TriggerSpec {
@@ -577,6 +578,16 @@ export interface RoundAsset {
   path: string
 }
 
+export interface RoundCollection {
+  label: string
+  items: Record<string, unknown>[]
+}
+
+export interface RoundObjectEntry {
+  label: string
+  value: Record<string, unknown>
+}
+
 export interface ParsedRoundOutputs {
   headline: string
   coverImage?: string
@@ -584,6 +595,8 @@ export interface ParsedRoundOutputs {
   videos: RoundAsset[]
   audios: RoundAsset[]
   docs: RoundAsset[]
+  collections: RoundCollection[]
+  objects: RoundObjectEntry[]
   scalars: { label: string; value: string }[]
 }
 
@@ -595,41 +608,122 @@ export function parseOutputsList(
   const videos: RoundAsset[] = []
   const audios: RoundAsset[] = []
   const docs: RoundAsset[] = []
+  const collections: RoundCollection[] = []
+  const objects: RoundObjectEntry[] = []
   const scalars: { label: string; value: string }[] = []
+  const seenPaths = new Set<string>()
   let headline = ''
+
+  const pushPathAsset = (label: string, pathStr: string) => {
+    const clean = pathStr.trim()
+    if (!clean || seenPaths.has(clean)) return
+    const ext = fileExt(clean)
+    if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+      seenPaths.add(clean)
+      images.push({ label, path: clean })
+    } else if (['mp4', 'webm', 'mov'].includes(ext)) {
+      seenPaths.add(clean)
+      videos.push({ label, path: clean })
+    } else if (['mp3', 'wav', 'm4a', 'ogg'].includes(ext)) {
+      seenPaths.add(clean)
+      audios.push({ label, path: clean })
+    } else if (['md', 'txt', 'json', 'jsonl', 'srt', 'vtt', 'csv', 'yaml', 'yml', 'log'].includes(ext)) {
+      seenPaths.add(clean)
+      docs.push({ label, path: clean })
+    }
+  }
+
+  const harvestNestedAssets = (node: unknown, hint: string, depth: number) => {
+    if (depth > 4 || node === null || node === undefined) return
+    if (typeof node === 'string') {
+      if (isLocalFilePath(node.trim())) pushPathAsset(hint, node)
+      return
+    }
+    if (Array.isArray(node)) {
+      node.slice(0, 24).forEach((el, idx) => {
+        const subHint =
+          el && typeof el === 'object' && !Array.isArray(el)
+            ? String(
+                (el as Record<string, unknown>).headline ||
+                  (el as Record<string, unknown>).title ||
+                  `${hint} #${idx + 1}`,
+              )
+            : `${hint} #${idx + 1}`
+        harvestNestedAssets(el, subHint, depth + 1)
+      })
+      return
+    }
+    if (typeof node === 'object') {
+      for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+        if (k === 'db_path') continue
+        harvestNestedAssets(v, hint, depth + 1)
+      }
+    }
+  }
 
   for (const item of entries ?? []) {
     const label = String(item.label || '产出').trim()
-    const raw =
-      typeof item.value === 'string'
-        ? item.value.trim()
-        : item.value === null || item.value === undefined
-          ? ''
-          : String(item.value)
-    if (!raw) continue
+    const val = item.value
+    if (val === null || val === undefined) continue
 
-    if (isLocalFilePath(raw)) {
-      const ext = fileExt(raw)
-      if (['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
-        images.push({ label, path: raw })
-      } else if (['mp4', 'webm', 'mov'].includes(ext)) {
-        videos.push({ label, path: raw })
-      } else if (['mp3', 'wav', 'm4a', 'ogg'].includes(ext)) {
-        audios.push({ label, path: raw })
-      } else {
-        docs.push({ label, path: raw })
+    if (typeof val === 'string') {
+      const raw = val.trim()
+      if (!raw) continue
+      if (isLocalFilePath(raw)) {
+        const ext = fileExt(raw)
+        if (['db', 'sqlite', 'sqlite3'].includes(ext)) {
+          scalars.push({ label, value: raw })
+        } else {
+          pushPathAsset(label, raw)
+        }
+        continue
+      }
+      if (!headline && (label.includes('标题') || label.includes('选题') || label.includes('摘要') || raw.length >= 6)) {
+        headline = raw
+      }
+      scalars.push({ label, value: raw })
+      continue
+    }
+
+    if (Array.isArray(val)) {
+      if (val.length === 0) continue
+      const objItems = val.filter(
+        (x): x is Record<string, unknown> => Boolean(x) && typeof x === 'object' && !Array.isArray(x),
+      )
+      if (objItems.length > 0) {
+        collections.push({ label, items: objItems })
+        harvestNestedAssets(objItems, label, 0)
+        continue
+      }
+      const strItems = val.filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+      if (strItems.length > 0) {
+        const pathItems = strItems.filter((s) => isLocalFilePath(s.trim()))
+        if (pathItems.length > 0) {
+          pathItems.forEach((p, idx) => pushPathAsset(`${label} #${idx + 1}`, p))
+        } else {
+          scalars.push({ label, value: strItems.slice(0, 8).join(' · ') })
+        }
       }
       continue
     }
 
-    if (!headline && (label.includes('标题') || label.includes('选题') || raw.length >= 6)) {
-      headline = raw
+    if (typeof val === 'object') {
+      const obj = val as Record<string, unknown>
+      if (Object.keys(obj).length > 0) {
+        objects.push({ label, value: obj })
+        harvestNestedAssets(obj, label, 0)
+      }
+      continue
     }
+
+    const raw = String(val).trim()
+    if (!raw) continue
     scalars.push({ label, value: raw })
   }
 
   // 优先选封面图作为缩略图
-  const coverItem = images.find((im) => im.label.includes('封面')) ?? images[0]
+  const coverItem =
+    images.find((im) => im.label.includes('封面') || im.label.includes('头号')) ?? images[0]
 
   return {
     headline: headline || fallbackHeadline || '已完成本轮执行',
@@ -638,6 +732,8 @@ export function parseOutputsList(
     videos,
     audios,
     docs,
+    collections,
+    objects,
     scalars,
   }
 }

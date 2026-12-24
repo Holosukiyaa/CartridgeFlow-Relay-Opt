@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Ban, Check, Database, ExternalLink, LoaderCircle, Pin, RefreshCw, Search } from 'lucide-react'
-import { desktopRequest } from '../bridge/relayClient'
+import { Ban, Check, Database, ExternalLink, LoaderCircle, MessageSquareQuote, Pin, RefreshCw, Search } from 'lucide-react'
+import { desktopRequest, isHttpWebBridge } from '../bridge/relayClient'
 import { Modal, PrimaryButton, cx } from '../design/Primitives'
 import { isVaultCuratable, type DatastoreProbe, type VaultRecentItem } from './types'
+
+interface EnrichedEvidenceMeta {
+  quotes: { speaker?: string; role_or_channel?: string; text: string }[]
+  assets: { url: string; caption: string; isShot: boolean }[]
+}
 
 type CurateFilter = 'all' | 'fresh' | 'unbroadcast' | 'pinned' | 'aired' | 'ignored'
 
@@ -17,15 +22,18 @@ export default function VaultCurateModal({
   target,
   onClose,
   onChanged,
+  onOpenLightbox,
   onToast,
 }: {
   target: VaultTarget | null
   onClose: () => void
   onChanged: () => void
+  onOpenLightbox?: (title: string, path: string) => void
   onToast: (msg: string, tone?: 'ok' | 'warn' | 'info') => void
 }) {
   const [loading, setLoading] = useState(false)
   const [probe, setProbe] = useState<DatastoreProbe | null>(null)
+  const [evidenceById, setEvidenceById] = useState<Record<number, EnrichedEvidenceMeta>>({})
   const [err, setErr] = useState('')
   const [filter, setFilter] = useState<CurateFilter>('all')
   const [query, setQuery] = useState('')
@@ -36,15 +44,57 @@ export default function VaultCurateModal({
     setLoading(true)
     setErr('')
     try {
-      const res = await desktopRequest<Record<string, unknown>>({
-        op: 'runtime_vault_list',
-        card_id: target.cardId,
-        vault_id: target.vaultId,
-      })
+      const [res, newsRes] = await Promise.all([
+        desktopRequest<Record<string, unknown>>({
+          op: 'runtime_vault_list',
+          card_id: target.cardId,
+          vault_id: target.vaultId,
+        }),
+        isHttpWebBridge()
+          ? fetch('/api/news?limit=80&sort=latest')
+              .then((r) => (r.ok ? r.json() : null))
+              .catch(() => null)
+          : Promise.resolve(null),
+      ])
       const ds = (res.datastore as DatastoreProbe | undefined) ?? null
       setProbe(ds)
       if (!ds || ds.ok === false) {
         setErr(String(ds?.error || '无法读取料仓数据'))
+      }
+      if (newsRes && Array.isArray((newsRes as Record<string, unknown>).items)) {
+        const map: Record<number, EnrichedEvidenceMeta> = {}
+        for (const raw of (newsRes as { items: Record<string, unknown>[] }).items) {
+          const id = Number(raw.id)
+          if (!Number.isFinite(id) || id <= 0) continue
+          const quotes = Array.isArray(raw.quotes)
+            ? (raw.quotes as Record<string, unknown>[])
+                .map((q) => ({
+                  speaker: typeof q.speaker === 'string' ? q.speaker : undefined,
+                  role_or_channel: typeof q.role_or_channel === 'string' ? q.role_or_channel : undefined,
+                  text: String(q.zh_translation || q.quote_text || '').trim(),
+                }))
+                .filter((q) => q.text.length > 0)
+            : []
+          const assets = Array.isArray(raw.assets)
+            ? (raw.assets as Record<string, unknown>[])
+                .map((a) => {
+                  const rel = String(a.local_rel_path || '').replace(/^\/+/, '')
+                  if (!rel) return null
+                  return {
+                    url: `/api/evidence/file/${rel.split('/').map(encodeURIComponent).join('/')}`,
+                    caption: String(a.caption || raw.title || ''),
+                    isShot: a.asset_type === 'screenshot',
+                  }
+                })
+                .filter((x): x is { url: string; caption: string; isShot: boolean } => x !== null)
+            : []
+          if (quotes.length > 0 || assets.length > 0) {
+            map[id] = { quotes, assets }
+          }
+        }
+        setEvidenceById(map)
+      } else {
+        setEvidenceById({})
       }
     } catch (e) {
       setErr(e instanceof Error ? e.message : '读取料仓失败')
@@ -258,6 +308,45 @@ export default function VaultCurateModal({
                         {it.summary && (
                           <p className="mt-1.5 line-clamp-2 text-[12px] leading-[1.55] text-ink-2">{it.summary}</p>
                         )}
+
+                        {evidenceById[it.id]?.quotes?.length ? (
+                          <div className="mt-2 rounded-lg border-l-2 border-strong/35 bg-slot/60 px-2.5 py-1.5 text-[11.5px] leading-relaxed text-ink-2">
+                            <span className="inline-flex items-center gap-1 align-middle text-ink-3">
+                              <MessageSquareQuote size={11.5} />
+                            </span>{' '}
+                            “{evidenceById[it.id].quotes[0].text}”
+                            {evidenceById[it.id].quotes[0].speaker && (
+                              <span className="ml-1 text-[10.5px] text-ink-3">
+                                — {evidenceById[it.id].quotes[0].speaker}
+                              </span>
+                            )}
+                          </div>
+                        ) : null}
+
+                        {evidenceById[it.id]?.assets?.length ? (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            {evidenceById[it.id].assets.slice(0, 3).map((a, ai) => (
+                              <button
+                                key={ai}
+                                type="button"
+                                onClick={() => onOpenLightbox?.(a.caption || it.title, a.url)}
+                                className="group relative h-[64px] w-[114px] overflow-hidden rounded-md border border-line bg-recess transition-colors hover:border-strong"
+                              >
+                                <img
+                                  src={a.url}
+                                  alt={a.caption}
+                                  className="h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.03]"
+                                  loading="lazy"
+                                />
+                                {a.isShot && (
+                                  <span className="absolute right-1 bottom-1 rounded bg-black/70 px-1 py-0.2 text-[9.5px] text-white">
+                                    实拍
+                                  </span>
+                                )}
+                              </button>
+                            ))}
+                          </div>
+                        ) : null}
 
                         <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
                           {it.source && <span>{it.source}</span>}

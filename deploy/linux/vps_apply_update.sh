@@ -89,12 +89,26 @@ with tarfile.open(fileobj=io.BytesIO(raw_tar), mode="r:") as tf:
 if not any(x["path"] == "card.json" for x in files):
     raise SystemExit("ERROR: card.json missing in bundle")
 
-payload = json.dumps({
+view_obj = None
+for x in files:
+    if x["path"] == "manifest.json":
+        try:
+            mdoc = json.loads(base64.b64decode(x["base64"]).decode("utf-8"))
+            if isinstance(mdoc.get("view"), dict):
+                view_obj = mdoc["view"]
+        except Exception:
+            pass
+        break
+
+body_obj = {
     "card_id": card_id,
     "files": files,
     "note": note,
     "activate_if_idle": True,
-}).encode("utf-8")
+}
+if view_obj is not None:
+    body_obj["view"] = view_obj
+payload = json.dumps(body_obj).encode("utf-8")
 
 headers = {"Content-Type": "application/json"}
 if token:

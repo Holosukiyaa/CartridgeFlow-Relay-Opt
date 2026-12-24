@@ -309,6 +309,7 @@ class ClusterReport(TypedDict):
     new_items: int
     clusters_updated: int
     selected_cluster_ids: list[str]
+    updated_cluster_ids: list[str]
     top_headlines: list[str]
 
 
@@ -321,6 +322,7 @@ class EvidenceReport(TypedDict):
     assets_saved: int
     screenshot_engine: str
     harvested_cluster_ids: list[str]
+    updated_cluster_ids: list[str]
 
 
 class DossierReport(TypedDict):
@@ -334,6 +336,10 @@ class DossierReport(TypedDict):
     enriched_count: int
     total_items: int
     db_path: str
+    cover_image: str
+    round_brief_md: str
+    captured_images: list[str]
+    highlights: list[dict[str, Any]]
 
 
 # ==================== Step 1: fetch_sources ====================
@@ -655,6 +661,7 @@ def cluster_and_trace(
         "new_items": int(fetch_report.get("new_items") or 0),
         "clusters_updated": len(clusters_updated),
         "selected_cluster_ids": selected_ids,
+        "updated_cluster_ids": sorted(clusters_updated)[:30],
         "top_headlines": top_headlines,
     }
 
@@ -842,6 +849,7 @@ def harvest_evidence(
         "assets_saved": assets_saved,
         "screenshot_engine": shot_engine,
         "harvested_cluster_ids": harvested_ids,
+        "updated_cluster_ids": [str(x) for x in (cluster_report.get("updated_cluster_ids") or [])][:30],
     }
 
 
@@ -892,11 +900,15 @@ def synthesize_dossier(
     evidence_report: dict[str, Any],
 ) -> DossierReport:
     """Batch-enrich freshly harvested dossiers with Chinese headlines, takeaways, and quote translations."""
-    db_path, _ = resolve_db_and_evidence_paths()
+    db_path, ev_dir = resolve_db_and_evidence_paths()
     conn = open_news_db(db_path)
     want_llm = str(llm_enrich or "auto").strip().lower() != "off"
     harvested_ids = [str(x) for x in (evidence_report.get("harvested_cluster_ids") or [])]
+    updated_ids = [str(x) for x in (evidence_report.get("updated_cluster_ids") or [])]
     enriched_count = 0
+    highlights: list[dict[str, Any]] = []
+    captured_images: list[str] = []
+    seen_imgs: set[str] = set()
 
     try:
         if want_llm and harvested_ids:
@@ -961,6 +973,65 @@ def synthesize_dossier(
 
         total_items = int(conn.execute("SELECT COUNT(*) FROM news_items").fetchone()[0])
         total_clusters = int(conn.execute("SELECT COUNT(*) FROM story_clusters").fetchone()[0])
+
+        # 汇总本轮重点产出（优先本轮深扒证据包 + 本轮新入库热点，兜底近期高分热点）
+        ordered_cids: list[str] = []
+        for cid in harvested_ids + updated_ids:
+            if cid and cid not in ordered_cids:
+                ordered_cids.append(cid)
+        if not ordered_cids:
+            recent_rows = conn.execute(
+                "SELECT cluster_id FROM story_clusters WHERE editorial_flag != 'ignored' ORDER BY last_seen_at DESC, heat_score DESC LIMIT 6"
+            ).fetchall()
+            ordered_cids = [str(r["cluster_id"]) for r in recent_rows]
+
+        for cid in ordered_cids[:10]:
+            cl = conn.execute("SELECT * FROM story_clusters WHERE cluster_id = ?", (cid,)).fetchone()
+            if not cl:
+                continue
+            q_rows = conn.execute(
+                "SELECT speaker, role_or_channel, quote_text, zh_translation, permalink FROM evidence_quotes WHERE cluster_id = ? ORDER BY score DESC LIMIT 3",
+                (cid,),
+            ).fetchall()
+            a_rows = conn.execute(
+                "SELECT asset_type, local_rel_path, caption, width, height FROM evidence_assets WHERE cluster_id = ? ORDER BY CASE asset_type WHEN 'screenshot' THEN 0 WHEN 'figure' THEN 1 ELSE 2 END, id ASC LIMIT 4",
+                (cid,),
+            ).fetchall()
+            item_imgs: list[str] = []
+            for a in a_rows:
+                rel = str(a["local_rel_path"] or "").strip()
+                if not rel:
+                    continue
+                abs_p = (ev_dir / rel).resolve()
+                if abs_p.is_file():
+                    s_path = str(abs_p)
+                    item_imgs.append(s_path)
+                    if s_path not in seen_imgs and len(captured_images) < 12:
+                        seen_imgs.add(s_path)
+                        captured_images.append(s_path)
+            highlights.append({
+                "cluster_id": cid,
+                "headline": str(cl["zh_headline"] or cl["headline"] or ""),
+                "raw_headline": str(cl["headline"] or ""),
+                "source": str(cl["primary_source_name"] or ""),
+                "origin_type": str(cl["primary_source_type"] or ""),
+                "heat_score": round(float(cl["heat_score"] or 0), 1),
+                "url": str(cl["primary_source_url"] or ""),
+                "summary": str(cl["key_takeaway"] or cl["summary"] or "")[:280],
+                "evidence_status": str(cl["evidence_status"] or ""),
+                "is_new_this_round": cid in updated_ids,
+                "is_harvested_this_round": cid in harvested_ids,
+                "quotes": [
+                    {
+                        "speaker": str(q["speaker"] or ""),
+                        "channel": str(q["role_or_channel"] or ""),
+                        "text": str(q["zh_translation"] or q["quote_text"] or "")[:260],
+                        "permalink": str(q["permalink"] or ""),
+                    }
+                    for q in q_rows
+                ],
+                "screenshots": item_imgs,
+            })
     finally:
         conn.close()
 
@@ -972,11 +1043,59 @@ def synthesize_dossier(
     as_cnt = int(evidence_report.get("assets_saved") or 0)
     shot_eng = str(evidence_report.get("screenshot_engine") or "none")
 
+    # 写出本轮可读 Markdown 情报简报，供运行台直接展示与下载
+    now_ts = int(time.time())
+    rounds_dir = ev_dir / "rounds"
+    rounds_dir.mkdir(parents=True, exist_ok=True)
+    brief_path = rounds_dir / f"round_{now_ts}.md"
+    ts_str = dt.datetime.fromtimestamp(now_ts).strftime("%Y-%m-%d %H:%M:%S")
+    md_lines = [
+        f"# 本轮 AI 前沿情报与证据简报（{ts_str}）",
+        "",
+        f"- 扫描信源：**{sc}** 个 · 新入库：**{ni}** 条 · 归并事件簇：**{cu}** 个",
+        f"- 深扒证据包：**{dh}** 份 · 抓取人物/社区原话：**{qs}** 条 · 保存实拍截图与原图：**{as_cnt}** 张（引擎：`{shot_eng}`）",
+        f"- 全库累计：**{total_items}** 条新闻 / **{total_clusters}** 个事件簇",
+        "",
+    ]
+    if highlights:
+        md_lines.append("## 本轮重点情报与实拍证据")
+        md_lines.append("")
+        for idx, h in enumerate(highlights, 1):
+            badge = "深扒证据包" if h["is_harvested_this_round"] else ("本轮新入库" if h["is_new_this_round"] else "热点追踪")
+            title_line = f"### {idx}. {h['headline']}"
+            md_lines.append(title_line)
+            meta_parts = [f"热度 **{h['heat_score']}**", badge]
+            if h["source"]:
+                meta_parts.append(f"来源：{h['source']}")
+            if h["screenshots"]:
+                meta_parts.append(f"实拍/原图 {len(h['screenshots'])} 张")
+            if h["url"]:
+                meta_parts.append(f"[直达一手出处]({h['url']})")
+            md_lines.append(" · ".join(meta_parts))
+            if h["summary"]:
+                md_lines.append("")
+                md_lines.append(h["summary"])
+            for q in h["quotes"][:2]:
+                sp = f"{q['speaker']}（{q['channel']}）" if q["channel"] else q["speaker"]
+                md_lines.append(f"> “{q['text']}” — **{sp}**")
+            md_lines.append("")
+    brief_path.write_text("\n".join(md_lines), encoding="utf-8")
+
+    # 清理 30 天前的历史简报，保护磁盘
+    cutoff = now_ts - 30 * 86400
+    for old_md in rounds_dir.glob("round_*.md"):
+        try:
+            if old_md.stat().st_mtime < cutoff:
+                old_md.unlink()
+        except OSError:
+            pass
+
+    top_title = highlights[0]["headline"][:64] if highlights else ""
     summary = (
-        f"扫描 {sc} 个信源，新入库 {ni} 条，归并 {cu} 个事件簇；"
-        f"深扒 {dh} 份证据包（原话 {qs} 条、截图/原图 {as_cnt} 张，截图引擎：{shot_eng}），"
-        f"AI 精炼 {enriched_count} 条；全库累计 {total_items} 条新闻 / {total_clusters} 个事件簇。"
+        f"扫描 {sc} 个信源，新入库 {ni} 条；深扒 {dh} 份证据包（原话 {qs} 条、截图/原图 {as_cnt} 张）"
+        + (f"｜头号焦点：{top_title}" if top_title else "")
     )
+    cover_image = captured_images[0] if captured_images else ""
     return {
         "summary": summary,
         "sources_checked": sc,
@@ -988,6 +1107,10 @@ def synthesize_dossier(
         "enriched_count": enriched_count,
         "total_items": total_items,
         "db_path": str(db_path),
+        "cover_image": cover_image,
+        "round_brief_md": str(brief_path.resolve()),
+        "captured_images": captured_images,
+        "highlights": highlights,
     }
 
 
