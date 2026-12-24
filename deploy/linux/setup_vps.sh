@@ -79,7 +79,7 @@ cat <<'EOF'
    填入 QQ 邮箱授权码与 LLM API Key。
 4. 为卡带准备 Python 虚拟环境（建议 `/srv/cf-relay/venv`）：
      sudo -u relay python3 -m venv /srv/cf-relay/venv
-     sudo -u relay /srv/cf-relay/venv/bin/pip install mcp requests beautifulsoup4 pillow numpy edge-tts
+     sudo -u relay /srv/cf-relay/venv/bin/pip install "mcp>=1.25,<2" requests beautifulsoup4 pillow numpy edge-tts
 5. 使用 deploy_package.sh 准备卡带包，然后：
      systemctl enable --now cf-relay
      cartridgeflow-relay ctl health
