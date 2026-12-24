@@ -200,9 +200,13 @@ pub fn sync_dir(dir: &Dir) -> Result<(), String> {
             .map_err(|e| format!("目录刷盘失败：{e}"))
     }
     #[cfg(not(windows))]
-    dir.try_clone()
-        .and_then(|d| d.into_std_file().sync_all())
-        .map_err(|e| format!("目录刷盘失败：{e}"))
+    {
+        // Linux 上 cap_std::fs::Dir 默认以 O_PATH 打开，直接对 O_PATH fd 调用 fsync 会返回 EBADF；
+        // 必须通过 dir.open(".") 以普通 O_RDONLY 打开目录自身句柄后再 sync_all。
+        dir.open(".")
+            .and_then(|f| f.sync_all())
+            .map_err(|e| format!("目录刷盘失败：{e}"))
+    }
 }
 
 /// 通过能力句柄安全打开普通文件（防写并发、防 FIFO 阻塞、可选校验单硬链接）。
